@@ -1,0 +1,2 @@
+orders.vuka.html:21:13: Count is a server function, called here while the markup renders: a server function runs when an event fires; call it from an event, onClick={Count(…)}, or a form's action={Count}; for a value the page shows, read it in Go and pass it in
+orders.vuka.html:21:26: Count is a server function, called here while the markup renders: a server function runs when an event fires; call it from an event, onClick={Count(…)}, or a form's action={Count}; for a value the page shows, read it in Go and pass it in

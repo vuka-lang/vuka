@@ -1,0 +1,24 @@
+<script lang="go">
+package main
+
+import (
+	"context"
+
+	ui "vukatest.local/opttarget"
+)
+
+@ui.Server
+func Count(ctx context.Context) int { return 0 }
+
+@ui.Server
+func Save(ctx context.Context, id int) error { return nil }
+
+// Orders renders a form posting to a server function as a GET.
+type Orders struct{ ID int }
+</script>
+
+<div>
+  <form action={Save}><input name="id" value={ID} /></form>
+  <form method="get" action={Save}></form>
+  <p>{Count(ctx)}</p>
+</div>

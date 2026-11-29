@@ -1,0 +1,23 @@
+<script lang="go">
+package main
+
+import (
+	"context"
+
+	ui "vukatest.local/opttarget"
+)
+
+@ui.Server
+func Count(ctx context.Context) int { return 0 }
+
+@ui.Server
+func Save(ctx context.Context, id int) error { return nil }
+
+// Orders renders a server function's call where it doesn't belong.
+type Orders struct{ ID int }
+</script>
+
+<div>
+  <p title={Count(ctx)}>{Count(ctx)}</p>
+  <button onClick={Save(ctx, ID)}>save</button>
+</div>

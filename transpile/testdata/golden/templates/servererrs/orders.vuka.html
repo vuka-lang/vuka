@@ -1,0 +1,37 @@
+<script lang="go">
+package main
+
+import (
+	"context"
+
+	ui "vukatest.local/opttarget"
+)
+
+type Store struct{}
+
+@ui.Server
+func Tags(ids []int) error { return nil }
+
+@ui.Server
+func Later(id int, ctx context.Context) error { return nil }
+
+@ui.Server
+func Pair[T any](v T) error { return nil }
+
+@ui.Server
+func Unnamed(int) error { return nil }
+
+@ui.Server
+func Feed(id int) (chan int, error) { return nil, nil }
+
+@ui.Server
+func Many(ids ...int) error { return nil }
+
+@ui.Server
+func (s *Store) Save(id int) error { return nil }
+
+// Orders has server functions of shapes a form can't call.
+type Orders struct{ ID int }
+</script>
+
+<div>{ID}</div>
