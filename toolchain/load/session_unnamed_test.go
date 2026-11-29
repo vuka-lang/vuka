@@ -158,6 +158,7 @@ func TestProbedNames(t *testing.T) {
 const reviewedLookups = `
 bindings.go f.html.recvType
 bindings.go id.Name
+client.go program
 contextvars.go p.Func
 contextvet.go f.html.recvType
 decorate.go "Register" + fn.Name()

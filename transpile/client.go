@@ -433,7 +433,10 @@ func (e *engine) clientCompType(f *fileState, c *jsxComp) *types.Named {
 		}
 		return nil
 	}
-	if v, ok := n.Obj().Pkg().Scope().Lookup("vukaClient" + n.Obj().Name()).(*types.Var); ok && v != nil {
+	// the program's variable: a name ending in the tag's, which the
+	// source writes (KeepUnnamed keeps what a name ends)
+	program := "vukaClient" + n.Obj().Name()
+	if v, ok := n.Obj().Pkg().Scope().Lookup(program).(*types.Var); ok && v != nil {
 		return n
 	}
 	return nil
