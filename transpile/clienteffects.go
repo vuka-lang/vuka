@@ -865,10 +865,6 @@ func (e *engine) checkPropPaths() {
 		if f.html == nil || f.target == nil || f.target.pkg == nil || f.ast == nil {
 			continue
 		}
-		prop, _ := f.target.pkg.Scope().Lookup("Prop").(*types.Func)
-		if prop == nil {
-			continue
-		}
 		var events []span
 		refs := map[string]*jsxElem{}
 		for _, t := range f.jsx {
@@ -897,7 +893,10 @@ func (e *engine) checkPropPaths() {
 		}
 		ast.Inspect(f.ast, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
-			if !ok || calledFunc(e.info, call) != prop || !in(f.orig(call.Pos())) {
+			if !ok || !in(f.orig(call.Pos())) {
+				return true
+			}
+			if fn := calledFunc(e.info, call); fn == nil || fn.Name() != "Prop" || fn.Pkg() != f.target.pkg {
 				return true
 			}
 			if t := e.propTarget(f, call, refs); t != nil {
