@@ -454,6 +454,9 @@ func (ce *clientExpr) slice(x *ast.SliceExpr) string {
 
 // isRunes reports whether t is a []rune.
 func isRunes(t types.Type) bool {
+	if t == nil {
+		return false
+	}
 	s, ok := t.Underlying().(*types.Slice)
 	if !ok {
 		return false

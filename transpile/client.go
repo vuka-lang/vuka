@@ -721,7 +721,7 @@ func (ce *clientExpr) spot(x ast.Expr) string {
 	if why := ce.shown(t); why != "" && ce.err == nil {
 		return ce.fail(x, "%s is %s, which a client component's spot can't show: %s", ce.text(x), ce.e.display(t), why)
 	}
-	if isFloat(t) {
+	if t != nil && isFloat(t) {
 		j = `["ftoa",` + j + `]`
 	}
 	return j
@@ -793,6 +793,9 @@ func (ce *clientExpr) field(x *ast.SelectorExpr) (*types.Var, string) {
 // shown is why a spot can't show a value of type t, "" when it can: a
 // string, number or bool, a ui.Class.
 func (ce *clientExpr) shown(t types.Type) string {
+	if t == nil {
+		return "its type isn't known"
+	}
 	if isClass(t) {
 		return ""
 	}
@@ -822,6 +825,9 @@ func stringer(t types.Type) bool {
 // when it can: booleans, strings, ints and float64, and structs, slices,
 // arrays, maps and pointers of them.
 func (ce *clientExpr) data(t types.Type) string {
+	if t == nil || isInvalid(t) {
+		return "its type isn't known"
+	}
 	for _, m := range []*types.Interface{marshalIface, textIface} {
 		if types.Implements(t, m) || types.Implements(types.NewPointer(t), m) {
 			return "it writes its own JSON; give the component the text or numbers it shows as props"
@@ -848,11 +854,17 @@ func (ce *clientExpr) data(t types.Type) string {
 }
 
 func isFloat(t types.Type) bool {
+	if t == nil {
+		return false
+	}
 	b, ok := t.Underlying().(*types.Basic)
 	return ok && b.Info()&types.IsFloat != 0
 }
 
 func isInt(t types.Type) bool {
+	if t == nil {
+		return false
+	}
 	b, ok := t.Underlying().(*types.Basic)
 	return ok && b.Info()&types.IsInteger != 0
 }
@@ -966,6 +978,9 @@ func (ce *clientExpr) expr(x ast.Expr) string {
 }
 
 func isNumeric(t types.Type) bool {
+	if t == nil {
+		return false
+	}
 	b, ok := t.Underlying().(*types.Basic)
 	return ok && b.Info()&types.IsNumeric != 0
 }

@@ -176,6 +176,9 @@ func (e *engine) dryClientSpot(f *fileState, c *clientComp, x ast.Expr) bool {
 		}
 	}
 	ce := &clientExpr{e: e, f: f, c: c}
+	if ce.vt(x) == nil {
+		return false
+	}
 	ce.spot(x)
 	return ce.err == nil
 }
