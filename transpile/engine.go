@@ -71,13 +71,15 @@ type engine struct {
 	pending       map[*fileState]map[int]string // runtime calls whose type can't be inferred yet
 	refErrs       map[*fileState]*refErrs       // field references naming no field, so far
 
-	fset     *token.FileSet
-	pkg      *types.Package
-	info     *types.Info
-	typeErrs []types.Error
-	keptKeys map[string]string          // @ui.Keep keys → the field kept under each (derived.go)
-	helpers  map[string]map[string]bool // each package's ui.RegisterHelper functions, by name (client.go)
-	progress bool
+	fset       *token.FileSet
+	pkg        *types.Package
+	info       *types.Info
+	typeErrs   []types.Error
+	keptKeys   map[string]string          // @ui.Keep keys → the field kept under each (derived.go)
+	helpers    map[string]map[string]bool // each package's ui.RegisterHelper functions, by name: whether a twin is given by hand (client.go)
+	twins      map[string]*derivedTwin    // the helpers' twins derived from their bodies, by name (clienthelper.go)
+	helperPkgs map[string]*engine         // other packages' Go, type-checked for their helpers' bodies
+	progress   bool
 
 	graphqlDone bool         // the GraphQL registrations are written (graphql.go)
 	optionsDone bool         // the methods Push and Options steps name are registered (push.go)
@@ -98,6 +100,7 @@ type engine struct {
 	recompile     bool              // one more does: the package compiles again
 	fallTargets   map[string]bool   // whether each JSX target declares Fallthrough (forward.go)
 	wrapErrors    bool              // vet a bare ? on a call into another package (Options.WrapErrors)
+	assumeClient  string            // the file compiled as if it had @ui.Client (Options.AssumeClient)
 }
 
 func (e *engine) run() {
@@ -271,6 +274,9 @@ func (e *engine) run() {
 	}
 	if len(*e.errs) == 0 && e.info != nil {
 		e.staticCycles()
+	}
+	if len(*e.errs) == 0 && e.info != nil {
+		e.checkDerivedHelpers()
 	}
 	if len(*e.errs) == 0 && e.info != nil {
 		e.checkEventCalls()
