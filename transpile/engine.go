@@ -29,8 +29,9 @@ type engine struct {
 	imp             types.Importer
 	impFset         *token.FileSet // the default importer's, where its objects are declared
 	openEnums       map[*types.TypeName]bool
-	defaultsChecked bool               // the package's props' defaults are checked (defaults.go)
-	defaultErrs     map[token.Pos]bool // the fields whose defaults are reported
+	serverFns       map[string]*serverFn // the package's @ui.Server functions, by name (server.go)
+	defaultsChecked bool                 // the package's props' defaults are checked (defaults.go)
+	defaultErrs     map[token.Pos]bool   // the fields whose defaults are reported
 	errs            *ErrorList
 	bare            bool
 	incompleteCalls bool
@@ -254,6 +255,9 @@ func (e *engine) run() {
 			// steps name, registered and type-checked in one more round.
 			e.optionsDone = true
 			e.progress = e.registerPushes()
+			if e.registerServers() {
+				e.progress = true
+			}
 		}
 		if len(*e.errs) == 0 && !e.progress && !e.graphqlDone {
 			// Everything else is lowered: the GraphQL registrations, type-checked
@@ -270,6 +274,7 @@ func (e *engine) run() {
 	}
 	if len(*e.errs) == 0 && e.info != nil {
 		e.checkEventCalls()
+		e.checkServerCalls()
 		e.checkMarkupFuncs()
 	}
 	if len(*e.errs) == 0 && e.info != nil {

@@ -213,3 +213,27 @@ func OmitZero[T any](v T) any {
 	}
 	return v
 }
+
+// Server marks a server function (@ui.Server): the compiler reads it.
+type Server struct{}
+
+var servers = map[string][]string{}
+
+// RegisterServer records a server function's name and its inputs', as
+// ui's does.
+func RegisterServer(fn any, names ...string) {
+	name := runtime.FuncForPC(reflect.ValueOf(fn).Pointer()).Name()
+	servers[name[strings.LastIndexByte(name, '/')+1:]] = names
+}
+
+// ServerAction is a form's action posting to a server function: its name
+// and inputs, and whether RegisterServer registered it.
+func ServerAction(fn any) Node {
+	name := runtime.FuncForPC(reflect.ValueOf(fn).Pointer()).Name()
+	name = name[strings.LastIndexByte(name, '/')+1:]
+	names, ok := servers[name]
+	if !ok {
+		return "?server=" + name + " (not registered)"
+	}
+	return "?server=" + name + " " + strings.Join(names, ",")
+}

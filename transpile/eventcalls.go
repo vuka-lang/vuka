@@ -86,7 +86,7 @@ func (e *engine) lowerEventCalls(f *fileState, t *jsxTree) {
 			return
 		}
 		for _, a := range el.attrs {
-			if a.push != nil || !e.eventCallAttr(f, el, a) {
+			if a.push != nil || e.lowerServerAttr(f, el, a) || !e.eventCallAttr(f, el, a) {
 				continue
 			}
 			if p, ok := e.actionPush(f, a); ok {

@@ -110,12 +110,70 @@ answer always wins. The click feels instant on any connection, queues
 across a reconnect, and degrades to exactly today's behavior when the
 declaration is absent.
 
-A later step adds `@vuka:server` on a function — the transpiler keeps the
-body on the server and gives the client a typed stub callable from event
-handlers (never from render, which stays pure). The stub's inputs encode as
-form data so a plain `<form>` can carry them before any script runs —
-progressive enhancement first, the lesson of the frameworks that did this
-well.
+A later step adds server functions (§4.1): the transpiler keeps a
+function's body on the server and gives the client a typed stub callable
+from event handlers (never from render, which stays pure). The stub's
+inputs encode as form data so a plain `<form>` can carry them before any
+script runs — progressive enhancement first, the lesson of the frameworks
+that did this well.
+
+### 4.1 Server functions (step 5)
+
+**Spelling.** `@ui.Server` on a package-level function, the sibling of
+`@ui.Client`: a typed attribute the compiler finds by its package, so no
+new grammar (the `@vuka:server` sketched above would have been one). It is
+a declaration because it is a trust boundary: the function becomes
+callable from the browser, as `ui.State` declares a value writable from it.
+
+```
+@ui.Server
+func Rename(ctx context.Context, id int, name string, s *Store) error { … }
+
+<input value={o.Name} onChange={Rename(ctx, o.ID, this.value)} />
+<form method="post" action={Rename}>
+  <input type="hidden" name="id" value={o.ID} /><input name="name" />
+</form>
+```
+
+**The stub is the call as written.** In an `on…` attribute a call of a
+server function is type-checked by Go against its own signature and lowered
+to a push sent when the event fires — `ui.JS.Push(Rename, o.ID,
+ui.This.Value())` — exactly as a call of the page's own method already is;
+`this.value`, `this.checked` and `this.<attr>` are element reads, a leading
+`ctx` is the event's. `action={Rename}` on a `<form>` lowers to
+`ui.ServerAction(Rename)`. A call anywhere else in the markup would run
+while rendering: E0391, as is a form posting to one without
+`method="post"`. Plain Go calls it as any function. The sugar covers the
+package's own server functions; another package's is pushed by name,
+`ui.JS.Push(orders.Rename, …)`, which needs no compiler knowledge of it.
+
+**Shape (E0390).** A `context.Context` first if any; inputs a form
+carries — numbers, strings, bools, `time.Time`, `UnmarshalText` types, one
+struct whose fields come by their `form:` names (a list or a map lives in
+it); dependencies as pointers or interfaces, injected; results as a push
+handler's. Parameters must be named: the names are the wire. Generics,
+variadics, methods, unnamed parameters and inputs a form can't carry are
+refused at compile time with the parameter named.
+
+**The route is the page's.** The compiler writes `ui.RegisterServer(Rename,
+"id", "name")`. A call goes to the URL of the page that rendered it, its
+reference signed for that page's route with the app's form key — the push
+machinery's — so the app's middleware, the CSRF check and the page's guards
+run before the body, and a page can call only what its own markup names.
+Two ways in, one request shape:
+
+- the runtime's: `POST <page>` with `Vk-Push: <ref>` and the inputs as
+  `application/x-www-form-urlencoded` fields by parameter name (a struct
+  argument's fields by theirs; the enclosing form's when the struct is left
+  to it), answered with the push reply's JSON;
+- a plain form's, before any script: `POST <page>?_vk_server=<ref>` with the
+  same fields, answered `303` back to the page (its address without
+  `_vk_server`), or the error's page. With the runtime loaded, the same
+  form posts by fetch and the page loads again in place.
+
+A GET is refused (405): a server function changes things, so it is never a
+read. No streaming, no generics, no return of arbitrary JSON beyond a push
+result's kinds — minimal on purpose; each extension needs a use case here.
 
 ## 5. Mechanics
 
@@ -183,8 +241,8 @@ the simple cases stop paying an island's toolchain.
    parent's patches, list props as keyed move steps.
 4. **Optimism.** The pending layer: `Optimistic(...)` on `Push`, queueing
    across reconnect, the server's answer winning.
-5. **`@vuka:server`.** The typed stub, form-encoded, gated on its own
-   addition to this RFC.
+5. **Server functions.** `@ui.Server`: the typed stub, form-encoded, as
+   §4.1 specifies.
 
 Each step lands behind nothing: a component without `@ui.Client` compiles
 exactly as today.
@@ -332,3 +390,59 @@ whole.
   steps: the range maps old keys to rows, takes a longest increasing run
   of the new order's old indices as the rows that stay, and inserts the
   others backwards, each before the row after it.
+
+## 12. The pending layer, as step 4 built it
+
+An effect is data in the same closed spirit as the program: one of six
+operations on a path into a client component's props, encoded as a JSON
+array that `live.js` and `ui.ApplyEffects` apply alike (a coherence test
+runs both over the same cases):
+
+```json
+["set", ["Rows", {"k": "ID", "v": 7}, "Done"], true]
+["add", ["Count"], 1]
+["toggle", ["Open"]]
+["append", ["Rows"], {"ID": 9}]
+["prepend", ["Rows"], {"ID": 0}]
+["remove", ["Rows", 0]]
+```
+
+A path step is a string (an object's key: a prop's or a field's JSON
+name), a number (a list's index) or `{"k": field, "v": value}` (the first
+item of a list whose field is value, compared as JSON). A path reaching
+nothing, or a value of another kind than the op takes, changes nothing; a
+missing leaf reads its zero (`add` from 0, `toggle` from false, `append`
+to an empty list). Arbitrary code was the alternative and was refused: a
+declarative set can be validated and replayed on the server, travels over
+the socket, and keeps the strict-CSP property of the program. Go spells
+them `ui.Prop("Rows", ui.Item("ID", r.ID), "Done").Set(true)`, `.Add(n)`,
+`.Toggle()`, `.Append(x)`, `.Prepend(x)`, `.Remove()`.
+
+`ui.JS.Optimistic(effects…)` is the existing `Optimistic()` step (state
+writes as predictions) given effects: the chain step
+`["optimistic", {"fx": [...], "to"?: target}]` hands them to the next push.
+They change the client component around the element, or the one at or
+around `ui.JS.On(target)`'s target.
+
+Semantics, per mount: the confirmed props (the mount's `p`, or
+`vuka.client.props`) and a queue of pending effects, each owned by its
+push; the props state is the effects folded over the confirmed props,
+recomputed when either changes.
+
+- **Socket push, acked.** The reply's patch brings the server's props; the
+  push's effects leave the queue *before* the patch applies, so the server
+  agreeing writes nothing more (no double application, no flicker) and the
+  server disagreeing shows its props. An ack whose patch leaves the
+  component alone shows the confirmed props: the server rendered no change.
+- **HTTP push succeeding** (a non-live page, a server function). Its reply
+  brings no props, so its effects fold into the confirmed props.
+- **Refusal** (an error reply, a timeout): its effects leave the queue, the
+  confirmed props show, `data-vk-failed` and `vk:error` say why. Never a
+  snapshot rollback: later effects stay applied over the confirmed props.
+- **Disconnected.** An optimistic push made while the page isn't joined
+  waits, its effects shown, and is sent once the next join has rendered
+  (`waiting`); one sent but unanswered when the connection closed keeps its
+  effects until that join's render, then settles failed ("the connection
+  closed before its reply") — the render is the server's answer, and the
+  push is never sent twice. A push without effects keeps today's behavior:
+  it fails at once while disconnected.

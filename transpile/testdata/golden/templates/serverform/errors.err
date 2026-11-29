@@ -1,0 +1,2 @@
+orders.vuka.html:21:9: this form posts to Save, a server function, and says no method="post": it would send its fields as a GET; write <form method="post" action={Save}>
+orders.vuka.html:22:22: this form posts to Save, a server function, and says no method="post": it would send its fields as a GET; write <form method="post" action={Save}>
