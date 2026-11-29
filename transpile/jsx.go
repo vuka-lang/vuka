@@ -120,30 +120,31 @@ func (el *jsxElem) isAsset() bool {
 func (el *jsxElem) open() string { return "<" + el.tag + ">" }
 
 type jsxAttr struct {
-	name  string
-	off   int
-	kind  byte   // 's' a string, 'e' an expression, 'b' bare (true)
-	val   string // the decoded string
-	quote span   // a quoted value as written, its quotes included
-	expr  span
-	event bool       // an element's event handler: onClick={…}
-	unfit bool       // a component's attribute whose read of states was reported (bindArg)
-	bind  *stateBind // an expression reading states, lowered (state.go)
-	stmts bool       // an event's statements, not an expression: onClick={open = !open; Save()}
-	write *stateBind // those statements as a chain of commands, lowered (writes.go)
-	push  *stateBind // an event's call of a method of the markup's receiver, as a push (eventcalls.go)
-	emods *eventMods // an event's or bind:value's modifiers: onInput.debounce.300ms (modifiers.go)
-	parts []attrPart // kind 'p': a template's text with holes, href="/o/{o.ID}"
-	model bool       // model={Form.Email} on a field (forms.go), its modifiers in mods
-	mods  string
-	idStr bool     // for={Form.Email} on a component's string field: the control's id
-	ref   bool     // a field reference, lowered to ui.For or ui.ModelID: for={Form.Email}
-	scope *jsxAttr // the <fieldset for={…}> a field reference is relative to: model={Street} (forms.go)
-	of    bool     // form={Form} on a control outside its form: the form's element id
-	some  string   // a T given to an Option[T] prop: the vuka import's name, to wrap it in Some (wrapSome)
-	mfn   bool     // a component's attribute set to a markup func literal (markupfn.go)
-	omit  bool     // written name?={v}: left out when v is zero (omitzero.go)
-	pass  bool     // written attr:name: the attribute name, whatever the name means to the compiler (omitzero.go)
+	name     string
+	off      int
+	kind     byte   // 's' a string, 'e' an expression, 'b' bare (true)
+	val      string // the decoded string
+	quote    span   // a quoted value as written, its quotes included
+	expr     span
+	event    bool       // an element's event handler: onClick={…}
+	unfit    bool       // a component's attribute whose read of states was reported (bindArg)
+	bind     *stateBind // an expression reading states, lowered (state.go)
+	stmts    bool       // an event's statements, not an expression: onClick={open = !open; Save()}
+	write    *stateBind // those statements as a chain of commands, lowered (writes.go)
+	push     *stateBind // an event's call of a method of the markup's receiver, as a push (eventcalls.go)
+	fireWait bool       // an event of a client component's markup, waiting for its frames to be bound (clienteffects.go)
+	emods    *eventMods // an event's or bind:value's modifiers: onInput.debounce.300ms (modifiers.go)
+	parts    []attrPart // kind 'p': a template's text with holes, href="/o/{o.ID}"
+	model    bool       // model={Form.Email} on a field (forms.go), its modifiers in mods
+	mods     string
+	idStr    bool     // for={Form.Email} on a component's string field: the control's id
+	ref      bool     // a field reference, lowered to ui.For or ui.ModelID: for={Form.Email}
+	scope    *jsxAttr // the <fieldset for={…}> a field reference is relative to: model={Street} (forms.go)
+	of       bool     // form={Form} on a control outside its form: the form's element id
+	some     string   // a T given to an Option[T] prop: the vuka import's name, to wrap it in Some (wrapSome)
+	mfn      bool     // a component's attribute set to a markup func literal (markupfn.go)
+	omit     bool     // written name?={v}: left out when v is zero (omitzero.go)
+	pass     bool     // written attr:name: the attribute name, whatever the name means to the compiler (omitzero.go)
 }
 
 // attrPart is a piece of an attribute's text: text, or a hole's expression.

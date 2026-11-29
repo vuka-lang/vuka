@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"strconv"
 	"strings"
 )
 
@@ -49,32 +50,74 @@ func isStmts(src []byte) bool {
 		return false
 	}
 	for _, st := range body {
-		switch st.(type) {
+		switch st := st.(type) {
 		case *ast.AssignStmt, *ast.IncDecStmt:
 			return true
+		case *ast.ExprStmt:
+			if removes(st.X) {
+				return true
+			}
 		}
+	}
+	return false
+}
+
+// removes reports whether x is a removal a client component's statements
+// make an effect of: ui.Drop(r), delete(m, k).
+func removes(x ast.Expr) bool {
+	call, ok := x.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	switch fn := ast.Unparen(call.Fun).(type) {
+	case *ast.Ident:
+		return fn.Name == "delete"
+	case *ast.SelectorExpr:
+		return fn.Sel.Name == "Drop"
 	}
 	return false
 }
 
 // writeStep is one statement of a write: how it extends the chain.
 type writeStep struct {
-	op       string // "Set", "Toggle", "Inc", "Dec", "Push"
+	op       string // "Set", "Toggle", "Inc", "Dec", "Push", "Effect"
 	lhs, rhs ast.Expr
 	call     *ast.CallExpr
-	void     bool // a Push's call returns nothing (else an error)
+	void     bool       // a Push's call returns nothing (else an error)
+	fx       *effect    // an Effect's ui.Effect (clienteffects.go)
+	push     []jsxPiece // a Push's lowering in a client component: .Push(fn, args…)
 }
 
 // writeSteps reads statements as a chain's steps, or reports why one can't
 // be: msg with the statement's offset. inAttr is whether they are an on…
-// attribute's (calls are pushes there).
-func (e *engine) writeSteps(f *fileState, stmts []ast.Stmt, inAttr bool) ([]writeStep, *bindError) {
+// attribute's (calls are pushes there); cx the client component they are
+// in, whose props they write as effects.
+func (e *engine) writeSteps(f *fileState, stmts []ast.Stmt, inAttr bool, cx *clientCx) ([]writeStep, *bindError) {
 	var out []writeStep
 	fail := func(n ast.Node, format string, args ...any) ([]writeStep, *bindError) {
 		return nil, &bindError{f.orig(n.Pos()), sprintf(format, args...), ""}
 	}
 	text := func(n ast.Node) string { return string(f.src[f.orig(n.Pos()):f.orig(n.End())]) }
 	for _, st := range stmts {
+		if cx != nil {
+			isState := false
+			switch st := st.(type) {
+			case *ast.AssignStmt:
+				_, isState = stateOf(e.info.TypeOf(st.Lhs[0]))
+			case *ast.IncDecStmt:
+				_, isState = stateOf(e.info.TypeOf(st.X))
+			}
+			if !isState {
+				step, ok, err := e.effectStep(f, cx, st)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					out = append(out, step)
+					continue
+				}
+			}
+		}
 		switch st := st.(type) {
 		case *ast.AssignStmt:
 			if len(st.Lhs) != 1 || len(st.Rhs) != 1 {
@@ -144,9 +187,25 @@ func (e *engine) writeSteps(f *fileState, stmts []ast.Stmt, inAttr bool) ([]writ
 			if !void && !types.Identical(tv.Type, types.Universe.Lookup("error").Type()) {
 				return fail(call, "%s returns %s: a call in an on… attribute is a handler, returning nothing or an error", text(call), e.display(tv.Type))
 			}
-			out = append(out, writeStep{op: "Push", call: call, void: void})
+			step := writeStep{op: "Push", call: call, void: void}
+			if cx != nil {
+				ps, err := e.pushPieces(f, cx, call)
+				if err != nil {
+					return nil, err
+				}
+				if ps == nil && e.readsLocal(call, cx.env) {
+					return nil, &bindError{f.orig(call.Pos()), sprintf("%s reads the loop's values: a handler inside a client component's for is rendered once, into the mount, and reads a row when the event fires only as a server function's or an action prop's arguments", text(call)), "E0373"}
+				}
+				step.push = ps
+			}
+			out = append(out, step)
 		default:
 			return fail(st, "%s isn't a write: an on… attribute's statements are writes of states and calls", text(st))
+		}
+	}
+	if cx != nil {
+		if err := e.checkEffects(f, out); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil
@@ -154,7 +213,7 @@ func (e *engine) writeSteps(f *fileState, stmts []ast.Stmt, inAttr bool) ([]writ
 
 // chain writes steps as one chain of commands, from start (the target's JS),
 // naming the gen package at gp only for a step calling it.
-func (e *engine) chain(f *fileState, q, gp string, steps []writeStep) *stateBind {
+func (e *engine) chain(f *fileState, q, gp string, steps []writeStep, src string) *stateBind {
 	b := &stateBind{}
 	bd := &binder{e: e, f: f, b: b}
 	pieces := []jsxPiece{{text: q + "JS", keep: span{-1, -1}}}
@@ -164,13 +223,24 @@ func (e *engine) chain(f *fileState, q, gp string, steps []writeStep) *stateBind
 	}
 	gen := func(s string) jsxPiece { return jsxPiece{text: s, keep: span{-1, -1}} }
 	keep := func(x ast.Node) jsxPiece { return jsxPiece{keep: span{f.orig(x.Pos()), f.orig(x.End())}} }
+	var fx []string
 	for _, s := range steps {
+		if s.op == "Push" && len(fx) > 0 {
+			wrap(f.genQual(gp)+"Effects(", gen(", "+strconv.Quote(src)+", "+strings.Join(fx, ", ")+")"))
+			fx = nil
+		}
 		switch s.op {
+		case "Effect":
+			fx = append(fx, s.fx.src)
 		case "Set":
 			pieces = append(pieces, gen(".Set("), keep(s.lhs), gen(", "), keep(s.rhs), gen(")"))
 		case "Toggle", "Inc", "Dec":
 			wrap(f.genQual(gp)+s.op+"(", gen(", "), keep(s.lhs), gen(")"))
 		case "Push":
+			if s.push != nil {
+				pieces = append(pieces, s.push...)
+				continue
+			}
 			pieces = append(pieces, gen(".Push("))
 			switch {
 			case len(s.call.Args) == 0 && !isConversion(e, s.call):
@@ -225,6 +295,7 @@ func (e *engine) statesTarget() bool {
 func (e *engine) lowerAttrWrites(f *fileState) []span {
 	var spans []span
 	for _, t := range f.jsx {
+		wait := e.clientWaits(f, t)
 		walkNodes([]jsxNode{t.root}, func(n jsxNode) {
 			el, ok := n.(*jsxElem)
 			if !ok {
@@ -251,18 +322,29 @@ func (e *engine) lowerAttrWrites(f *fileState) []span {
 					}
 				}
 				stmts := e.stmtsIn(f, a.expr)
-				if len(stmts) == 0 || e.waitTypes(f, stmts) {
+				if len(stmts) == 0 || e.waitTypes(f, stmts) || wait {
 					continue
 				}
-				steps, err := e.writeSteps(f, stmts, true)
+				cx := e.clientEvent(f, a)
+				src := ""
+				if cx != nil {
+					src = cx.src(f)
+				}
+				steps, err := e.writeSteps(f, stmts, true, cx)
 				if err != nil {
 					if err.off >= 0 {
 						f.writeDone[a.expr.start] = true
-						e.errs.add(err.codeOr("E0150"), f.at(err.off), "%s", err.msg)
+						d := e.errs.add(err.codeOr("E0150"), f.at(err.off), "%s", err.msg)
+						if err.code == "E0392" {
+							d.help("%s", effectHelp)
+						}
 					}
 					continue
 				}
 				pkg := stepsPackage(e, steps)
+				if pkg == nil && cx != nil {
+					pkg = f.target.pkg
+				}
 				if k, payload := actionType(f, prop); k == "ActionOf" {
 					f.writeDone[a.expr.start] = true
 					e.errs.add("E0193", f.at(a.off), "<%s>'s %s is %s, a handler taking %s: the statements of %s={…} are browser commands, which it can't hold", el.tag, exportName(a.name), e.actionDisplay(f, prop), article(e.display(payload)), a.name).
@@ -281,7 +363,7 @@ func (e *engine) lowerAttrWrites(f *fileState) []span {
 						help("write the state first, then call the method: %s.optimistic={liked = !liked; Like(id)}", a.name)
 					continue
 				}
-				a.write = e.chain(f, e.statePkg(f, pkg), stateGenPath(pkg), steps)
+				a.write = e.chain(f, e.statePkg(f, pkg), stateGenPath(pkg), steps, src)
 				a.write.start, a.write.end = a.expr.start, a.expr.end
 				f.dropEdits(a.expr, a.write.pieces)
 				e.progress = true
@@ -296,6 +378,9 @@ func (e *engine) lowerAttrWrites(f *fileState) []span {
 func predicts(steps []writeStep) bool {
 	wrote := false
 	for _, s := range steps {
+		if s.op == "Effect" {
+			return true // a prop's write is a prediction already
+		}
 		if s.op == "Push" {
 			if wrote {
 				return true
@@ -332,7 +417,7 @@ func (e *engine) waitTypes(f *fileState, stmts []ast.Stmt) bool {
 // stepsPackage is the package of the states steps write.
 func stepsPackage(e *engine, steps []writeStep) *types.Package {
 	for _, s := range steps {
-		if s.lhs != nil {
+		if s.lhs != nil && s.op != "Effect" {
 			if n, ok := types.Unalias(e.info.TypeOf(s.lhs)).(*types.Named); ok {
 				return n.Obj().Pkg()
 			}
@@ -396,6 +481,9 @@ func (e *engine) lowerMethodWrites(f *fileState, attrs []span) {
 			return true
 		}
 		off := f.orig(st.Pos())
+		if f.orig(st.End()) <= off {
+			return true // generated: a client mount's copy of a frame's handler, waiting to be lowered
+		}
 		if _, d := derivedOf(e.info.TypeOf(lhs)); d && !inAttr(off) && !f.writeDone[off] {
 			f.writeDone[off] = true
 			e.errs.add("E0177", f.at(f.orig(lhs.Pos())), "%s", derivedWrite(string(f.src[f.orig(lhs.Pos()):f.orig(lhs.End())]))).
@@ -420,7 +508,7 @@ func (e *engine) lowerMethodWrites(f *fileState, attrs []span) {
 				string(f.src[f.orig(lhs.Pos()):f.orig(lhs.End())]), where, string(f.src[off:f.orig(st.End())]))
 			return false
 		}
-		steps, err := e.writeSteps(f, []ast.Stmt{st}, false)
+		steps, err := e.writeSteps(f, []ast.Stmt{st}, false, nil)
 		if err != nil {
 			if err.off >= 0 {
 				e.errs.add(err.codeOr("E0150"), f.at(err.off), "%s", err.msg)
@@ -446,7 +534,7 @@ func (e *engine) lowerMethodWrites(f *fileState, attrs []span) {
 		case "Dec":
 			pieces = []jsxPiece{gen(qual + "SrvSet("), keepLHS(s), gen(", "), keepLHS(s), gen(".Get()-1)")}
 		default:
-			pieces = append([]jsxPiece{gen(recv + ".PushJS(")}, e.chain(f, e.statePkg(f, pkg), stateGenPath(pkg), steps).pieces...)
+			pieces = append([]jsxPiece{gen(recv + ".PushJS(")}, e.chain(f, e.statePkg(f, pkg), stateGenPath(pkg), steps, "").pieces...)
 			pieces = append(pieces, gen(")"))
 		}
 		e.recordStateWrite(f, steps[0].lhs, st)
@@ -527,7 +615,7 @@ func pendingWrites(f *fileState, t *jsxTree) bool {
 	walkNodes([]jsxNode{t.root}, func(n jsxNode) {
 		if el, ok := n.(*jsxElem); ok {
 			for _, a := range el.attrs {
-				if a.stmts && a.write == nil && !f.writeDone[a.expr.start] {
+				if a.stmts && a.write == nil && !f.writeDone[a.expr.start] || a.fireWait && a.push == nil && a.bind == nil {
 					pending = true
 				}
 			}

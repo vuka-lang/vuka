@@ -175,6 +175,111 @@ A GET is refused (405): a server function changes things, so it is never a
 read. No streaming, no generics, no return of arbitrary JSON beyond a push
 result's kinds — minimal on purpose; each extension needs a use case here.
 
+### 4.2 Effects are assignments (step 6)
+
+**Spelling.** In a client component's `on…` statements, a write of a prop
+is the next push's optimistic effect; the compiler derives its path, so
+the human writes the change, not its address:
+
+```
+for _, l := range Lines {
+  <li key={l.ID}>
+    <button onClick={l.Done = true; Complete(ctx, l.ID)}>done</button>
+    <button onClick={l.Qty++; Bump(ctx, l.ID, 1)}>+</button>
+    <button onClick={ui.Drop(l); Remove(ctx, l.ID)}>x</button>
+  </li>
+}
+<button onClick={Count += 1; Like(ctx)}>♥</button>
+```
+
+lowers to `uigen.Effects(ui.JS, "orders.vuka.html:31",
+ui.Prop("Lines", ui.Item("id", uigen.Fire(…)), "done").Set(true)).Push(Complete,
+uigen.Fire(…))` — ui.Prop chains, the key and the fields named as the
+program names them (JSON names, the `lk` key path; `ui.ItemAt` for a
+nested key, `key={t.Meta.ID}`), so the effect on the wire is §12's,
+`["set", ["Lines", {"k": "id", "v": 7}, "done"], true]`. The left side's
+type decides: a `ui.State` is written in the browser as today; an
+exported field of the `@ui.Client` receiver, or a field of a keyed `for`
+frame's value over one (nested frames compose, one item step each), is an
+effect; a write through a `for` over a state, and anything else, is E0150
+as today. `func() { … }` keeps its meaning: server code. A push in the
+statements is a server function's call or an `ActionOf` prop's,
+`OnComplete(l.ID)`.
+
+**Forms.** `x = v` is `set`; `x = !x` `toggle`; `x++`, `x--`, `x += n`,
+`x -= n` `add`; `L = append(L, v)` `append`; `L = append([]T{v}, L...)`
+`prepend`; `ui.Drop(r)` and `delete(M, "k")` `remove` (`ui.Drop` is a
+no-op generic marker; `slices.DeleteFunc` is refused, pointing at it —
+matching it would be fragile, and the lowering would leave its import
+unused). Relative syntax lowers to relative ops, so a pending effect
+replays over the server's newer props; a value reading the place it
+writes otherwise is refused. A value is a constant, an element read
+(`this.value`), a struct literal (the object its JSON is, unset fields at
+their zero, `omitempty` ones left out), or a program expression, resolved
+when the event fires and frozen.
+
+**The fire-time operand.** A handler inside a frame is the mount's,
+`["k", m]`, rendered once — a row the browser renders, or appends, has no
+server render of its own. So what it reads of a row is
+`uigen.Fire(expr)`, `{"$x": expr}` in the chain, which live.js evaluates
+when the event fires in the scope of the item the element is in: each
+`for` frame around it, outermost first, its row found by `data-vk-key` in
+the list as the pending layer shows it (what the visitor clicked on). The
+same operand is a push's argument (`Complete(ctx, l.ID)`), an item step's
+value and an effect's value; a push argument reading props is read so too,
+so the push sends what the effects were computed from. A hand-written
+chain in a frame takes it where it passes a loop value as an argument of
+type `any` — `Push`'s arguments, `ui.Item`'s value, `Set` — and is E0373
+where it reads one otherwise (a closure). An operand with nothing to read
+(the program not loaded yet, the row gone) refuses the push. This lifts
+§10's refusal of handlers reading the loop's values.
+
+**Sequencing.** Statements run in order; effects attach to the next push,
+in a step that leaves the chain's state writes as they are
+(`["optimistic", {"fx": […], "states": false}]`, not `Optimistic()`), so
+`open = false; l.Done = true; Complete(ctx, l.ID)` closes `open` for good
+and predicts `done`. `.optimistic` keeps its meaning for state writes.
+
+**E0392** refuses what can't be sound: an effect with no push after it (a
+prop is the server's, a prediction needs an answer; make it a `ui.State`
+to change it in the browser alone), an item reached by its index (key the
+range), a computed key, a write of the key or of the item whole, a value
+reading the place it writes, an operator other than `= ++ -- += -=`, an
+append without its key (below), and a `ui.Prop` path naming nothing.
+
+**Appends into a keyed range.** An optimistically appended row needs its
+key before the server gives one: two pending rows with key 0 collide in
+the range, and a click on either would push id 0. Of the three ways out —
+client-made temporary keys, pending rows inert until confirmed, refusing
+the append — temporary keys are unsound unless the server takes the
+client's key (a temporary id the server never heard of, sent by the
+row's own handlers, names nothing), and inert rows can't be mapped to the
+row the server confirms, whose key differs, so a click queued on one goes
+nowhere. What is sound is the case where the browser already knows the
+key the server will use: so an append into a list a keyed range shows must
+set the item's key field, and the push after it must send the same
+expression (`Tags = append(Tags, Tag{Name: this.value}); AddTag(ctx,
+this.value)`) — a natural key the server keeps. Anything else is E0392,
+pointing at the server's answer; an append into a list no keyed range
+shows is free.
+
+**`ui.Prop` stays** the spelling for explicit chains and for
+`ui.JS.On(ui.Ref(…)).Optimistic(…)` on another client component. Its
+constant paths are checked against the props of the component it changes
+— the one around the element, or the client component tag the ref names —
+by JSON names with a did-you-mean (`"ID"` for `json:"id"` is a compile
+error, no longer a silent no-op), and its op against the value reached.
+
+**Verification.** In development (`data-vk-dev`) and under the dev
+verifier, on an acked socket push the runtime compares, on each path its
+effects wrote, what they made of the confirmed props before the patch with
+the props the patch brought, and warns once per difference with the
+attribute's place, which the effect step carries in development only:
+`the effect at orders.vuka.html:31 predicted Lines[id=7].done = true; the
+server rendered false` — the handler doesn't do what the effect claims.
+HTTP pushes bring no props and aren't checked. The server never treats
+effects as authority.
+
 ## 5. Mechanics
 
 - **Compiler.** The template already parses into the render tree with
@@ -243,6 +348,8 @@ the simple cases stop paying an island's toolchain.
    across reconnect, the server's answer winning.
 5. **Server functions.** `@ui.Server`: the typed stub, form-encoded, as
    §4.1 specifies.
+6. **Effects are assignments.** §4.2: the fire-time operand, assignment
+   lowering, E0392, the `ui.Prop` path check, key paths, the dev check.
 
 Each step lands behind nothing: a component without `@ui.Client` compiles
 exactly as today.
@@ -408,15 +515,17 @@ runs both over the same cases):
 ```
 
 A path step is a string (an object's key: a prop's or a field's JSON
-name), a number (a list's index) or `{"k": field, "v": value}` (the first
-item of a list whose field is value, compared as JSON). A path reaching
+name), a number (a list's index) or `{"k": key, "v": value}` (the first
+item of a list whose key is value, compared as JSON; the key a field's JSON
+name, or a list of them — the `lk` key path, `ui.ItemAt`). A path reaching
 nothing, or a value of another kind than the op takes, changes nothing; a
 missing leaf reads its zero (`add` from 0, `toggle` from false, `append`
 to an empty list). Arbitrary code was the alternative and was refused: a
 declarative set can be validated and replayed on the server, travels over
 the socket, and keeps the strict-CSP property of the program. Go spells
-them `ui.Prop("Rows", ui.Item("ID", r.ID), "Done").Set(true)`, `.Add(n)`,
-`.Toggle()`, `.Append(x)`, `.Prepend(x)`, `.Remove()`.
+them `ui.Prop("Rows", ui.Item("id", r.ID), "done").Set(true)`, `.Add(n)`,
+`.Toggle()`, `.Append(x)`, `.Prepend(x)`, `.Remove()`; the compiler writes
+them from assignments (§4.2), and checks a hand-written one's path.
 
 `ui.JS.Optimistic(effects…)` is the existing `Optimistic()` step (state
 writes as predictions) given effects: the chain step

@@ -275,6 +275,7 @@ func (e *engine) run() {
 	if len(*e.errs) == 0 && e.info != nil {
 		e.checkEventCalls()
 		e.checkServerCalls()
+		e.checkPropPaths()
 		e.checkMarkupFuncs()
 	}
 	if len(*e.errs) == 0 && e.info != nil {

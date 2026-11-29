@@ -430,7 +430,6 @@ func (c Commands) Set(s AnyState, v any) Commands {
 	return c.add("set " + s.anyState() + " " + fmt.Sprint(v))
 }
 func (c Commands) Push(h any, args ...any) Commands { return c.add("push") }
-func (c Commands) Optimistic() Commands             { return c.add("optimistic") }
 func (c Commands) Then(o Commands) Commands {
 	return Commands{append(c.ops[:len(c.ops):len(c.ops)], o.ops...)}
 }

@@ -244,6 +244,7 @@ func (e *engine) lowerServerAttr(f *fileState, el *jsxElem, a *jsxAttr) bool {
 	sig := fn.Type().(*types.Signature)
 	q := f.target.q
 	pieces := []jsxPiece{gen(q + "JS.Push("), keep(call.Fun)}
+	cx := e.clientEvent(f, a)
 	for _, arg := range e.pushedArgs(sig, call) {
 		pieces = append(pieces, gen(", "))
 		if read, attr, ok := elementRead(e, arg); ok {
@@ -253,6 +254,16 @@ func (e *engine) lowerServerAttr(f *fileState, el *jsxElem, a *jsxAttr) bool {
 				read += "()"
 			}
 			pieces = append(pieces, gen(q+"This."+read))
+			continue
+		}
+		j, ok, err := e.fireArg(f, cx, arg)
+		if err != nil {
+			a.fireWait = false
+			e.errs.add(err.codeOr("E0373"), f.at(err.off), "%s", err.msg).help("%s", clientLadder)
+			return true
+		}
+		if ok {
+			pieces = append(pieces, gen(j))
 			continue
 		}
 		pieces = append(pieces, keep(arg))

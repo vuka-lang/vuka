@@ -65,12 +65,13 @@ type clientComp struct {
 	// frames (clientframe.go)
 	frames   []*clientFrame
 	byBlock  map[*jsxBlock]*clientFrame
-	itemKeys map[*jsxAttr]bool   // the key of each for's item
-	listKeys map[string][]string // the keyed list props: their items' key field paths (lk); nil for a prop keyed two ways
-	holes    []string            // each hole's expression, by its ClientHole id
-	tpls     []clientTpl         // the frames' templates, as the last write captured them
-	ks       []string            // the Go of each value the mount renders on the server
-	written  string              // tplKey of what the trailer was made with
+	itemKeys map[*jsxAttr]bool       // the key of each for's item
+	listKeys map[string][]string     // the keyed list props: their items' key field paths (lk); nil for a prop keyed two ways
+	holes    []string                // each hole's expression, by its ClientHole id
+	tpls     []clientTpl             // the frames' templates, as the last write captured them
+	ks       []string                // the Go of each value the mount renders on the server
+	written  string                  // tplKey of what the trailer was made with
+	events   map[*jsxAttr]*clientEnv // the markup's event attributes, each with the frames around it (clienteffects.go)
 }
 
 // clientInput is a prop (by its JSON key) or a state (by name) the program
@@ -281,6 +282,9 @@ const clientLadder = "register a helper (ui.RegisterHelper), move it behind a pr
 // clientElemAttr binds an element's attribute as a spot when its value
 // may be one, and refuses a read of the program's inputs where it can't.
 func (e *engine) clientElemAttr(f *fileState, c *clientComp, a *jsxAttr, bind func()) {
+	if a.event || a.stmts {
+		c.event(a, nil)
+	}
 	switch {
 	case a.event || a.stmts || a.name == "key" || a.ref || a.model || a.name == "bind:value":
 		return

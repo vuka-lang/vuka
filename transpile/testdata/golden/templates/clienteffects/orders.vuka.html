@@ -1,0 +1,111 @@
+<script lang="go">
+package main
+
+import (
+	"context"
+
+	ui "vukatest.local/stateui"
+)
+
+// Line is an order's line.
+type Line struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	Qty  int    `json:"qty"`
+	Done bool   `json:"done"`
+}
+
+// Meta is a task's identity.
+type Meta struct {
+	ID int `json:"id"`
+}
+
+// Task is keyed by a nested field.
+type Task struct {
+	Meta Meta `json:"meta"`
+	Done bool `json:"done"`
+}
+
+// Tag is keyed by its name, which the browser knows before the server.
+type Tag struct {
+	Name string `json:"name"`
+	Uses int    `json:"uses,omitempty"`
+}
+
+// Group holds lines.
+type Group struct {
+	ID    int    `json:"id"`
+	Lines []Line `json:"lines"`
+}
+
+@ui.Server
+func Complete(ctx context.Context, id int) error { return nil }
+
+@ui.Server
+func Bump(ctx context.Context, id int, by int) error { return nil }
+
+@ui.Server
+func Like(ctx context.Context) error { return nil }
+
+@ui.Server
+func Rename(ctx context.Context, id int, name string) error { return nil }
+
+@ui.Server
+func AddTag(ctx context.Context, name string) error { return nil }
+
+@ui.Server
+func Remove(ctx context.Context, id int) error { return nil }
+
+@ui.Server
+func Flip(ctx context.Context, group int, id int) error { return nil }
+
+// Orders writes its props in its events: each write is the next push's
+// optimistic effect.
+@ui.Client
+type Orders struct {
+	Lines  []Line
+	Tasks  []Task
+	Groups []Group
+	Tags   []Tag
+	Count  int
+	Step   int
+	Title  string
+	Open   bool
+	open   ui.State[bool]
+}
+</script>
+
+<section>
+  <h2>{Title} {Count}</h2>
+  <button onClick={Count += 1; Like(ctx)}>like</button>
+  <button onClick={Count -= Step; Like(ctx)}>unlike</button>
+  <button onClick={Open = !Open; open = false; Like(ctx)}>flip</button>
+  <input onChange={Title = this.value; Rename(ctx, 0, this.value)} />
+  <ul>
+    for _, l := range Lines {
+      <li key={l.ID}>
+        {l.Name}
+        <button onClick={l.Done = true; Complete(ctx, l.ID)}>done</button>
+        <button onClick={l.Qty++; Bump(ctx, l.ID, 1)}>+</button>
+        <button onClick={l.Done = !l.Done; l.Name = Title; Complete(ctx, l.ID)}>toggle</button>
+        <button onClick={ui.Drop(l); Remove(ctx, l.ID)}>x</button>
+        <button onClick={Remove(ctx, l.ID)}>plain</button>
+        <button onClick={ui.JS.Optimistic(ui.Prop("Lines", ui.Item("id", l.ID), "done").Set(true)).Push(Complete, l.ID)}>by hand</button>
+      </li>
+    }
+  </ul>
+  for _, t := range Tasks {
+    <p key={t.Meta.ID}><button onClick={t.Done = true; Complete(ctx, t.Meta.ID)}>t</button></p>
+  }
+  for _, g := range Groups {
+    <div key={g.ID}>
+      for _, l := range g.Lines {
+        <b key={l.ID}><button onClick={l.Done = !l.Done; Flip(ctx, g.ID, l.ID)}>f</button></b>
+      }
+    </div>
+  }
+  for _, t := range Tags {
+    <i key={t.Name}>{t.Name}</i>
+  }
+  <input onChange={Tags = append(Tags, Tag{Name: this.value}); AddTag(ctx, this.value)} />
+</section>

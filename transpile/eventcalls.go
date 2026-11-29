@@ -77,16 +77,30 @@ func argType(c *jsxComp, a *jsxAttr) types.Type {
 // lowerEventCalls lowers each event's call of a method of the markup's
 // receiver in t, its components resolved, to a push.
 func (e *engine) lowerEventCalls(f *fileState, t *jsxTree) {
-	if f.html == nil || !f.target.has("RegisterPush") || !f.target.has("This") {
+	if f.html == nil || !f.target.has("This") || !f.target.has("RegisterPush") && !f.target.has("RegisterServer") {
 		return
 	}
+	pushes := f.target.has("RegisterPush")
+	wait := e.clientWaits(f, t)
 	walkNodes([]jsxNode{t.root}, func(n jsxNode) {
 		el, ok := n.(*jsxElem)
 		if !ok {
 			return
 		}
 		for _, a := range el.attrs {
-			if a.push != nil || e.lowerServerAttr(f, el, a) || !e.eventCallAttr(f, el, a) {
+			if a.push != nil {
+				continue
+			}
+			if el.comp == nil && a.kind == 'e' && a.event && !a.stmts {
+				if wait {
+					a.fireWait = true // its frames' locals are known once the markup is bound
+					continue
+				}
+				if a.fireWait {
+					defer e.fireRest(f, a)
+				}
+			}
+			if e.lowerServerAttr(f, el, a) || !pushes || !e.eventCallAttr(f, el, a) {
 				continue
 			}
 			if p, ok := e.actionPush(f, a); ok {
