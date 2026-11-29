@@ -10,6 +10,7 @@ import (
 	"go/printer"
 	"go/scanner"
 	"go/token"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,6 +42,8 @@ const (
 	firewallFacade       = "vukafw_facade.go"
 	firewallCore         = "vukafw_"
 	firewallSlot         = 20
+	firewallModelFloor   = 2
+	ormScanners          = "orm_scanners_gen.go" // ormgen.OutName
 )
 
 func firewallOn() bool { return os.Getenv(firewallEnv) == "1" }
@@ -60,7 +63,8 @@ var (
 )
 
 // firewall rewrites overlay so that each module package imported by at least
-// VUKA_FIREWALL_IMPORTERS (8) of pkgs builds behind a facade. It returns the
+// VUKA_FIREWALL_IMPORTERS (8) of pkgs builds behind a facade, and each model
+// package (fwModel) imported by at least firewallModelFloor. It returns the
 // new overlay and the import paths it put behind one.
 func firewall(root, modPath, tmp, files, overlay string, pkgs []*load.Package) (string, []string, error) {
 	min := 8
@@ -84,7 +88,8 @@ func firewall(root, modPath, tmp, files, overlay string, pkgs []*load.Package) (
 	fwMu.Lock()
 	defer fwMu.Unlock()
 	for _, p := range pkgs {
-		if p.Name == "main" || importers[p.ImportPath] < min {
+		n := importers[p.ImportPath]
+		if p.Name == "main" || n < min && (n < firewallModelFloor || !fwModel(ov, p.BuildDir())) {
 			continue
 		}
 		dir := p.BuildDir()
@@ -132,6 +137,25 @@ func firewall(root, modPath, tmp, files, overlay string, pkgs []*load.Package) (
 		overlay = filepath.Join(tmp, "overlay.json")
 	}
 	return overlay, walled, os.WriteFile(overlay, data, 0o644)
+}
+
+// fwModel says whether the package in dir holds orm models: ormgen wrote
+// its scanners there.
+func fwModel(ov map[string]string, dir string) bool {
+	file := filepath.Join(dir, ormScanners)
+	if r, ok := ov[file]; ok {
+		if file = r; r == "" {
+			return false
+		}
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, len(ormgenOutput))
+	_, err = io.ReadFull(f, head)
+	return err == nil && bytes.Equal(head, ormgenOutput)
 }
 
 func readOverlaid(ov map[string]string, file string) ([]byte, error) {

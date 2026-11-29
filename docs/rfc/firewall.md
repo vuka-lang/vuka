@@ -299,7 +299,8 @@ overlay and devstatics (`cmd/vuka/firewall.go`):
 
 - **Which packages:** module packages other than main imported by at least
   8 module packages (`VUKA_FIREWALL_IMPORTERS`), from the import graph
-  discovery already has. A package with cgo, assembly or `go:embed`, or with
+  discovery already has, and model packages imported by at least 2
+  (§8.7). A package with cgo, assembly or `go:embed`, or with
   an exported variable whose type the facade can't tell (§8.6), is left as
   it is; `VUKA_WATCH_TRACE` says which and why (`firewall: left <pkg>: …`).
 - **Facade:** every Go file of the package is deleted in the overlay and
@@ -467,3 +468,64 @@ Behind its facade the entity edit costs what the component edit does —
 the package, its core and the link. Before this change the same edit
 measured 2.60 s off and 2.68 s on; the entity packages were left out then,
 whatever the threshold.
+
+### 8.7 Model packages: walled from two importers
+
+The importer threshold stands in for "a body edit here recompiles a lot",
+and on the 216-package app it misses a package that is: `workflowdb`, 7
+importers, its one handwritten method's edit 3.0 s on at the default
+threshold. Lowering the threshold to 7 for everyone walls it, and with it
+small ordinary packages whose edits recompile little, each paying the
+facade's forwards and its relayout for nothing.
+
+Model packages are the shape the firewall is for whatever their count:
+their importers compile against generated types, fields and queries that a
+body edit (an `Indexes()`, a `Validate`) never changes, and a per-domain
+entity package is imported by the domain's handlers, pages and services,
+each a fat package to recompile. So with `VUKA_FIREWALL=1` a package is
+walled when its importers reach the threshold, or when it holds orm models
+and has at least 2 importers. The hard skips (cgo, assembly, `go:embed`,
+an exported variable of a type it can't tell) still apply.
+
+The signal is the file the orm's generator writes into every package with
+models, `orm_scanners_gen.go`, starting with ormgen's header: the
+package's build directory (or the overlay entry standing for that file) is
+opened and its first line compared, before `ImportDir`, for packages under
+the threshold only. No second parse: `<M>Columns`/`<M>Queries` would need
+the package's files read and parsed, and an `orm.Model[T]` embedding the
+same, for every package under the threshold; the generator's file is one
+`open` and 41 bytes, and present exactly when those are. A package whose
+models are all in `_test.go` files gets `orm_scanners_gen_test.go` instead
+and isn't walled, which is right: its importers don't see them.
+
+The floor is 2. Off, a body edit compiles the package and its direct
+importers (their export data doesn't change, so the cascade stops there);
+on, the core and the facade. With no importer there is nothing to save,
+and with one the saving is that one compile less the facade's, against
+what the wall costs every rebuild: a layout pass over the package's files,
+an extra package to compile on each API edit, and a relayout when a
+declaration outgrows its slot. From two importers the saving is at least
+one handler- or page-sized compile per save, which the layout work doesn't
+approach.
+
+Tests: TestFirewallModels, at the default threshold, over a module of an
+ormgen-shaped `posts` (3 importers), `orders` (1), an ordinary `users` (3)
+and `comments` (3, its scanners file deleted in the overlay): only `posts`
+goes behind a facade.
+
+`TestWatchBench`, the 216-package app, at the default threshold (8), off
+and on back to back on one build cache, as in §8.6:
+
+Go compile + link, two saves each, two off/on pairs (the machine was
+busier than for §8.6, load average about 4.5, so every figure runs 15–20 %
+over that table's):
+
+| Save | Off | On (8, model rule) |
+|---|---|---|
+| component body (87 importers) | 21.82 s, 19.24 s · 16.40 s, 17.46 s | 2.29 s, 2.17 s · 2.33 s, 2.31 s |
+| entity body (`workflowdb`, 7 importers) | 3.38 s, 3.37 s · 3.52 s, 3.75 s | 2.11 s, 2.48 s · 2.18 s, 2.15 s |
+
+At the default threshold the entity edit now costs what the component
+edit does, as it did in §8.6 only with the threshold lowered to 7; the
+component win is unchanged. The trace walls 11 of the per-domain entity
+packages, `workflowdb` among them; what it leaves out is what §8.6 names.
