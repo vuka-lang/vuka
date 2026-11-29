@@ -36,7 +36,8 @@ func (b *Badge) Render(ctx context.Context, w io.Writer) error { return b.View()
 //line badge.vuka.html:7
 var _ ui.Client
 
-var vukaClientBadge = uigen.ClientProgram(`{"v":1,"p":["Label","count","On"],"st":["shown"],"h":[],"s":[["x",["!",["st","shown"]]],["x",["p","Label"]],["x",["p","count"]],["x",["p","On"]]]}`).View(func(in *uigen.ClientInputs) ui.Node {
+var vukaClientBadge = uigen.ClientProgram(`{"v":1,"p":["Label","count","On"],"st":["shown"],"h":[],"s":[["x",["!",["st","shown"]]],["x",["p","Label"]],["x",["p","count"]],["x",["p","On"]]],"r":{"tpl":0,"h":[["m"],["x",0],["x",1],["x",2],["x",3]]}}`,
+	`<span data-vk-c={uigen.ClientMount(vukaClientBadge, b.Label, b.Count, b.On, b.shown)} hidden={uigen.ClientSpot(0, !b.shown.Get())} title={uigen.ClientSpot(1, b.Label)}>{uigen.ClientSpot(2, b.Count)} {uigen.ClientSpot(3, b.On)}</span>`).View(func(in *uigen.ClientInputs) ui.Node {
 	c := new(Badge)
 	uigen.ClientProps(in, c)
 	uigen.ClientSetState(in, "shown", &c.shown)

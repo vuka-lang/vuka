@@ -58,7 +58,7 @@ const mountsOf = (html) => [...html.matchAll(/data-vk-c="([^"]*)"/g)].map((m) =>
         await settle();
       }
       const root = p.$("main").firstElementChild, ma = mountsOf(a), mb = mountsOf(b);
-      ma.forEach((m, j) => { for (const k in mb[j].st || {}) p.window.vuka.states.write(m.st[k], mb[j].st[k].i); });
+      ma.forEach((m, j) => { if (mb[j] && m.c === mb[j].c) for (const k in mb[j].st || {}) if (m.st && m.st[k]) p.window.vuka.states.write(m.st[k], mb[j].st[k].i); });
       p.window.vuka.client.props(root, mb[0].p || {});
       const frames = p.window.vuka.client.frames(root), gf = goFrames(b);
       if (gf.length || frames) {

@@ -41,7 +41,7 @@ func (b *Board) Render(ctx context.Context, w io.Writer) error { return b.View()
 //line board.vuka.html:7
 var _ ui.Client
 
-var vukaClientBoard = uigen.ClientProgram(`{"v":1,"p":["Name","Items"],"st":["open"],"h":[],"s":[["x",["p","Name"]],["comp",{"count":["*",["len",["p","Items"]],2],"On":["st","open"]}],["comp",{"Label":["+",["p","Name"],"!"]}]]}`).View(func(in *uigen.ClientInputs) ui.Node {
+var vukaClientBoard = uigen.ClientProgram(`{"v":1,"p":["Name","Items"],"st":["open"],"h":[],"s":[["x",["p","Name"]],["comp",{"count":["*",["len",["p","Items"]],2],"On":["st","open"]}],["comp",{"Label":["+",["p","Name"],"!"]}]],"rx":"its markup holds a client component of its own"}`).View(func(in *uigen.ClientInputs) ui.Node {
 	c := new(Board)
 	uigen.ClientProps(in, c)
 	uigen.ClientSetState(in, "open", &c.open)

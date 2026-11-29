@@ -85,6 +85,23 @@ func main() {
 		links := []string{"/orders/", "https://x.test/", ""}
 		return components.BoardWith(components.Board{Orders: os, Title: name(), Link: links[r.IntN(3)]}, r.IntN(2) == 0, []int{0, 100, 5000}[r.IntN(3)])
 	}
+	// rows a rack holds: as for the board, some taken away, some added,
+	// some moved, so the browser makes rows the first case hasn't
+	slots := []components.Slot{{ID: 1, Name: "a", N: 1}, {ID: 2, Name: "b<2>", N: -3}, {ID: 7, Name: "Zoë", N: 10}, {ID: 9, Name: "", N: 0}}
+	racks := 0
+	gen["Rack"] = func() ui.Node {
+		var ss []components.Slot
+		switch racks++; {
+		case racks == 1:
+			ss = slots[:1]
+		case racks%5 == 0:
+		default:
+			for _, i := range r.Perm(len(slots))[:1+r.IntN(len(slots))] {
+				ss = append(ss, slots[i])
+			}
+		}
+		return components.RackWith(components.Rack{Rows: ss, Title: name(), Open: r.IntN(2) == 0}, r.IntN(2) == 0)
+	}
 	var out struct {
 		Helpers  string            `json:"helpers"`
 		Programs map[string]string `json:"programs"` // each mount's, by its hash
@@ -93,7 +110,7 @@ func main() {
 	out.Programs = map[string]string{}
 	_, js := ui.ClientHelpers()
 	out.Helpers = string(js)
-	for _, n := range []string{"Totals", "Cart", "Stats", "Board", "Shelf"} {
+	for _, n := range []string{"Totals", "Cart", "Stats", "Board", "Shelf", "Rack"} {
 		c := comp{Name: n}
 		for range 16 {
 			h, err := ui.String(context.Background(), gen[n]())

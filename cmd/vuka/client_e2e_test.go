@@ -46,9 +46,12 @@ func TestClientCoherence(t *testing.T) {
 	if err := runGo("build", []string{"-o", app, "."}, io.Discard, &stderr); err != nil {
 		t.Fatalf("vuka build: %v\n%s", err, stderr.Bytes())
 	}
-	out, err := exec.Command(app).Output()
+	var errb bytes.Buffer
+	cmd := exec.Command(app)
+	cmd.Stderr = &errb
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("cases: %v", err)
+		t.Fatalf("cases: %v\n%s", err, errb.Bytes())
 	}
 	cases := filepath.Join(t.TempDir(), "cases.json")
 	os.WriteFile(cases, out, 0o644)

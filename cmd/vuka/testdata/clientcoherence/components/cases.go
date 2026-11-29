@@ -23,3 +23,8 @@ func ShelfWith(s Shelf, on bool) *Shelf {
 	s.on = uigen.UseState(on)
 	return &s
 }
+
+func RackWith(r Rack, on bool) *Rack {
+	r.on = uigen.UseState(on)
+	return &r
+}

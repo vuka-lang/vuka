@@ -1,0 +1,29 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Cell is a row of Grid.
+type Cell struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// Grid places client components where the browser can't make them.
+@ui.Client
+type Grid struct {
+	Cells []Cell
+	Open  bool
+}
+</script>
+
+<section>
+  <ul>
+    for _, c := range Cells {
+      <li key={c.ID}><Pill id={c.ID}/></li>
+    }
+  </ul>
+  if Open {
+    <Pill id={1}/>
+  }
+</section>

@@ -247,7 +247,16 @@ func (w *jsxWriter) value(tp *tmpl, base string, write func()) string {
 
 // holeIn writes {label} for what write writes.
 func (w *jsxWriter) holeIn(tp *tmpl, base string, write func()) {
+	prev := w.inSlot
+	w.inSlot = 0
 	l := w.value(tp, base, write)
+	if w.inSlot > 0 {
+		if w.inLabels == nil {
+			w.inLabels = map[string]int{}
+		}
+		w.inLabels[l] = w.inSlot - 1
+	}
+	w.inSlot = prev
 	tp.b.WriteString("{")
 	tp.label(l)
 	tp.b.WriteString("}")
@@ -869,7 +878,7 @@ func (w *jsxWriter) block(n *jsxBlock) string {
 			w.keep(n.heads[0])
 			if len(n.bodies[0]) > 0 {
 				if fr := w.frameOf(n); fr != nil {
-					w.cap = &clientCap{fr, 0}
+					w.cap = &clientCap{fr: fr}
 				}
 				e := w.expr(func() { w.piece(n.bodies[0]) })
 				w.gen("\n" + name + " = append(" + name + ", ")
@@ -894,7 +903,7 @@ func (w *jsxWriter) block(n *jsxBlock) string {
 		body := func(ns []jsxNode) {
 			if len(ns) > 0 {
 				if fr != nil {
-					w.cap = &clientCap{fr, arm}
+					w.cap = &clientCap{fr: fr, arm: arm}
 				}
 				e := w.expr(func() { w.piece(ns) })
 				w.gen("\n" + name + " = ")

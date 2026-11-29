@@ -1,0 +1,37 @@
+<script lang="go">
+package main
+
+import (
+	"context"
+
+	ui "vukatest.local/stateui"
+)
+
+// Item is a row of List.
+type Item struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+@ui.Server
+func Drop(ctx context.Context, id int) error { return nil }
+
+// List holds a Tag in each keyed row, and one in an arm.
+@ui.Client
+type List struct {
+	Items []Item
+	Title string
+	Open  bool
+}
+</script>
+
+<section>
+  <ul>
+    for _, it := range Items {
+      <li key={it.ID}><Tag name={it.Name + "!"} tone="row"/><button onClick={Drop(ctx, it.ID)}>x</button></li>
+    }
+  </ul>
+  if Open {
+    <div><Tag name={Title} tone="arm"/></div>
+  }
+</section>
