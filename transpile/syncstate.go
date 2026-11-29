@@ -271,6 +271,9 @@ func (e *engine) lowerStateReads(f *fileState, attrs []span) {
 			if fn, ok := call.Fun.(*ast.SelectorExpr); ok {
 				if id, ok := fn.X.(*ast.Ident); ok && id.Obj == nil {
 					if pn, ok := e.info.Uses[id].(*types.PkgName); ok && pn.Imported().Path() == stateGenPathOf(e, f) {
+						if fn.Sel.Name == "ClientMount" {
+							return false // a client component's mount: the browser reads it (client.go)
+						}
 						e.recordUse(sh, "written in "+e.useSite(f, sel))
 						return false // uigen.SrvSet(p.q, …): the write's own lowering
 					}

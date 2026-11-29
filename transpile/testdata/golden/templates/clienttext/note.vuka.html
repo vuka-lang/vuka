@@ -1,0 +1,13 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Note shows a prop in a textarea's text: the server's.
+@ui.Client
+type Note struct{ Body string }
+</script>
+
+<form>
+  <textarea>{Body}</textarea>
+</form>

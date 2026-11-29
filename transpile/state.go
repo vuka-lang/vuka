@@ -530,6 +530,14 @@ func (e *engine) bindTree(f *fileState, t *jsxTree) bool {
 	if !f.target.has("VukaState") {
 		return true
 	}
+	if c := e.clientOf(f, t); c != nil {
+		if e.bindClient(f, t, c) && !c.failed {
+			return true
+		}
+		if !c.failed {
+			return false
+		}
+	}
 	ok := true
 	var walk func(ns []jsxNode)
 	try := func(sp span) *stateBind {

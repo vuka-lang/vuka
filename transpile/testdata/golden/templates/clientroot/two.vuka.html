@@ -1,0 +1,12 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Two renders two elements: a client component renders one.
+@ui.Client
+type Two struct{ Name string }
+</script>
+
+<p>{Name}</p>
+<p>{Name}</p>

@@ -56,12 +56,13 @@ type jsxTree struct {
 	root       *jsxElem
 	comps      []*jsxComp
 	events     []*jsxEvent
-	fallbacks  []*jsxElem // a component's own <slot:x>fallback</slot:x>
-	done       bool       // its edits are in fixed
-	fn         bool       // a markup func literal's body, from after its parameters (its result, when typed) to its }
-	typed      bool       // that literal writes its result type
-	lit        int        // where that literal's func is
-	goErr      *jsxError  // a Go statement in that body, reported once its prop is known to take markup (markupfn.go)
+	fallbacks  []*jsxElem  // a component's own <slot:x>fallback</slot:x>
+	done       bool        // its edits are in fixed
+	fn         bool        // a markup func literal's body, from after its parameters (its result, when typed) to its }
+	typed      bool        // that literal writes its result type
+	lit        int         // where that literal's func is
+	goErr      *jsxError   // a Go statement in that body, reported once its prop is known to take markup (markupfn.go)
+	client     *clientComp // the @ui.Client component it is the markup of (client.go)
 }
 
 // jsxEvent is an on… attribute with an expression on an element, whose type is

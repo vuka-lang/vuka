@@ -1,0 +1,22 @@
+<script lang="go">
+package components
+
+import "github.com/vuka-lang/ui/v2"
+
+// Stats is a measure, scaled and rounded.
+@ui.Client
+type Stats struct {
+	Mean   float64
+	Scale  float64
+	Limit  int
+	Label  string
+	Active bool
+	on     ui.State[bool]
+}
+</script>
+
+<dl class={ui.Class{"stats": true, "on": on, "active": Active}}>
+  <dt aria-hidden={!Active}>{Label}</dt>
+  <dd>{Mean} {Mean * Scale} {int(Mean)} {Mean / Scale}</dd>
+  <dd data-over={int(Mean) > Limit || on}>{Limit - int(Mean*Scale)}</dd>
+</dl>

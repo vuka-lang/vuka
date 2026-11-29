@@ -74,7 +74,8 @@ type engine struct {
 	pkg      *types.Package
 	info     *types.Info
 	typeErrs []types.Error
-	keptKeys map[string]string // @ui.Keep keys → the field kept under each (derived.go)
+	keptKeys map[string]string          // @ui.Keep keys → the field kept under each (derived.go)
+	helpers  map[string]map[string]bool // each package's ui.RegisterHelper functions, by name (client.go)
 	progress bool
 
 	graphqlDone bool         // the GraphQL registrations are written (graphql.go)

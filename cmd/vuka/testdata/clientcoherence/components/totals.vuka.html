@@ -1,0 +1,24 @@
+<script lang="go">
+package components
+
+import (
+	"example.com/app/text"
+	"github.com/vuka-lang/ui/v2"
+)
+
+// Totals is an order's total and its owner.
+@ui.Client
+type Totals struct {
+	Total int
+	Name  string
+	open  ui.State[bool]
+	extra ui.State[int]
+}
+</script>
+
+<div class="totals" title={Name + "!"} aria-expanded={open}>
+  <span>{Total * 2}</span> <span>{Total + extra}</span> <span>{-Total}</span>
+  <b hidden={!open} data-name={Name}>{Name} ({len(Name)})</b>
+  <i>{text.Initials(Name, open)}</i>
+  <button onClick={open = !open}>toggle</button>
+</div>

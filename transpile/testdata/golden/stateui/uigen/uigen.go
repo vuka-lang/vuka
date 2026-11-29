@@ -108,3 +108,17 @@ type number interface {
 
 func Inc[T number](c stateui.Commands, s stateui.State[T]) stateui.Commands { return s.GenInc(c) }
 func Dec[T number](c stateui.Commands, s stateui.State[T]) stateui.Commands { return s.GenDec(c) }
+
+// Programs are the client programs registered, as the compiler wrote them.
+var Programs []string
+
+type Program struct{ src string }
+
+func ClientProgram(src string) Program {
+	Programs = append(Programs, src)
+	return Program{src}
+}
+
+func ClientMount(p Program, vals ...any) stateui.Node { return stateui.Child("") }
+
+func ClientSpot[T any](slot int, v T) stateui.State[T] { return stateui.GenDerived(v) }

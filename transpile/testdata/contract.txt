@@ -77,6 +77,7 @@ public github.com/vuka-lang/ui/v2.Callback
 public github.com/vuka-lang/ui/v2.Changed
 public github.com/vuka-lang/ui/v2.Class
 public github.com/vuka-lang/ui/v2.Classes
+public github.com/vuka-lang/ui/v2.Client
 public github.com/vuka-lang/ui/v2.ClientOnly
 public github.com/vuka-lang/ui/v2.Commands
 public github.com/vuka-lang/ui/v2.Component
@@ -239,6 +240,9 @@ generated github.com/vuka-lang/ui/v2.LiveSchema
 generated github.com/vuka-lang/ui/v2/uigen.Assign
 generated github.com/vuka-lang/ui/v2/uigen.And
 generated github.com/vuka-lang/ui/v2/uigen.At
+generated github.com/vuka-lang/ui/v2/uigen.ClientMount
+generated github.com/vuka-lang/ui/v2/uigen.ClientProgram
+generated github.com/vuka-lang/ui/v2/uigen.ClientSpot
 generated github.com/vuka-lang/ui/v2/uigen.Dec
 generated github.com/vuka-lang/ui/v2/uigen.Derive
 generated github.com/vuka-lang/ui/v2/uigen.Derived
