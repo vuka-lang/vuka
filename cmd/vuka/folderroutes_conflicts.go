@@ -55,6 +55,15 @@ func (c *routeChecker) conflicts() {
 			}
 			ab, ba := patternWithin(pa, pb), patternWithin(pb, pa)
 			switch {
+			case ab && ba && a.dir != nil && b.dir != nil && a.dir.mount != b.dir.mount:
+				d := diag.New("E0728", "%s %s is served by two page roots: %s and %s", a.Method, a.Path, c.t.source(b.dir, b.File, b.Line), c.t.source(a.dir, a.File, a.Line)).
+					At(diag.Span{File: a.File, Line: a.Line}).WithRelated(diag.Span{File: b.File, Line: b.Line})
+				for _, m := range []*pageMount{b.dir.mount, a.dir.mount} {
+					if m != nil {
+						d.WithRelated(m.span())
+					}
+				}
+				c.res.diags = append(c.res.diags, *d.WithHelp("mount one of the roots at another path, or remove the page from one of them: no root wins by order"))
 			case ab && ba && a.dir != nil && b.dir != nil && a.dir != b.dir && (strings.Contains(a.dir.rel, "(") || strings.Contains(b.dir.rel, "(")):
 				fa, fb := relPath(c.t.pages, a.File), relPath(c.t.pages, b.File)
 				c.res.diags = append(c.res.diags, *diag.New("E0722", "pages/%s and pages/%s both serve %s %s: a route group adds nothing to the URL", fb, fa, a.Method, a.Path).

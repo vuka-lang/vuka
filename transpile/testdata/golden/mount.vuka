@@ -1,0 +1,3 @@
+// Orders mounts the orders pages into the admin area.
+//vuka:mount /admin/orders area=admin
+package orders

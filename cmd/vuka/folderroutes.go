@@ -88,6 +88,7 @@ type routeTree struct {
 	// ownsLinks: the links of the packages outside pages/ are checked
 	// against its names (the module's tree, else the first).
 	ownsLinks bool
+	mounts    []*pageMount // the marked page roots mounted into it
 }
 
 // routeTrees are the module's page trees: its pages/ directory's, and
@@ -202,6 +203,7 @@ type routeDir struct {
 	clashes    []diag.Diagnostic   // found before the transpile, which they would derail
 	vuka       bool                // it has .vuka, .vuka.html or .templ files
 	attrs      *urlAttrMemo        // its tree's
+	mount      *pageMount          // the marked root it is in; nil in the pages/ directory
 }
 
 // methodFunc is an endpoint written as a function named for its HTTP
@@ -253,10 +255,15 @@ func scanRoutesIn(snap *load.Snapshot, root, modPath string, read load.ReadFunc)
 	if t := scanRouteTree(snap, root, modPath, "", read); t != nil {
 		ts = append(ts, t)
 	}
-	for _, dir := range mainDirs(snap, root, read) {
+	mains, mounts := moduleDirs(snap, root, read)
+	for _, dir := range mains {
 		if t := scanRouteTree(snap, root, modPath, dir, read); t != nil {
 			ts = append(ts, t)
 		}
+	}
+	ts = ts.mount(snap, root, modPath, mounts, read)
+	for _, t := range ts {
+		t.checkNames()
 	}
 	if len(ts) > 0 {
 		ts[0].ownsLinks = true
@@ -264,19 +271,25 @@ func scanRoutesIn(snap *load.Snapshot, root, modPath string, read load.ReadFunc)
 	return ts
 }
 
-// mainDirs are the directories below root holding a package main beside a
-// pages/ directory, root itself not included.
-func mainDirs(snap *load.Snapshot, root string, read load.ReadFunc) []string {
-	var out []string
+// moduleDirs walks the module below root once for the directories holding
+// a package main beside a pages/ directory (root itself not included), and
+// the marked page roots: pages/ directories holding a _mount.vuka, the
+// module's own and the mains' left out. A marked root costs the walk one
+// stat per pages/ directory.
+func moduleDirs(snap *load.Snapshot, root string, read load.ReadFunc) (mains, mounts []string) {
 	snap.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
 		if err != nil || !e.IsDir() || path == root {
 			return nil
+		}
+		if n := e.Name(); n == pagesDirName && filepath.Dir(path) != root && !slices.Contains(mains, filepath.Dir(path)) && snap.Exists(filepath.Join(path, mountFileName)) {
+			mounts = append(mounts, path)
+			return filepath.SkipDir
 		}
 		if n := e.Name(); strings.HasPrefix(n, ".") || strings.HasPrefix(n, "_") || n == "testdata" || n == "vendor" || n == "node_modules" ||
 			n == pagesDirName || snap.Exists(filepath.Join(path, "go.mod")) || snap.Exists(filepath.Join(path, load.Marker)) || load.IsGoName(path) {
 			return filepath.SkipDir
 		}
-		if !snap.IsDir(filepath.Join(path, pagesDirName)) {
+		if !snap.IsDir(filepath.Join(path, pagesDirName)) || snap.Exists(filepath.Join(path, pagesDirName, mountFileName)) {
 			return nil
 		}
 		entries, _ := snap.ReadDir(path)
@@ -286,13 +299,13 @@ func mainDirs(snap *load.Snapshot, root string, read load.ReadFunc) []string {
 				continue
 			}
 			if src, err := read(filepath.Join(path, n)); err == nil && mainPkg.Match(src) {
-				out = append(out, path)
+				mains = append(mains, path)
 				break
 			}
 		}
 		return nil
 	})
-	return out
+	return mains, mounts
 }
 
 var mainPkg = regexp.MustCompile(`(?m)^package main\b`)
@@ -308,9 +321,28 @@ func scanRouteTree(snap *load.Snapshot, root, modPath, main string, read load.Re
 	if !snap.IsDir(base) {
 		return nil
 	}
+	t := newRouteTree(snap, root, modPath, main)
+	t.walkPages(snap, base, nil, read)
+	return t
+}
+
+// newRouteTree is the tree of the pages/ directory beside main, the
+// module's for "", its pages not yet read.
+func newRouteTree(snap *load.Snapshot, root, modPath, main string) *routeTree {
+	dir := root
+	if main != "" {
+		dir = main
+	}
+	base := filepath.Join(dir, pagesDirName)
 	rel, _ := filepath.Rel(root, base)
 	t := &routeTree{root: root, modPath: modPath, pages: base, pagesPath: modPath + "/" + filepath.ToSlash(rel), main: main, registered: map[string]bool{}, attrs: &urlAttrMemo{root: root}}
 	t.declared = declaredRoutes(snap, dir, t.registered)
+	return t
+}
+
+// walkPages reads the page directories below base into t: its pages/
+// directory's, or a mounted root's (m).
+func (t *routeTree) walkPages(snap *load.Snapshot, base string, m *pageMount, read load.ReadFunc) {
 	snap.WalkDir(base, func(path string, e fs.DirEntry, err error) error {
 		if err != nil || !e.IsDir() {
 			return nil
@@ -322,37 +354,42 @@ func scanRouteTree(snap *load.Snapshot, root, modPath, main string, read load.Re
 			return filepath.SkipDir // no routes; its Vuka source is a package all the same
 		}
 		if n := e.Name(); path != base && (strings.HasPrefix(n, ".") || n == "testdata" || n == "vendor" ||
-			n == "node_modules" || snap.Exists(filepath.Join(path, "go.mod")) || path == t.urlsDir() || load.IsGoName(path)) {
+			n == "node_modules" || snap.Exists(filepath.Join(path, "go.mod")) || m == nil && path == t.urlsDir() || load.IsGoName(path)) {
 			return filepath.SkipDir
 		}
-		if d := readRouteDir(snap, t, path, read); d != nil {
+		if d := readRouteDir(snap, t, m, path, read); d != nil {
 			t.dirs = append(t.dirs, d)
 		}
 		return nil
 	})
-	t.checkNames()
-	return t
 }
 
 // urlsDir is the directory of the generated package urls.
 func (t *routeTree) urlsDir() string { return filepath.Join(t.pages, urlsDirName) }
 
-func readRouteDir(snap *load.Snapshot, t *routeTree, dir string, read load.ReadFunc) *routeDir {
+func readRouteDir(snap *load.Snapshot, t *routeTree, m *pageMount, dir string, read load.ReadFunc) *routeDir {
 	root, registered := t.root, t.registered
 	entries, err := snap.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
-	rel, _ := filepath.Rel(t.pages, dir)
-	rel = filepath.ToSlash(rel)
-	if rel == "." {
-		rel = ""
+	base, rel, importPath := t.pages, "", t.pagesPath
+	if m != nil {
+		base, importPath = m.dir, m.importPath
 	}
-	d := &routeDir{dir: dir, rel: rel, goDir: load.GoDir(root, dir), importPath: t.pagesPath, attrs: t.attrs, bracket: map[string]string{}, fileOf: map[string]string{}, files: map[string]string{}, sends: map[string][]string{}, pushes: map[string][]string{}}
-	if rel != "" {
-		d.importPath += "/" + load.GoRel(rel)
+	sub, _ := filepath.Rel(base, dir)
+	if sub = filepath.ToSlash(sub); sub == "." {
+		sub = ""
 	}
-	inBracket := strings.ContainsAny(rel, "[(")
+	rel = sub
+	if m != nil {
+		rel = joinRel(m.rel, sub)
+	}
+	d := &routeDir{dir: dir, rel: rel, goDir: load.GoDir(root, dir), importPath: importPath, mount: m, attrs: t.attrs, bracket: map[string]string{}, fileOf: map[string]string{}, files: map[string]string{}, sends: map[string][]string{}, pushes: map[string][]string{}}
+	if sub != "" {
+		d.importPath += "/" + load.GoRel(sub)
+	}
+	inBracket := strings.ContainsAny(sub, "[(")
 	ctors := map[string]bool{}
 	types, others := map[string]bool{}, map[string]diag.Span{} // declared types; other declared names, where
 	structs, looks := map[string]bool{}, map[string]bool{}
@@ -368,6 +405,10 @@ func readRouteDir(snap *load.Snapshot, t *routeTree, dir string, read load.ReadF
 		if !e.IsDir() && (n == routesGoName || n == pagesGoName && rel == "") {
 			d.clashes = append(d.clashes, *diag.New("E0718", "%s is what vuka 1 generated for the folder routes, and pages/route.go registers them now", n).At(diag.Span{File: path, Line: 1}).
 				WithHelp("delete %s: vuka generates pages/route.go, and a page without a constructor needs none of its own", n))
+			continue
+		}
+		if !e.IsDir() && n == mountFileName && (m == nil || dir != m.dir) {
+			d.clashes = append(d.clashes, *nestedMount(t, m, path))
 			continue
 		}
 		if !e.IsDir() && n == routeGoName && rel == "" {
@@ -685,7 +726,7 @@ func (t *routeTree) checkNames() {
 			}
 			if bad != "" && !seen[at] {
 				seen[at] = true
-				d.clashes = append(d.clashes, *diag.New(code, "pages/%s: %s", at, bad).At(diag.Span{File: filepath.Join(t.pages, filepath.FromSlash(at))}).
+				d.clashes = append(d.clashes, *diag.New(code, "pages/%s: %s", at, bad).At(diag.Span{File: t.diskDir(d, at)}).
 					WithHelp("%s", help))
 			}
 		}
@@ -848,13 +889,22 @@ func (t *routeTree) stub(pkgs []*load.Package) ([]*load.Package, error) {
 }
 
 // goDirs tidies the directories the go command sees bracketed, grouped and
-// private folders' packages in, param_id for [id], group_admin for (admin),
+// private folders' packages in, under pages/ and each mounted root, param_id for [id], group_admin for (admin),
 // private_parts for _parts: they live in the overlay alone (or on disk where
 // vuka gen -inplace writes them), so one left empty is removed, and so is
 // one whose source folder is gone holding nothing but generated Go.
 func (t *routeTree) goDirs() error {
+	for _, base := range append([]string{t.pages}, t.mountDirs()...) {
+		if err := goDirsIn(base); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func goDirsIn(base string) error {
 	var stale []string
-	load.WalkDir(t.pages, func(path string, e fs.DirEntry, err error) error {
+	load.WalkDir(base, func(path string, e fs.DirEntry, err error) error {
 		if err != nil || !e.IsDir() || !strings.HasPrefix(e.Name(), "param_") && !strings.HasPrefix(e.Name(), "group_") && !strings.HasPrefix(e.Name(), "private_") {
 			return nil
 		}

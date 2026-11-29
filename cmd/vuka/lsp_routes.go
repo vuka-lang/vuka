@@ -629,7 +629,7 @@ func (p *proxy) renameEdits(raw json.RawMessage) any {
 			continue
 		}
 		for _, r := range routes {
-			if r.Kind == "handler" || r.dir == nil || !(samePath(r.File, old) || strings.HasPrefix(r.File, old+string(filepath.Separator))) {
+			if r.Kind == "handler" || r.dir == nil || r.dir.mount != nil || !(samePath(r.File, old) || strings.HasPrefix(r.File, old+string(filepath.Separator))) {
 				continue
 			}
 			pagesDir := strings.TrimSuffix(r.dir.dir, filepath.FromSlash(r.dir.rel))

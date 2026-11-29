@@ -1071,8 +1071,14 @@ func narrowTo(root, modPath string, all []*load.Package, routes routeTrees, patt
 }
 
 // pageBound reports whether p is a page package of t: a directory below
-// pages/ other than urls, none of whose folders is private.
+// pages/ other than urls, or in a mounted root, none of whose folders is
+// private.
 func pageBound(t *routeTree, p *load.Package) bool {
+	for _, m := range t.mounts {
+		if rel, err := filepath.Rel(realPathOf(m.dir), realPathOf(p.Dir)); err == nil && (rel == "." || !strings.HasPrefix(rel, "..")) {
+			return !slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), func(seg string) bool { return strings.HasPrefix(seg, "_") })
+		}
+	}
 	rel, err := filepath.Rel(realPathOf(t.pages), realPathOf(p.Dir))
 	if err != nil || rel == "." || rel == urlsDirName || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return false

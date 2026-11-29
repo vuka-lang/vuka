@@ -111,6 +111,9 @@ func renameTarget(r *folderRoute, name string) (from, to string, err error) {
 	if r.dir == nil {
 		return "", "", fmt.Errorf("the route %s isn't a folder's", r.Name)
 	}
+	if r.dir.mount != nil {
+		return "", "", fmt.Errorf("the route %s is in the page root %s mounts: rename the folder there, or change its //vuka:mount path", r.Name, filepath.Base(r.dir.mount.dir)+"/"+mountFileName)
+	}
 	old, parts := strings.Split(r.Name, "."), strings.Split(name, ".")
 	if len(parts) != len(old) {
 		return "", "", fmt.Errorf("%s names %d folders and %s %d: a rename changes one, run vuka mv to move a route elsewhere", r.Name, len(old), name, len(parts))
