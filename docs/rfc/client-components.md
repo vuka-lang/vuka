@@ -238,3 +238,52 @@ A program is JSON, versioned (`ui.ClientVersion`):
 - Helpers' twins are a script, `/_vuka/h/<tag>.js`, each line
   `vuka.helper(name, twin)`; programs are served at `/_vuka/p/<hash>.json`.
   Both are cached for good.
+
+## 10. Frames, as step 2 built them
+
+An `if … else` or a `for … range` whose header reads the program's inputs
+is a frame: a slot of its own kind in `s`, which the browser renders
+whole.
+
+```json
+["if", [[["p", "Open"], T0], [["==", ["len", ["p", "Rows"]], 0], T1], [null, T2]]]
+["for", ["p", "Rows"], "i#1", "r#1", T3]
+```
+
+- An `if`'s arms are tried in order, `null` the `else`; a `for` ranges over
+  a slice or an array, its key and value named for `["l", name]`, the
+  operand reading a loop's local (`null` for `_`). A `switch`, a `match`,
+  a `for` of another form or over a map is E0373.
+- `T` is the arm's or the item's markup. The compiler writes it as
+  `{"tpl": i, "h": [value…]}`: the source of the `ui.HTML` call the Go
+  render makes for that markup, handed to `uigen.ClientProgram` after the
+  program, and what each of its values is — `["h", x]` an expression,
+  `["f", slot]` a nested frame, `["k", m]` a value the server renders into
+  the mount (a handler, a constant, markup reading no local). ui compiles it
+  against the template's plan, so the program the browser loads holds the
+  statics the server's renderer writes around each dynamic:
+  `{"s": [static…], "d": [["t", x] | ["a", name, x] | ["u", name, x, media]
+  | ["k", m] | ["f", slot] | null…]}` — text, an attribute written whole
+  (`false` and `nil` omit it, `true` writes it bare, a `ui.Class` its
+  names sorted), a URL attribute sanitized as templ does, the mount's
+  value, a frame, nothing (the `key` attribute).
+- The mount's `k` holds the server's values, rendered where their template
+  puts them; ui's ClientMount takes them after the props and states.
+- The Go render marks each frame with `<!--vk-c:slot-->` and `<!--/vk-c-->`
+  (`uigen.ClientFrame`). Each arm's elements carry `data-vk-br="c<slot>.<arm>"`
+  and each item, one element with a `key`, a `data-vk-key` beside it, so
+  the morph replaces one arm by another whole and keeps an item's element
+  however the list moves. A hole inside a frame is
+  `uigen.ClientHole(id, x)` in the Go: x, which the compiler reads back as
+  the template's value.
+- The browser renders a component's outermost frames again when an input
+  they read changes, and morphs each whose markup changed into place; what
+  the new markup holds is bound, and `vk:patched` fires, after it is in the
+  page.
+- The program's `View` (`uigen.Program.View`) makes the component from a
+  mount's values; a development app answers a POST of `{"p": props, "st":
+  states}` to the program's URL with that render, which live.js compares
+  with its own under `window.__vkVerify` and reports as a compiler bug.
+- The markup is checked as the HTML parser reads it (E0374): a `<tbody>`
+  the parser would add, what it would move out of a table, a `<p>` it
+  would close early.

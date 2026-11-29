@@ -114,10 +114,22 @@ var Programs []string
 
 type Program struct{ src string }
 
-func ClientProgram(src string) Program {
+func ClientProgram(src string, tmpls ...string) Program {
 	Programs = append(Programs, src)
 	return Program{src}
 }
+
+type ClientInputs struct{}
+
+func (p Program) View(fn func(*ClientInputs) stateui.Node) Program { return p }
+
+func ClientProps(in *ClientInputs, dst any) {}
+
+func ClientSetState[T any](in *ClientInputs, name string, s *stateui.State[T]) {}
+
+func ClientFrame[N any](slot int, n N) stateui.Node { return stateui.Child("") }
+
+func ClientHole[T any](id int, v T) T { return v }
 
 func ClientMount(p Program, vals ...any) stateui.Node { return stateui.Child("") }
 

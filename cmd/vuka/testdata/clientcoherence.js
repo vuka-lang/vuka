@@ -29,6 +29,17 @@ function canon(el) {
   walk(el);
   return el.outerHTML;
 }
+// goFrames are the outermost frames of a Go render's markup, as written:
+// what is between each <!--vk-c:slot--> and its <!--/vk-c-->.
+function goFrames(html) {
+  const out = [], re = /<!--(vk-c:(\d+)|\/vk-c)-->/g;
+  let d = 0, from = 0, slot = 0, m;
+  while ((m = re.exec(html))) {
+    if (m[2] !== undefined) { if (d++ === 0) { from = re.lastIndex; slot = +m[2]; } }
+    else if (--d === 0) out.push({ slot, html: html.slice(from, m.index) });
+  }
+  return out;
+}
 const mountOf = (html) => JSON.parse(/data-vk-c="([^"]*)"/.exec(html)[1].replace(/&#34;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&"));
 
 (async () => {
@@ -45,6 +56,13 @@ const mountOf = (html) => JSON.parse(/data-vk-c="([^"]*)"/.exec(html)[1].replace
       const root = p.$("main").firstElementChild, ma = mountOf(a), mb = mountOf(b);
       for (const k in mb.st || {}) p.window.vuka.states.write(ma.st[k], mb.st[k].i);
       p.window.vuka.client.props(root, mb.p || {});
+      const frames = p.window.vuka.client.frames(root), gf = goFrames(b);
+      if (gf.length || frames) {
+        // a handler's state ids and initial values are its render's
+        const ids = (fs) => JSON.stringify(fs).replace(/&#34;s&#34;:&#34;[^&]*&#34;/g, "S").replace(/&#34;i&#34;:(&#34;.*?&#34;|[^,}\]]*)/g, "I");
+        const fj = ids(frames), gj = ids(gf);
+        if (fj !== gj) { failed++; console.log(`FAIL ${c.name} case ${i}: the program's frames aren't the Go render's bytes\n   got  ${fj}\n   want ${gj}`); continue; }
+      }
       const got = canon(root);
       const want = canon(page(liveJS, `<main>${b}</main>`).$("main").firstElementChild);
       const warns = p.logs.filter((l) => l.startsWith("warn") || l.startsWith("error"));

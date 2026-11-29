@@ -1,0 +1,55 @@
+<script lang="go">
+package components
+
+import "github.com/vuka-lang/ui/v2"
+
+// Order is a line of a board.
+type Order struct {
+	ID    int    `json:"id"`
+	Ref   string `json:"ref"`
+	Cents int    `json:"cents"`
+	Late  bool   `json:"late"`
+	Tags  []string
+}
+
+// Board is a list of orders, filtered and branched in the browser.
+@ui.Client
+type Board struct {
+	Orders []Order
+	Title  string
+	Link   string
+	open   ui.State[bool]
+	floor  ui.State[int]
+}
+</script>
+
+<section class="board">
+  if open {
+    <h2 title={Title}>{Title} ({len(Orders)})</h2>
+  } else if len(Orders) == 0 {
+    <p class="empty">no orders</p>
+  } else {
+    <h2>{len(Orders)} orders</h2>
+  }
+  <table>
+    <tbody>
+      for i, o := range Orders {
+        <tr key={o.ID} class={ui.Class{"late": o.Late, "row": true}} data-at={i}>
+          <td><a href={Link + o.Ref}>{o.Ref}</a></td>
+          <td>{Money(o.Cents)}</td>
+          <td>
+            if o.Cents >= floor {
+              <b>big</b>
+            } else if o.Late {
+              <i>late &amp; small</i>
+            }
+            for _, t := range o.Tags {
+              <span key={t}>{t}</span>
+            }
+          </td>
+          <td><button onClick={open = !open} disabled={o.Late}>toggle</button></td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</section>

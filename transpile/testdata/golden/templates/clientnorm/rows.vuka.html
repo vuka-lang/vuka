@@ -1,0 +1,33 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Row is a table's row.
+type Row struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// Rows is markup the HTML parser would rewrite.
+@ui.Client
+type Rows struct {
+	Rows []Row
+}
+</script>
+
+<div>
+  <table>
+    for _, r := range Rows {
+      <tr key={r.ID}><td>{r.Name}</td></tr>
+    }
+  </table>
+  <table><tbody><tr><div>x</div></tr></tbody></table>
+  <table><tbody>{len(Rows)}</tbody></table>
+  <p>intro <div>block</div></p>
+  <ul><li>a <li>b</li></li></ul>
+  <a href="/x">out <a href="/y">in</a></a>
+  <td>cell</td>
+  <svg><div>html</div></svg>
+  <button>a <button>b</button></button>
+</div>

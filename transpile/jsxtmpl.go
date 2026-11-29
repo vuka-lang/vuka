@@ -107,7 +107,9 @@ func (w *jsxWriter) put(ps []jsxPiece) { w.out.p = append(w.out.p, ps...) }
 // function component's tag or one Node.
 func (w *jsxWriter) piece(ns []jsxNode) {
 	ns = flatten(ns)
-	if len(ns) == 1 {
+	cp := w.cap
+	w.cap = nil
+	if len(ns) == 1 && cp == nil {
 		switch n := ns[0].(type) {
 		case *jsxBlock:
 			// A branch every way of which picks a Node is that Node.
@@ -147,6 +149,9 @@ func (w *jsxWriter) piece(ns []jsxNode) {
 	src := tp.b.String()
 	if strings.Contains(src, "\n") && !strings.HasPrefix(src, "\n") && isMarkup(ns[0]) {
 		src = "\n" + src
+	}
+	if cp != nil {
+		w.captured(cp, src, tp)
 	}
 	w.gen(w.q + "HTML(" + rawString(src))
 	lines := len(tp.args) > 5
@@ -481,7 +486,12 @@ func (w *jsxWriter) node(tp *tmpl, n jsxNode, indent string, inline bool) {
 		w.holeIn(tp, "value", func() { w.holeValue(n) })
 	case *jsxBlock:
 		if name := w.block(n); name != "" {
-			tp.b.WriteString("{" + name + "}")
+			if fr := w.frameOf(n); fr != nil {
+				name = w.f.genQual(stateGenPath(w.f.target.pkg)) + "ClientFrame(" + strconv.Itoa(fr.slot) + ", " + name + ")"
+			}
+			tp.b.WriteString("{")
+			tp.label(name)
+			tp.b.WriteString("}")
 			tp.hole(name, func() { w.gen(name) })
 		}
 	case *jsxElem:
@@ -575,7 +585,17 @@ func (w *jsxWriter) element(tp *tmpl, el *jsxElem, indent string, inline bool) {
 	tp.b.WriteString("<" + el.tag)
 	if c := w.t.client; c != nil && c.root == el && c.ready && !c.failed {
 		tp.b.WriteString(" data-vk-c=")
-		w.holeIn(tp, "client", func() { w.gen(c.mount(w.f.genQual(stateGenPath(w.f.target.pkg)))) })
+		if c.hasFrames() {
+			// written after the tree's blocks, with the values its frames take from the server
+			w.mount = w.varName("vkMount")
+			name := w.mount
+			tp.b.WriteString("{")
+			tp.label(name)
+			tp.b.WriteString("}")
+			tp.hole(name, func() { w.gen(name) })
+		} else {
+			w.holeIn(tp, "client", func() { w.gen(c.mount(w.f.genQual(stateGenPath(w.f.target.pkg)))) })
+		}
 	}
 	if props, states := w.rootProps(el); props != "" {
 		tp.b.WriteString(" data-vk-p=")
@@ -848,6 +868,9 @@ func (w *jsxWriter) block(n *jsxBlock) string {
 			w.gen("var " + name + " []" + q + "Node\n")
 			w.keep(n.heads[0])
 			if len(n.bodies[0]) > 0 {
+				if fr := w.frameOf(n); fr != nil {
+					w.cap = &clientCap{fr, 0}
+				}
 				e := w.expr(func() { w.piece(n.bodies[0]) })
 				w.gen("\n" + name + " = append(" + name + ", ")
 				w.put(e)
@@ -867,8 +890,12 @@ func (w *jsxWriter) block(n *jsxBlock) string {
 			w.guardOpen(g, name, q+"Node")
 		}
 		w.gen("var " + name + " " + q + "Node\n")
+		fr, arm := w.frameOf(n), 0
 		body := func(ns []jsxNode) {
 			if len(ns) > 0 {
+				if fr != nil {
+					w.cap = &clientCap{fr, arm}
+				}
 				e := w.expr(func() { w.piece(ns) })
 				w.gen("\n" + name + " = ")
 				w.put(e)
@@ -903,6 +930,7 @@ func (w *jsxWriter) block(n *jsxBlock) string {
 					w.gen("} ")
 				}
 				w.keep(h)
+				arm = i
 				body(n.bodies[i])
 			}
 			w.gen("}")

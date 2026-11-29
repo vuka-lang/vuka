@@ -48,16 +48,26 @@ import (
 // clientComp is a @ui.Client component's lowering: its program's slots,
 // in the order they were bound, and its inputs.
 type clientComp struct {
-	typ      string
-	attr     *Attr
-	root     *jsxElem
-	slots    []string // each slot, JSON
-	props    []clientInput
-	states   []clientInput
-	helpers  []string
-	failed   bool
-	ready    bool         // every spot is bound: the mount and the program are written
-	reported map[int]bool // spots whose refusal is reported, by offset
+	typ        string
+	attr       *Attr
+	root       *jsxElem
+	slots      []string // each slot, JSON
+	props      []clientInput
+	states     []clientInput
+	helpers    []string
+	failed     bool
+	normalized bool         // the markup's checked as the HTML parser reads it (clientnorm.go)
+	ready      bool         // every spot is bound: the mount and the program are written
+	reported   map[int]bool // spots whose refusal is reported, by offset
+
+	// frames (clientframe.go)
+	frames   []*clientFrame
+	byBlock  map[*jsxBlock]*clientFrame
+	itemKeys map[*jsxAttr]bool // the key of each for's item
+	holes    []string          // each hole's expression, by its ClientHole id
+	tpls     []clientTpl       // the frames' templates, as the last write captured them
+	ks       []string          // the Go of each value the mount renders on the server
+	written  string            // tplKey of what the trailer was made with
 }
 
 // clientInput is a prop (by its JSON key) or a state (by name) the program
@@ -99,7 +109,7 @@ func (e *engine) clientOf(f *fileState, t *jsxTree) *clientComp {
 				help("drop @%s, or move the server state and events to a live parent that renders it", a.Name)
 			return nil
 		}
-		f.client = &clientComp{typ: a.Decl, attr: a, reported: map[int]bool{}}
+		f.client = &clientComp{typ: a.Decl, attr: a, reported: map[int]bool{}, byBlock: map[*jsxBlock]*clientFrame{}, itemKeys: map[*jsxAttr]bool{}}
 	}
 	if f.client == nil || t.root == nil || !f.inMarkupOff(t.root.start, t.root.end) {
 		return nil
@@ -189,8 +199,19 @@ func (e *engine) bindClient(f *fileState, t *jsxTree, c *clientComp) bool {
 					n.bind = spot(n.expr)
 				}
 			case *jsxBlock:
-				for _, h := range n.heads {
-					e.clientHead(f, c, h)
+				if _, done := c.byBlock[n]; done {
+					continue
+				}
+				if !n.stmt && e.clientHeadReads(f, c, n, nil) {
+					if text != "" {
+						if !c.reported[n.heads[0].start] {
+							c.reported[n.heads[0].start] = true
+							e.errs.add("E0373", f.at(n.heads[0].start), "<%s>'s text is the server's: a client component's frame is an element's children", text)
+						}
+						continue
+					}
+					e.bindFrame(f, c, n, nil, func(ns []jsxNode, env *clientEnv) { e.bindFrameMarkup(f, c, ns, env, "") })
+					continue
 				}
 				for _, b := range n.bodies {
 					walk(b, text)
@@ -219,6 +240,10 @@ func (e *engine) bindClient(f *fileState, t *jsxTree, c *clientComp) bool {
 		}
 	}
 	walk([]jsxNode{t.root}, "")
+	if !c.normalized {
+		c.normalized = true
+		e.checkNormalized(f, c, c.root)
+	}
 	if ok && !c.ready {
 		c.ready = true
 		f.makeTrailer(e.bare) // the program
@@ -281,34 +306,6 @@ func (e *engine) clientElemAttr(f *fileState, c *clientComp, a *jsxAttr, bind fu
 			}
 		}
 	}
-}
-
-// clientHead refuses an if, for or switch header reading the program's
-// props or helpers: structure is the next step's (client-components.md §7).
-func (e *engine) clientHead(f *fileState, c *clientComp, h span) {
-	if c.reported[h.start] {
-		return
-	}
-	ast.Inspect(f.ast, func(n ast.Node) bool {
-		if n == nil || c.reported[h.start] {
-			return false
-		}
-		start, end := f.orig(n.Pos()), f.orig(n.End())
-		if end <= h.start || start >= h.end {
-			return start < h.end
-		}
-		x, ok := n.(ast.Expr)
-		if !ok || start < h.start || end > h.end {
-			return true
-		}
-		if what := e.clientInputName(f, c, x); what != "" {
-			c.reported[h.start] = true
-			e.errs.add("E0373", f.at(start), "%s reads %s: a client component's if, for and switch read only its states for now; branches and lists over its props come with frames (client-components.md §7, step 2)", strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(string(f.src[h.start:h.end])), "{")), what).
-				help("compute the markup's choice on the server, in a component without @ui.Client, or read a state")
-			return false
-		}
-		return true
-	})
 }
 
 // clientCompArgs refuses a component tag given a prop or helper of the
@@ -575,6 +572,7 @@ type clientExpr struct {
 	e   *engine
 	f   *fileState
 	c   *clientComp
+	env *clientEnv // the locals of the frames around, clientframe.go
 	err *bindError
 }
 
@@ -775,6 +773,9 @@ func (ce *clientExpr) expr(x ast.Expr) string {
 	case *ast.SelectorExpr:
 		return ce.selector(x)
 	case *ast.Ident:
+		if n := ce.env.local(e.info.Uses[x]); n != "" {
+			return `["l",` + jsonString(n) + `]`
+		}
 		if o, ok := e.info.Uses[x].(*types.Var); ok && o.Parent() != e.pkg.Scope() && o.Pkg() == e.pkg && !o.IsField() && o.Name() != ce.f.html.recv {
 			return ce.fail(x, "a client component reads only its props, states and helpers; %s is a local of the markup's", x.Name)
 		}
@@ -1263,6 +1264,9 @@ func (c *clientComp) mount(gen string) string {
 	for _, in := range c.states {
 		b.WriteString(", " + in.expr)
 	}
+	for _, k := range c.ks {
+		b.WriteString(", " + k)
+	}
 	b.WriteString(")")
 	return b.String()
 }
@@ -1285,7 +1289,11 @@ func (c *clientComp) program() string {
 	for i, n := range hs {
 		h[i] = jsonString(n)
 	}
-	return `{"v":1,"p":` + keys(c.props) + `,"st":` + keys(c.states) + `,"h":[` + strings.Join(h, ",") + `],"s":[` + strings.Join(c.slots, ",") + `]}`
+	slots := append([]string(nil), c.slots...)
+	for _, fr := range c.frames {
+		slots[fr.slot] = c.frameJSON(fr)
+	}
+	return `{"v":1,"p":` + keys(c.props) + `,"st":` + keys(c.states) + `,"h":[` + strings.Join(h, ",") + `],"s":[` + strings.Join(slots, ",") + `]}`
 }
 
 // renderClient writes the client component's program into the trailer.
@@ -1294,5 +1302,36 @@ func (f *fileState) renderClient(w *genWriter) {
 	if c == nil || !c.ready || c.failed {
 		return
 	}
-	w.gen("\nvar "+c.varName()+" = "+f.genQual(stateGenPath(f.target.pkg))+"ClientProgram("+rawString(c.program())+")\n", c.attr.start)
+	gen := f.genQual(stateGenPath(f.target.pkg))
+	var b strings.Builder
+	b.WriteString("\nvar " + c.varName() + " = " + gen + "ClientProgram(" + rawString(c.program()))
+	for _, t := range c.tpls {
+		b.WriteString(",\n\t" + rawString(t.src))
+	}
+	b.WriteString(")")
+	b.WriteString(c.view(f, gen))
+	b.WriteString("\n")
+	c.written = c.tplKey()
+	w.gen(b.String(), c.attr.start)
+}
+
+// view is the program's View: how the server makes the component from a
+// mount's values, for the dev verifier; "" when a state isn't a field of
+// the component's.
+func (c *clientComp) view(f *fileState, gen string) string {
+	recv := f.html.recv + "."
+	var b strings.Builder
+	b.WriteString(".View(func(in *" + gen + "ClientInputs) " + f.target.q + "Node {\n\tc := new(" + c.typ + ")\n")
+	if len(c.props) > 0 {
+		b.WriteString("\t" + gen + "ClientProps(in, c)\n")
+	}
+	for _, in := range c.states {
+		field, ok := strings.CutPrefix(in.expr, recv)
+		if !ok || strings.ContainsAny(field, ".[(") {
+			return ""
+		}
+		b.WriteString("\t" + gen + "ClientSetState(in, " + jsonString(in.key) + ", &c." + field + ")\n")
+	}
+	b.WriteString("\treturn c\n})")
+	return b.String()
 }

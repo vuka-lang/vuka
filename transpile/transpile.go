@@ -506,6 +506,9 @@ func (f *fileState) build() {
 			cur = append(cur, f.jsxEdits(t, false)...)
 		}
 	}
+	if c := f.client; c.hasFrames() && c.written != c.tplKey() {
+		f.makeTrailer(f.bare) // the frames' templates and the mount's values the write captured
+	}
 	f.cur = cur.nest(f.src).sorted()
 	body := f.cur.apply(f.src, nil)
 	f.body = len(body)
