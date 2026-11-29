@@ -48,7 +48,7 @@ func (e *engine) serverAttrPkg(f *fileState, a *Attr) *types.Package {
 		return nil
 	}
 	pkg := e.importedAs(f, q)
-	if pkg == nil || pkg.Scope().Lookup("RegisterServer") == nil || pkg.Scope().Lookup("ServerAction") == nil {
+	if pkg == nil || pkg.Scope().Lookup("RegisterServer") == nil {
 		return nil
 	}
 	return pkg
