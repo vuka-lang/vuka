@@ -59,6 +59,8 @@ type jsxComp struct {
 	failCode diag.Code // the code of the error binding its attributes failed with, when not E0106
 	asChild  bool      // the tag is asChild: ui.AsChild(…) around it (aschild.go)
 
+	clientSlot int // a nested client component's (client.go): its props' slot of the outer's program, +1; -1 none, 0 not yet seen
+
 	// Defaults (defaults.go).
 	autoID      bool     // a ui.AutoID prop is its ui.NewAutoID(ctx): the call is in ui.Ctx
 	badDefaults []string // the defaults of another package's props that can't be (E0136)
@@ -190,6 +192,10 @@ func (w *jsxWriter) comp(c *jsxComp) {
 	}
 	for _, n := range c.pre {
 		w.block(n.(*jsxBlock))
+	}
+	if c.clientSlot > 0 {
+		w.gen(w.f.genQual(stateGenPath(w.f.target.pkg)) + "ClientChild(" + strconv.Itoa(c.clientSlot-1) + ", ")
+		defer w.gen(")")
 	}
 	var value func(a *compArg, named bool)
 	value = func(a *compArg, named bool) {

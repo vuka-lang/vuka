@@ -1,0 +1,16 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Badge is a client component nested in Board's markup.
+@ui.Client
+type Badge struct {
+	Count int    `json:"count"`
+	Label string
+	On    bool
+	shown ui.State[bool]
+}
+</script>
+
+<span hidden={!shown} title={Label}>{Count} {On}</span>

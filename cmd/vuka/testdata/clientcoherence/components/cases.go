@@ -18,3 +18,8 @@ func StatsWith(s Stats, on bool) *Stats {
 	s.on = uigen.UseState(on)
 	return &s
 }
+
+func ShelfWith(s Shelf, on bool) *Shelf {
+	s.on = uigen.UseState(on)
+	return &s
+}

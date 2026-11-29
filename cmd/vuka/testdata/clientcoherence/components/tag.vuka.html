@@ -1,0 +1,18 @@
+<script lang="go">
+package components
+
+import "github.com/vuka-lang/ui/v2"
+
+// Tag is a client component a Shelf nests: some props fed by the Shelf,
+// one its own.
+@ui.Client
+type Tag struct {
+	Count int    `json:"count"`
+	Label string
+	Lit   bool
+	Kind  string
+	wide  ui.State[bool]
+}
+</script>
+
+<span class={ui.Class{"tag": true, "lit": Lit, "wide": wide}} title={Label}>{Count} {Kind}{len(Label)}</span>

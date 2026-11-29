@@ -1,0 +1,21 @@
+<script lang="go">
+package components
+
+import "github.com/vuka-lang/ui/v2"
+
+// Shelf nests two Tags whose props read its props and states.
+@ui.Client
+type Shelf struct {
+	Items []string
+	Name  string
+	Size  int
+	on    ui.State[bool]
+}
+</script>
+
+<section>
+  <h3>{Name}</h3>
+  <Tag count={len(Items) * Size} label={Name + "!"} lit={on} kind="a"/>
+  <Tag count={Size} label="fixed" lit={!on} kind="b"/>
+  <button onClick={on = !on}>toggle</button>
+</section>

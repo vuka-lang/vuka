@@ -1,10 +1,12 @@
 package transpile
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/token"
 	"go/types"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -225,6 +227,7 @@ func (e *engine) bindFrame(f *fileState, c *clientComp, n *jsxBlock, env *client
 			e.clientRefused(f, c, ce.err)
 			return
 		}
+		c.keyedList(fr, kj)
 		c.slots = append(c.slots, "")
 		c.frames = append(c.frames, fr)
 		c.byBlock[n] = fr
@@ -510,7 +513,7 @@ func (e *engine) bindFrameMarkup(f *fileState, c *clientComp, ns []jsxNode, env 
 			case n.asset:
 				continue
 			case n.comp != nil:
-				refuse(n.start, "<%s> inside a client component's if or for: nested components come with client-components.md §7, step 3", n.tag)
+				refuse(n.start, "<%s> inside a client component's if or for: the browser would make its instances itself, which it can't yet (client-components.md §11); a nested client component sits outside the frames", n.tag)
 				continue
 			case len(n.parts) > 0 || n.isSlot() || n.fallback || n.isAwait(f) || n.isSuspense(f):
 				refuse(n.start, "<%s> inside a client component's if or for: a frame holds elements, text and holes", n.tag)
@@ -595,3 +598,48 @@ func (c *clientComp) tplKey() string {
 }
 
 var _ = token.NoPos
+
+// keyedList notes a for over a prop keyed by a field of its item, kj its
+// key's expression: the program's lk names the prop and the field's path,
+// so a live parent's patch of the prop ships keyed steps (§11). A prop
+// two ranges key differently has none.
+func (c *clientComp) keyedList(fr *clientFrame, kj string) {
+	var list []any
+	if json.Unmarshal([]byte(fr.list), &list) != nil || len(list) != 2 || list[0] != "p" || fr.val == "" {
+		return
+	}
+	prop, _ := list[1].(string)
+	var x any
+	if json.Unmarshal([]byte(kj), &x) != nil {
+		return
+	}
+	var path []string
+	for {
+		a, ok := x.([]any)
+		if !ok {
+			return
+		}
+		if len(a) == 2 && a[0] == "l" && a[1] == fr.val {
+			break
+		}
+		k, ok := "", false
+		if len(a) == 4 && a[0] == "." {
+			k, ok = a[2].(string)
+		}
+		if !ok {
+			return
+		}
+		path, x = append([]string{k}, path...), a[1]
+	}
+	if len(path) == 0 {
+		return
+	}
+	if c.listKeys == nil {
+		c.listKeys = map[string][]string{}
+	}
+	if old, ok := c.listKeys[prop]; ok && !slices.Equal(old, path) {
+		c.listKeys[prop] = nil
+		return
+	}
+	c.listKeys[prop] = path
+}

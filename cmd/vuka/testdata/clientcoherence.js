@@ -1,13 +1,15 @@
 // The coherence of client components' two lowerings: each case's markup,
 // as the Go render wrote it, is mounted with the first case's and brought
 // to the case's props and states in the browser — live.js over web's
-// small DOM — and must then be the case's markup:
+// small DOM — and must then be the case's markup. A nested client
+// component is brought there by its outer's: its states as the case's,
+// its props fed from the outer's.
 // node clientcoherence.js live.js dom.js cases.json
 "use strict";
 const fs = require("fs");
 const [liveJS, domJS, casesFile] = process.argv.slice(2);
 const { page } = require(domJS);
-const { helpers, comps } = JSON.parse(fs.readFileSync(casesFile, "utf8"));
+const { helpers, programs, comps } = JSON.parse(fs.readFileSync(casesFile, "utf8"));
 const settle = () => new Promise((r) => setImmediate(r));
 
 // canon is markup as the comparison reads it: attributes sorted, class
@@ -40,7 +42,7 @@ function goFrames(html) {
   }
   return out;
 }
-const mountOf = (html) => JSON.parse(/data-vk-c="([^"]*)"/.exec(html)[1].replace(/&#34;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&"));
+const mountsOf = (html) => [...html.matchAll(/data-vk-c="([^"]*)"/g)].map((m) => JSON.parse(m[1].replace(/&#34;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&amp;/g, "&")));
 
 (async () => {
   let failed = 0, n = 0;
@@ -49,13 +51,15 @@ const mountOf = (html) => JSON.parse(/data-vk-c="([^"]*)"/.exec(html)[1].replace
     for (const [i, b] of c.cases.entries()) {
       n++;
       const p = page(liveJS, `<main>${a}</main>`, { scripts: [helpers] });
-      const f = p.fetches.find((f) => f.url.includes("/_vuka/p/"));
-      if (!f) { failed++; console.log(`FAIL ${c.name} case ${i}: the page asked for no program`); continue; }
-      p.reply(f, { body: c.program, headers: { "content-type": "application/json" } });
-      await settle();
-      const root = p.$("main").firstElementChild, ma = mountOf(a), mb = mountOf(b);
-      for (const k in mb.st || {}) p.window.vuka.states.write(ma.st[k], mb.st[k].i);
-      p.window.vuka.client.props(root, mb.p || {});
+      const fs = p.fetches.filter((f) => f.url.includes("/_vuka/p/"));
+      if (!fs.length) { failed++; console.log(`FAIL ${c.name} case ${i}: the page asked for no program`); continue; }
+      for (const f of fs) {
+        p.reply(f, { body: programs[/\/p\/([^/]+)\.json$/.exec(f.url)[1]], headers: { "content-type": "application/json" } });
+        await settle();
+      }
+      const root = p.$("main").firstElementChild, ma = mountsOf(a), mb = mountsOf(b);
+      ma.forEach((m, j) => { for (const k in mb[j].st || {}) p.window.vuka.states.write(m.st[k], mb[j].st[k].i); });
+      p.window.vuka.client.props(root, mb[0].p || {});
       const frames = p.window.vuka.client.frames(root), gf = goFrames(b);
       if (gf.length || frames) {
         // a handler's state ids and initial values are its render's
