@@ -1,7 +1,11 @@
 // Package text holds a helper client components of another package call.
 package text
 
-import "github.com/vuka-lang/ui/v2"
+import (
+	"strconv"
+
+	"github.com/vuka-lang/ui/v2"
+)
 
 // Initials is a name's first letters, up to two.
 func Initials(name string, upper bool) string {
@@ -33,3 +37,25 @@ var _ = ui.RegisterHelper(Initials, `(name, upper) => {
 	}
 	return out.join("");
 }`)
+
+// Plural is a count and its noun; the twin is derived from the body.
+func Plural(n int, word string) string {
+	if n == 1 || n == -1 {
+		return strconv.Itoa(n) + " " + word
+	}
+	return strconv.Itoa(n) + " " + word + "s"
+}
+
+// Truncate keeps a text's first n runes; the twin is derived.
+func Truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
+
+var (
+	_ = ui.RegisterHelper(Plural)
+	_ = ui.RegisterHelper(Truncate)
+)

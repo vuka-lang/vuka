@@ -1,0 +1,30 @@
+<script lang="go">
+package components
+
+import (
+	"example.com/app/text"
+	"github.com/vuka-lang/ui/v2"
+)
+
+// Labels shows a count, a name, a price and a score through helpers whose
+// twins are derived from their bodies.
+@ui.Client
+type Labels struct {
+	Count int
+	Name  string
+	Cents int
+	Score float64
+	By    int
+	wide  ui.State[bool]
+	n     ui.State[int]
+}
+</script>
+
+<div class="labels" title={text.Truncate(Name, 4)}>
+  <p>{text.Plural(Count, "item")} · {text.Plural(n, "click")}</p>
+  <h3 data-wide={wide}>{text.Truncate(Name, 3)} {text.Truncate(Name, 0)}</h3>
+  <span>{Price(Cents)} {Price(Count * 3)} {Price(n)}</span>
+  <i>{Grade(Score)} {Percent(Score / 100)} {Percent(Score)}</i>
+  <b>{Share(Cents, By)} {Share(Count, n)} {Half(Score)} {len([]rune(Name))}</b>
+  <button onClick={wide = !wide}>{text.Plural(len(Name), "byte")}</button>
+</div>

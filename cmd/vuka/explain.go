@@ -30,9 +30,12 @@ func explain(args []string, stdout io.Writer) error {
 	if fs.NArg() == 1 && codeArg.MatchString(fs.Arg(0)) {
 		return explainCode(fs.Arg(0), stdout)
 	}
+	if fs.NArg() == 2 && fs.Arg(0) == "client" {
+		return explainClient(fs.Arg(1), stdout)
+	}
 	html := fs.NArg() == 1 && strings.HasSuffix(fs.Arg(0), ".vuka.html")
 	if fs.NArg() != 1 || !strings.HasSuffix(fs.Arg(0), ".vuka") && !html {
-		return errors.New("usage: vuka explain [-full] file.vuka | file.vuka.html | vuka explain E0201")
+		return errors.New("usage: vuka explain [-full] file.vuka | file.vuka.html | vuka explain E0201 | vuka explain client file.vuka.html")
 	}
 	path, err := filepath.Abs(fs.Arg(0))
 	if err != nil {
@@ -70,13 +73,28 @@ func explain(args []string, stdout io.Writer) error {
 // and the errors it reports are the package's, or those of what it imports
 // that stop it, never another package's.
 func generate(path string) (load.Generated, error) {
-	root, modPath, err := load.ModuleRoot(filepath.Dir(path))
+	gens, err := transpileOwn(path, load.Options{Bare: true})
 	if err != nil {
 		return load.Generated{}, err
 	}
+	for _, g := range gens {
+		if g.Source == path && g.Map != nil {
+			return g, nil
+		}
+	}
+	return load.Generated{}, fmt.Errorf("%s isn't in a package of this module", path)
+}
+
+// transpileOwn transpiles path's package with what it imports, as the
+// build does (generate).
+func transpileOwn(path string, opts load.Options) ([]load.Generated, error) {
+	root, modPath, err := load.ModuleRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
 	pkgs, err := load.Discover(root, modPath, root, true, nil)
 	if err != nil {
-		return load.Generated{}, err
+		return nil, err
 	}
 	var own []*load.Package
 	for _, p := range pkgs {
@@ -89,19 +107,11 @@ func generate(path string) (load.Generated, error) {
 	}
 	tmp, err := mkTemp("vuka-")
 	if err != nil {
-		return load.Generated{}, err
+		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	gens, _, err := load.Transpile(pkgs, tmp, load.Options{Bare: true})
-	if err != nil {
-		return load.Generated{}, err
-	}
-	for _, g := range gens {
-		if g.Source == path && g.Map != nil {
-			return g, nil
-		}
-	}
-	return load.Generated{}, fmt.Errorf("%s isn't in a package of this module", path)
+	gens, _, err := load.Transpile(pkgs, tmp, opts)
+	return gens, err
 }
 
 // writeImplicit lists the calls of a .vuka.html file's markup given the
