@@ -133,4 +133,6 @@ func ClientHole[T any](id int, v T) T { return v }
 
 func ClientMount(p Program, vals ...any) stateui.Node { return stateui.Child("") }
 
+func ClientChild(slot int, n stateui.Node) stateui.Node { return n }
+
 func ClientSpot[T any](slot int, v T) stateui.State[T] { return stateui.GenDerived(v) }

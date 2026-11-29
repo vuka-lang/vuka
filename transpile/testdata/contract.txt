@@ -240,6 +240,7 @@ generated github.com/vuka-lang/ui/v2.LiveSchema
 generated github.com/vuka-lang/ui/v2/uigen.Assign
 generated github.com/vuka-lang/ui/v2/uigen.And
 generated github.com/vuka-lang/ui/v2/uigen.At
+generated github.com/vuka-lang/ui/v2/uigen.ClientChild
 generated github.com/vuka-lang/ui/v2/uigen.ClientFrame
 generated github.com/vuka-lang/ui/v2/uigen.ClientHole
 generated github.com/vuka-lang/ui/v2/uigen.ClientInputs

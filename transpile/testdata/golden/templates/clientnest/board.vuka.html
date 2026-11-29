@@ -1,0 +1,20 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Board renders a Badge whose props read Board's props and states.
+@ui.Client
+type Board struct {
+	Items []string
+	Name  string
+	open  ui.State[bool]
+}
+</script>
+
+<section>
+  <h2>{Name}</h2>
+  <Badge count={len(Items) * 2} label="fixed" on={open}/>
+  <Badge count={3} label={Name + "!"}/>
+  <button onClick={open = !open}>toggle</button>
+</section>

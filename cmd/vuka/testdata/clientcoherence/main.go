@@ -15,12 +15,11 @@ import (
 	"github.com/vuka-lang/ui/v2"
 )
 
-var mount = regexp.MustCompile(`data-vk-c="([^"]*)"`)
+var mounts = regexp.MustCompile(`data-vk-c="([^"]*)"`)
 
 type comp struct {
-	Name    string   `json:"name"`
-	Program string   `json:"program"`
-	Cases   []string `json:"cases"`
+	Name  string   `json:"name"`
+	Cases []string `json:"cases"`
 }
 
 func main() {
@@ -46,6 +45,13 @@ func main() {
 			}
 			qs := []string{"", "x", "a"}
 			return components.CartWith(components.Cart{Items: items, Rate: append(floats, 1e21)[r.IntN(len(floats)+1)], Count: num(), Tags: tags, Owner: &components.Owner{Name: name(), VIP: r.IntN(2) == 0}}, qs[r.IntN(3)], r.IntN(len(items)))
+		},
+		"Shelf": func() ui.Node {
+			items := make([]string, r.IntN(4))
+			for i := range items {
+				items[i] = name()
+			}
+			return components.ShelfWith(components.Shelf{Items: items, Name: name(), Size: num()}, r.IntN(2) == 0)
 		},
 		"Stats": func() ui.Node {
 			return components.StatsWith(components.Stats{Mean: flt(), Scale: []float64{1, 2, 0.5, 3}[r.IntN(4)], Limit: num(), Label: name(), Active: r.IntN(2) == 0}, r.IntN(2) == 0)
@@ -80,12 +86,14 @@ func main() {
 		return components.BoardWith(components.Board{Orders: os, Title: name(), Link: links[r.IntN(3)]}, r.IntN(2) == 0, []int{0, 100, 5000}[r.IntN(3)])
 	}
 	var out struct {
-		Helpers string `json:"helpers"`
-		Comps   []comp `json:"comps"`
+		Helpers  string            `json:"helpers"`
+		Programs map[string]string `json:"programs"` // each mount's, by its hash
+		Comps    []comp            `json:"comps"`
 	}
+	out.Programs = map[string]string{}
 	_, js := ui.ClientHelpers()
 	out.Helpers = string(js)
-	for _, n := range []string{"Totals", "Cart", "Stats", "Board"} {
+	for _, n := range []string{"Totals", "Cart", "Stats", "Board", "Shelf"} {
 		c := comp{Name: n}
 		for range 16 {
 			h, err := ui.String(context.Background(), gen[n]())
@@ -93,11 +101,11 @@ func main() {
 				panic(err)
 			}
 			c.Cases = append(c.Cases, h)
-			if c.Program == "" {
+			for _, mt := range mounts.FindAllStringSubmatch(h, -1) {
 				var m struct{ C string }
-				json.Unmarshal([]byte(html.UnescapeString(mount.FindStringSubmatch(h)[1])), &m)
+				json.Unmarshal([]byte(html.UnescapeString(mt[1])), &m)
 				src, _ := ui.ClientProgram(m.C)
-				c.Program = string(src)
+				out.Programs[m.C] = string(src)
 			}
 		}
 		out.Comps = append(out.Comps, c)

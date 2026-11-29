@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/vuka-lang/vuka/v2/diag"
 )
 
 // Client components (docs/rfc/client-components.md). @ui.Client on a
@@ -63,11 +65,12 @@ type clientComp struct {
 	// frames (clientframe.go)
 	frames   []*clientFrame
 	byBlock  map[*jsxBlock]*clientFrame
-	itemKeys map[*jsxAttr]bool // the key of each for's item
-	holes    []string          // each hole's expression, by its ClientHole id
-	tpls     []clientTpl       // the frames' templates, as the last write captured them
-	ks       []string          // the Go of each value the mount renders on the server
-	written  string            // tplKey of what the trailer was made with
+	itemKeys map[*jsxAttr]bool   // the key of each for's item
+	listKeys map[string][]string // the keyed list props: their items' key field paths (lk); nil for a prop keyed two ways
+	holes    []string            // each hole's expression, by its ClientHole id
+	tpls     []clientTpl         // the frames' templates, as the last write captured them
+	ks       []string            // the Go of each value the mount renders on the server
+	written  string              // tplKey of what the trailer was made with
 }
 
 // clientInput is a prop (by its JSON key) or a state (by name) the program
@@ -221,7 +224,9 @@ func (e *engine) bindClient(f *fileState, t *jsxTree, c *clientComp) bool {
 				}
 			case *jsxElem:
 				if n.comp != nil {
-					e.clientCompArgs(f, c, n)
+					if !e.clientCompArgs(f, c, n) && (e.progress || e.pendingLowering(f)) {
+						ok = false
+					}
 				} else if !n.frag {
 					for _, a := range n.attrs {
 						e.clientElemAttr(f, c, a, func() {
@@ -308,23 +313,130 @@ func (e *engine) clientElemAttr(f *fileState, c *clientComp, a *jsxAttr, bind fu
 	}
 }
 
-// clientCompArgs refuses a component tag given a prop or helper of the
-// client component: nested client components are a later step's.
-func (e *engine) clientCompArgs(f *fileState, c *clientComp, el *jsxElem) {
+// clientCompArgs lowers a component tag inside a client component. A
+// client component's tag given the outer's props, states or helpers is
+// nested (client-components.md §11): the props reading them make one
+// "comp" slot of the outer's program, an expression per prop, and the tag
+// renders in ClientChild, whose mount names the slot, so the browser
+// feeds them to the inner as the outer's inputs change. A state passed as
+// a state is the same state on both sides and needs no slot. Any other
+// component given the outer's inputs is refused. It reports false while a
+// type an expression needs is unknown.
+func (e *engine) clientCompArgs(f *fileState, c *clientComp, el *jsxElem) bool {
+	if el.comp.clientSlot != 0 {
+		return true
+	}
+	var inner *types.Struct
+	innerName := ""
+	if t := e.clientCompType(f, el.comp); t != nil {
+		inner, _ = t.Underlying().(*types.Struct)
+		innerName = t.Obj().Name()
+	}
+	var names []string
+	if inner != nil {
+		for i := range inner.NumFields() {
+			names = append(names, inner.Field(i).Name())
+		}
+	}
+	var props []string
 	for _, a := range el.attrs {
-		if a.kind != 'e' || a.event || a.stmts || c.reported[a.expr.start] {
+		if a.kind != 'e' || a.event || a.stmts || a.name == "key" || c.reported[a.expr.start] {
 			continue
 		}
 		x := e.exprAt(f, a.expr)
 		if x == nil {
 			continue
 		}
-		if what := e.clientInputName(f, c, x); what != "" {
+		if e.clientUnknown(x) {
+			return false
+		}
+		what := e.clientInputName(f, c, x)
+		if what == "" && !e.readsState(x) {
+			continue
+		}
+		fail := func(code, help, format string, args ...any) {
 			c.reported[a.expr.start] = true
-			e.errs.add("E0373", f.at(a.expr.start), "<%s %s={…}> reads %s: a component inside a client component takes its props once nested client components land (client-components.md §7, step 3)", el.tag, a.name, what).
-				help("pass it a constant or a state, or render it from a component without @ui.Client")
+			e.errs.add(diag.Code(code), f.at(a.expr.start), format, args...).help("%s", help)
+		}
+		if inner == nil {
+			if what != "" {
+				fail("E0373", "make it a client component (@ui.Client), pass it a constant or a state, or render it from a component without @ui.Client",
+					"<%s %s={…}> reads %s: a component inside a client component takes the outer's props only when it is a client component itself", el.tag, a.name, what)
+			}
+			continue
+		}
+		i := bindName(names, a.name)
+		if i < 0 {
+			continue // the tag's own binding reports it
+		}
+		fv, tag := inner.Field(i), inner.Tag(i)
+		if _, ok := stateOf(fv.Type()); ok {
+			continue
+		}
+		key, why := jsonKey(fv, tag)
+		if why != "" {
+			fail("E0373", clientLadder, "<%s %s={…}>: %s.%s %s", el.tag, a.name, innerName, fv.Name(), why)
+			continue
+		}
+		ce := &clientExpr{e: e, f: f, c: c}
+		j := ce.expr(x)
+		if why := ce.data(ce.vt(x)); why != "" && ce.err == nil {
+			ce.fail(x, "%s is %s, which the browser can't pass as a prop: %s", ce.text(x), e.display(ce.vt(x)), why)
+		}
+		if ce.err != nil {
+			if !c.reported[ce.err.off] {
+				c.reported[ce.err.off] = true
+				e.errs.add(ce.err.codeOr("E0372"), f.at(ce.err.off), "%s", ce.err.msg).help("%s", clientLadder)
+			}
+			continue
+		}
+		props = append(props, jsonString(key)+":"+j)
+		if a.bind == nil && e.readsState(x) {
+			a.bind = &stateBind{start: f.orig(x.Pos()), end: f.orig(x.End()), pieces: e.gotPieces(f, x)} // the server reads its states' values
 		}
 	}
+	if len(props) > 0 {
+		el.comp.clientSlot = len(c.slots) + 1
+		c.slots = append(c.slots, `["comp",{`+strings.Join(props, ",")+`}]`)
+	} else {
+		el.comp.clientSlot = -1
+	}
+	return true
+}
+
+// clientNested reports whether c is a client component's tag inside
+// another client component's markup.
+func (e *engine) clientNested(f *fileState, c *jsxComp) bool {
+	return e.clientAttr(f) != nil && f.inMarkupOff(c.el.start, c.el.end) && e.clientCompType(f, c) != nil
+}
+
+// clientCompType is the struct type of a client component tag c names,
+// nil when it names something else: a .vuka.html component of this package
+// with @ui.Client, or another package's with its program (vukaClient<T>).
+func (e *engine) clientCompType(f *fileState, c *jsxComp) *types.Named {
+	x := e.compExpr(f, c)
+	if x == nil {
+		return nil
+	}
+	n, ok := types.Unalias(deref(e.info.TypeOf(x))).(*types.Named)
+	if !ok || n.Obj().Pkg() == nil {
+		return nil
+	}
+	if _, ok := n.Underlying().(*types.Struct); !ok {
+		return nil
+	}
+	if n.Obj().Pkg() == e.pkg {
+		for _, g := range e.files {
+			if g.html != nil && g.html.recvType == n.Obj().Name() && e.clientAttr(g) != nil {
+				return n
+			}
+		}
+		return nil
+	}
+	if v, ok := n.Obj().Pkg().Scope().Lookup("vukaClient" + n.Obj().Name()).(*types.Var); ok && v != nil {
+		return n
+	}
+	return nil
 }
 
 // clientReads reports whether x reads a prop, a state or a helper.
@@ -1293,7 +1405,27 @@ func (c *clientComp) program() string {
 	for _, fr := range c.frames {
 		slots[fr.slot] = c.frameJSON(fr)
 	}
-	return `{"v":1,"p":` + keys(c.props) + `,"st":` + keys(c.states) + `,"h":[` + strings.Join(h, ",") + `],"s":[` + strings.Join(slots, ",") + `]}`
+	lk := ""
+	if len(c.listKeys) > 0 {
+		ps := make([]string, 0, len(c.listKeys))
+		for p, path := range c.listKeys {
+			if path != nil {
+				ps = append(ps, p)
+			}
+		}
+		sort.Strings(ps)
+		for i, p := range ps {
+			fs := make([]string, len(c.listKeys[p]))
+			for j, f := range c.listKeys[p] {
+				fs[j] = jsonString(f)
+			}
+			ps[i] = jsonString(p) + ":[" + strings.Join(fs, ",") + "]"
+		}
+		if len(ps) > 0 {
+			lk = `,"lk":{` + strings.Join(ps, ",") + `}`
+		}
+	}
+	return `{"v":1,"p":` + keys(c.props) + `,"st":` + keys(c.states) + `,"h":[` + strings.Join(h, ",") + `],"s":[` + strings.Join(slots, ",") + `]` + lk + `}`
 }
 
 // renderClient writes the client component's program into the trailer.

@@ -626,6 +626,9 @@ func (e *engine) bindArg(f *fileState, c *jsxComp, a *compArg) bool {
 	}
 	_, toState := stateOf(a.typ)
 	_, iface := a.typ.Underlying().(*types.Interface)
+	if !toState && !iface && e.clientNested(f, c) {
+		return true // a prop the outer client component feeds: its value on the server (clientCompArgs)
+	}
 	if !toState && !iface {
 		at.unfit = true
 		e.errs.add("E0125", f.at(at.off), "%s reads a ui.State, and <%s>'s %s takes %s: pass .Get() for the value it renders with, or make the prop a ui.State",

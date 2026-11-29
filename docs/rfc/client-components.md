@@ -287,3 +287,48 @@ whole.
 - The markup is checked as the HTML parser reads it (E0374): a `<tbody>`
   the parser would add, what it would move out of a table, a `<p>` it
   would close early.
+
+## 11. Composition and list moves, as step 3 built it
+
+- **Nested client components.** A client component's tag inside another's
+  markup whose props read the outer's props, states or helpers is one
+  slot of the outer's program, `["comp", {key: expression…}]`, an
+  expression per such prop by the inner's JSON keys; the other props are
+  the server's. The tag renders in `uigen.ClientChild(slot, …)`, which
+  writes the slot into the inner's mount, `"o": slot`. The browser binds
+  the inner's root to the outer's slot: when an expression's inputs
+  change it writes those props into the inner's, and the inner's spots
+  follow. A state passed as a state needs no slot. The instance is the
+  inner's root element: its place in the outer's markup. A component
+  inside a frame is still refused (E0373): a new row or arm would need
+  the browser to make the inner's instance itself — its root markup as a
+  template, spots and mount included, and states and handlers no server
+  render numbered — which is a step of its own.
+- **Props from a live parent's patches.** The mount is a dynamic of the
+  live render tree. When a live parent re-renders a client component, the
+  patch is not the mount's text again but what changed,
+  `{"cp": {key: change}}`, each change `{"v": value}` or, for a keyed list
+  prop, `{"k": steps}`; a mount of another program, other states or
+  helpers, or a patch no shorter than the text, is sent whole (never as a
+  token patch: the browser holds the mount as its own JSON). Props are
+  written with their objects' keys sorted, so a client applying a patch
+  writes back the server's text.
+- **Keyed list props.** A program's `lk` names its keyed list props, each
+  with the path of the field keying its items, `"lk": {"Tasks": ["id"]}`:
+  the compiler writes it for a keyed range over a prop keyed by a field of
+  its item (step 2's ranges).
+  Their steps are the live tree's for loops, over values: `n > 0` the next
+  n old items, `-n` the next n skipped, `{"m": i}` old item i moved here
+  (with `"u"` its new value when it changed), `{"u": v}` the next old item
+  now v, `{"n": v}` a new item. The items kept in place are a longest run
+  already in order, so the fewest move. The browser applies the steps to
+  the prop and keeps them for the range over it, which moves its rows as
+  told — no diff.
+- **The rows of a for frame** are, in the live render tree, a keyed list
+  between the frame's marks (ui's clientRows), so the same patch moves
+  them with the tree's own steps — the browser's `arrange`, no diff — and
+  the props state then renders the frame to what it already shows.
+- **Client-local reorders** (a sort by a state) have no server to ship
+  steps: the range maps old keys to rows, takes a longest increasing run
+  of the new order's old indices as the rows that stay, and inserts the
+  others backwards, each before the row after it.
