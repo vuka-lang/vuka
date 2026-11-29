@@ -1,0 +1,1 @@
+note.vuka.html:12:14: <textarea> reads Body in its text: a client component's spot is an element's child or an attribute's value; set it as an attribute (a textarea's value={…}), or render it from a component without @ui.Client

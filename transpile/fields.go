@@ -107,6 +107,7 @@ func (e *engine) renderFields(f *fileState) {
 
 func (f *fileState) renderFieldAttrs() {
 	f.fieldGen = genWriter{}
+	defer f.renderClient(&f.fieldGen)
 	if !f.fieldsOn {
 		return
 	}

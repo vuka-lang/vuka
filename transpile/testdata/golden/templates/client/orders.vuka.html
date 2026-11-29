@@ -1,0 +1,35 @@
+<script lang="go">
+package main
+
+import (
+	"strconv"
+
+	ui "vukatest.local/stateui"
+)
+
+// Line is an order's line.
+type Line struct {
+	Name  string `json:"name"`
+	Cents int    `json:"cents,omitempty"`
+}
+
+// Orders is a client component: its spots read its props, states and
+// helpers, and the browser renders them again.
+@ui.Client
+type Orders struct {
+	Lines []Line
+	Rate  float64
+	Title string
+	Shown bool
+	open  ui.State[bool]
+	at    ui.State[int]
+}
+</script>
+
+<section title={Title + "!"} class={ui.Class{"orders": true, "open": open, "shown": Shown}}>
+  <h2 hidden={!open}>{len(Lines)} lines, {Title}</h2>
+  <p>{Lines[at].Name}: {Money(Lines[at].Cents)}</p>
+  <p data-rate={Rate * 2}>{strconv.FormatFloat(Rate, 'f', 2, 64)} {len(Lines) / 2} {len(Lines) % 2} {float64(len(Lines)) / 2}</p>
+  <p>static {len("abc")}</p>
+  <button onClick={open = !open}>toggle</button>
+</section>

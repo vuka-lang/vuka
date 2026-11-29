@@ -206,3 +206,35 @@ exactly as today.
 - **A second home for client state.** There isn't one: states remain the
   only browser-owned values, and the pending layer is derived, dropped the
   moment the server answers.
+
+## 9. The encoding, as step 1 built it
+
+A program is JSON, versioned (`ui.ClientVersion`):
+
+```json
+{"v": 1,
+ "p": ["Total", "Lines"], "st": ["open"], "h": ["example.com/app/money.Format"],
+ "s": [["x", ["*", ["p", "Total"], 2]],
+       ["x", ["call", "example.com/app/money.Format", [".", ["idx", ["p", "Lines"], ["st", "at"], null], "cents", 0]]]]}
+```
+
+- `p` and `st` are the inputs: the props by their JSON names, the states by
+  name, in the order the mount gives them. The mount, `data-vk-c` on the
+  component's one root element, carries the program's hash (`c`), the
+  helpers' tag (`h`) when it calls any, the props' values (`p`) and the
+  states' references (`st`). The browser keeps the props as one state of
+  the mount's own, so a prop change reaches exactly the spots reading it.
+- `s` are the slots, each tagged with its kind. Step 1 ships `"x"`, an
+  expression spot; step 2's frames take kinds of their own (`["if", …]`,
+  `["for", …]`) in the same list. A spot's binding names its slot,
+  `{"c": i}`, in the same attributes state bindings use (`data-vk-b`,
+  `data-vk-b-<name>`), so a spot is bound by its marker, not by its position.
+- An expression is derive.go's — literals, `{"v": value}`, operators — plus
+  `["p", key]`, `["st", name, field…]`, `[".", x, key, zero]`,
+  `["idx", x, i, zero]` (the zero is what Go reads where JSON has nothing),
+  `["call", helper, args…]`, and Go's numbers: `idiv`, `%`, `int`, `itoa`,
+  `ftoa` (fmt's `%v` of a float64), `fixed` (`strconv.FormatFloat(x, 'f',
+  n, 64)`, rounded half to even).
+- Helpers' twins are a script, `/_vuka/h/<tag>.js`, each line
+  `vuka.helper(name, twin)`; programs are served at `/_vuka/p/<hash>.json`.
+  Both are cached for good.

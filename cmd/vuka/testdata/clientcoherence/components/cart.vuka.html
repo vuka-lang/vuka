@@ -1,0 +1,44 @@
+<script lang="go">
+package components
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/vuka-lang/ui/v2"
+)
+
+// Item is a line of a cart.
+type Item struct {
+	Name  string `json:"name"`
+	Price int    `json:"price"`
+	Qty   int    `json:"qty,omitempty"`
+}
+
+// Owner is who a cart is for.
+type Owner struct {
+	Name string
+	VIP  bool `json:"vip"`
+}
+
+// Cart is an order's lines, a line picked by a state.
+@ui.Client
+type Cart struct {
+	Items []Item
+	Rate  float64
+	Count int
+	Tags  map[string]int
+	Owner *Owner
+	q     ui.State[string]
+	n     ui.State[int]
+}
+</script>
+
+<section class="cart">
+  <h2 title={q + "!"} class:big={n > 1} class:vip={Owner.VIP}>{len(Items)} items</h2>
+  <p>{Items[n].Name}: {Money(Items[n].Price * Items[n].Qty)}</p>
+  <p data-rate={Rate * 2}>{strconv.FormatFloat(Rate, 'f', 2, 64)} {float64(Count) / 3} {Count / 3} {Count % 3} {fmt.Sprint(Rate)}</p>
+  <p>{Tags["a"]} {Tags[q]} {Owner.Name} {strconv.Itoa(Count + n)} {Count >= n && q != ""}</p>
+  <input value={q} onInput={q = "x"}/>
+  <button onClick={n++}>+</button>
+</section>

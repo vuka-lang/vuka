@@ -573,6 +573,10 @@ func (w *jsxWriter) element(tp *tmpl, el *jsxElem, indent string, inline bool) {
 		w.checkViewportAttrs(el)
 	}
 	tp.b.WriteString("<" + el.tag)
+	if c := w.t.client; c != nil && c.root == el && c.ready && !c.failed {
+		tp.b.WriteString(" data-vk-c=")
+		w.holeIn(tp, "client", func() { w.gen(c.mount(w.f.genQual(stateGenPath(w.f.target.pkg)))) })
+	}
 	if props, states := w.rootProps(el); props != "" {
 		tp.b.WriteString(" data-vk-p=")
 		w.holeIn(tp, "props", func() { w.gen(props) })

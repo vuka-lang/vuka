@@ -322,7 +322,10 @@ type fileState struct {
 	underivedDone  bool
 	showsChecked   bool // its show={…} and transition={…} are checked (showattr.go)
 	innerChecked   bool // its innerHTML={…} are checked (innerhtml.go)
-	omitChecked    bool // its name?={…} are checked (omitzero.go)
+
+	client        *clientComp // its struct's @ui.Client lowering (client.go)
+	clientChecked bool
+	omitChecked   bool // its name?={…} are checked (omitzero.go)
 }
 
 // spell records that gen, as messages quote it, is src at src offset off.

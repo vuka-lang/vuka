@@ -1,0 +1,51 @@
+<script lang="go">
+package main
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	ui "vukatest.local/stateui"
+)
+
+type Status int
+
+func (s Status) String() string { return "status" }
+
+
+// Orders reads what a client component can't.
+@ui.Client
+type Orders struct {
+	Total   int
+	Name    string
+	Ratio   float32
+	Status  Status
+	At      time.Time
+	Secret  string `json:"-"`
+	Items   []string
+	note    string
+	open    ui.State[bool]
+}
+
+func (o *Orders) Totals() int { return o.Total * 2 }
+</script>
+
+<div>
+  <p>{Totals()}</p>
+  <p>{strings.ToUpper(Name)}</p>
+  <p>{note}</p>
+  <p>{Ratio}</p>
+  <p>{Status}</p>
+  <p>{At}</p>
+  <p>{Secret}</p>
+  <p title="x {Name}">part</p>
+  <p>{fmt.Sprintf("%d", Total)}</p>
+  if Total > 3 {
+    <b>big</b>
+  }
+  for _, it := range Items {
+    <i>{it}</i>
+  }
+  <Badge label={Name}/>
+</div>
