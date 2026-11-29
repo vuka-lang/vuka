@@ -1,0 +1,59 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Line is an order's line.
+type Line struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	Done bool   `json:"done"`
+}
+
+// Badge is a server component.
+type Badge struct{ Label string }
+
+func (b Badge) Render() ui.Node { return ui.Child(b.Label) }
+
+// Orders' frames hold what the browser can't render.
+@ui.Client
+type Orders struct {
+	Lines []Line
+	Tags  map[string]int
+	Price float64
+	note  string
+}
+</script>
+
+<div>
+  <ul>
+    for _, l := range Lines {
+      <li>{l.Name}</li>
+    }
+  </ul>
+  <ul>
+    for _, l := range Lines {
+      <li key={l.Done}>{l.Name}</li>
+    }
+  </ul>
+  <ul>
+    for k := range Tags {
+      <li key={k}>{k}</li>
+    }
+  </ul>
+  <ul>
+    for _, l := range Lines {
+      <li key={l.ID} class:done={l.Done}><Badge Label={l.Name}/></li>
+    }
+  </ul>
+  switch len(Lines) {
+  case 0:
+    <p>none</p>
+  }
+  if Price {
+    <p>priced</p>
+  }
+  if len(Lines) > 0 {
+    <p>{note}</p>
+  }
+</div>

@@ -71,7 +71,13 @@ func (o *Orders) Render(ctx context.Context, w io.Writer) error { return o.View(
 //line orders.vuka.html:18
 var _ ui.Client
 
-var vukaClientOrders = uigen.ClientProgram(`{"v":1,"p":["Title","Shown","Lines","Rate"],"st":["open","at"],"h":["main.Money"],"s":[["x",["+",["p","Title"],"!"]],["x",["st","open"]],["x",["p","Shown"]],["x",["!",["st","open"]]],["x",["len",["p","Lines"]]],["x",["p","Title"]],["x",[".",["idx",["p","Lines"],["st","at"],null],"name",""]],["x",["call","main.Money",[".",["idx",["p","Lines"],["st","at"],null],"cents",0]]],["x",["ftoa",["*",["p","Rate"],2]]],["x",["fixed",["p","Rate"],2]],["x",["idiv",["len",["p","Lines"]],2]],["x",["%",["len",["p","Lines"]],2]],["x",["ftoa",["/",["len",["p","Lines"]],2]]]]}`)
+var vukaClientOrders = uigen.ClientProgram(`{"v":1,"p":["Title","Shown","Lines","Rate"],"st":["open","at"],"h":["main.Money"],"s":[["x",["+",["p","Title"],"!"]],["x",["st","open"]],["x",["p","Shown"]],["x",["!",["st","open"]]],["x",["len",["p","Lines"]]],["x",["p","Title"]],["x",[".",["idx",["p","Lines"],["st","at"],null],"name",""]],["x",["call","main.Money",[".",["idx",["p","Lines"],["st","at"],null],"cents",0]]],["x",["ftoa",["*",["p","Rate"],2]]],["x",["fixed",["p","Rate"],2]],["x",["idiv",["len",["p","Lines"]],2]],["x",["%",["len",["p","Lines"]],2]],["x",["ftoa",["/",["len",["p","Lines"]],2]]]]}`).View(func(in *uigen.ClientInputs) ui.Node {
+	c := new(Orders)
+	uigen.ClientProps(in, c)
+	uigen.ClientSetState(in, "open", &c.open)
+	uigen.ClientSetState(in, "at", &c.at)
+	return c
+})
 
 func init() {
 //line orders.vuka.html:18

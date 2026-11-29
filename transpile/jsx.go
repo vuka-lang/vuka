@@ -1155,9 +1155,11 @@ type jsxWriter struct {
 	inBlock   bool     // writing a block's body
 	ran       []string // the template's statements written so far
 	names     map[string]bool
-	sel       *jsxAttr // the model of the <select> whose options are being written
-	inCtx     int      // writing children in ui.Ctx: a hole reading ctx is read there, not captured
-	guards    int      // the blocks guarded so far (guards.go)
+	sel       *jsxAttr   // the model of the <select> whose options are being written
+	inCtx     int        // writing children in ui.Ctx: a hole reading ctx is read there, not captured
+	guards    int        // the blocks guarded so far (guards.go)
+	cap       *clientCap // the client frame's arm the next piece is (clientframe.go)
+	mount     string     // the variable a client component's mount is, written after its frames
 }
 
 func (w *jsxWriter) gen(s string) { w.out.p = append(w.out.p, jsxPiece{text: s, keep: span{-1, -1}}) }
@@ -1172,7 +1174,13 @@ func (w *jsxWriter) copy(s span) { w.out.p = append(w.out.p, jsxPiece{keep: s, c
 // it is, or with it in a function literal called in its place.
 func (f *fileState) jsxEdits(t *jsxTree, final bool) edits {
 	w := &jsxWriter{q: f.target.q, f: f, t: t, final: final, out: &stream{}, sink: &stream{}, inBlock: t.fn, inLoop: t.fn}
+	if t.client.hasFrames() {
+		t.client.beginWrite()
+	}
 	w.piece([]jsxNode{t.root})
+	if c := t.client; w.mount != "" {
+		w.stmts(func() { w.gen(w.mount + " := " + c.mount(f.genQual(stateGenPath(f.target.pkg))) + "\n") })
+	}
 	expr, stmts := w.out.p, w.sink.p
 	if t.fn {
 		head := " " + w.q + "Node {\n"

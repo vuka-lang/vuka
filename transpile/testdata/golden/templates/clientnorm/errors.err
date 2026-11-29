@@ -1,0 +1,9 @@
+rows.vuka.html:22:7: <tr> directly in <table>: the parser puts a <tbody> around it; write the <tbody>; write the markup as the parser keeps it: the client program finds its spots and frames in the browser's DOM
+rows.vuka.html:25:21: <div> in <tr>: the parser moves what a table can't hold out of it, before the table; write the markup as the parser keeps it: the client program finds its spots and frames in the browser's DOM
+rows.vuka.html:26:18: {len(Rows)} directly in <tbody>: the parser moves text out of the table; put it in a cell; write the markup as the parser keeps it: the client program finds its spots and frames in the browser's DOM
+rows.vuka.html:27:12: <div> inside <p>: the parser closes the <p> before it; make the <p> a <div>, or the <div> a <span>; write the markup as the parser keeps it: the client program finds its spots and frames in the browser's DOM
+rows.vuka.html:28:13: <li> inside <li>: the parser closes the first before the second; put a <ul> between them; write the markup as the parser keeps it: the client program finds its spots and frames in the browser's DOM
+rows.vuka.html:29:20: <a> inside <a>: the parser closes the outer link before the inner one; write the markup as the parser keeps it: the client program finds its spots and frames in the browser's DOM
+rows.vuka.html:30:3: <td> in <div>: the parser keeps a cell only in a <tr>; write the markup as the parser keeps it: the client program finds its spots and frames in the browser's DOM
+rows.vuka.html:31:8: <div> inside <svg>: the parser ends the <svg> before an HTML element; write the markup as the parser keeps it: the client program finds its spots and frames in the browser's DOM
+rows.vuka.html:32:13: <button> inside <button>: the parser closes the outer button before the inner one; write the markup as the parser keeps it: the client program finds its spots and frames in the browser's DOM

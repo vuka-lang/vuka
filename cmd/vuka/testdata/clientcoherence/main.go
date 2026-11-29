@@ -51,13 +51,41 @@ func main() {
 			return components.StatsWith(components.Stats{Mean: flt(), Scale: []float64{1, 2, 0.5, 3}[r.IntN(4)], Limit: num(), Label: name(), Active: r.IntN(2) == 0}, r.IntN(2) == 0)
 		},
 	}
+	// orders a board shows: the first case's, then others taking some
+	// away, adding some, reordering, or none
+	pool := []components.Order{
+		{ID: 1, Ref: "a-1", Cents: 1250, Tags: []string{"x"}},
+		{ID: 2, Ref: "b<2>", Cents: 50, Late: true},
+		{ID: 3, Ref: "javascript:alert(1)", Cents: 99999, Tags: []string{"y", "z"}},
+		{ID: 4, Ref: "d&4", Cents: -500, Late: true, Tags: []string{"z"}},
+		{ID: 5, Ref: "", Cents: 0},
+	}
+	boards := 0
+	gen["Board"] = func() ui.Node {
+		var os []components.Order
+		switch boards++; {
+		case boards == 1:
+			os = pool[:3]
+		case boards%5 == 0:
+		default:
+			for _, i := range r.Perm(len(pool))[:1+r.IntN(len(pool))] {
+				o := pool[i]
+				if r.IntN(3) == 0 {
+					o.Tags = append([]string{"n"}, o.Tags...)
+				}
+				os = append(os, o)
+			}
+		}
+		links := []string{"/orders/", "https://x.test/", ""}
+		return components.BoardWith(components.Board{Orders: os, Title: name(), Link: links[r.IntN(3)]}, r.IntN(2) == 0, []int{0, 100, 5000}[r.IntN(3)])
+	}
 	var out struct {
 		Helpers string `json:"helpers"`
 		Comps   []comp `json:"comps"`
 	}
 	_, js := ui.ClientHelpers()
 	out.Helpers = string(js)
-	for _, n := range []string{"Totals", "Cart", "Stats"} {
+	for _, n := range []string{"Totals", "Cart", "Stats", "Board"} {
 		c := comp{Name: n}
 		for range 16 {
 			h, err := ui.String(context.Background(), gen[n]())

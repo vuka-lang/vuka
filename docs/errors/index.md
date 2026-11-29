@@ -218,6 +218,7 @@ same page in the terminal.
 | [E0371](./E0371) | A variant or its value is unknown |
 | [E0372](./E0372) | A client component reads what only the server has |
 | [E0373](./E0373) | Markup a client component can't render yet |
+| [E0374](./E0374) | Markup the HTML parser would rewrite in a client component |
 | [W0301](./W0301) | A live page routed as one that isn't live |
 | [W0302](./W0302) | A live page configured by struct tags |
 | [W0306](./W0306) | A hand-written LiveSchema |
