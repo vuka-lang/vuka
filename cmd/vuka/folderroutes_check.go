@@ -151,19 +151,23 @@ func cloneDiag(d *diag.Diagnostic) *diag.Diagnostic {
 	return &cp
 }
 
-// parentOf is the nearest directory above d with an info.
+// parentOf is the nearest directory above d with an info, in d's mounted
+// root while there is one above it there; above the root, its area's.
 func (c *routeChecker) parentOf(d *routeDir) (*routeDir, *dirInfo) {
-	if d.rel == "" {
-		return nil, nil
-	}
-	for rel := parentRel(d.rel); ; rel = parentRel(rel) {
+	m, rel := d.mount, d.rel
+	for {
+		switch {
+		case m != nil && rel == m.rel:
+			rel, m = m.parent, nil
+		case rel == "":
+			return nil, nil
+		default:
+			rel = parentRel(rel)
+		}
 		for _, p := range c.t.dirs {
-			if p.rel == rel && c.info[p] != nil {
+			if p.rel == rel && p.mount == m && c.info[p] != nil {
 				return p, c.info[p]
 			}
-		}
-		if rel == "" {
-			return nil, nil
 		}
 	}
 }
@@ -225,7 +229,7 @@ func (c *routeChecker) dir(d *routeDir, f *pkgFacts) {
 				continue
 			}
 			key := strings.Join(url, "/")
-			at := diag.Span{File: filepath.Join(c.t.pages, filepath.FromSlash(strings.Join(parts[:i+1], "/")))}
+			at := diag.Span{File: c.t.diskDir(d, strings.Join(parts[:i+1], "/"))}
 			in.segs = append(in.segs, c.param(key, p, at, false))
 			in.params = append(in.params, key)
 			if isRest(p) && i < len(parts)-1 {

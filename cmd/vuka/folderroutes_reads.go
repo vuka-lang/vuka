@@ -151,7 +151,8 @@ func (s *factsSource) readsRequestFunc(decls map[types.Object]*ast.FuncDecl, fd 
 
 // inPages reports whether path is a package of the tree's pages.
 func (t *routeTree) inPages(path string) bool {
-	return path == t.pagesPath || strings.HasPrefix(path, t.pagesPath+"/")
+	in := func(base string) bool { return path == base || strings.HasPrefix(path, base+"/") }
+	return in(t.pagesPath) || slices.ContainsFunc(t.mounts, func(m *pageMount) bool { return in(m.importPath) })
 }
 
 // recvNamed reports whether a receiver's type is name or *name.
