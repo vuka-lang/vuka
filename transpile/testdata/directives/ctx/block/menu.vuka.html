@@ -1,0 +1,21 @@
+<script lang="go">
+package main
+
+import "context"
+
+// Menu shows its admin link to whoever the request may show it to.
+type Menu struct {
+	Label string
+}
+
+func (m Menu) Allowed(ctx context.Context) bool { return ctx != nil }
+</script>
+
+<nav>
+  if Allowed(ctx) {
+    <a href="/admin">{Label}</a>
+  }
+  if Allowed() {
+    <b>staff</b>
+  }
+</nav>

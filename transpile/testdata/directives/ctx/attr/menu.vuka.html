@@ -1,0 +1,17 @@
+<script lang="go">
+package main
+
+import "context"
+
+// Menu shows its admin link to whoever the request may show it to.
+type Menu struct {
+	Label string
+}
+
+func (m Menu) Allowed(ctx context.Context) bool { return ctx != nil }
+</script>
+
+<nav>
+  <a vuka:if={Allowed(ctx)} href="/admin">{Label}</a>
+  <b vuka:if={Allowed()}>staff</b>
+</nav>

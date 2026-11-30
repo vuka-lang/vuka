@@ -182,6 +182,7 @@ type jsxError struct {
 	off  int
 	msg  string
 	code diag.Code // E0101 when empty
+	err  *Error    // the whole error, help and all, when it has more than a message
 }
 
 type jsxParser struct {
@@ -196,6 +197,7 @@ type jsxParser struct {
 	scopes    []*jsxAttr // the for={…} of each <fieldset for> the parser is inside (forms.go)
 	attrBrace bool       // reading an attribute's {…}
 	goFunc    string     // in a component's attribute whose func literal is Go by its prop's type: why (markupfn.go)
+	unlowered bool       // reading markup before its directives are lowered: a vuka: attribute is an attribute (directives.go)
 }
 
 func (p *jsxParser) fail(off int, format string, args ...any) {
@@ -222,7 +224,9 @@ func (f *fileState) parseJSX(off int, errs *ErrorList) (end int, goToks [][]tok,
 			if code == "" {
 				code = "E0101"
 			}
-			errs.add(code, f.at(je.off), "%s", je.msg)
+			if e := errs.add(code, f.at(je.off), "%s", je.msg); e != nil && je.err != nil {
+				e.Help, e.Suggest, e.Len = je.err.Help, je.err.Suggest, je.err.Len
+			}
 			end, goToks, ok = 0, nil, false
 		}
 	}()
@@ -484,6 +488,9 @@ func (p *jsxParser) element(off int) *jsxElem {
 				p.fail(a.off, "bind:value takes a field of the page, through its receiver: bind:value={p.%s}", strings.TrimSpace(string(p.src[a.expr.start:a.expr.end])))
 			case strings.HasPrefix(a.name, "style:") && (comp || a.kind == 'b' || len(a.name) == len("style:")):
 				p.fail(a.off, "%s sets a CSS property of an element: style:--accent={c}", a.name)
+			}
+			if !a.pass && !p.unlowered && strings.HasPrefix(a.name, directivePrefix) {
+				p.directive(el, a)
 			}
 			p.checkOmit(el, a, comp)
 			if a.pass {
@@ -1576,4 +1583,16 @@ func (f *fileState) markupOutsideTemplate(off int, errs *ErrorList) {
 		return
 	}
 	f.jsxReported = true
+}
+
+// directive refuses a vuka: attribute the template's lowering left in
+// place (directives.go): vuka:if on markup with no block to lower to, or
+// one the namespace doesn't hold.
+func (p *jsxParser) directive(el *jsxElem, a *jsxAttr) {
+	e := unknownDirective(a, attrText(a, string(p.src)))
+	if a.name == directivePrefix+"if" {
+		e = directiveError(token.Position{}, len(a.name), "vuka:if conditions an element of a template's markup, and <%s> has no block to lower to here", el.tag).
+			help("write the block: if ok { <%s>…</%s> }", el.tag, el.tag)
+	}
+	panic(jsxError{off: a.off, msg: e.Msg, code: e.Code, err: e})
 }
