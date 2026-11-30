@@ -22,11 +22,11 @@ func TestParseCompile(t *testing.T) {
 		t.Fatalf("[ui.sources]: %v", err)
 	}
 	for _, c := range []struct{ src, want string }{
-		{"[compile]\nimplicit = false\n", "vuka.toml:2: unknown key implicit in [compile]: it has implicit_ctx"},
+		{"[compile]\nimplicit = false\n", "vuka.toml:2: unknown key implicit in [compile]; its keys are implicit_ctx"},
 		{"[compile]\nimplicit_ctx = off\n", "vuka.toml:2: implicit_ctx is true or false"},
-		{"[build]\n", "vuka.toml:1: unknown table [build]: vuka.toml has [fmt], [compile], [ui] and [vet]"},
+		{"[build]\n", "vuka.toml:1: unknown table [build]: the tables are [fmt], [compile], [vet], [db], [ui], [ui.sources], [ui.upgrading], [ui.icons.<name>] and [ui.libraries.<name>]"},
 		{"implicit_ctx = false\n", "vuka.toml:1: implicit_ctx is outside a table: write it under [compile]"},
-		{"[vet]\nwrapcheck = true\n", "vuka.toml:2: unknown key wrapcheck in [vet]: it has wrap_errors"},
+		{"[vet]\nwrapcheck = true\n", "vuka.toml:2: unknown key wrapcheck in [vet]; its keys are wrap_errors"},
 		{"[vet]\nwrap_errors = yes\n", "vuka.toml:2: wrap_errors is true or false"},
 	} {
 		if _, err := ParseCompile("vuka.toml", []byte(c.src)); err == nil || err.Error() != c.want {

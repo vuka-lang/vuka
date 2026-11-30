@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/vuka-lang/vuka/v2/toolchain/format"
+	"github.com/vuka-lang/vuka/v2/toolchain/load"
 )
 
 // scaffoldFS holds the files vuka new and vuka add write. A path segment
@@ -53,6 +54,10 @@ type scaffold struct {
 	// Replace points modules at local checkouts (VUKA_NEW_REPLACE).
 	Replace map[string]string
 }
+
+// SchemaURL is vuka.toml's JSON schema, which the scaffold's first line
+// names for the editor.
+func (s *scaffold) SchemaURL() string { return load.ConfigSchemaURL }
 
 // The questions vuka new asks; each choice's key is its flag's value.
 var (

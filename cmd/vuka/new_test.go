@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/vuka-lang/vuka/v2/toolchain/format"
+	"github.com/vuka-lang/vuka/v2/toolchain/load"
 )
 
 // The line prompter reads numbers, keys, labels and empty lines (the
@@ -201,7 +202,7 @@ func TestRenderFileSets(t *testing.T) {
 	// The default app.
 	files := render("", "", "", "", "")
 	want := []string{
-		".env", ".env.example", ".gitignore", "README.md", "go.mod", "main.vuka", "main_test.vuka",
+		".env", ".env.example", ".gitignore", "README.md", "go.mod", "main.vuka", "main_test.vuka", "vuka.toml",
 		"components/button.vuka.html", "components/card.vuka.html", "components/class.vuka", "components/field.vuka.html",
 		"components/flash.vuka", "components/flash.vuka.html", "components/icon.vuka", "components/icon.vuka.html",
 		"components/input.vuka.html", "components/logo.vuka.html", "components/spinner.vuka.html", "components/stat.vuka.html",
@@ -220,7 +221,7 @@ func TestRenderFileSets(t *testing.T) {
 	}
 	for name, s := range map[string]string{
 		"go.mod":       "github.com/vuka-lang/orm/v2 v4",
-		"main.vuka":    `_ "github.com/vuka-lang/orm/v2/sqlite"`,
+		"vuka.toml":    "#:schema " + load.ConfigSchemaURL + "\n\n# The orm dialects the app opens and its migrations package: vuka links\n# both into main, so neither is a hand-kept import.\n[db]\ndialects = [\"sqlite\"]\nmigrations = \"migrations\"\n",
 		".env":         "ADMIN_PASSWORD=pw",
 		".env.example": "ADMIN_PASSWORD=change-me",
 		".gitignore":   ".env\n",
@@ -235,6 +236,14 @@ func TestRenderFileSets(t *testing.T) {
 	}
 	if !strings.Contains(string(files["main.vuka"]), "import (\n\t\"embed\"\n\t\"io/fs\"\n\t\"log\"\n\n\t\"github.com/vuka-lang/orm/v2\"") {
 		t.Errorf("main.vuka's imports aren't grouped:\n%s", files["main.vuka"])
+	}
+	// The dialect and the migrations are vuka.toml's [db], linked by the
+	// link generator: main imports neither.
+	if m := string(files["main.vuka"]); strings.Contains(m, "orm/v2/sqlite") || strings.Contains(m, "/migrations\"") {
+		t.Errorf("main.vuka blank-imports what [db] links:\n%s", m)
+	}
+	if ds := load.CheckConfig("vuka.toml", files["vuka.toml"]); len(ds) > 0 {
+		t.Errorf("the scaffold's vuka.toml: %v", ds)
 	}
 
 	// The context processors every template reads by name are listed in
@@ -259,8 +268,11 @@ func TestRenderFileSets(t *testing.T) {
 
 	pg := render("live", "postgres", "no", "yes", "none")
 	has(pg, []string{"migrations/0001_initial.go"}, nil)
-	if m := string(pg["main.vuka"]); !strings.Contains(m, "orm/v2/postgres") || strings.Contains(m, "mail.Provide") {
+	if m := string(pg["main.vuka"]); strings.Contains(m, "orm/v2/postgres") || strings.Contains(m, "mail.Provide") {
 		t.Errorf("postgres without mail: %s", m)
+	}
+	if c := string(pg["vuka.toml"]); !strings.Contains(c, "[db]\ndialects = [\"postgres\"]\nmigrations = \"migrations\"\n") {
+		t.Errorf("postgres vuka.toml:\n%s", c)
 	}
 	if e := string(pg[".env"]); !strings.Contains(e, "DATABASE_URL=postgres://postgres:postgres@localhost:5432/shop?sslmode=disable") || strings.Contains(e, "MAIL_") {
 		t.Errorf("postgres .env: %s", e)
@@ -282,6 +294,9 @@ func TestRenderFileSets(t *testing.T) {
 	has(nodb, []string{"pages/index.vuka.html"}, []string{"migrations/doc.go", "modules/users/model.vuka"})
 	if m := string(nodb["main.vuka"]) + string(nodb["go.mod"]); strings.Contains(m, "orm") {
 		t.Errorf("an app without a database has the ORM:\n%s", m)
+	}
+	if c := string(nodb["vuka.toml"]); c != "#:schema "+load.ConfigSchemaURL+"\n" {
+		t.Errorf("an app without a database's vuka.toml:\n%s", c)
 	}
 
 	api := render("api", "sqlite", "yes", "yes", "none")

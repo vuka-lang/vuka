@@ -1,0 +1,9 @@
+#:schema {%.SchemaURL%}
+{%- if ne .DB "none"%}
+
+# The orm dialects the app opens and its migrations package: vuka links
+# both into main, so neither is a hand-kept import.
+[db]
+dialects = ["{%.DB%}"]
+migrations = "migrations"
+{%- end%}

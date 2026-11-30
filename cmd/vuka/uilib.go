@@ -21,6 +21,8 @@ import (
 	"github.com/a-h/templ"
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/semver"
+
+	"github.com/vuka-lang/vuka/v2/toolchain/load"
 )
 
 // vuka ui add <library>/<name>: a component of a templ component library,
@@ -92,7 +94,9 @@ type uiLibConfig struct {
 	iconSets  map[string]*iconSet // [ui.icons.<name>]
 }
 
-var libKeys = []string{"module", "version", "dir", "components", "scripts", "theme", "css", "style", "icons"}
+// libKeys are [ui.libraries.<name>]'s keys, as load.ConfigDecls declares
+// them.
+var libKeys = configKeys("ui.libraries.name")
 
 // readUILib reads [ui.sources] and [ui.libraries.<name>] of the vuka.toml
 // at root.
@@ -164,7 +168,7 @@ func readUILib(root string) (*uiLibConfig, error) {
 				if s, err := strconv.Unquote(value); err == nil {
 					return []string{s}, nil
 				}
-				return tomlStrings(value)
+				return load.TOMLStrings(value)
 			}
 			var err error
 			s, qerr := strconv.Unquote(value)
@@ -197,26 +201,6 @@ func readUILib(root string) (*uiLibConfig, error) {
 		}
 	}
 	return lc, nil
-}
-
-// tomlStrings is a TOML array of strings on one line: ["a", "b"].
-func tomlStrings(v string) ([]string, error) {
-	inner, ok := strings.CutPrefix(v, "[")
-	if inner, ok = strings.CutSuffix(inner, "]"); !ok {
-		return nil, errors.New("not a list")
-	}
-	var out []string
-	for _, p := range strings.Split(inner, ",") {
-		if p = strings.TrimSpace(p); p == "" {
-			continue
-		}
-		s, err := strconv.Unquote(p)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, nil
 }
 
 // library is the library named, vuka's own description of it with what

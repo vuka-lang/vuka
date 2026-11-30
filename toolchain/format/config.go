@@ -2,7 +2,6 @@ package format
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/vuka-lang/vuka/v2/toolchain/load"
 )
@@ -44,8 +43,8 @@ func LoadOptions(dir string) (Options, error) {
 
 // ParseOptions reads vuka.toml's [fmt] table; file names it in errors. The
 // file holds tables of key = value lines and # comments; vuka fmt reads
-// [fmt], the compiler [compile] (load.ParseCompile), and a key it doesn't
-// know is an error.
+// [fmt], the compiler [compile] (load.ParseCompile), and a key
+// load.ConfigDecls doesn't declare is an error.
 func ParseOptions(file string, src []byte) (Options, error) {
 	var o Options
 	err := load.ParseConfig(file, src, "fmt", func(key, value string, at func(string, ...any) error) error {
@@ -62,23 +61,8 @@ func ParseOptions(file string, src []byte) (Options, error) {
 				return at("tailwind is true or false")
 			}
 			o.Tailwind = b
-		default:
-			hint := ""
-			if s := closestKey(key, []string{"width", "tailwind"}); s != "" {
-				hint = "; did you mean " + s + "?"
-			}
-			return at("unknown key %s in [fmt]%s", key, hint)
 		}
 		return nil
 	})
 	return o, err
-}
-
-func closestKey(k string, keys []string) string {
-	for _, c := range keys {
-		if strings.HasPrefix(c, k[:min(3, len(k))]) || strings.HasPrefix(k, c[:3]) {
-			return c
-		}
-	}
-	return ""
 }

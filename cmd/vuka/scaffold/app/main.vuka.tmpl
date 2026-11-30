@@ -18,7 +18,6 @@ import (
 {%- if ne .DB "none"%}
 	"github.com/vuka-lang/orm/v2"
 	"github.com/vuka-lang/orm/v2/ormweb"
-	_ "github.com/vuka-lang/orm/v2/{%.DB%}" // the database's driver
 {%- end%}
 {%- if .Pages%}
 	"github.com/vuka-lang/ui/v2"
@@ -31,9 +30,6 @@ import (
 	"github.com/vuka-lang/web/v2/mail"
 {%- end%}
 
-{%- if ne .DB "none"%}
-	_ "{%.Module%}/migrations"
-{%- end%}
 {%- if .Auth%}
 	"{%.Module%}/modules/users"
 {%- end%}
