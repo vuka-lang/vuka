@@ -136,6 +136,14 @@ func ClientMount(p Program, vals ...any) stateui.Node { return stateui.Child("")
 
 func ClientChild(slot int, n stateui.Node) stateui.Node { return n }
 
+type Scope struct{}
+
+func ClientScope() Scope { return Scope{} }
+
+func ClientIn(s Scope, slot int, n stateui.Node, keys ...any) stateui.Node { return n }
+
+func ClientProto(slot int, n stateui.Node) any { return n }
+
 func ClientSpot[T any](slot int, v T) stateui.State[T] { return stateui.GenDerived(v) }
 
 // Fire is a program's expression read when the event fires.

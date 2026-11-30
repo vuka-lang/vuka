@@ -82,7 +82,7 @@ func (o *Orders) Render(ctx context.Context, w io.Writer) error { return o.View(
 //line orders.vuka.html:15
 var _ ui.Client
 
-var vukaClientOrders = uigen.ClientProgram(`{"v":1,"p":["Shown","Lines","Title"],"st":[],"h":["main.Money"],"s":[["if",[[["p","Shown"],{"tpl":0,"h":[["h",["p","Title"]],["h",["p","Title"]]]}],[["==",["len",["p","Lines"]],0],{"tpl":1,"h":[]}],[null,{"tpl":2,"h":[["h",["len",["p","Lines"]]]]}]]],["for",["p","Lines"],null,"l#1",{"tpl":4,"h":[["h",[".",["l","l#1"],"id",0]],["h",["class",{"done":[".",["l","l#1"],"done",false]}]],["h",[".",["l","l#1"],"id",0]],["h",[".",["l","l#1"],"name",""]],["h",["call","main.Money",[".",["l","l#1"],"cents",0]]],["f",2],["k",0]]}],["if",[[[".",["l","l#1"],"done",false],{"tpl":3,"h":[]}]]]],"lk":{"Lines":["id"]}}`,
+var vukaClientOrders = uigen.ClientProgram(`{"v":1,"p":["Shown","Lines","Title"],"st":[],"h":["main.Money"],"s":[["if",[[["p","Shown"],{"tpl":0,"h":[["h",["p","Title"]],["h",["p","Title"]]]}],[["==",["len",["p","Lines"]],0],{"tpl":1,"h":[]}],[null,{"tpl":2,"h":[["h",["len",["p","Lines"]]]]}]]],["for",["p","Lines"],null,"l#1",{"tpl":4,"h":[["h",[".",["l","l#1"],"id",0]],["h",["class",{"done":[".",["l","l#1"],"done",false]}]],["h",[".",["l","l#1"],"id",0]],["h",[".",["l","l#1"],"name",""]],["h",["call","main.Money",[".",["l","l#1"],"cents",0]]],["f",2],["k",0]]}],["if",[[[".",["l","l#1"],"done",false],{"tpl":3,"h":[]}]]]],"lk":{"Lines":["id"]},"r":{"tpl":5,"h":[["m"],["f",0],["f",1]]}}`,
 	`<h2 title={uigen.ClientHole(0, o.Title)} data-vk-br="c0.0">{uigen.ClientHole(1, o.Title)}</h2>`,
 	`<p data-vk-br="c0.1">none</p>`,
 	`<p data-vk-br="c0.2">{uigen.ClientHole(2, len(o.Lines))} lines</p>`,
@@ -92,7 +92,12 @@ var vukaClientOrders = uigen.ClientProgram(`{"v":1,"p":["Shown","Lines","Title"]
   <b>{uigen.ClientHole(6, l.Name)}</b> {uigen.ClientHole(7, Money(l.Cents))}
   {uigen.ClientFrame(2, __i)}
   <button onClick={uigen.Toggle(ui.JS, o.open)}>toggle</button>
-</li>`).View(func(in *uigen.ClientInputs) ui.Node {
+</li>`,
+	`
+<section data-vk-c={vkMount}>
+  {uigen.ClientFrame(0, __h2)}
+  <ul>{uigen.ClientFrame(1, __lis)}</ul>
+</section>`).View(func(in *uigen.ClientInputs) ui.Node {
 	c := new(Orders)
 	uigen.ClientProps(in, c)
 	return c

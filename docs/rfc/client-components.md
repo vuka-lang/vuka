@@ -369,6 +369,8 @@ the simple cases stop paying an island's toolchain.
    §4.1 specifies.
 6. **Effects are assignments.** §4.2: the fire-time operand, assignment
    lowering, E0392, the `ui.Prop` path check, key paths, the dev check.
+7. **Components inside frames.** A client component in an arm or a keyed
+   row, made by the browser from its own markup and a prototype (§11).
 
 Each step lands behind nothing: a component without `@ui.Client` compiles
 exactly as today.
@@ -488,11 +490,62 @@ whole.
   the inner's root to the outer's slot: when an expression's inputs
   change it writes those props into the inner's, and the inner's spots
   follow. A state passed as a state needs no slot. The instance is the
-  inner's root element: its place in the outer's markup. A component
-  inside a frame is still refused (E0373): a new row or arm would need
-  the browser to make the inner's instance itself — its root markup as a
-  template, spots and mount included, and states and handlers no server
-  render numbered — which is a step of its own.
+  inner's root element: its place in the outer's markup. Inside a frame
+  the browser makes the instance itself (below).
+- **Client components inside frames (step 7).** A client component's tag
+  in an arm or a keyed row of another's frame is a slot `["comp", {key:
+  expression…}, [rowKey…]]`: the props reading the outer's inputs or the
+  loop's locals are expressions, the rest are the server's, and the keys
+  of the rows around it, outermost first, name its place. The Go render
+  writes it in `uigen.ClientIn(scope, slot, tag, keys…)` and the row's
+  template takes it as `["c", slot]`. To make one where a row or an arm is
+  new, the browser needs three things no server render of it gave:
+  - *Its markup.* Every client component the browser can make carries its
+    own root template, `"r"` (`{"tpl": i, "h": […]}` compiled like an
+    arm's, its values `["m"]` the mount, `["x", slot]` a spot — `["s",
+    slot]` text or `["b", name, slot, url, media]` an attribute with its
+    binding — `["f", slot]` a frame, `["k", m]` a value the server
+    renders). One that can't be made says why in `"rx"`: a handler of its
+    markup reading its props on the server, a client component of its own
+    in its markup or its frames, a root that switches class names by its
+    inputs.
+  - *A prototype.* The outer's mount carries, per such slot, `"z": {slot:
+    {"m": mount, "r": [value…]}}`: the tag rendered once with the props
+    the browser computes left out (`uigen.ClientProto`, its zero props and
+    the tag's constants), so the inner's mount, its states' references and
+    the values its markup takes from the server are the server's own. A
+    template whose attribute sets render empty renders a variant without
+    them; the prototype then carries the variant it renders (`"t"`).
+  - *State ids.* An instance's states are named by its place: the outer's
+    scope (its mount's `"i"`, named as a state is), the slot and the row
+    keys, `scope/slot/key…:site:n`, each part percent-escaped to
+    `[A-Za-z0-9._~-]`. The server names an instance's states the same way
+    (ClientIn renders it under that place), and the prototype's under
+    `~vkp~`, which the browser replaces with the instance's place. A row
+    the browser makes, one the server renders, and the same row made again
+    after it left are one instance with the same states, wherever the list
+    moves it, across a resume.
+
+  The browser makes an instance as it renders the row: the prototype's
+  mount with the instance's place and the slot's props in place (`"o"`
+  the slot, `"i"` the place), the inner's template filled from it — its
+  spots evaluated over those props and the states it names, its frames
+  rendered by the inner's program, the server's values the prototype's.
+  The handlers in it are the prototype's, their states renamed, so they
+  bind as a server render's do. The instance's props are its mount's:
+  the outer's frame writes them with the row, so the inner takes them as
+  confirmed props (`mountOf`, then the relayer), never through `feed`; an
+  instance already shown renders with its pending effects folded over
+  them. **The server wins**: when a live parent renders a row the browser
+  made, the row keeps its element by its key and its mount becomes the
+  server's — its props confirmed, its states the same states (same
+  names), a synced state's server write winning as anywhere — so nothing
+  is duplicated. A component that can't be made inside a frame is refused
+  where its prototype renders, naming why; a non-client component in a
+  frame stays E0373, and so does a client component that is the whole of
+  an arm (an arm's elements carry its mark: wrap it in an element). The
+  instances a frame makes nest one level: a component whose frames hold
+  client components of their own can't be made inside another's.
 - **Props from a live parent's patches.** The mount is a dynamic of the
   live render tree. When a live parent re-renders a client component, the
   patch is not the mount's text again but what changed,

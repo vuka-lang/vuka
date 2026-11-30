@@ -1,0 +1,33 @@
+<script lang="go">
+package components
+
+import "github.com/vuka-lang/ui/v2"
+
+// Slot is a row of a Rack.
+type Slot struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	N    int    `json:"n"`
+}
+
+// Rack holds a Chip in each keyed row and one in an arm.
+@ui.Client
+type Rack struct {
+	Rows  []Slot
+	Title string
+	Open  bool
+	on    ui.State[bool]
+}
+</script>
+
+<section>
+  <ul>
+    for _, s := range Rows {
+      <li key={s.ID}><Chip label={s.Name} n={s.N * 2} tone="row" lit={on}/></li>
+    }
+  </ul>
+  if Open {
+    <p><Chip label={Title} n={len(Rows)} tone="arm"/></p>
+  }
+  <button onClick={on = !on}>t</button>
+</section>

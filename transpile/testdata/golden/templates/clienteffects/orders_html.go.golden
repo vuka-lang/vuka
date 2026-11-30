@@ -190,7 +190,7 @@ var _ ui.Server
 //line orders.vuka.html:64
 var _ ui.Client
 
-var vukaClientOrders = uigen.ClientProgram(`{"v":1,"p":["Title","Count","Lines","Tasks","Groups","Tags","Step"],"st":[],"h":[],"s":[["x",["p","Title"]],["x",["p","Count"]],["for",["p","Lines"],null,"l#2",{"tpl":0,"h":[["h",[".",["l","l#2"],"id",0]],["h",[".",["l","l#2"],"id",0]],["h",[".",["l","l#2"],"name",""]],["k",0],["k",1],["k",2],["k",3],["k",4],["k",5]]}],["for",["p","Tasks"],null,"t#3",{"tpl":1,"h":[["h",[".",[".",["l","t#3"],"meta",null],"id",0]],["h",[".",[".",["l","t#3"],"meta",null],"id",0]],["k",6]]}],["for",["p","Groups"],null,"g#4",{"tpl":3,"h":[["h",[".",["l","g#4"],"id",0]],["h",[".",["l","g#4"],"id",0]],["f",5]]}],["for",[".",["l","g#4"],"lines",null],null,"l#5",{"tpl":2,"h":[["h",[".",["l","l#5"],"id",0]],["h",[".",["l","l#5"],"id",0]],["k",7]]}],["for",["p","Tags"],null,"t#6",{"tpl":4,"h":[["h",[".",["l","t#6"],"name",""]],["h",[".",["l","t#6"],"name",""]],["h",[".",["l","t#6"],"name",""]]]}]],"lk":{"Groups":["id"],"Lines":["id"],"Tags":["name"],"Tasks":["meta","id"]}}`,
+var vukaClientOrders = uigen.ClientProgram(`{"v":1,"p":["Title","Count","Lines","Tasks","Groups","Tags","Step"],"st":[],"h":[],"s":[["x",["p","Title"]],["x",["p","Count"]],["for",["p","Lines"],null,"l#2",{"tpl":0,"h":[["h",[".",["l","l#2"],"id",0]],["h",[".",["l","l#2"],"id",0]],["h",[".",["l","l#2"],"name",""]],["k",0],["k",1],["k",2],["k",3],["k",4],["k",5]]}],["for",["p","Tasks"],null,"t#3",{"tpl":1,"h":[["h",[".",[".",["l","t#3"],"meta",null],"id",0]],["h",[".",[".",["l","t#3"],"meta",null],"id",0]],["k",6]]}],["for",["p","Groups"],null,"g#4",{"tpl":3,"h":[["h",[".",["l","g#4"],"id",0]],["h",[".",["l","g#4"],"id",0]],["f",5]]}],["for",[".",["l","g#4"],"lines",null],null,"l#5",{"tpl":2,"h":[["h",[".",["l","l#5"],"id",0]],["h",[".",["l","l#5"],"id",0]],["k",7]]}],["for",["p","Tags"],null,"t#6",{"tpl":4,"h":[["h",[".",["l","t#6"],"name",""]],["h",[".",["l","t#6"],"name",""]],["h",[".",["l","t#6"],"name",""]]]}]],"lk":{"Groups":["id"],"Lines":["id"],"Tags":["name"],"Tasks":["meta","id"]},"r":{"tpl":5,"h":[["m"],["x",0],["x",1],["k",0],["k",1],["k",2],["k",3],["f",2],["f",3],["f",4],["f",6],["k",4]]}}`,
 	`
 <li key={uigen.ClientHole(0, l.ID)} data-vk-key={uigen.ClientHole(1, l.ID)}>
   {uigen.ClientHole(2, l.Name)}
@@ -204,7 +204,20 @@ var vukaClientOrders = uigen.ClientProgram(`{"v":1,"p":["Title","Count","Lines",
 	`<p key={uigen.ClientHole(3, t.Meta.ID)} data-vk-key={uigen.ClientHole(4, t.Meta.ID)}><button onClick={uigen.Effects(ui.JS, "orders.vuka.html:98", ui.Prop("Tasks", ui.ItemAt([]string{"meta", "id"}, uigen.Fire("[\".\",[\".\",[\"l\",\"t#3\"],\"meta\",null],\"id\",0]")), "done").Set(true)).Push(Complete, uigen.Fire("[\".\",[\".\",[\"l\",\"t#3\"],\"meta\",null],\"id\",0]"))}>t</button></p>`,
 	`<b key={uigen.ClientHole(7, l.ID)} data-vk-key={uigen.ClientHole(8, l.ID)}><button onClick={uigen.Effects(ui.JS, "orders.vuka.html:103", ui.Prop("Groups", ui.Item("id", uigen.Fire("[\".\",[\"l\",\"g#4\"],\"id\",0]")), "lines", ui.Item("id", uigen.Fire("[\".\",[\"l\",\"l#5\"],\"id\",0]")), "done").Toggle()).Push(Flip, uigen.Fire("[\".\",[\"l\",\"g#4\"],\"id\",0]"), uigen.Fire("[\".\",[\"l\",\"l#5\"],\"id\",0]"))}>f</button></b>`,
 	`<div key={uigen.ClientHole(5, g.ID)} data-vk-key={uigen.ClientHole(6, g.ID)}>{uigen.ClientFrame(5, __bs)}</div>`,
-	`<i key={uigen.ClientHole(9, t.Name)} data-vk-key={uigen.ClientHole(10, t.Name)}>{uigen.ClientHole(11, t.Name)}</i>`).View(func(in *uigen.ClientInputs) ui.Node {
+	`<i key={uigen.ClientHole(9, t.Name)} data-vk-key={uigen.ClientHole(10, t.Name)}>{uigen.ClientHole(11, t.Name)}</i>`,
+	`
+<section data-vk-c={vkMount}>
+  <h2>{uigen.ClientSpot(0, o.Title)} {uigen.ClientSpot(1, o.Count)}</h2>
+  <button onClick={uigen.Effects(ui.JS, "orders.vuka.html:80", ui.Prop("Count").Add(1)).Push(Like)}>like</button>
+  <button onClick={uigen.Effects(ui.JS, "orders.vuka.html:81", uigen.Add(ui.Prop("Count"), uigen.Fire("[\"neg\",[\"p\",\"Step\"]]"))).Push(Like)}>unlike</button>
+  <button onClick={uigen.Effects(ui.JS.Set(o.open, false), "orders.vuka.html:82", ui.Prop("Open").Toggle()).Push(Like)}>flip</button>
+  <input onChange={uigen.Effects(ui.JS, "orders.vuka.html:83", ui.Prop("Title").Set(ui.This.Value())).Push(Rename, 0, ui.This.Value())}/>
+  <ul>{uigen.ClientFrame(2, __lis)}</ul>
+  {uigen.ClientFrame(3, __ps)}
+  {uigen.ClientFrame(4, __divs)}
+  {uigen.ClientFrame(6, __is)}
+  <input onChange={uigen.Effects(ui.JS, "orders.vuka.html:110", ui.Prop("Tags").Append(map[string]any{"name": ui.This.Value()})).Push(AddTag, ui.This.Value())}/>
+</section>`).View(func(in *uigen.ClientInputs) ui.Node {
 	c := new(Orders)
 	uigen.ClientProps(in, c)
 	return c

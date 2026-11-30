@@ -1,0 +1,15 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Pill's handler reads its prop on the server: the browser can't make one.
+@ui.Client
+type Pill struct {
+	ID int
+}
+
+func Pick(id int) {}
+</script>
+
+<b onClick={func() { Pick(ID) }}>{ID}</b>

@@ -63,6 +63,19 @@ type clientEnv struct {
 	offs   map[int]string // the same by where each is declared: a later round's objects are others
 	f      *fileState
 	parent *clientEnv
+	keyJ   string // a for's: its item's key, as the program reads it
+	keyGo  string // and as the Go render reads it
+}
+
+// keys are the keys of the rows around env, outermost first: the program's
+// and the Go's.
+func (env *clientEnv) keys() (js, gos []string) {
+	for ; env != nil; env = env.parent {
+		if env.keyJ != "" {
+			js, gos = append([]string{env.keyJ}, js...), append([]string{env.keyGo}, gos...)
+		}
+	}
+	return js, gos
 }
 
 func (env *clientEnv) local(o types.Object) string {
@@ -246,6 +259,7 @@ func (e *engine) bindFrame(f *fileState, c *clientComp, n *jsxBlock, env *client
 		}
 		fr.kj = kj
 		c.keyedList(fr, kj)
+		inner.keyJ, inner.keyGo = kj, types.ExprString(kx)
 		c.slots = append(c.slots, "")
 		c.frames = append(c.frames, fr)
 		c.byBlock[n] = fr
@@ -300,6 +314,11 @@ func (e *engine) bindFrame(f *fileState, c *clientComp, n *jsxBlock, env *client
 	c.byBlock[n] = fr
 	for i, b := range n.bodies {
 		for _, k := range flatten(b) {
+			if el, ok := k.(*jsxElem); ok && el.comp != nil && !c.reported[el.start] {
+				c.reported[el.start] = true
+				e.errs.add("E0373", f.at(el.start), "<%s> is the whole of an arm of %s: an arm's elements are the arm's, which the browser swaps whole", el.tag, head).
+					help("wrap it in an element: <div><%s …/></div>", el.tag)
+			}
 			if el, ok := k.(*jsxElem); ok && !el.asset && el.comp == nil && attrNamed(el, "data-vk-br") == nil {
 				el.attrs = append(el.attrs, &jsxAttr{name: "data-vk-br", off: el.tagEnd, kind: 's', val: "c" + strconv.Itoa(fr.slot) + "." + strconv.Itoa(i)})
 			}
@@ -467,6 +486,7 @@ func (e *engine) frameAttr(f *fileState, c *clientComp, env *clientEnv, el *jsxE
 	case c.itemKeys[a] || a.bind != nil && a.name == "data-vk-key":
 	case a.event || a.stmts:
 		c.event(a, env) // its reads of the loop's values are read when the event fires (clienteffects.go)
+		e.serverReadsInputs(f, c, a)
 	case a.ref || a.model || a.name == "bind:value" || a.kind == 'r':
 		refuse(a.off, "%s inside a client component's if or for: a form binding is the server's markup", htmlName(a.name))
 	case strings.HasPrefix(a.name, "class:") || strings.HasPrefix(a.name, "style:"):
@@ -525,7 +545,11 @@ func (e *engine) bindFrameMarkup(f *fileState, c *clientComp, ns []jsxNode, env 
 			case n.asset:
 				continue
 			case n.comp != nil:
-				refuse(n.start, "<%s> inside a client component's if or for: the browser would make its instances itself, which it can't yet (client-components.md §11); a nested client component sits outside the frames", n.tag)
+				if e.clientCompType(f, n.comp) == nil {
+					refuse(n.start, "<%s> inside a client component's if or for isn't a client component: the browser makes what a frame shows, and makes only client components (@ui.Client)", n.tag)
+					continue
+				}
+				e.clientFrameComp(f, c, n, env)
 				continue
 			case len(n.parts) > 0 || n.isSlot() || n.fallback || n.isAwait(f) || n.isSuspense(f):
 				refuse(n.start, "<%s> inside a client component's if or for: a frame holds elements, text and holes", n.tag)
@@ -557,18 +581,41 @@ func (w *jsxWriter) frameOf(n *jsxBlock) *clientFrame {
 // clientCap is a frame's arm being written: the template its markup
 // becomes is the arm's.
 type clientCap struct {
-	fr  *clientFrame
-	arm int
+	fr   *clientFrame
+	arm  int
+	root bool // the component's own markup (clientin.go)
 }
 
 // captured records the template tp of the frame arm cap.
 func (w *jsxWriter) captured(cp *clientCap, src string, tp *tmpl) {
 	c := w.t.client
 	vals := make([]string, len(tp.args))
+	if cp.root {
+		if c.noRoot != "" {
+			return
+		}
+		k := 0
+		for i, a := range tp.args {
+			text, ok := a.label, true
+			if text != w.mount && !clientFrameLabel.MatchString(text) {
+				text, ok = w.labelText(w.expr(a.write))
+			}
+			if vals[i] = c.rootVal(text, w.mount, ok, &k); vals[i] == "" {
+				return
+			}
+		}
+		c.rootTpl, c.rootH = len(c.tpls), vals
+		c.tpls = append(c.tpls, clientTpl{src: src, vals: vals})
+		return
+	}
 	for i, a := range tp.args {
 		text, ok := a.label, true
 		if !clientHoleLabel.MatchString(text) && !clientFrameLabel.MatchString(text) {
 			text, ok = w.labelText(w.expr(a.write))
+		}
+		if slot, in := w.inLabels[a.label]; in {
+			vals[i] = `["c",` + strconv.Itoa(slot) + `]`
+			continue
 		}
 		if !ok {
 			if w.final {
@@ -589,7 +636,8 @@ func (w *jsxWriter) captured(cp *clientCap, src string, tp *tmpl) {
 // beginClient readies a write of client tree t: its frames' templates are
 // captured again.
 func (c *clientComp) beginWrite() {
-	c.tpls, c.ks = nil, nil
+	c.tpls, c.ks, c.protos = nil, nil, nil
+	c.noRoot, c.rootTpl, c.rootH = c.noRootBind, -1, nil
 	for _, fr := range c.frames {
 		fr.tpls = nil
 	}
@@ -605,7 +653,7 @@ func (c *clientComp) tplKey() string {
 	for _, t := range c.tpls {
 		b.WriteString(t.src + "\x00" + strings.Join(t.vals, ",") + "\x01")
 	}
-	b.WriteString(strings.Join(c.ks, "\x02"))
+	b.WriteString(strings.Join(c.ks, "\x02") + "\x03" + strings.Join(c.protos, "\x02") + "\x03" + c.noRoot + "\x03" + strconv.Itoa(c.rootTpl))
 	return b.String()
 }
 

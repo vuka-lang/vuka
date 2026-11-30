@@ -1,0 +1,24 @@
+<script lang="go">
+package main
+
+import (
+	"context"
+
+	ui "vukatest.local/stateui"
+)
+
+// Tag is a client component the rows of List make.
+@ui.Client
+type Tag struct {
+	Name string `json:"name"`
+	Tone string
+	on   ui.State[bool]
+}
+
+// Pick is the server's: its push reads Name when the event fires, so an
+// instance the browser makes sends its own.
+@ui.Server
+func Pick(ctx context.Context, name string) error { return nil }
+</script>
+
+<span class={Tone} hidden={on}>{Name}<button onClick={on = !on}>x</button><a onClick={Pick(ctx, Name)}>pick</a></span>

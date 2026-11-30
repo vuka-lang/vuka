@@ -73,6 +73,17 @@ type clientComp struct {
 	ks       []string                // the Go of each value the mount renders on the server
 	written  string                  // tplKey of what the trailer was made with
 	events   map[*jsxAttr]*clientEnv // the markup's event attributes, each with the frames around it (clienteffects.go)
+
+	// client components inside frames (clientin.go)
+	fed        map[int]map[string]bool // each such slot's fields the browser computes, by Go name
+	inFrame    map[int]*jsxElem        // and its tag
+	locals     map[string]bool         // the frames' locals, by Go name
+	scopeVar   string                  // the write's Scope variable
+	protos     []string                // the write's ClientProto values, for the mount
+	noRoot     string                  // why the browser can't make an instance of c, "" when it can
+	noRootBind string                  // the reason its binding found
+	rootTpl    int                     // the template of c's own markup, -1 for none
+	rootH      []string                // and its values to the browser
 }
 
 // clientInput is a prop (by its JSON key) or a state (by name) the program
@@ -114,7 +125,7 @@ func (e *engine) clientOf(f *fileState, t *jsxTree) *clientComp {
 				help("drop @%s, or move the server state and events to a live parent that renders it", a.Name)
 			return nil
 		}
-		f.client = &clientComp{typ: a.Decl, attr: a, reported: map[int]bool{}, byBlock: map[*jsxBlock]*clientFrame{}, itemKeys: map[*jsxAttr]bool{}}
+		f.client = &clientComp{typ: a.Decl, attr: a, reported: map[int]bool{}, byBlock: map[*jsxBlock]*clientFrame{}, itemKeys: map[*jsxAttr]bool{}, rootTpl: -1}
 	}
 	if f.client == nil || t.root == nil || !f.inMarkupOff(t.root.start, t.root.end) {
 		return nil
@@ -231,6 +242,7 @@ func (e *engine) bindClient(f *fileState, t *jsxTree, c *clientComp) bool {
 					}
 				} else if !n.frag {
 					for _, a := range n.attrs {
+						e.serverReadsInputs(f, c, a)
 						e.clientElemAttr(f, c, a, func() {
 							if a.bind == nil {
 								a.bind = spot(a.expr)
@@ -257,6 +269,29 @@ func (e *engine) bindClient(f *fileState, t *jsxTree, c *clientComp) bool {
 		e.progress = true
 	}
 	return ok
+}
+
+// serverReadsInputs notes, for an event attribute a of c's markup reading
+// its props or helpers on the server, that the browser can't make an
+// instance of c: the handler would be the prototype's, not the instance's.
+// A statement list's and a push's reads are the event's (uigen.Fire).
+func (e *engine) serverReadsInputs(f *fileState, c *clientComp, a *jsxAttr) {
+	if !a.event || a.stmts || a.kind != 'e' || c.noRootBind != "" {
+		return
+	}
+	if x := e.exprAt(f, a.expr); x != nil {
+		if call, ok := ast.Unparen(x).(*ast.CallExpr); ok {
+			if _, fn := e.serverFunc(call.Fun); fn != nil {
+				return // its arguments are read when the event fires (clienteffects.go)
+			}
+			if v, _ := e.actionField(f, call); v != nil {
+				return
+			}
+		}
+		if what := e.clientInputName(f, c, x); what != "" {
+			c.noRootBind = "its " + htmlName(a.name) + " reads " + what + " on the server"
+		}
+	}
 }
 
 // clientUnknown reports whether a name x reads has no type yet; a
@@ -1432,6 +1467,9 @@ func packageSources(dir string) [][]byte {
 func (c *clientComp) mount(gen string) string {
 	var b strings.Builder
 	b.WriteString(gen + "ClientMount(" + c.varName())
+	if c.scopeVar != "" {
+		b.WriteString(", " + c.scopeVar)
+	}
 	for _, in := range c.props {
 		b.WriteString(", " + in.expr)
 	}
@@ -1440,6 +1478,9 @@ func (c *clientComp) mount(gen string) string {
 	}
 	for _, k := range c.ks {
 		b.WriteString(", " + k)
+	}
+	for _, p := range c.protos {
+		b.WriteString(", " + p)
 	}
 	b.WriteString(")")
 	return b.String()
@@ -1499,7 +1540,14 @@ func (c *clientComp) program() string {
 		}
 		hd = `,"hd":{` + strings.Join(ns, ",") + `}`
 	}
-	return `{"v":1,"p":` + keys(c.props) + `,"st":` + keys(c.states) + `,"h":[` + strings.Join(h, ",") + `],"s":[` + strings.Join(slots, ",") + `]` + lk + hd + `}`
+	r := ""
+	switch {
+	case c.noRoot != "":
+		r = `,"rx":` + jsonString(c.noRoot)
+	case c.rootTpl >= 0:
+		r = `,"r":{"tpl":` + strconv.Itoa(c.rootTpl) + `,"h":[` + strings.Join(c.rootH, ",") + `]}`
+	}
+	return `{"v":1,"p":` + keys(c.props) + `,"st":` + keys(c.states) + `,"h":[` + strings.Join(h, ",") + `],"s":[` + strings.Join(slots, ",") + `]` + lk + hd + r + `}`
 }
 
 // renderClient writes the client component's program into the trailer.

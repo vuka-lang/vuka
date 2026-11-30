@@ -1,0 +1,17 @@
+<script lang="go">
+package components
+
+import "github.com/vuka-lang/ui/v2"
+
+// Chip is a client component a Rack's rows and arm hold: the browser makes
+// an instance where a row or the arm is new.
+@ui.Client
+type Chip struct {
+	Label string `json:"label"`
+	N     int
+	Tone  string
+	Lit   bool
+}
+</script>
+
+<b data-tone={Tone} title={Label} data-lit={Lit}>{Label} {N}</b>

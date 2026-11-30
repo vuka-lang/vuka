@@ -59,7 +59,8 @@ type jsxComp struct {
 	failCode diag.Code // the code of the error binding its attributes failed with, when not E0106
 	asChild  bool      // the tag is asChild: ui.AsChild(…) around it (aschild.go)
 
-	clientSlot int // a nested client component's (client.go): its props' slot of the outer's program, +1; -1 none, 0 not yet seen
+	clientSlot int      // a nested client component's (client.go): its props' slot of the outer's program, +1; -1 none, 0 not yet seen
+	clientIn   []string // inside a frame of the outer: the Go of the keys of the rows around it, outermost first (non-nil)
 
 	// Defaults (defaults.go).
 	autoID      bool     // a ui.AutoID prop is its ui.NewAutoID(ctx): the call is in ui.Ctx
@@ -193,7 +194,27 @@ func (w *jsxWriter) comp(c *jsxComp) {
 	for _, n := range c.pre {
 		w.block(n.(*jsxBlock))
 	}
-	if c.clientSlot > 0 {
+	switch {
+	case c.clientSlot > 0 && c.clientIn != nil:
+		scope := "nil"
+		if cc := w.t.client; cc != nil && cc.scopeVar != "" {
+			scope = cc.scopeVar
+		}
+		q := w.f.genQual(stateGenPath(w.f.target.pkg))
+		w.gen(q + "ClientIn(" + scope + ", " + strconv.Itoa(c.clientSlot-1) + ", ")
+		w.inSlot = c.clientSlot
+		at := len(w.out.p)
+		defer func() {
+			if cc := w.t.client; cc != nil {
+				text, ok := w.labelText(w.out.p[at:])
+				cc.proto(w, c.clientSlot-1, text, ok)
+			}
+			for _, k := range c.clientIn {
+				w.gen(", " + k)
+			}
+			w.gen(")")
+		}()
+	case c.clientSlot > 0:
 		w.gen(w.f.genQual(stateGenPath(w.f.target.pkg)) + "ClientChild(" + strconv.Itoa(c.clientSlot-1) + ", ")
 		defer w.gen(")")
 	}

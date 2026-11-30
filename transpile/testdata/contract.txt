@@ -250,10 +250,13 @@ generated github.com/vuka-lang/ui/v2/uigen.At
 generated github.com/vuka-lang/ui/v2/uigen.ClientChild
 generated github.com/vuka-lang/ui/v2/uigen.ClientFrame
 generated github.com/vuka-lang/ui/v2/uigen.ClientHole
+generated github.com/vuka-lang/ui/v2/uigen.ClientIn
 generated github.com/vuka-lang/ui/v2/uigen.ClientInputs
 generated github.com/vuka-lang/ui/v2/uigen.ClientMount
 generated github.com/vuka-lang/ui/v2/uigen.ClientProgram
 generated github.com/vuka-lang/ui/v2/uigen.ClientProps
+generated github.com/vuka-lang/ui/v2/uigen.ClientProto
+generated github.com/vuka-lang/ui/v2/uigen.ClientScope
 generated github.com/vuka-lang/ui/v2/uigen.ClientSetState
 generated github.com/vuka-lang/ui/v2/uigen.ClientSpot
 generated github.com/vuka-lang/ui/v2/uigen.Dec
