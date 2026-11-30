@@ -170,6 +170,53 @@ func runQuiet(c *exec.Cmd) error {
 	return nil
 }
 
+// runStep runs c through goCmd under a status line on w (vuka run's look:
+// a spinner on a terminal, a line and a heartbeat elsewhere); the output
+// shows only when it fails, as its last lines.
+func runStep(w io.Writer, label, done, failed string, c *exec.Cmd) error {
+	var out bytes.Buffer
+	s := task(w, label, done, failed, "still "+label).Start()
+	err := goCmd(c, &out, &out)
+	var lines []string
+	if err != nil {
+		lines = strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
+		if n := len(lines); n > 30 {
+			lines = lines[n-30:]
+		}
+	}
+	s.End(err, lines)
+	if err != nil {
+		return fmt.Errorf("%s: %v", strings.Join(c.Args, " "), err)
+	}
+	return nil
+}
+
+// showGo brackets a go command that streams its own output (vuka vet,
+// vuka test): a start line at once, a heartbeat while it compiles
+// quietly, and how it ended.
+func showGo(w io.Writer, name string, f func() error) error {
+	t := task(w, "vuka "+name+" ./...", "vuka "+name+" ok", "vuka "+name+" failed", "still running vuka "+name)
+	t.Output = io.Discard // the command streams for itself; keep the heartbeat
+	s := t.Start()
+	err := f()
+	s.End(err, nil)
+	return err
+}
+
+// stepShow shows a quiet stretch — resolving versions over the network —
+// on w while f runs. The error's detail is the caller's to print; the
+// status line only says the step turned.
+func stepShow(w io.Writer, label, done, failed string, f func() error) error {
+	s := task(w, label, done, failed, "still "+label).Start()
+	err := f()
+	if err != nil {
+		s.End(errors.New("details below"), nil)
+		return err
+	}
+	s.End(nil, nil)
+	return nil
+}
+
 // mainCommand is vuka upgrade args run by exe, main's command, in dir.
 func mainCommand(dir, exe string, args []string) *exec.Cmd {
 	c := exec.Command(exe, append([]string{"upgrade"}, args...)...)
@@ -189,10 +236,12 @@ var runMain = func(dir string, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	bin := exe(filepath.Join(tmp, "vuka"))
-	for _, c := range mainModuleCmds(tmp, "build", "-o", bin) {
-		if err := runQuiet(c); err != nil {
-			return fmt.Errorf("building main's command: %v", err)
-		}
+	steps := mainModuleCmds(tmp, "build", "-o", bin)
+	if err := runStep(stderr, "fetching main's modules", "main's modules fetched", "fetching main's modules failed", steps[0]); err != nil {
+		return fmt.Errorf("building main's command: %v", err)
+	}
+	if err := runStep(stderr, "building main's command against vuka's main", "main's command built", "building main's command failed", steps[1]); err != nil {
+		return fmt.Errorf("building main's command: %v", err)
 	}
 	c := mainCommand(dir, bin, args)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, stdout, stderr
@@ -240,7 +289,10 @@ func upgradeSelf(target string, dry bool, stdout, stderr io.Writer) error {
 		return err
 	}
 	if target == "" {
-		if target, err = latestSet(tmp, []string{cmdModPath}); err != nil {
+		if err := stepShow(stderr, "finding the latest release", "latest release found", "finding the latest release failed", func() error {
+			target, err = latestSet(tmp, []string{cmdModPath})
+			return err
+		}); err != nil {
 			return err
 		}
 	}
@@ -265,10 +317,15 @@ func upgradeSelf(target string, dry bool, stdout, stderr io.Writer) error {
 		return nil
 	}
 	fmt.Fprintf(stderr, "vuka upgrade -self: installing %s\n", what)
-	for _, c := range cmds {
-		if err := runQuiet(c); err != nil {
+	if len(cmds) == 2 { // main: fetch, then build and install
+		if err := runStep(stderr, "fetching main's modules", "main's modules fetched", "fetching main's modules failed", cmds[0]); err != nil {
 			return err
 		}
+		cmds = cmds[1:]
+		what = "main's command"
+	}
+	if err := runStep(stderr, "building and installing "+what, what+" installed", "installing "+what+" failed", cmds[0]); err != nil {
+		return err
 	}
 	bi, err := installedInfo(path)
 	if err != nil {
@@ -402,8 +459,11 @@ func upgrade(args []string, stdout, stderr io.Writer) error {
 				want = append(want, p)
 			}
 		}
-		pins, err := mainSet(root, want)
-		if err != nil {
+		var pins map[string]string
+		if err := stepShow(stderr, "resolving main's commits", "main's commits resolved", "resolving main's commits failed", func() error {
+			pins, err = mainSet(root, want)
+			return err
+		}); err != nil {
 			return err
 		}
 		for _, p := range want {
@@ -411,7 +471,10 @@ func upgrade(args []string, stdout, stderr io.Writer) error {
 		}
 	} else {
 		if target == "" {
-			if target, err = latestSet(root, mods); err != nil {
+			if err := stepShow(stderr, "finding the latest release of the set", "latest release found", "finding the latest release failed", func() error {
+				target, err = latestSet(root, mods)
+				return err
+			}); err != nil {
 				return err
 			}
 		}
@@ -492,8 +555,8 @@ func upgrade(args []string, stdout, stderr io.Writer) error {
 		get = append(get, mv.mod+"@"+mv.to)
 	}
 	c := exec.Command("go", get...)
-	c.Dir, c.Env, c.Stdout, c.Stderr = root, upgradeEnv(), stdout, stderr
-	if err := c.Run(); err != nil {
+	c.Dir, c.Env = root, upgradeEnv()
+	if err := runStep(stderr, "moving go.mod to "+setName, "go.mod on "+setName, "go get failed", c); err != nil {
 		if rerr := backup.restore(); rerr != nil {
 			return fmt.Errorf("go get: %v; restoring go.mod: %v", err, rerr)
 		}
@@ -509,10 +572,10 @@ func upgrade(args []string, stdout, stderr io.Writer) error {
 	if fixed, fixErr = applyFixers(selected, false, stdout); fixErr != nil {
 		fmt.Fprintln(stderr, "vuka fix:", fixErr)
 	}
-	vetErr := runGo("vet", []string{"./..."}, stdout, stderr)
+	vetErr := showGo(stderr, "vet", func() error { return runGo("vet", []string{"./..."}, stdout, stderr) })
 	var testErr error
 	if !*noTest {
-		testErr = runGo("test", []string{"./..."}, stdout, stderr)
+		testErr = showGo(stderr, "test", func() error { return runGo("test", []string{"./..."}, stdout, stderr) })
 	}
 
 	status := func(err error) string {
