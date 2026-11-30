@@ -33,6 +33,7 @@ vuka mv [-n] <from> <to>
 vuka gen [-code-only] [-o build]
 vuka gen -check [dir | dir/...]
 vuka gen -inplace [-check] [dir | dir/...]
+vuka gen -clean [dir | dir/...]
 vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
