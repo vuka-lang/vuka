@@ -908,18 +908,19 @@ func (t *routeTree) stub(pkgs []*load.Package) ([]*load.Package, error) {
 // private folders' packages in, under pages/ and each mounted root, param_id for [id], group_admin for (admin),
 // private_parts for _parts: they live in the overlay alone (or on disk where
 // vuka gen -inplace writes them), so one left empty is removed, and so is
-// one whose source folder is gone holding nothing but generated Go.
+// one whose source folder is gone holding nothing but generated Go, said
+// on stderr.
 func (t *routeTree) goDirs() error {
 	for _, base := range append([]string{t.pages}, t.mountDirs()...) {
-		if err := goDirsIn(base, t.tidy); err != nil {
+		if err := goDirsIn(t.root, base, t.tidy); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func goDirsIn(base string, tidy func(dir string) bool) error {
-	var stale []string
+func goDirsIn(root, base string, tidy func(dir string) bool) error {
+	var stale, gone []string
 	load.WalkDir(base, func(path string, e fs.DirEntry, err error) error {
 		if err != nil || !e.IsDir() || !strings.HasPrefix(e.Name(), "param_") && !strings.HasPrefix(e.Name(), "group_") && !strings.HasPrefix(e.Name(), "private_") {
 			return nil
@@ -928,14 +929,20 @@ func goDirsIn(base string, tidy func(dir string) bool) error {
 			return filepath.SkipDir
 		}
 		clearStaleMarks(path)
-		if emptyTree(path) || !load.IsGoName(path) && generatedOnly(path) {
+		switch {
+		case emptyTree(path):
 			stale = append(stale, path)
+		case !load.IsGoName(path) && generatedOnly(path):
+			stale, gone = append(stale, path), append(gone, path)
 		}
 		return filepath.SkipDir
 	})
 	for _, dir := range stale {
 		if err := os.RemoveAll(dir); err != nil {
 			return err
+		}
+		if slices.Contains(gone, dir) {
+			fmt.Fprintf(os.Stderr, "vuka: removed %s: generated Go whose folder is gone\n", filepath.ToSlash(relPath(root, dir)))
 		}
 	}
 	return nil

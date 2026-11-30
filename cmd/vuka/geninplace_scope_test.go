@@ -88,6 +88,41 @@ func TestGenInPlaceNarrowed(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(app, "pages", "gone", "param_x")); err == nil {
 		t.Errorf("vuka gen -inplace left pages/gone/param_x")
 	}
+	if !strings.Contains(errOut.String(), "removed pages/gone/param_x") {
+		t.Errorf("vuka gen -inplace removed pages/gone/param_x without saying so:\n%s", errOut.Bytes())
+	}
+}
+
+// TestGenInPlaceKeepsSources: a hand-written file at the path of a file
+// vuka gen -inplace writes is never overwritten; the run fails naming it,
+// writing nothing.
+func TestGenInPlaceKeepsSources(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("runs the go command")
+	}
+	mine := "package reports\n\n// Total is written by hand.\nfunc Total() int { return 2 }\n"
+	app := routesModuleAt(t, map[string]string{
+		"reports/reports.vuka":    scopePages["reports/reports.vuka"],
+		"reports/reports_vuka.go": mine,
+	})
+	before := sourceFiles(t, app, "")
+	var errOut bytes.Buffer
+	err := vukaIn(app, io.Discard, &errOut, "gen", "-inplace", "./reports")
+	if err == nil || !strings.Contains(errOut.String(), "reports/reports_vuka.go: not generated") {
+		t.Fatalf("vuka gen -inplace over a hand-written reports/reports_vuka.go: %v\n%s", err, errOut.Bytes())
+	}
+	after := sourceFiles(t, app, "")
+	for name, src := range before {
+		if !bytes.Equal(after[name], src) {
+			t.Errorf("vuka gen -inplace changed %s", name)
+		}
+	}
+	for name := range after {
+		if _, ok := before[name]; !ok {
+			t.Errorf("vuka gen -inplace wrote %s", name)
+		}
+	}
 }
 
 // sourceFiles are the files of the module at app, by slash path, outside the

@@ -807,6 +807,18 @@ func gen(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// A file at a generated file's path that no generator wrote is
+	// someone's source: never overwritten.
+	var taken []string
+	for _, f := range files {
+		if old, err := os.ReadFile(f.Target); err == nil && !generatedSource(old) {
+			rel, _ := filepath.Rel(root, f.Target)
+			taken = append(taken, filepath.ToSlash(rel))
+		}
+	}
+	if len(taken) > 0 {
+		return fmt.Errorf("vuka gen: %s: not generated, and vuka writes its generated Go there; rename it", strings.Join(taken, ", "))
+	}
 	stale := 0
 	for _, f := range files {
 		old, err := os.ReadFile(f.Target)
@@ -832,6 +844,15 @@ func gen(args []string, stdout io.Writer) error {
 	}
 	return nil
 }
+
+// generatedSource reports whether src is generated Go: a line before its
+// package clause reads // Code generated … DO NOT EDIT.
+func generatedSource(src []byte) bool {
+	head, _, _ := bytes.Cut(src, []byte("\npackage "))
+	return generatedLine.Match(head)
+}
+
+var generatedLine = regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.$`)
 
 // genClean removes vuka's generated .go files from the source tree: every
 // file opening with the generated-by-vuka header under the packages
