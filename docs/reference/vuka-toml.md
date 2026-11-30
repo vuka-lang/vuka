@@ -5,16 +5,19 @@
 ## Introduction
 
 `vuka.toml` holds a project's settings for the `vuka` command: how
-`vuka fmt` lays files out, what the compiler and `vuka vet` check, and
-where `vuka ui` writes components. It sits next to `go.mod`. Every table
-and key is optional; a project without the file gets the defaults below.
+`vuka fmt` lays files out, what the compiler and `vuka vet` check, which
+database dialects and migrations are linked into the app, and where `vuka
+ui` writes components. It sits next to `go.mod`. Every table and key is
+optional; a project without the file gets the defaults below.
 
 The app's own runtime settings are environment variables, not this file:
 see [Configuration](/web/configuration).
 
-A project that uses all four tables:
+A project that uses every table:
 
 ```toml
+#:schema https://vuka-lang.github.io/vuka.toml.schema.json
+
 [fmt]
 width = 100
 tailwind = true
@@ -24,6 +27,10 @@ implicit_ctx = false
 
 [vet]
 wrap_errors = true
+
+[db]
+dialects = ["postgres"]
+migrations = "migrations"
 
 [ui]
 style = "default"
@@ -35,21 +42,42 @@ css = "styles/app.css"
 ## The File {#file}
 
 The file is tables of `key = value` lines and `#` comments. Booleans are
-`true` or `false`, numbers are bare, and the `[ui]` table's values are
-quoted strings.
+`true` or `false`, numbers are bare, strings are quoted, and a list is
+quoted strings in brackets on one line: `["mysql", "postgres"]`.
 
-It is strict: a table other than `[fmt]`, `[compile]`, `[vet]`, `[ui]` and
-`[ui]`'s own (`[ui.sources]`, `[ui.libraries.<name>]`),
-a key a table doesn't have, a key outside a table and a value of the wrong
-kind are errors naming the file and line, often with the nearest key:
+It is strict: a table other than `[fmt]`, `[compile]`, `[vet]`, `[db]`,
+`[ui]` and `[ui]`'s own (`[ui.sources]`, `[ui.upgrading]`,
+`[ui.icons.<name>]`, `[ui.libraries.<name>]`), a key a table doesn't have,
+a key outside a table and a value of the wrong kind are errors naming the
+file and line, often with the nearest key:
 
 ```text
-/home/ana/shop/vuka.toml:2: unknown key widht in [fmt]; did you mean width?
+/home/ana/shop/vuka.toml:2: unknown key widht in [fmt] (did you mean width?); its keys are width, tailwind
 ```
+
+A command reports a mistake in the tables it reads; `vuka vet` checks the
+whole file at once ([E0611](/errors/E0611)).
 
 `vuka fmt` and the compiler read the nearest `vuka.toml` between a file's
 directory and the module's root, so a directory can carry its own; `vuka
 ui` reads the one at the module's root. The editor reads the same files.
+
+## Editor Support {#schema}
+
+`vuka config schema` prints the file's JSON schema, made from the same
+declarations the commands read the file by: each table, and each key's
+type, default and doc. The site serves it at
+`https://vuka-lang.github.io/vuka.toml.schema.json`, and `vuka new` names
+it on the file's first line:
+
+```toml
+#:schema https://vuka-lang.github.io/vuka.toml.schema.json
+```
+
+Editors with a TOML language server read that line: Even Better TOML in
+VS Code, Zed and JetBrains complete tables and keys, show each key's doc on
+hover and mark a misspelt key as it is typed. `vuka fix config-schema`
+adds the line to an older project's `vuka.toml`.
 
 ## [fmt] {#fmt}
 
@@ -154,6 +182,38 @@ func decodeOrder(id int, body []byte) (Order, error) {
 
 A `?` on a call into the same package passes the error on as it is. See
 [Adding Context](/features/try#adding-context).
+
+## [db] {#db}
+
+The app's database: the [orm](/orm/databases) dialects it opens and its
+migrations package. The link generator blank-imports both into every main
+package, as it does the packages that declare routes, so neither is a
+hand-kept import: forgetting a driver used to be a runtime "unknown
+dialect", and forgetting the migrations import left them silently unrun.
+`vuka new --db=…` writes the table.
+
+| Key | Default | |
+|---|---|---|
+| `dialects` | | the dialects the app opens, each linked as `github.com/vuka-lang/orm/v2/<dialect>`: `mysql`, `postgres`, `sqlite` |
+| `migrations` | `"migrations"` | the migrations package's directory, relative to the module root |
+
+```toml
+[db]
+dialects   = ["mysql", "postgres"]
+migrations = "migrations"
+```
+
+Every `modules/<name>/migrations` directory holding a package is linked
+too, so a feature package can own its migrations and deleting the package
+deletes their wiring with it.
+
+A dialect the orm doesn't ship is [E0507](/errors/E0507) and a declared
+migrations path that isn't a package is [E0508](/errors/E0508), both at
+their line, failing the build; the default path is linked only when it is
+there. `vuka vet` warns when a main still imports a dialect the table
+doesn't list ([W0504](/errors/W0504)). Hand-written imports of the same
+packages keep working, redundant; a `//vuka:nolink` main gets none of
+them. An app without a `[db]` table links nothing this way.
 
 ## [ui] {#ui}
 

@@ -145,3 +145,35 @@ func TestAutoLinkVisible(t *testing.T) {
 		}
 	}
 }
+
+// TestAutoLinkDB: vuka.toml's [db] adds its dialects and migrations
+// packages to every main's link file, a //vuka:nolink main aside, and a
+// missing declared path fails the link with E0508.
+func TestAutoLinkDB(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "go.mod"), "module example.com/shop\n")
+	write(t, filepath.Join(root, ConfigFile), "#:schema "+ConfigSchemaURL+"\n\n[db]\ndialects = [\"postgres\"]\nmigrations = \"migrations\"\n")
+	write(t, filepath.Join(root, "main.vuka"), "package main\n\nfunc main() {}\n")
+	write(t, filepath.Join(root, "cmd", "curated", "main.go"), "//vuka:nolink\npackage main\n\nfunc main() {}\n")
+	write(t, filepath.Join(root, "migrations", "0001_initial.go"), "package migrations\n")
+	write(t, filepath.Join(root, "modules", "billing", "migrations", "0001_invoices.go"), "package migrations\n")
+	links, linked, err := AutoLink(root, "example.com/shop", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 1 || len(linked) != 1 || linked[0].Imports != nil {
+		t.Fatalf("%v %+v", links, linked)
+	}
+	want := `import (
+	_ "example.com/shop/migrations"
+	_ "example.com/shop/modules/billing/migrations"
+	_ "github.com/vuka-lang/orm/v2/postgres"
+)`
+	if src := string(links[0].Src); !strings.Contains(src, want) || !strings.Contains(src, "[db] declares") {
+		t.Errorf("the link file:\n%s", src)
+	}
+	write(t, filepath.Join(root, ConfigFile), "[db]\ndialects = [\"postgres\"]\nmigrations = \"db\"\n")
+	if _, _, err := AutoLink(root, "example.com/shop", nil, nil); err == nil || !strings.Contains(err.Error(), "E0508") && !strings.Contains(err.Error(), `migrations = "db"`) {
+		t.Errorf("missing migrations: %v", err)
+	}
+}
