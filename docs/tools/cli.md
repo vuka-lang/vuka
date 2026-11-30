@@ -93,8 +93,10 @@ directory's name, capitalised, by default).
   `.env.example`, committed, has placeholders. The app never asks for a
   password at start-up.
 - **SQLite** needs no setup: the file is made under `data/` on the first
-  run, pure Go, no CGO. PostgreSQL and MySQL get a `DATABASE_URL` to fill in
-  and their driver's import; the generated tests run on SQLite either way.
+  run, pure Go, no CGO. PostgreSQL and MySQL get a `DATABASE_URL` to fill in.
+  `vuka.toml`'s `[db]` names the dialect and the migrations package, which
+  vuka links into `main` ([Configuration](/web/configuration)); the
+  generated tests run on SQLite either way.
 - **A frontend** is a Vite project in `frontend/`, served at `/app`
   (`web.FrontendAt`), with `APP_NAME` passed to it (`web.FrontendEnv`).
   `vuka run` starts its dev server, `vuka build` builds it into the binary.
@@ -583,6 +585,22 @@ fails when a generated file in the source tree is out of date with its
 It never looks at [`build/`](/guide/how-it-works#the-build-module), which
 is the build's output.
 
+`vuka gen -clean` takes them out again: it removes every generated file in
+the source tree (for the packages named, or the module), the twin of a
+deleted `.vuka` file included, and leaves `build/` alone:
+
+```text
+$ vuka gen -clean
+removed pages/todo_html.go
+removed pages/vuka_route_gen.go
+…
+```
+
+`gen -inplace` never writes over a file that isn't generated (one without
+a `// Code generated … DO NOT EDIT.` line): the run fails naming it and
+writes nothing. Given packages, it writes and tidies only those, though it
+checks every route of the module.
+
 Rendering remains authored in shape files. Page registrations are generated
 from `pages/`, while services are explicitly registered on the app. Use
 `vuka explain` to inspect lowering rather than copying generated rendering
@@ -908,7 +926,10 @@ version — and, to this command's own set, the orm at the version `vuka new`
 pins, when the app requires an older one — (never `go mod tidy`), then runs `vuka vet ./...` and
 `vuka test ./...` (`-no-test` skips the tests), and prints a summary.
 
-`-n`
+Each slow step (resolving versions, the `go get`, building main's command,
+vet and test) shows as it runs, on stderr: a spinner with the seconds so
+far on a terminal, a start line and a line every ten seconds elsewhere, and
+the end of a failing step's output. `-n`
 (or `-dry-run`) prints the plan and changes nothing. go.mod and go.sum as they
 were are kept in `.vuka/upgrade/`; a failed `go get` puts them back.
 

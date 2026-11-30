@@ -42,11 +42,86 @@ This app is written in Vuka (https://vuka-lang.github.io): .vuka files and
   `go build`: the go command doesn't read .vuka files.
 - For an error code (E0150, W0801), run `vuka explain <code>`.
 - Don't edit generated Go; change the .vuka or .vuka.html source.
+- Settings go in vuka.toml; main imports no orm driver and no migrations
+  package, since vuka.toml's [db] links them.
 ```
 
 An assistant that can fetch URLs opens the pages itself. One that can't
 works from what you paste: a page's `.md` URL gives the text without the
 site around it.
+
+## Writing Current Vuka {#current-vuka}
+
+What a model trained on older Vuka gets wrong, each with the form to write
+now.
+
+**One element under a condition** takes `vuka:if`, the only `vuka:`
+attribute ([Templates](/ui/templates#vuka-if)):
+
+```html
+<a vuka:if={Post > 1} href={route("posts.post", Post-1)}>Previous post</a>
+```
+
+It is the block `if Post > 1 { <a …>…</a> }` and compiles to the same Go.
+A chain, a loop or several elements stay blocks. Every other `vuka:`
+attribute is [E0730](/errors/E0730); write instead:
+
+| Not | Write |
+|---|---|
+| `vuka:else`, `vuka:else-if` | `if … { } else { }` |
+| `vuka:for` | `for _, x := range xs { <li key={x.ID}>…</li> }` |
+| `vuka:click` | `onClick={Remove}` |
+| `vuka:show` | `ui.JS.Show` from an event, or `vuka:if` |
+| `vuka:model` | `bind:value={p.Field}` |
+| `vuka:text` | a hole, `{name}` |
+| `vuka:class` | `class={ui.Class{…}}` |
+
+**Configuration** is `vuka.toml` next to `go.mod`
+([Configuration](/web/configuration)). Its first line is
+`#:schema https://vuka-lang.github.io/vuka.toml.schema.json`; `[db]` names
+the dialects and the migrations package, and vuka links both into `main`:
+
+```toml
+#:schema https://vuka-lang.github.io/vuka.toml.schema.json
+
+[db]
+dialects = ["postgres"]
+migrations = "migrations"
+```
+
+So `main` has no `_ "github.com/vuka-lang/orm/v2/postgres"` and no
+`_ "<module>/migrations"`; `vuka vet` warns on a dialect import `[db]`
+doesn't list ([W0504](/errors/W0504)). The module's file takes only the
+tables vuka declares; any other key is [E0611](/errors/E0611).
+
+`vuka build` embeds the file. At run time each key resolves through six
+layers, highest first: the environment variable (`pay.retries` is
+`PAY_RETRIES`), env files, the `--config` file, `vuka.toml` beside the
+binary, the embedded file, then the default in code. Code reads keys from
+`github.com/vuka-lang/web/v2/config`:
+
+```vuka
+retries := config.Get("pay.retries", 3)
+```
+
+```vuka
+var Settings = config.Section("pay", Config{Retries: 3}) // [pay] over the defaults; Settings.Get()
+```
+
+An app's own table such as `[pay]` lives in the file beside the binary or
+the `--config` file. The app claims `--config`, `--config=file` and
+`--config-dump` before `main`; `app --config-dump` prints each key's value
+and layer.
+
+**Commands:**
+
+| Command | |
+|---|---|
+| `vuka gen -clean [dir \| dir/...]` | remove the generated Go that `gen -inplace` wrote, a deleted source's twin included |
+| `vuka gen -inplace [dir \| dir/...]` | write generated Go beside the sources; refuses to overwrite a file without a `// Code generated … DO NOT EDIT.` line |
+| `vuka upgrade -self main` | install main's command, built against vuka's main |
+| `vuka upgrade [version \| main]` | move the app's go.mod to a set, run the fixes, vet and test |
+| `vuka fix config-schema` | add the `#:schema` line to an older `vuka.toml` |
 
 ## The Command Is the Reference {#cli}
 

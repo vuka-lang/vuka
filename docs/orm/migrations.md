@@ -45,7 +45,9 @@ default's), so a migration of `analytics` can wait for one of `main`.
 `makemigrations` fills it with the database's latest migrations.
 
 The program imports the package, so `orm.Migrate` (and the commands) see
-the migrations:
+the migrations. In a vuka app, `vuka.toml`'s
+[`[db] migrations`](/reference/vuka-toml#db) links it, and the driver, into
+`main`; a plain Go program imports both:
 
 ```go
 import (

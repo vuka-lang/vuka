@@ -120,6 +120,7 @@ func (t *Todo) shown() []string {
     <button>Add</button>
   </form>
   <input type="search" value={filter} onInput={Filter} data-vk-debounce="150" />
+  <p vuka:if={len(items) == 0}>Nothing to do yet.</p>
   <ul>
     for _, it := range shown() {
       <li>{it}</li>
@@ -129,7 +130,8 @@ func (t *Todo) shown() []string {
 ```
 
 `Add` gets the submitted form bound into `models.NewItem`; `Filter` gets the
-field's value once typing pauses for 150ms. What a handler receives follows its
+field's value once typing pauses for 150ms. The paragraph with
+[`vuka:if`](/ui/templates#vuka-if) shows only while the list is empty. What a handler receives follows its
 type — nothing, the value, `ui.Event`, `url.Values`, a struct bound from the
 form; see [Events](/ui/stateful#events).
 

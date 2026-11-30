@@ -118,6 +118,16 @@ links none. Import the one for your database:
 | `github.com/vuka-lang/orm/v2/mysql` | go-sql-driver/mysql | `mysql` |
 | `github.com/vuka-lang/orm/v2/sqlite` | pure-Go `glebarez/go-sqlite` | `sqlite` |
 
+In a vuka app, list the dialect in `vuka.toml` instead and vuka links the
+import into `main`:
+
+```toml
+[db]
+dialects = ["sqlite"]
+```
+
+See [`[db]`](/reference/vuka-toml#db).
+
 ## Your First Program {#a-first-program}
 
 This complete program connects to SQLite, creates a table, saves a user and

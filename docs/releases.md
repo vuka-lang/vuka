@@ -21,6 +21,138 @@ Releases before v0.50.0 were tagged module by module; their headings name each
 module's version, and each states the **runtime** its generated code needs —
 the `github.com/vuka-lang/vuka` package your module requires.
 
+## v2.26.0 — 2026-11-30
+
+### Upgrading
+
+- **The app claims `--config` and `--config-dump`.** web's new `config`
+  package takes `--config file`, `--config=file` and `--config-dump` (one
+  dash or two) out of `os.Args` before `main` runs. An app with a
+  `--config` flag of its own no longer receives it: rename the flag, or
+  read the same file through `VUKA_CONFIG`.
+- **`main` no longer imports the database.** `vuka new` writes `vuka.toml`
+  with a `[db]` table, and vuka links the orm dialect and the migrations
+  package into `main`; the scaffold's `main` drops both blank imports.
+  Existing apps keep compiling: a hand-written import is redundant beside
+  `[db]`, never an error, and an app without the table links nothing new.
+  `vuka vet` warns when a main imports a dialect `[db]` doesn't list
+  ([W0504](/errors/W0504)).
+- **`vuka vet` checks the whole `vuka.toml`.** A table or key the file
+  doesn't have, a value of the wrong kind, a key outside a table or a
+  duplicate is [E0611](/errors/E0611) at its line, with the nearest name.
+  A project that carried a misspelt or unknown key — silently ignored
+  until now — sees it reported.
+- **`vuka build` embeds `vuka.toml`.** A built binary runs with the file it
+  was built from, wherever it runs; a `vuka.toml` beside the binary or an
+  environment variable overrides a key ([Configuration](/web/configuration)).
+
+### Configuration
+
+- **One file, six layers.** Each key of `vuka.toml` resolves on its own,
+  highest first: its environment variable (`pay.retries` is
+  `PAY_RETRIES`), the env files, the `--config` file (or `VUKA_CONFIG`),
+  `vuka.toml` beside the binary, the embedded file, and the default the
+  code declares. `${VAR}` and `${VAR:-default}` expand at run time in
+  every file, so secrets stay out of all of them.
+- **`config.Get` and `config.Section`.** `github.com/vuka-lang/web/v2/config`
+  reads a key, `config.Get("pay.retries", 3)`, or a whole table into a
+  struct over its defaults, `config.Section("pay", PayConfig{Retries: 3})`
+  — strict, so a misspelt key fails `Build` with its file, line and the
+  nearest field. `app --config-dump` prints every key, its value (secrets
+  masked), the layer it came from and where, then exits.
+- **`[db]`.** `dialects = ["postgres"]` and `migrations = "migrations"`
+  link `github.com/vuka-lang/orm/v2/<dialect>` and the migrations package
+  into every main, plus each `modules/<name>/migrations` package. A dialect
+  the orm doesn't ship is [E0507](/errors/E0507), a migrations path that
+  holds no package [E0508](/errors/E0508).
+- **A schema for the editor.** `vuka config schema` prints `vuka.toml`'s
+  JSON schema, made from the same declarations the commands read the file
+  by; the site serves it at `https://vuka-lang.github.io/vuka.toml.schema.json`.
+  `vuka new` names it on the file's first line, `#:schema …`, so Even
+  Better TOML (VS Code), Zed and JetBrains complete tables and keys and
+  show each key's doc. `vuka fix config-schema` adds the line to an older
+  file.
+
+### Templates
+
+- **`vuka:if`.** A condition on one element is written on it:
+  `<button vuka:if={admin} onClick={Remove}>remove</button>` is the block
+  `if admin { … }`, and the Go is the same bytes. Hover, completion and
+  go-to-definition work inside the braces, and `vuka explain` shows the
+  block each one lowered to. It is the only `vuka:` attribute: `vuka:else`,
+  `vuka:for`, `vuka:click`, `vuka:show`, `vuka:model`, `vuka:text`,
+  `vuka:class` and any other are [E0730](/errors/E0730), which names the
+  spelling the language has — a block chain, a keyed block loop,
+  `onClick={…}`, `ui.JS.Show`, `bind:value`, a hole, `class={ui.Class{…}}`.
+  A chain stays a block: there is no `vuka:else`, by design (the rule:
+  `docs/rfc/directives.md` in the vuka repository).
+
+### Client components
+
+- **`@ui.Client`.** A `.vuka.html` component marked `@ui.Client` compiles
+  twice: the Go render, and a program the browser evaluates again when a
+  state or prop a spot reads changes, so it updates without a round trip.
+  Conditionals and keyed loops over its inputs are frames, client
+  components nest, and markup the HTML parser would rewrite is refused at
+  its line ([E0372](/errors/E0372)–[E0374](/errors/E0374)).
+- **`@ui.Server` functions.** A function marked `@ui.Server` is called from
+  an `on…` attribute or a `<form method="post" action={…}>` as written:
+  the inputs travel by parameter name, and the page's middleware and
+  guards run ([E0390](/errors/E0390), [E0391](/errors/E0391)).
+- **Effects are assignments.** In a client component's `on…` statements, a
+  write of a prop — `l.Done = true`, `n++`, `append`, `delete` — before the
+  push is its optimistic effect: shown at once, kept until the server's
+  reply, replayed over newer props. One that can't be sound is
+  [E0392](/errors/E0392).
+- **Helpers need no hand-written twin.** `ui.RegisterHelper(F)` derives the
+  browser's version of `F` from its Go body when it fits the client
+  grammar; one that doesn't is [E0375](/errors/E0375) at the construct.
+  The editor hints `@ui.Client` on a component that qualifies, and `vuka
+  explain client file.vuka.html` lists what keeps one from qualifying.
+- **Components inside frames.** A client component's tag in a keyed row or
+  an arm of another's frame compiles: the browser makes the instance when
+  the row is new, with the same state ids a server render gives it.
+
+### Routes
+
+- **Named routes.** Every page has a name from its folder, and markup links
+  with `route("posts.post", id)`: a name no page has, wrong parameters or a
+  query key the page doesn't keep are [E0725](/errors/E0725)–[E0727](/errors/E0727)
+  at the link. `vuka routes` shows the names, `vuka mv` moves a folder and
+  rewrites every link to it, and the language server renames a route.
+- **Page roots in any package (step 1).** A package's `pages/` folder with a
+  `_mount.vuka` (`//vuka:mount /admin/orders area=admin`) joins the route
+  tree at that path, so a module owns its pages. Two roots serving one
+  route are [E0728](/errors/E0728); a marker placing its root nowhere is
+  [E0729](/errors/E0729).
+
+### Commands
+
+- **`vuka gen -clean`** removes the generated Go `gen -inplace` wrote, a
+  deleted source's twin included, and leaves `build/` alone.
+- **`gen -inplace` never writes over your file.** A file at a generated
+  file's path without a `// Code generated … DO NOT EDIT.` line fails the
+  run, named, and nothing is written. Given packages, it checks every
+  route of the module but writes and tidies only those packages (it used
+  to report E0711 across the tree and tidy outside them), and it names
+  each route folder's Go it removes.
+- **`vuka upgrade` shows each step.** Resolving versions, the `go get`,
+  building main's command (`upgrade main`, `upgrade -self main`), vet and
+  test each show a spinner with the seconds so far on a terminal, a
+  heartbeat elsewhere, and a failing step's output.
+- **A quieter `vuka run -watch`.** One status line pinned at the bottom
+  while a build runs, each build a timed line above it, a ready banner
+  with the app's URL, and a package counter on a cold build.
+
+### Faster
+
+- **Independent packages transpile concurrently:** a first build's
+  transpile on a 50-package app went from 1.81s to 1.11s.
+- **A failing build reports fast.** A type error in one page cost a large
+  app 34s on every save; the report now reuses one export listing, and a
+  type error in a `.vuka` file's own Go keeps the session's warm run.
+- **The first rebuild after a pause** preloads the last link's inputs.
+
 ## v2.25.0 — 2026-11-23
 
 ### Upgrading
