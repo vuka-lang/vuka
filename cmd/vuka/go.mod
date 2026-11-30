@@ -8,7 +8,7 @@ require (
 	github.com/andybalholm/brotli v1.2.7
 	github.com/evanw/esbuild v0.28.2
 	github.com/vuka-lang/ui/v2 v2.25.1-0.20261130054027-d6612e21ee9b
-	github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130063144-eb15f75e14d1
+	github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130171320-11b666875a29
 	golang.org/x/mod v0.42.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/tools v0.52.0
