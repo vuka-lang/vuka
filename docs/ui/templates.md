@@ -642,6 +642,21 @@ place, not the value after the statements below it:
 </section>
 ```
 
+### One Element: `vuka:if` {#vuka-if}
+
+When an `if` holds one element and no `else`, the condition can sit on the
+element instead:
+
+```html
+<button vuka:if={admin} onClick={Remove}>remove</button>
+```
+
+That is the block `if admin { <button onClick={Remove}>remove</button> }`,
+and compiles to the same Go. Use the attribute for one element, and a block
+for a chain (`else`), a loop, or several elements. `vuka:if` is the only
+`vuka:` attribute: any other (`vuka:else`, `vuka:for`, `vuka:show`, …) is
+[E0730](/errors/E0730), which names the spelling the language has for it.
+
 ### Bindings {#bindings}
 
 A statement's names are visible as a Go statement's are: from the

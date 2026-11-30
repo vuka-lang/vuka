@@ -125,9 +125,14 @@ func (p *Post) Title() string { return "Post " + strconv.Itoa(p.Post) }
 
 <main>
   <h1>Post {Post}</h1>
+  <a vuka:if={Post > 1} href={route("posts.post", Post-1)}>Previous post</a>
   <a href={route("posts")}>All posts</a>
 </main>
 ```
+
+The previous post's link is there only from the second post on: one
+element, so its condition is written on it with
+[`vuka:if`](/ui/templates#vuka-if).
 
 `vuka routes` prints the table vuka built:
 
