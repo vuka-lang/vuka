@@ -41,6 +41,7 @@ type htmlFile struct {
 	markup     int         // where its markup starts in src: what is above is its Go header
 	contextual bool        // the markup's function has the render's ctx
 	ownCtx     bool        // the markup declares a ctx of its own
+	directives []Directive // its markup's, lowered (directives.go)
 }
 
 var funcLine = regexp.MustCompile(`^func\s`)
@@ -377,7 +378,8 @@ func htmlParts(name string, src []byte, others []File, ui string, assetsOnly boo
 	}
 	h := &htmlFile{}
 	var ins []insertion
-	add := func(at int, text string) { ins = append(ins, insertion{at, text}) }
+	var directives []Directive
+	add := func(at int, text string) { ins = append(ins, insertion{at: at, text: text}) }
 	contentEnd := func(i int) int { return off[i] + len(strings.TrimRight(lines[i], " \t\r\n")) }
 	contextual := false
 	closeBody := "</> }"
@@ -484,7 +486,24 @@ func htmlParts(name string, src []byte, others []File, ui string, assetsOnly boo
 		if live {
 			method = "Render"
 		}
+		// Its directives first: everything after reads the blocks they
+		// lower to (directives.go).
+		pos := func(o int) token.Position {
+			i := sort.Search(len(off), func(i int) bool { return off[i] > o }) - 1
+			return token.Position{Line: i + 1, Column: o - off[max(i, 0)] + 1}
+		}
+		dirs, err := planDirectives(strings.Join(lines[first:firstEnd], ""), off[first], pos)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		for _, b := range dirs.blanks {
+			blankSpan(lines, off, b.start, b.end)
+		}
+		ins = append(ins, dirs.ins...)
+		directives = dirs.uses
 		markupText := []byte(strings.Join(lines[first:firstEnd], ""))
+		// What the markup reads is what it lowered to: a moved condition too.
+		lowered := dirs.apply(markupText, off[first])
 		// What the struct's tag passes on goes to its forward element
 		// (forward.go).
 		hasFall := len(fall) > 0 && fall[0] != nil && fall[0](uiTarget(head, others, ui))
@@ -493,10 +512,7 @@ func htmlParts(name string, src []byte, others []File, ui string, assetsOnly boo
 			// a field more would break the literal: the struct stays as written
 			mode.fall, mode.why = false, shape.Type+" is built with an unkeyed literal in "+file+", which a field of the compiler's would break: key it ("+shape.Type+"{Name: …})"
 		}
-		plan, err := planForward(string(markupText), off[first], shape, mode, ui, func(o int) token.Position {
-			i := sort.Search(len(off), func(i int) bool { return off[i] > o }) - 1
-			return token.Position{Line: i + 1, Column: o - off[max(i, 0)] + 1}
-		})
+		plan, err := planForward(string(markupText), off[first], shape, mode, ui, pos)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -504,10 +520,10 @@ func htmlParts(name string, src []byte, others []File, ui string, assetsOnly boo
 			blankSpan(lines, off, b.start, b.end)
 		}
 		ins = append(ins, plan.ins...)
-		h.ownCtx = ownCtx.Match(markupText)
+		h.ownCtx = ownCtx.Match(lowered)
 		// A boundary's body takes a ctx: the markup has one.
-		withCtx = withCtx || strings.Contains(string(markupText), "<"+ui+"Suspense")
-		opening := openBody(withCtx && !h.ownCtx || templateReadsContext(markupText, "", vars))
+		withCtx = withCtx || strings.Contains(string(lowered), "<"+ui+"Suspense")
+		opening := openBody(withCtx && !h.ownCtx || templateReadsContext(lowered, "", vars))
 		h.contextual = contextual
 		if !live && shape.hasRole(BrowserState) {
 			// A static struct's states, before its View renders (a live
@@ -524,8 +540,8 @@ func htmlParts(name string, src []byte, others []File, ui string, assetsOnly boo
 		// receiver inside it: the method's receiver takes a name of its
 		// own, and the markup's name is a local of the same value, which
 		// the let shadows where it declares it, as Go scopes it.
-		if declaresName(string(markupText), recv) {
-			own := receiverName(typ+"Self", string(markupText))
+		if declaresName(string(lowered), recv) {
+			own := receiverName(typ+"Self", string(lowered))
 			if own == recv {
 				own = "vukaSelf"
 			}
@@ -533,7 +549,7 @@ func htmlParts(name string, src []byte, others []File, ui string, assetsOnly boo
 			recv, h.recv = own, own
 		}
 		open := "func (" + recv + " " + star + typ + targs + ") " + method + "() " + ui + "Node" + opening
-		if t := strings.TrimSpace(lines[first]); !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "{") {
+		if t := strings.TrimSpace(lines[first]); dirs.stmt || !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "{") {
 			open += "\n" // a statement starts its line
 		}
 		if contextual {
@@ -563,7 +579,7 @@ func htmlParts(name string, src []byte, others []File, ui string, assetsOnly boo
 					break
 				}
 				wrap := "<vk-c style=\"display:contents\"" + scriptAttrs(ui, recv, a.Text) + ">"
-				if t := strings.TrimSpace(lines[first]); !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "{") {
+				if t := strings.TrimSpace(lines[first]); dirs.stmt || !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "{") {
 					wrap += "\n"
 				}
 				add(off[first], wrap)
@@ -619,14 +635,23 @@ func htmlParts(name string, src []byte, others []File, ui string, assetsOnly boo
 	}
 	if head.Package == "" && script != nil {
 		// The script file's package, on the markup's first line.
-		ins = append([]insertion{{0, "package " + packageNameOf([]File{*script}) + prefix + ";"}}, ins...)
+		ins = append([]insertion{{at: 0, text: "package " + packageNameOf([]File{*script}) + prefix + ";"}}, ins...)
 	} else {
-		ins = append([]insertion{{off[head.Line] + head.Col - 1 + len(head.Package), prefix}}, ins...)
+		ins = append([]insertion{{at: off[head.Line] + head.Col - 1 + len(head.Package), text: prefix}}, ins...)
 	}
-	sort.SliceStable(ins, func(i, j int) bool { return ins[i].at < ins[j].at })
-	h.ins, h.src, h.lines = ins, src, newLineIndex(src)
+	sort.SliceStable(ins, func(i, j int) bool {
+		return ins[i].at < ins[j].at || ins[i].at == ins[j].at && ins[i].rank < ins[j].rank
+	})
+	h.ins, h.src, h.lines, h.directives = ins, src, newLineIndex(src), directives
 	if h.recv != "" {
-		h.start, h.end = h.toSynth(h.start), h.toSynth(h.end)
+		// The markup starts before the blocks its directives open there.
+		start := h.toSynth(h.start)
+		for _, in := range ins {
+			if in.at == h.start && in.rank > 0 {
+				start -= len(in.text)
+			}
+		}
+		h.start, h.end = start, h.toSynth(h.end)
 	}
 	var b strings.Builder
 	last := 0
@@ -732,15 +757,20 @@ func templateReadsContext(src []byte, header string, vars map[string]bool) bool 
 type insertion struct {
 	at   int
 	text string
+	from int // text moved here from src[from:], blanked there (a directive's condition); 0 for the compiler's own
+	rank int // among insertions at one offset: -1 first, 1 last
 }
 
 // toSynth is where src offset off is in the synthesized text: after what is
-// inserted before it.
+// inserted before it; in moved text, the place it moved to.
 func (h *htmlFile) toSynth(off int) int {
 	d := 0
 	for _, in := range h.ins {
 		if in.at > off {
 			break
+		}
+		if in.from > 0 && off >= in.from && off < in.from+len(in.text) {
+			return in.at + d + off - in.from
 		}
 		d += len(in.text)
 	}
@@ -748,7 +778,8 @@ func (h *htmlFile) toSynth(off int) int {
 }
 
 // toSrc is the src offset of the synthesized text's off: an offset inside
-// an insertion is the insertion's place.
+// an insertion is the insertion's place, or, in moved text, where it was
+// written.
 func (h *htmlFile) toSrc(off int) int {
 	d := 0
 	for _, in := range h.ins {
@@ -756,6 +787,9 @@ func (h *htmlFile) toSrc(off int) int {
 			break
 		}
 		if off < in.at+d+len(in.text) {
+			if in.from > 0 {
+				return in.from + off - in.at - d
+			}
 			return in.at
 		}
 		d += len(in.text)
@@ -1173,22 +1207,24 @@ func (h *htmlFile) remap(m *SourceMap) {
 			at := sg.src + pos
 			n := sg.genLen - pos
 			d := 0
-			inside := false
-			for _, in := range h.ins {
+			var inside *insertion
+			for i, in := range h.ins {
 				s, e := in.at+d, in.at+d+len(in.text)
 				switch {
 				case at >= e:
 					d += len(in.text)
 					continue
 				case at >= s:
-					inside, n = true, min(n, e-at)
+					inside, n = &h.ins[i], min(n, e-at)
 				default:
 					n = min(n, s-at)
 				}
 				break
 			}
 			piece := segment{gen: sg.gen + pos, genLen: n}
-			if inside {
+			if inside != nil && inside.from > 0 {
+				piece.src, piece.srcLen, piece.copy = h.toSrc(at), n, true
+			} else if inside != nil {
 				piece.src = h.toSrc(at)
 			} else {
 				piece.src, piece.srcLen, piece.copy = at-d, n, true

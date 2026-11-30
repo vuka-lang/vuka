@@ -1,0 +1,32 @@
+<script lang="go">
+package main
+
+// Order is a row of the list.
+type Order struct {
+	ID    int
+	Total int
+	Paid  bool
+}
+
+// Orders lists orders; an admin sees what a guest doesn't.
+type Orders struct {
+	Admin  bool
+	Orders []Order
+	Note   string
+}
+</script>
+
+<section class="orders">
+  <h1 vuka:if={Admin} class="title">All orders</h1>
+  <ul>
+    for _, o := range Orders {
+      <li key={o.ID}>
+        #{o.ID} <b vuka:if={o.Paid}>paid</b> {o.Total}
+        <Badge vuka:if={o.Total > 100 && Admin} label="big" />
+      </li>
+    }
+  </ul>
+  <p vuka:if={Note != ""}>
+    {Note}
+  </p>
+</section>

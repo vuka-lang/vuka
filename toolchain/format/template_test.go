@@ -261,3 +261,10 @@ func TestFmtDeclsDecoded(t *testing.T) {
 		}
 	}
 }
+
+// TestTemplateDirectives: vuka:if and the block it lowers to are both
+// left as written, neither folded into the other (docs/rfc/directives.md).
+func TestTemplateDirectives(t *testing.T) {
+	src := "<script lang=\"go\">\npackage p\n\ntype Orders struct {\n\tAdmin bool\n\tNote  string\n}\n</script>\n\n<section>\n  <h1 vuka:if={Admin} class=\"title\">All orders</h1>\n  <Badge vuka:if={Admin && Note != \"\"} label={Note} />\n  if Admin {\n    <h1 class=\"title\">All orders</h1>\n  }\n  <p>#1 <b vuka:if={Admin}>paid</b></p>\n  <p vuka:if={Note != \"\"}>\n    {Note}\n  </p>\n</section>\n"
+	check(t, src, "", src, Options{})
+}

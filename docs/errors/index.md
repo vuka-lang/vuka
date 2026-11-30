@@ -348,6 +348,7 @@ same page in the terminal.
 | [E0727](./E0727) | A link gives a query key its page does not keep |
 | [E0728](./E0728) | Two page roots serve one route |
 | [E0729](./E0729) | A page root whose marker places it nowhere |
+| [E0730](./E0730) | A vuka: attribute the language does not lower |
 | [W0701](./W0701) | No main package serves the folder routes |
 | [W0702](./W0702) | A hand-written folder-route option |
 | [W0703](./W0703) | A layout reading the request |

@@ -1,0 +1,32 @@
+<script lang="go">
+package main
+
+// Order is a row of the list.
+type Order struct {
+	ID    int
+	Total int
+	Paid  bool
+}
+
+// Orders lists orders; an admin sees what a guest doesn't.
+type Orders struct {
+	Admin  bool
+	Orders []Order
+	Note   string
+}
+</script>
+
+<section class="orders">
+  if Admin { <h1 class="title">All orders</h1> }
+  <ul>
+    for _, o := range Orders {
+      <li key={o.ID}>
+        #{o.ID} {if o.Paid { <b>paid</b> }} {o.Total}
+        if o.Total > 100 && Admin { <Badge label="big" /> }
+      </li>
+    }
+  </ul>
+  if Note != "" { <p>
+    {Note}
+  </p> }
+</section>
