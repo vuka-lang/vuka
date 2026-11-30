@@ -10,8 +10,9 @@ database dialects and migrations are linked into the app, and where `vuka
 ui` writes components. It sits next to `go.mod`. Every table and key is
 optional; a project without the file gets the defaults below.
 
-The app's own runtime settings are environment variables, not this file:
-see [Configuration](/web/configuration).
+`vuka build` also embeds the file in the binary, which reads it at run
+time with each key overridable by an environment variable or a file on the
+server: see [Configuration](/web/configuration).
 
 A project that uses every table:
 

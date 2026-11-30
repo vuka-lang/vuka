@@ -198,7 +198,7 @@ func main() {
 
 The module's `vuka.toml` is embedded too: a `vuka.toml` beside the binary,
 or the file `--config` names, overrides it key by key, and environment
-variables override both; see [vuka.toml at run time](/web/configuration#vuka-toml).
+variables override both; see [Where a Value Comes From](/web/configuration#layers).
 
 The binary has no debug information: `vuka build` links with `-ldflags=-w`
 (added to the `-ldflags` you pass), which takes a quarter off a small app.
