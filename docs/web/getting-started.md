@@ -25,7 +25,12 @@ vuka run -watch .
 Each file in a new project (`vuka new shop`, with its defaults) has one job:
 
 - `main.vuka` constructs the app with `web.New(pages.Routes(), …)`, and
-  `main_test.vuka` tests it with the same options.
+  `main_test.vuka` tests it with the same options. It imports no database
+  driver and no migrations: `vuka.toml` links both.
+- `vuka.toml`, next to `go.mod`, is the app's
+  [configuration](/web/configuration): its first line names the schema an
+  editor completes it from, and `[db]` names the database dialect and the
+  migrations package.
 - `pages/_layout.vuka.html` supplies the document and wraps every page.
 - `pages/index.vuka.html` renders `/`; `pages/users/index.vuka.html`
   `/users`; `pages/login/` the sign-in page, its `guard.go` checking every
@@ -35,7 +40,8 @@ Each file in a new project (`vuka new shop`, with its defaults) has one job:
   pieces they use (buttons, fields, cards).
 - `modules/users/` is the users' model, store and service: logic in `.vuka`
   files, with no markup.
-- `migrations/` holds the database's migrations; `styles/app.css` the
+- `migrations/` holds the database's migrations, which `[db]` links into
+  `main`; `styles/app.css` the
   [Tailwind](/web/styling) stylesheet and its design tokens; `static/` the
   files an `app.Static` mount serves, linked with
   [`web.Asset`](/web/static-files).
@@ -46,9 +52,8 @@ As the app grows it gains:
 
 - `components/ui/`, the [UI components](/ui/vendored) `vuka ui add` writes,
   drawn over design tokens in the app's [Tailwind](/web/styling)
-  stylesheet.
-- `vuka.toml`, next to `go.mod`: the [project's settings](/reference/vuka-toml)
-  for `vuka fmt`, the compiler, `vuka vet` and `vuka ui`.
+  stylesheet, and the `[ui]` table in `vuka.toml` recording where they
+  are.
 
 ## The Shape of a Page
 
