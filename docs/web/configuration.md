@@ -161,6 +161,72 @@ key := web.MustEnv[string]("SECRET_KEY")        // panics when unset or invalid
 convert gives the default, and the next `app.Build()` (or `app.Start`, for
 constructors) fails naming the variable.
 
+## vuka.toml at Run Time {#vuka-toml}
+
+The app reads its own tables of [`vuka.toml`](/reference/vuka-toml) through
+the `config` package of web. `vuka build` embeds the module's `vuka.toml` in
+the binary, so the binary runs with the settings it was built from; under
+`vuka run` the module's file is read as it is. Each key resolves on its own
+through six layers, the first that sets it winning:
+
+| Layer | Where |
+|---|---|
+| env | the environment variable of the key: `db.port` is `DB_PORT` |
+| env file | the [env files](#files-and-precedence), the ones a top-level `dotenv = [".env", "!secrets.env"]` names (`!`: must exist), and `.env.local` and `.env` beside the binary; never over the real environment |
+| `--config` | the file `app --config ops.toml` or `VUKA_CONFIG=ops.toml` names |
+| beside binary | `vuka.toml` in the binary's directory |
+| embedded | the `vuka.toml` `vuka build` embedded |
+| default | a declared default: a section's, `config.Declare`'s, `config.Get`'s argument |
+
+A file overrides another key by key, so an override restates only what it
+changes. `${VAR}` and `${VAR:-default}` in a string expand at run time in
+every file, so secrets stay out of all of them; a variable that is unset,
+with no default, leaves the key to the layers below.
+
+```vuka
+type PayConfig struct {
+	Retries  int
+	Timeout  time.Duration // "30s" in the file
+	Currency string `toml:"currency"`
+}
+
+var Pay = config.Section("pay", PayConfig{Retries: 3, Timeout: 30 * time.Second})
+
+func Charge(ctx context.Context) error {
+	cfg := Pay.Get() // [pay] over its defaults; PAY_RETRIES overrides retries
+	port := config.Get("db.port", 5432)
+	_, _ = cfg, port
+	return nil
+}
+```
+
+A section is strict: a key of `[pay]` no field takes fails `app.Build()`
+with its file and line and the nearest field's name. One table has one
+section; declaring it twice panics. A field is named by its `toml` tag,
+else its name in snake case; a nested struct is a sub-table, a
+`map[string]V` field takes whatever keys the files give it.
+
+`[fmt]`, `[compile]`, `[vet]`, `[ui]` and `[mounts]` are read by `vuka
+build`, not the app: an override file setting one of their keys gets a
+warning, since changing it changes nothing until the next build.
+
+`app --config-dump` prints every key, its value (secrets masked), the
+layer it came from and where — the variable, the file and line, or the
+declaration — then exits without running `main`:
+
+```text
+# beside binary: /srv/shop/vuka.toml
+# embedded: vuka.toml (embedded)
+KEY           VALUE    LAYER          FROM
+db.password   ******   embedded       vuka.toml (embedded):4
+pay.retries   7        beside binary  /srv/shop/vuka.toml:2
+pay.currency  "USD"    env            PAY_CURRENCY
+pay.timeout   "30s"    default        [pay] at pay/config.go:9
+```
+
+The app takes `--config` and `--config-dump` out of `os.Args` before
+`main` runs, so its own flags never see them.
+
 ## Required Variables
 
 `web.Require` fails Build listing every missing variable, the files looked
