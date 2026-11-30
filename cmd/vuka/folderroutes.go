@@ -89,6 +89,9 @@ type routeTree struct {
 	// against its names (the module's tree, else the first).
 	ownsLinks bool
 	mounts    []*pageMount // the marked page roots mounted into it
+	// tidy says which Go directories goDirs may remove: nil, every one;
+	// a narrowed vuka gen -inplace, those in its packages.
+	tidy func(dir string) bool
 }
 
 // routeTrees are the module's page trees: its pages/ directory's, and
@@ -168,6 +171,19 @@ func routeFile(path string) bool {
 		return filepath.Base(dir) == urlsDirName && filepath.Base(filepath.Dir(dir)) == pagesDirName
 	}
 	return false
+}
+
+// pagePackage reports whether the import path is a page package of a tree.
+func (ts routeTrees) pagePackage(path string) bool {
+	_, d := ts.dirOf(path)
+	return d != nil
+}
+
+// tidyOnly limits the Go directories goDirs removes to those keep reports.
+func (ts routeTrees) tidyOnly(keep func(dir string) bool) {
+	for _, t := range ts {
+		t.tidy = keep
+	}
 }
 
 // stub readies pkgs for the transpile, for every tree.
@@ -895,18 +911,21 @@ func (t *routeTree) stub(pkgs []*load.Package) ([]*load.Package, error) {
 // one whose source folder is gone holding nothing but generated Go.
 func (t *routeTree) goDirs() error {
 	for _, base := range append([]string{t.pages}, t.mountDirs()...) {
-		if err := goDirsIn(base); err != nil {
+		if err := goDirsIn(base, t.tidy); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func goDirsIn(base string) error {
+func goDirsIn(base string, tidy func(dir string) bool) error {
 	var stale []string
 	load.WalkDir(base, func(path string, e fs.DirEntry, err error) error {
 		if err != nil || !e.IsDir() || !strings.HasPrefix(e.Name(), "param_") && !strings.HasPrefix(e.Name(), "group_") && !strings.HasPrefix(e.Name(), "private_") {
 			return nil
+		}
+		if tidy != nil && !tidy(path) {
+			return filepath.SkipDir
 		}
 		clearStaleMarks(path)
 		if emptyTree(path) || !load.IsGoName(path) && generatedOnly(path) {

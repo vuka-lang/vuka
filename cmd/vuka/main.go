@@ -932,13 +932,27 @@ func inPlace(patterns, extra []string, lo load.Options) (string, []load.Generate
 			}
 		}
 	}
-	// What they import is transpiled too, through the module's Go packages.
+	// What they import is transpiled too, through the module's Go packages,
+	// and every page package with what it imports: the route check is the
+	// module's, from their facts, whatever Go is on disk beside them.
 	all, err := load.Discover(root, modPath, root, true, nil)
 	if err != nil {
 		return "", nil, err
 	}
 	all = append(slices.DeleteFunc(all, func(p *load.Package) bool { return asked[p.ImportPath] }), roots...)
-	pkgs := load.Closure(all, roots)
+	routes := scanRoutes(root, modPath, nil)
+	need := slices.Clone(roots)
+	for _, p := range all {
+		if !asked[p.ImportPath] && routes.pagePackage(p.ImportPath) {
+			need = append(need, p)
+		}
+	}
+	pkgs := load.Closure(all, need)
+	if !slices.ContainsFunc(patterns, func(p string) bool { return moduleWide(root, p) }) {
+		routes.tidyOnly(func(dir string) bool {
+			return slices.ContainsFunc(patterns, func(p string) bool { return inPattern(dir, p) })
+		})
+	}
 	tmp, err := mkTemp("vuka-")
 	if err != nil {
 		return "", nil, err
@@ -948,7 +962,6 @@ func inPlace(patterns, extra []string, lo load.Options) (string, []load.Generate
 	if err != nil {
 		return "", nil, err
 	}
-	routes := scanRoutes(root, modPath, nil)
 	if pkgs, err = routes.stub(pkgs); err != nil {
 		return "", nil, err
 	}
