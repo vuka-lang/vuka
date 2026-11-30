@@ -4,32 +4,34 @@
 
 ## Introduction
 
-You build pages as `.vuka.html` shape files under `pages/`. The folder tree
-supplies the URLs and layouts, and the compiler writes `pages/route.go` for
-you.
+A page is a `.vuka.html` file under `pages/`: a Go struct and the markup
+it renders. The folder tree supplies the URLs and layouts, and vuka writes
+`pages/route.go`, which registers them. This page builds the smallest app
+by hand, one file at a time; `vuka new` writes a fuller one
+([Directory Structure](/web/getting-started)).
 
-Logic, services and API endpoints remain ordinary `.go` or `.vuka` files.
-This page walks through the smallest app: a layout, a page and the `main.go`
-that serves them.
+## The Smallest App {#a-first-app}
 
-## The Project Layout
+Create a module:
 
-A first app has a `main.go` beside a `pages/` tree:
-
-```text
-main.go
-pages/
-  _layout.vuka.html
-  index.vuka.html
-  pets/
-    [id].vuka.html
-  api/
-    pets.go
+```sh
+mkdir app && cd app
+go mod init example.com/app
 ```
 
-## Starting the App {#a-first-app}
+Save this as `pages/index.vuka.html`:
 
-In `main.go`, construct the app from the generated routes and run it:
+```html
+<script lang="go">
+package pages
+
+type Index struct { Name string }
+</script>
+
+<main><h1>Hello, {Name}!</h1></main>
+```
+
+And this as `main.go`, which serves the routes vuka generates:
 
 ```go
 // main.go
@@ -43,12 +45,27 @@ import (
 
 func main() {
     app := web.New(pages.Routes())
-    log.Fatal(app.Run(""))
+    if err := app.Run(""); err != nil { // :$PORT, else :8080
+        log.Fatal(err)
+    }
 }
 ```
 
-The `pages` import is your app's package, not a library package. Generate
-the routes with `vuka gen`, or let `vuka run` build the overlay.
+Add the web library, let `vuka mod tidy` settle the rest, and run it:
+
+```sh
+go get github.com/vuka-lang/web/v2
+vuka mod tidy
+vuka run -watch .
+```
+
+Open `http://localhost:8080/?name=Ada`: the page says "Hello, Ada!". The
+exported field `Name` is a prop, bound from the query parameter of its name.
+`-watch` rebuilds on every save.
+
+The `pages` import is your app's package, not a library package: `vuka run`
+and `vuka build` write `pages/route.go` before they compile, and `vuka gen`
+writes it for a plain `go build`.
 
 > [!WARNING]
 > Do not edit `pages/route.go`.
@@ -56,7 +73,7 @@ the routes with `vuka gen`, or let `vuka run` build the overlay.
 ## Adding a Layout
 
 Save this as `pages/_layout.vuka.html`; it wraps every page below that
-folder:
+folder, so the page now comes in a full document:
 
 ```html
 <script lang="go">
@@ -73,19 +90,41 @@ type Layout struct { Children ui.Node }
 </html>
 ```
 
-## Adding a Page
+`ui.PageTitle(ctx)` is the title of the page being shown, from its `Title`
+method.
 
-Save this as `pages/index.vuka.html`, then open `/?name=Ada`:
+## A Page With a Parameter {#a-parameter}
+
+A name in brackets is a path parameter. Save this as
+`pages/posts/[id].vuka.html`:
 
 ```html
 <script lang="go">
-package pages
+package posts
 
-type Index struct { Name string }
+import "strconv"
+
+type Post struct { ID int }
+
+func (p *Post) Title() string { return "Post " + strconv.Itoa(p.ID) }
 </script>
 
-<main><h1>Hello, {Name}!</h1></main>
+<main><h1>Post {ID}</h1></main>
 ```
+
+`/posts/7` shows "Post 7", titled "Post 7" by the layout. The field `ID`
+binds `[id]` and gives it its type, so `/posts/x` is not found. The folder
+is a Go package of its own, `posts`. `vuka routes` prints what the tree
+serves:
+
+```text
+METHOD  PATH         NAME   PAGE         FILE                          MIDDLEWARE  GUARDS  LAYOUTS
+GET     /            index  pages.Index  pages/index.vuka.html:4                           pages.Layout
+GET     /posts/{id}  posts  posts.Post   pages/posts/[id].vuka.html:6                      pages.Layout
+```
+
+[Folder Routes](/web/folder-routes) covers the tree in full: layouts that
+load data, groups, guards, JSON endpoints and typed links.
 
 ## Registering Services {#services}
 
@@ -95,7 +134,11 @@ signed-in user and services. See [Dependency Injection](/web/dependency-injectio
 
 ## Where to Go Next {#what-s-in-it}
 
-[Folder Routes](/web/folder-routes), [Live Pages](/web/live),
+- a page that answers clicks without a reload: [Live Pages](/web/live);
+- a form checked as the visitor types: [Forms](/ui/forms);
+- what each file of a `vuka new` project is for:
+  [Directory Structure](/web/getting-started).
+
 [Authentication](/web/auth), [Styles & Scripts](/web/assets),
 [Static Files](/web/static-files), [UI Components](/ui/vendored),
 [Islands](/web/islands), [Mail](/web/mail), [Crons](/web/crons),

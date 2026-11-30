@@ -32,6 +32,65 @@ func (g *Geo) Countries(ctx context.Context) ([]ui.Option, error) { return nil, 
 func (g *Geo) Cities(ctx context.Context, country string) ([]ui.Option, error) { return nil, nil }
 -->
 
+## A First Form {#first}
+
+Save this as `pages/contact.vuka.html`:
+
+```html
+<script lang="go">
+package pages
+
+import (
+    "context"
+    "log/slog"
+
+    "github.com/vuka-lang/ui/v2"
+    "github.com/vuka-lang/web/v2"
+)
+
+type Contact struct {
+    Form Message
+}
+
+type Message struct {
+    ui.FormState
+    Email string `validate:"required,email"`
+    Text  string `input:"textarea" validate:"required,max=2000"`
+}
+
+func (p *Contact) Send(ctx context.Context, m Message) error {
+    slog.InfoContext(ctx, "message", "from", m.Email, "text", m.Text)
+    return web.Redirect("/")
+}
+</script>
+
+<main>
+  <h1>Contact us</h1>
+  <ui.Form for={Form} onSubmit={Send} submitLabel="Send"/>
+</main>
+```
+
+Run the app and open `/contact`. The form has a labelled email field, a
+text area and a Send button, all from the struct:
+
+- leave the email field with `bad` in it and "Enter an email address in the
+  correct format, like name@example.com" shows under it, without a submit;
+- press Send with the text empty and the form shows "Enter text" under it,
+  with a summary of every error ("There is a problem") at the top, focused;
+  `Send` doesn't run;
+- fill both in and `Send` runs with the checked `Message`, then the visitor
+  moves to `/`.
+
+The page isn't live: the form posts to its page over HTTP, and it works the
+same with script turned off. Embedding `ui.Live` in `Contact` sends it over
+the page's connection instead, with no other change.
+
+The sections below take each part in turn: the struct's tags and check
+methods ([Declaring a Form](#declaring)), the markup when the default
+layout isn't what you want ([Writing the Markup](#markup)), and forms that
+edit records ([Editing Records](#editing)). The tags and attributes are
+listed in full under [Reference](#reference).
+
 ## Declaring a Form {#declaring}
 
 A struct embedding `ui.FormState` is a form; a form of a model, or of any
@@ -78,46 +137,16 @@ func (f *Signup) CleanEmail(ctx context.Context, users *Users) error {
 ```
 
 A page's own form may also be declared in the page's file, beside the
-page's struct: a struct embedding `ui.FormState` is data, never the struct
-the markup renders.
-
-```html
-<script lang="go">
-package pages
-
-import "github.com/vuka-lang/ui/v2"
-
-type Contact struct {
-    Form Message
-}
-
-type Message struct {
-    ui.FormState
-    Email string `validate:"required,email"`
-    Text  string `input:"textarea" validate:"required,max=2000"`
-}
-</script>
-
-<ui.Form for={Form}/>
-```
+page's struct, as [A First Form](#first) does: a struct embedding
+`ui.FormState` is data, never the struct the markup renders.
 
 Beside any other struct, the markup renders the struct named after the file
 ([E0147](/errors/E0147)).
 
-Each field's tags say how it is checked and shown:
-
-| Tag | |
-|---|---|
-| `validate:` | the rules: `required`, `min=n`, `max=n`, `len=n`, `oneof=a b c`, `email`, `omitempty` |
-| `label:` | the label; by default the field's name in words (`FirstName` is "First name") |
-| `help:` | a hint shown between the label and the control |
-| `input:` | the control: `textarea`, `radio`, `select`, `password`, `new-password`, `one-time-code`, `numeric`, `tel`, `date`, … |
-| `autocomplete:` | the `autocomplete` value, when the one inferred from the name and type isn't right |
-| `placeholder:` | an example value; never a label |
-| `msg:` | a rule's message: `msg:"required=Accept the terms to continue"`; several, `rule=message` separated by commas (see [Errors](#errors)) |
-| `trim:"-"` | keep leading and trailing whitespace |
-| `form:` | the field's name in the form and its paths (`form:"email"`); `-` leaves it out |
-| `depends:` | the field its choices follow (`depends:"Country"`); see [Choices](#choices) |
+Each field's tags say how it is checked and shown: `validate:` its rules
+(`required`, `min=n`, `email`, …), `label:`, `help:` and `placeholder:`
+what it shows, `input:` its control. Every tag is in
+[Field Tags](#tags).
 
 Three kinds of methods add to the tags. Their dependencies are injected, as
 an event handler's are:
@@ -186,19 +215,8 @@ busy state, CSRF, the error summary and the form's hooks (`Init`). Its
 options are attributes the compiler consumes; every other attribute —
 `class`, `autocomplete`, `aria-label`, `data-*` — is the element's:
 
-| Attribute | |
-|---|---|
-| `for={Form}` | the form: a struct embedding `ui.FormState`, a `ui.FormFor[T]`, or a form type embedding one |
-| `onSubmit={Save}` | runs once every rule and Clean method passed, with the checked value |
-| `onChange={Check}` | runs as fields change, for checks of your own |
-| `key={…}` | tells forms of one type apart ([Several Forms on a Page](#several)) |
-| `validate="submit"` / `"off"` | checks only on submit, or never ([When Checks Run](#timing)) |
-| `submit="abort"` / `"allow"` | what a second submit does while one is on its way (`"prevent"` drops it) |
-| `keep` | a FormFor keeps its values after a submit that didn't save it (a search) |
-| `confirmLeave` | asks before the visitor leaves with changes not saved |
-| `noSummary` | no error summary: focus goes to the first field in error |
-| `eager` | runs the form's `Init` on the first render even when the form is hidden |
-| `error={msg}` | a message of the form's own, above its fields |
+`for`, `onSubmit` and `onChange` are the ones most forms use;
+every option is in [`<form for>` Attributes](#form-attributes).
 
 A misspelt option is a compile error with the one it most likely meant
 (`<form> has no attribute confirmLeav; did you mean ConfirmLeave?`), and
@@ -220,13 +238,9 @@ in order and a submit button, which is the quickest way to a working form:
 `Save` runs only when every rule and Clean method passed, with `f` the
 checked value. What it returns decides what the visitor sees next:
 
-| `Save` returns | |
-|---|---|
-| `nil` | the form stays, its errors cleared |
-| `web.Redirect(url)` | the page moves to `url` |
-| `j.Form.Fail(msg)`, a `forms.Error` | the message shows in the form's error summary |
-| a `*web.Error` | its message shows in the summary too |
-| any other error | an error of the page, as any handler's |
+`nil` keeps the form, its errors cleared; `web.Redirect(url)` moves the
+page; `j.Form.Fail(msg)` shows a message in the form's error summary. The
+full list is in [What a Submit Handler Returns](#submit-returns).
 
 `Form.Valid()`, `Form.Submitting()`, `Form.Touched(&Form.Email)`,
 `Form.Changed(&Form.Email)` and `Form.ErrorOf(&Form.Email)` read the form's
@@ -1583,3 +1597,46 @@ through the app with `authtest.As`: the identity it gives a request keeps
 the request's response, so the sign-in sets its session cookie there, as it
 does for a visitor. `authtest.As(nil)` posts as an anonymous visitor; the
 response's `Set-Cookie` holds the new session.
+
+## Reference {#reference}
+
+### Field Tags {#tags}
+
+| Tag | |
+|---|---|
+| `validate:` | the rules: `required`, `min=n`, `max=n`, `len=n`, `oneof=a b c`, `email`, `omitempty` |
+| `label:` | the label; by default the field's name in words (`FirstName` is "First name") |
+| `help:` | a hint shown between the label and the control |
+| `input:` | the control: `textarea`, `radio`, `select`, `password`, `new-password`, `one-time-code`, `numeric`, `tel`, `date`, … |
+| `autocomplete:` | the `autocomplete` value, when the one inferred from the name and type isn't right |
+| `placeholder:` | an example value; never a label |
+| `msg:` | a rule's message: `msg:"required=Accept the terms to continue"`; several, `rule=message` separated by commas (see [Errors](#errors)) |
+| `trim:"-"` | keep leading and trailing whitespace |
+| `form:` | the field's name in the form and its paths (`form:"email"`); `-` leaves it out |
+| `depends:` | the field its choices follow (`depends:"Country"`); see [Choices](#choices) |
+
+### `<form for>` Attributes {#form-attributes}
+
+| Attribute | |
+|---|---|
+| `for={Form}` | the form: a struct embedding `ui.FormState`, a `ui.FormFor[T]`, or a form type embedding one |
+| `onSubmit={Save}` | runs once every rule and Clean method passed, with the checked value |
+| `onChange={Check}` | runs as fields change, for checks of your own |
+| `key={…}` | tells forms of one type apart ([Several Forms on a Page](#several)) |
+| `validate="submit"` / `"off"` | checks only on submit, or never ([When Checks Run](#timing)) |
+| `submit="abort"` / `"allow"` | what a second submit does while one is on its way (`"prevent"` drops it) |
+| `keep` | a FormFor keeps its values after a submit that didn't save it (a search) |
+| `confirmLeave` | asks before the visitor leaves with changes not saved |
+| `noSummary` | no error summary: focus goes to the first field in error |
+| `eager` | runs the form's `Init` on the first render even when the form is hidden |
+| `error={msg}` | a message of the form's own, above its fields |
+
+### What a Submit Handler Returns {#submit-returns}
+
+| `Save` returns | |
+|---|---|
+| `nil` | the form stays, its errors cleared |
+| `web.Redirect(url)` | the page moves to `url` |
+| `j.Form.Fail(msg)`, a `forms.Error` | the message shows in the form's error summary |
+| a `*web.Error` | its message shows in the summary too |
+| any other error | an error of the page, as any handler's |

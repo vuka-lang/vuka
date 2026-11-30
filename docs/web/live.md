@@ -28,6 +28,7 @@ import (
 )
 
 type Counter struct {
+    ui.Live
     Start int
     n int
 }
@@ -41,12 +42,151 @@ func (c *Counter) Increment() { c.n++ }
 <div><output>{n}</output><button onClick={Increment}>+</button></div>
 ```
 
+Run the app (`vuka run -watch .`) and open `/counter?start=5`. The page
+shows 5; each click on + runs `Increment` on the server, and the page
+changes in place.
+
+Three things make it work:
+
+- **`ui.Live`** makes the page live: its first render is ordinary HTML, then
+  the browser opens a connection and the page's instance stays on the server
+  while the tab is connected.
+- **`Start`**, exported, is a prop: bound from the path or query parameter
+  of its name, as on any page. **`n`**, unexported, is state the server
+  keeps between events.
+- **`@ui.Mount`** runs once as the page starts, and **`onClick={Increment}`**
+  calls the exported method on each click; after it, the page renders again
+  and only what changed is sent.
+
+The rest of this page adds to that: events with values and forms
+([Handling Events](#events)), what happens between the first render and the
+connection ([How a Page Becomes Live](#how-a-page-becomes-live)), and the
+features a live page has on top — values shown once, broadcasts, streams,
+presence, uploads and reconnects.
+
+## Handling Events {#events}
+
+A handler takes what its event sends, by type. This todo list adds an item
+from a form and filters as the visitor types. The form's type belongs in a
+logic file:
+
+```go
+// models/new_item.go
+package models
+
+type NewItem struct { Text string `form:"text" validate:"required"` }
+```
+
+The page declares just its rendering struct, in `pages/todo.vuka.html`:
+
+```html
+<script lang="go">
+package pages
+
+import (
+    "strings"
+    "example.com/app/models"
+    "github.com/vuka-lang/ui/v2"
+    "github.com/vuka-lang/web/v2"
+)
+
+type Todo struct {
+    ui.Live
+    items []string
+    filter string
+}
+
+func (t *Todo) Add(f models.NewItem) error {
+    text := strings.TrimSpace(f.Text)
+    if text == "" { return web.BadRequest("write something first") }
+    t.items = append(t.items, text)
+    return nil
+}
+
+func (t *Todo) Filter(q string) { t.filter = q }
+
+func (t *Todo) shown() []string {
+    var out []string
+    for _, it := range t.items {
+        if strings.Contains(it, t.filter) { out = append(out, it) }
+    }
+    return out
+}
+</script>
+
+<section>
+  <form onSubmit={Add}>
+    <input name="text" autocomplete="off" />
+    <button>Add</button>
+  </form>
+  <input type="search" value={filter} onInput={Filter} data-vk-debounce="150" />
+  <ul>
+    for _, it := range shown() {
+      <li>{it}</li>
+    }
+  </ul>
+</section>
+```
+
+`Add` gets the submitted form bound into `models.NewItem`; `Filter` gets the
+field's value once typing pauses for 150ms. What a handler receives follows its
+type — nothing, the value, `ui.Event`, `url.Values`, a struct bound from the
+form; see [Events](/ui/stateful#events).
+
+On the wire, `onClick={Inc}` renders `data-vk-on-click="c1:0"`. The runtime
+listens on the document for each event type a page names, and sends the
+nearest handler's id, the element's value (a checkbox's `"true"`/`"false"`),
+the key of a keyboard event, and a submitted form's fields.
+
+### Forms and Clicks
+
+A form a page binds, checks and renders from a Go struct — its fields'
+errors shown as the visitor uses them, its submit handler run only once it
+passes, working without script too — is a [struct form](/ui/forms):
+`<ui.Form for={Form} onSubmit={Save}/>`. The rest of this section is about
+plain `<form onSubmit>` handlers.
+
+Submits are `preventDefault`ed; so are clicks on links and on buttons of a
+form without a submit handler. A form whose submit handler succeeds is reset
+to what the server rendered, except the fields the user changed while the
+submit was on its way; one whose handler returns an error keeps what
+the user typed, and the error reaches the page as `vk:error`. The element of
+a click or submit carries `aria-busy="true"` until the reply.
+
+### Errors
+
+What the browser reads of an error follows what an HTTP route answers:
+
+- a `*web.Error`'s message as it is — `web.BadRequest("write something
+  first")`, `web.Status(409, "that name is taken")`, `web.Forbidden` — and a
+  form field that doesn't bind (`"x" isn't a whole number`);
+- an event a [gate](/web/auth) refuses: `unauthorized` or `forbidden`, the
+  gates' own `*web.Error`s;
+- an event naming a handler the page no longer has — a stale tab, a
+  component unmounted since — the short form `live: no handler "c3:75"`,
+  without whose handler it was;
+- for any other error a handler, the mount hook or `Update` returns, or a panic,
+  `Internal Server Error`.
+
+What the browser doesn't get of an error goes to the log (`slog`, at error
+level) in full, with the session, the page's URL, the handler and, for a
+missing handler, the component — `live: no handler "c3:75": views.Table[…]
+(c3): its last render has 75` — so a database error, a file path or a Go
+type name never reaches the visitor.
+
+> [!NOTE]
+> In development (`vuka run`, `web.Dev()`, `VUKA_ENV=development`) the browser
+> gets every error's full text, as an HTTP error page shows it: the browser's
+> console and the toolbar's Live panel show it.
+
 ## How a Page Becomes Live {#how-a-page-becomes-live}
 
-A shape becomes live when it embeds ui.Live, declares a decorated hook or
-wires a server method in an event attribute (other than as a
-[`Push`](/ui/js#push) or `Options` step's handler, called over HTTP on a page
-that isn't live). A static page containing a live
+A shape is live when it embeds `ui.Live`, the only way to make it live. A
+decorated hook, or an exported method its markup sends as an event, needs
+the connection, so a struct with one and without `ui.Live` is
+[E0169](/errors/E0169); a method called as a [`Push`](/ui/js#push) or
+`Options` step's handler, and a [struct form](/ui/forms#http)'s submit, are
+called over HTTP instead and need none. A static page containing a live
 child participates in the live transport as well. Browser-only JS commands
 and ui.State assignments do not create a server session by themselves.
 
@@ -133,7 +273,7 @@ import (
     "github.com/vuka-lang/web/v2"
 )
 
-type Welcome struct{}
+type Welcome struct{ ui.Live }
 
 @ui.Mount
 func (p *Welcome) mount(ctx context.Context, stats *services.Stats) error {
@@ -161,101 +301,6 @@ triggers belong in event handlers, which run once per event.
 Moving between pages — a list and its rows' pages, the next page of a
 list — happens over the same connection with `ui.Link`; see
 [Navigation](/web/navigation).
-
-## Handling Events {#events}
-
-`onClick={c.Inc}` renders `data-vk-on-click="c1:0"`. The runtime listens on
-the document for each event type a page names, and sends the nearest
-handler's id, the element's value (a checkbox's `"true"`/`"false"`), the key
-of a keyboard event, and a submitted form's fields. What a handler receives
-follows its type — nothing, the value, `ui.Event`, `url.Values`, a struct
-bound from the form; see [Events](/ui/stateful#events).
-
-The payload type belongs in a logic file:
-
-```go
-// models/new_item.go
-package models
-
-type NewItem struct { Text string `form:"text" validate:"required"` }
-```
-
-The page declares just its rendering struct, in `pages/todo.vuka.html`:
-
-```html
-<script lang="go">
-package pages
-
-import (
-    "strings"
-    "example.com/app/models"
-    "github.com/vuka-lang/web/v2"
-)
-
-type Todo struct {
-    items []string
-    filter string
-}
-
-func (t *Todo) Add(f models.NewItem) error {
-    text := strings.TrimSpace(f.Text)
-    if text == "" { return web.BadRequest("write something first") }
-    t.items = append(t.items, text)
-    return nil
-}
-
-func (t *Todo) Filter(q string) { t.filter = q }
-</script>
-
-<section>
-  <form onSubmit={Add}>
-    <input name="text" autocomplete="off" />
-    <button>Add</button>
-  </form>
-  <input type="search" value={filter} onInput={Filter} data-vk-debounce="150" />
-</section>
-```
-
-### Forms and Clicks
-
-A form a page binds, checks and renders from a Go struct — its fields'
-errors shown as the visitor uses them, its submit handler run only once it
-passes, working without script too — is a [struct form](/ui/forms):
-`<ui.Form for={Form} onSubmit={Save}/>`. The rest of this section is about
-plain `<form onSubmit>` handlers.
-
-Submits are `preventDefault`ed; so are clicks on links and on buttons of a
-form without a submit handler. A form whose submit handler succeeds is reset
-to what the server rendered, except the fields the user changed while the
-submit was on its way; one whose handler returns an error keeps what
-the user typed, and the error reaches the page as `vk:error`. The element of
-a click or submit carries `aria-busy="true"` until the reply.
-
-### Errors
-
-What the browser reads of an error follows what an HTTP route answers:
-
-- a `*web.Error`'s message as it is — `web.BadRequest("write something
-  first")`, `web.Status(409, "that name is taken")`, `web.Forbidden` — and a
-  form field that doesn't bind (`"x" isn't a whole number`);
-- an event a [gate](/web/auth) refuses: `unauthorized` or `forbidden`, the
-  gates' own `*web.Error`s;
-- an event naming a handler the page no longer has — a stale tab, a
-  component unmounted since — the short form `live: no handler "c3:75"`,
-  without whose handler it was;
-- for any other error a handler, the mount hook or `Update` returns, or a panic,
-  `Internal Server Error`.
-
-What the browser doesn't get of an error goes to the log (`slog`, at error
-level) in full, with the session, the page's URL, the handler and, for a
-missing handler, the component — `live: no handler "c3:75": views.Table[…]
-(c3): its last render has 75` — so a database error, a file path or a Go
-type name never reaches the visitor.
-
-> [!NOTE]
-> In development (`vuka run`, `web.Dev()`, `VUKA_ENV=development`) the browser
-> gets every error's full text, as an HTTP error page shows it: the browser's
-> console and the toolbar's Live panel show it.
 
 ## How Patches Apply {#patches}
 

@@ -4,23 +4,13 @@
 
 ## Introduction
 
-An app with many pages spends a lot of lines saying where each one lives: a
-registration per page, its path spelt again in every link, its layout named
-on each route, its parameters parsed and checked in each handler. Folder
-routes put all of that in the directory tree instead.
-
-A `pages/` directory is discovered at the module root and directly beside
-each `package main`. Each tree describes one app. Each folder is a path
-segment and each page shape in it a route. A name in brackets, such as
-`[employer]`, is a typed parameter. A `_layout.vuka.html` wraps every page
-below it, and a `guard.go` checks every request below it.
-
-The `vuka` command writes one file, `pages/route.go`, registering it all,
-and a typed link to every page. A JSON API lives in the same tree: a file of
-functions named `GET`, `POST`, `PUT`, `PATCH` and `DELETE` is an endpoint.
-The generated route table is ordinary Go; you pass its exported
-`pages.Routes()` option to `web.New`. [Routing](/web/routes) covers the
-basics; this page goes into every part of the tree.
+Folder routes put an app's URLs in its directory tree: each folder under
+`pages/` is a path segment, each `.vuka.html` file in it a page, a name in
+brackets a typed parameter, and a `_layout.vuka.html` wraps every page
+below it. vuka writes `pages/route.go`, registering it all, and checks every
+link between pages when it compiles. You pass `pages.Routes()` to `web.New`
+once ([Your First Web App](/web/#a-first-app)); a new page is served on the
+next build with nothing else to edit.
 
 <!-- go:context
 type Employer struct {
@@ -89,32 +79,77 @@ var urls = struct {
 var pages = struct{ Routes func() web.Option }{func() web.Option { return web.OptionFunc(func(*web.App) {}) }}
 -->
 
-## Folder Routes at a Glance
+## A First Tree {#a-first-tree}
 
-The table below sums up what each part of the tree does. The sections after
-it explain each one.
+A list of posts and a page per post is two files:
 
-| | |
-|---|---|
-| static pages | `index.vuka.html`, `new.vuka.html`: the folder's path, `/new` |
-| path parameters | a name in brackets: `[id].vuka.html` is `/{id}`, a `[employer]/` folder `{employer}` for everything in it; typed by the field of its name |
-| catch-all | `[path...]`: the rest of the path, slashes included — also a client app's fallback |
-| layouts | `_layout.vuka.html`, around every page below it, composed parent → child; its `Load` fetches what it shows |
-| route groups | a folder in parentheses, `(console)`: no part of the URL; its layout, guard and middleware cover the pages inside it alone |
-| root layouts | a layout with none above it is a page's document; between two of them, navigation is a full page load |
-| private folders | a folder named `_parts`: no routes, a package of components and helpers the pages import |
-| several methods per page | `Post`, `Put`, `Patch`, `Delete` methods on the page's struct answer on its path |
-| JSON endpoints | a file of `GET`, `POST`, `PUT`, `PATCH` and `DELETE` funcs: `api/employers/[employer].vuka` answers on `/api/employers/{employer}` |
-| guards | a `Guard` in `guard.go`, a check over every page, handler and endpoint below it, rendering nothing |
-| middleware | a `Middleware` in `middleware.go`, HTTP middleware around every route below it — headers, logging, rate limits |
-| precedence | static, then parameter, then catch-all — what `net/http`'s mux does |
-| one registration | `pages/route.go`'s `Routes()`, passed to `web.New` |
-| checked at build time | conflicts are errors with a file and line; `vuka routes` prints the table |
+```text
+pages/
+  _layout.vuka.html          the document around every page
+  index.vuka.html            /
+  posts/
+    index.vuka.html          /posts
+    [post].vuka.html         /posts/{post}
+```
+
+`pages/posts/index.vuka.html` links to each post by its route's name:
+
+```html
+<script lang="go">
+package posts
+
+type Index struct{}
+
+func (p *Index) Title() string { return "Posts" }
+</script>
+
+<ul>
+  <li><a href={route("posts.post", 1)}>The first post</a></li>
+  <li><a href={route("posts.post", 2)}>The second post</a></li>
+</ul>
+```
+
+`pages/posts/[post].vuka.html` binds `[post]` to its field of that name,
+an `int`, so `/posts/x` is not found:
+
+```html
+<script lang="go">
+package posts
+
+import "strconv"
+
+type Post struct { Post int }
+
+func (p *Post) Title() string { return "Post " + strconv.Itoa(p.Post) }
+</script>
+
+<main>
+  <h1>Post {Post}</h1>
+  <a href={route("posts")}>All posts</a>
+</main>
+```
+
+`vuka routes` prints the table vuka built:
+
+```text
+METHOD  PATH           NAME        PAGE         FILE                            MIDDLEWARE  GUARDS  LAYOUTS
+GET     /              index       pages.Index  pages/index.vuka.html:4                             pages.Layout
+GET     /posts         posts       posts.Index  pages/posts/index.vuka.html:4                       pages.Layout
+GET     /posts/{post}  posts.post  posts.Post   pages/posts/[post].vuka.html:6                      pages.Layout
+```
+
+A link is checked as the page compiles: `route("post")` is
+[E0725](/errors/E0725), `no route is named post`, and a parameter of the
+wrong type or count is [E0726](/errors/E0726).
+
+The rest of this page builds on one larger tree: layouts that load what
+they show, groups, guards, middleware and JSON endpoints. Every part of the
+tree is summed up in [Folder Routes at a Glance](#folder-routes-at-a-glance).
 
 ## Laying Out the Page Tree {#the-tree}
 
-This is the tree the examples on this page come from, with what each file
-declares and the URL it serves:
+This is the tree the rest of the examples on this page come from, with what
+each file declares and the URL it serves:
 
 ```text
 main.go                        web.New(pages.Routes(), …)
@@ -171,57 +206,11 @@ nothing else to edit, and a page links to every other by its name,
 The [`folder-routes`](https://github.com/vuka-lang/vuka/tree/main/examples/folder-routes)
 example is this tree, with an in-memory store.
 
-## Several Apps in One Module
-
-A `pages/` directory beside a `package main` belongs to that main. It is
-that app's folder routes, and its URLs start from that `pages/`:
-`cmd/admin/pages/index.vuka.html` is `/` of the `cmd/admin` app. Only that
-main serves it, and [W0701](/errors/W0701) is reported when it doesn't pass
-that tree's `Routes()` to `web.New`.
-
-The module-root `pages/` is served by any of the module's mains. A `pages/`
-directory beside no main, other than the module's, is not folder routes.
-
-Discovery checks the module-root `pages/` and a `pages/` directly beside
-each package whose clause is `package main`. It is not restricted to a
-folder named `cmd/`, and a nested main package does not silently acquire a
-sibling app's route tree. Here is a module with a root tree and two apps
-under `cmd/`, each with its own tree:
-
-```text
-go.mod
-pages/                       module-root page tree
-  index.vuka.html
-  route.go                   generated root Routes
-  urls/urls_gen.go           generated root links
-cmd/
-  admin/
-    main.go                  imports example.com/app/cmd/admin/pages
-    pages/
-      index.vuka.html
-      route.go               generated admin Routes
-      urls/urls_gen.go        generated admin links
-  public/
-    main.go                  imports example.com/app/cmd/public/pages
-    pages/
-      index.vuka.html
-      route.go               generated public Routes
-      urls/urls_gen.go        generated public links
-```
-
-Each app imports its own pages package and passes that package's `Routes()`
-to `web.New`; its pages import that tree's own `pages/urls` path.
-Generation writes a separate route table and URL package per tree. The
-trees are not merged into a global registration. The module-root tree is
-discovered too; serving a tree still requires passing its Routes option to
-the app.
-
 ## Defining Pages {#pages-and-segments}
 
 A page is a `.vuka.html` shape in the page tree. It is one of two kinds:
 
-- a [live component](/web/live) (it embeds `ui.Live`, or its markup sends
-  an event): a live page;
+- a [live component](/web/live) (it embeds `ui.Live`): a live page;
 - a static shape (a `.vuka.html` file's struct and markup): a page that
   isn't live, built and rendered per request.
 
@@ -1358,7 +1347,79 @@ type isn't known, because nothing that binds it compiles, takes `any`. Only a
 page's query struct needs its component's types: a page that doesn't type-check
 has none, and its `URL` takes no query until it does.
 
-## Precedence and Conflicts
+## Reference {#reference}
+
+The rest of this page is reference: the whole tree in one table, how
+routes order and conflict, the command that prints them and the files vuka
+writes.
+
+### Folder Routes at a Glance {#folder-routes-at-a-glance}
+
+Each part of the tree, in one line; the sections above explain each one.
+
+| | |
+|---|---|
+| static pages | `index.vuka.html`, `new.vuka.html`: the folder's path, `/new` |
+| path parameters | a name in brackets: `[id].vuka.html` is `/{id}`, a `[employer]/` folder `{employer}` for everything in it; typed by the field of its name |
+| catch-all | `[path...]`: the rest of the path, slashes included — also a client app's fallback |
+| layouts | `_layout.vuka.html`, around every page below it, composed parent → child; its `Load` fetches what it shows |
+| route groups | a folder in parentheses, `(console)`: no part of the URL; its layout, guard and middleware cover the pages inside it alone |
+| root layouts | a layout with none above it is a page's document; between two of them, navigation is a full page load |
+| private folders | a folder named `_parts`: no routes, a package of components and helpers the pages import |
+| several methods per page | `Post`, `Put`, `Patch`, `Delete` methods on the page's struct answer on its path |
+| JSON endpoints | a file of `GET`, `POST`, `PUT`, `PATCH` and `DELETE` funcs: `api/employers/[employer].vuka` answers on `/api/employers/{employer}` |
+| guards | a `Guard` in `guard.go`, a check over every page, handler and endpoint below it, rendering nothing |
+| middleware | a `Middleware` in `middleware.go`, HTTP middleware around every route below it — headers, logging, rate limits |
+| precedence | static, then parameter, then catch-all — what `net/http`'s mux does |
+| one registration | `pages/route.go`'s `Routes()`, passed to `web.New` |
+| checked at build time | conflicts are errors with a file and line; `vuka routes` prints the table |
+
+### Several Apps in One Module {#several-apps-in-one-module}
+
+A `pages/` directory beside a `package main` belongs to that main. It is
+that app's folder routes, and its URLs start from that `pages/`:
+`cmd/admin/pages/index.vuka.html` is `/` of the `cmd/admin` app. Only that
+main serves it, and [W0701](/errors/W0701) is reported when it doesn't pass
+that tree's `Routes()` to `web.New`.
+
+The module-root `pages/` is served by any of the module's mains. A `pages/`
+directory beside no main, other than the module's, is not folder routes.
+
+Discovery checks the module-root `pages/` and a `pages/` directly beside
+each package whose clause is `package main`. It is not restricted to a
+folder named `cmd/`, and a nested main package does not silently acquire a
+sibling app's route tree. Here is a module with a root tree and two apps
+under `cmd/`, each with its own tree:
+
+```text
+go.mod
+pages/                       module-root page tree
+  index.vuka.html
+  route.go                   generated root Routes
+  urls/urls_gen.go           generated root links
+cmd/
+  admin/
+    main.go                  imports example.com/app/cmd/admin/pages
+    pages/
+      index.vuka.html
+      route.go               generated admin Routes
+      urls/urls_gen.go        generated admin links
+  public/
+    main.go                  imports example.com/app/cmd/public/pages
+    pages/
+      index.vuka.html
+      route.go               generated public Routes
+      urls/urls_gen.go        generated public links
+```
+
+Each app imports its own pages package and passes that package's `Routes()`
+to `web.New`; its pages import that tree's own `pages/urls` path.
+Generation writes a separate route table and URL package per tree. The
+trees are not merged into a global registration. The module-root tree is
+discovered too; serving a tree still requires passing its Routes option to
+the app.
+
+### Precedence and Conflicts
 
 At one position a fixed segment beats a parameter, and a parameter beats a
 catch-all, as `net/http`'s mux matches: `/employers/new` is the `new` page,
@@ -1396,7 +1457,7 @@ generated, at the file and line that causes it:
 Explicit API handlers registered on an app can coexist on distinct paths.
 Page URLs remain declared by the page tree.
 
-## The vuka routes Command {#vuka-routes}
+### The vuka routes Command {#vuka-routes}
 
 `vuka routes` prints the table — method, path, [route name](#linking-by-name),
 page or endpoint (marked when it is live or an endpoint), source,
@@ -1427,7 +1488,7 @@ GET     /employers/{employer}/permits/{permit}  employers.permits       permits.
 GET     /files/{file...}                        files                   file.Index                       pages/files/[file...]/index.vuka.html:9                   pages.Middleware                             pages.Layout, file.Layout
 ```
 
-## Generated Files
+### Generated Files
 
 `vuka build`, `run`, `test`, `vet`, `install` and the editor see generated
 routes through an overlay. The first five (and `vuka run -watch`, on every
