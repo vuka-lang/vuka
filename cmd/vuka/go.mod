@@ -8,7 +8,7 @@ require (
 	github.com/andybalholm/brotli v1.2.7
 	github.com/evanw/esbuild v0.28.2
 	github.com/vuka-lang/ui/v2 v2.25.1-0.20261130054027-d6612e21ee9b
-	github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130171320-11b666875a29
+	github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130174753-5d1ffb6a1ced
 	golang.org/x/mod v0.42.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/tools v0.52.0
@@ -18,7 +18,7 @@ require (
 	github.com/coder/websocket v1.8.15 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/vuka-lang/orm/v2 v2.18.0 // indirect
-	github.com/vuka-lang/web/v2 v2.25.1-0.20261130055055-e9e159582e95 // indirect
+	github.com/vuka-lang/web/v2 v2.25.1-0.20261130174802-1b1552941eee // indirect
 	golang.org/x/net v0.61.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 )
