@@ -1,0 +1,36 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Line is an order's line.
+type Line struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Cents int    `json:"cents"`
+	Done  bool   `json:"done"`
+}
+
+// Orders is a client component whose frames are written as vuka:if.
+@ui.Client
+type Orders struct {
+	Lines []Line
+	Title string
+	Shown bool
+	open  ui.State[bool]
+}
+</script>
+
+<section>
+  if Shown { <h2 title={Title}>{Title}</h2> }
+  <ul>
+    for _, l := range Lines {
+      <li key={l.ID} class={ui.Class{"done": l.Done}}>
+        <b>{l.Name}</b> {Money(l.Cents)}
+        if l.Done { <i>done</i> }
+        <button onClick={open = !open}>toggle</button>
+      </li>
+    }
+  </ul>
+  if open { <p>{len(Lines)} lines</p> }
+</section>

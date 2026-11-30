@@ -50,6 +50,7 @@ func explain(args []string, stdout io.Writer) error {
 	}
 	if html {
 		writeImplicit(stdout, filepath.Base(path), out)
+		writeDirectives(stdout, path, out.From)
 		src := out.Src
 		if b, err := format.Source(src); err == nil {
 			src = b
@@ -134,6 +135,43 @@ func writeImplicit(w io.Writer, name string, out load.Generated) {
 			args = ", …"
 		}
 		fmt.Fprintf(w, "//\t%s:%d:%d\t%s(ctx%s)\n", name, line, col, strings.TrimSpace(string(out.From[c.Off:c.Lparen])), args)
+	}
+	fmt.Fprintln(w)
+}
+
+// writeDirectives lists the directives of the .vuka.html file at path,
+// each as the block it lowers to: what its Go, printed after, was
+// compiled from (docs/rfc/directives.md). A file with none adds nothing.
+func writeDirectives(w io.Writer, path string, src []byte) {
+	name := filepath.Base(path)
+	var others []transpile.File
+	entries, _ := os.ReadDir(filepath.Dir(path))
+	for _, e := range entries {
+		n := e.Name()
+		if n != name && !strings.HasSuffix(n, "_test.go") && (strings.HasSuffix(n, ".go") || strings.HasSuffix(n, ".vuka") || strings.HasSuffix(n, ".vuka.html")) {
+			if b, err := os.ReadFile(filepath.Join(filepath.Dir(path), n)); err == nil {
+				others = append(others, transpile.File{Name: n, Src: b})
+			}
+		}
+	}
+	dirs := transpile.TemplateDirectives(name, src, others)
+	if len(dirs) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "// %s: its directives, as the blocks they lower to:\n", name)
+	for _, d := range dirs {
+		if d.Off < 0 || d.End > len(src) {
+			continue
+		}
+		start := bytes.LastIndexByte(src[:d.Off], '\n') + 1
+		indent := string(src[start:d.Off])
+		for i, l := range strings.Split(d.Block, "\n") {
+			if i == 0 {
+				fmt.Fprintf(w, "//\t%s:%d:%d\t%s\n", name, bytes.Count(src[:d.Off], []byte("\n"))+1, d.Off-start+1, l)
+				continue
+			}
+			fmt.Fprintf(w, "//\t\t%s\n", strings.TrimPrefix(l, indent))
+		}
 	}
 	fmt.Fprintln(w)
 }

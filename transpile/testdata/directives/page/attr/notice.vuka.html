@@ -1,0 +1,12 @@
+<script lang="go">
+package main
+
+// Notice is a line shown when there is one, under a rule.
+type Notice struct {
+	Shown bool
+	Text  string
+}
+</script>
+
+<hr/>
+<p vuka:if={Shown} class="notice">{Text}</p>

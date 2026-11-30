@@ -244,3 +244,10 @@ func TestTemplateMarkupFuncs(t *testing.T) {
 	want := "package pages\n\nrow := func(o Order) {\n  <li class:x={o.F}>\n    <b>{o.Number}</b> — {o.Total}\n  </li>\n}\ncell := func(p Person, i int) { <b>{i + 1}.</b> {p.Name} }\n\n<section>\n  <List items={Open} row={func(o Order) { <li>{o.Number}</li> }} />\n  <List\n    items={Open}\n    row={func(o Order) ui.Node {\n      <li>{o.Number}</li>\n    }}\n  />\n  var tree func(o Order) ui.Node\n  tree = func(o Order) {\n    <li>{tree(o)}</li>\n  }\n</section>\n"
 	check(t, src, "pages", want, Options{})
 }
+
+// TestTemplateDirectives: vuka:if and the block it lowers to are both
+// left as written, neither folded into the other (docs/rfc/directives.md).
+func TestTemplateDirectives(t *testing.T) {
+	src := "<script lang=\"go\">\npackage p\n\ntype Orders struct {\n\tAdmin bool\n\tNote  string\n}\n</script>\n\n<section>\n  <h1 vuka:if={Admin} class=\"title\">All orders</h1>\n  <Badge vuka:if={Admin && Note != \"\"} label={Note} />\n  if Admin {\n    <h1 class=\"title\">All orders</h1>\n  }\n  <p>#1 <b vuka:if={Admin}>paid</b></p>\n  <p vuka:if={Note != \"\"}>\n    {Note}\n  </p>\n</section>\n"
+	check(t, src, "", src, Options{})
+}
