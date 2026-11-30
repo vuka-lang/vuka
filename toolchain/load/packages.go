@@ -708,6 +708,8 @@ type Generated struct {
 	Vars, Available []transpile.VarRead
 	// Warnings are what vuka vet reports about the file.
 	Warnings transpile.ErrorList
+	// Hints are what the editor suggests about it (transpile.Output.Hints).
+	Hints transpile.ErrorList
 	// Unwrapped are the calls in its markup returning (T, error)
 	// (transpile.Output.Unwrapped).
 	Unwrapped []transpile.Unwrap
@@ -729,6 +731,9 @@ type Generated struct {
 // Options configure Transpile.
 type Options struct {
 	Bare bool // no header or line directives (the language server maps positions itself)
+	// AssumeClient is a .vuka.html file (its path) compiled as if its
+	// struct had @ui.Client (transpile.Options.AssumeClient).
+	AssumeClient string
 	// Tolerant keeps a module package with type errors importable, partially
 	// type-checked: the language server, where an error anywhere must not
 	// stop the rest of the module's requests.
@@ -1009,6 +1014,9 @@ func transpileRun(pkgs []*Package, tmp string, opts Options, sess *Session) ([]G
 			NoImplicitCtx: r.cc.NoImplicitCtx,
 			WrapErrors:    r.cc.WrapErrors,
 		}
+		if opts.AssumeClient != "" && filepath.Dir(opts.AssumeClient) == p.Dir {
+			topts.AssumeClient = filepath.Base(opts.AssumeClient)
+		}
 		warm()
 		wg.Add(1)
 		go func() {
@@ -1258,7 +1266,7 @@ func (st *runState) run(r *pkgRun, topts transpile.Options, opts Options, imp *l
 				from = in.Src
 			}
 		}
-		r.gens = append(r.gens, Generated{Target: target, Source: filepath.Join(p.Dir, f.Name), Src: f.Src, From: from, Map: f.Map, Body: f.Body, Files: f.Files, Names: f.Names, Declares: f.Declares, Vars: f.Vars, Available: f.Available, Warnings: f.Warnings, Unwrapped: f.Unwrapped, Implicit: f.Implicit, Lets: f.Lets, VariantMethods: f.VariantMethods, Matches: f.Matches, GraphQLArgs: f.GraphQLArgs})
+		r.gens = append(r.gens, Generated{Target: target, Source: filepath.Join(p.Dir, f.Name), Src: f.Src, From: from, Map: f.Map, Body: f.Body, Files: f.Files, Names: f.Names, Declares: f.Declares, Vars: f.Vars, Available: f.Available, Warnings: f.Warnings, Hints: f.Hints, Unwrapped: f.Unwrapped, Implicit: f.Implicit, Lets: f.Lets, VariantMethods: f.VariantMethods, Matches: f.Matches, GraphQLArgs: f.GraphQLArgs})
 	}
 	if res.Calls != nil {
 		// The call adapters: a file of the package's, no source's.

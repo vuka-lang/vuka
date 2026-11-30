@@ -1,0 +1,1 @@
+text.go:8:2: Repeat's body doesn't derive a JavaScript twin: a for loop: a derived twin has no loops; give it a twin by hand: ui.RegisterHelper(Repeat, `(s, n) => …`)

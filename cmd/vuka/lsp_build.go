@@ -600,6 +600,23 @@ func (p *proxy) apply(pkgs []*load.Package, gens []load.Generated, list transpil
 			dg.Severity = diag.Warning
 			d.list = append(d.list, diagnosticFix(lspFrom(lspRange{d.at(off), d.at(off + w.Len)}, dg), w, text, curOff))
 		}
+		// the hints: a component that qualifies for @ui.Client
+		for _, h := range g.Hints {
+			text, off := src, h.Pos.Offset
+			curOff := func(o int) int { return o }
+			if b, ok := bufs[g.Source]; ok {
+				m := vfile{from: src, cur: b, hunks: hunks[g.Source]}
+				text, off, curOff = b, m.curOff(off), m.curOff
+			}
+			d := warns[g.Source]
+			if d == nil {
+				d = &diagSet{text: text}
+				warns[g.Source] = d
+			}
+			ld := diagnosticFix(lspFrom(lspRange{d.at(off), d.at(off + h.Len)}, h.Diagnostic("")), h, text, curOff)
+			ld.Severity, ld.CodeDescription = 4, nil
+			d.list = append(d.list, ld)
+		}
 	}
 	// Which of them are syntax errors, that the editor's next change may
 	// have mended: the file's own syntax check says so.

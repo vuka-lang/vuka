@@ -1,0 +1,12 @@
+meter.vuka.html:16:7: Stars has no twin by hand and its body doesn't derive one (text.go:12); give the helper its twin by hand, ui.RegisterHelper(F, `(…) => …`), or move the value behind a prop
+meter.vuka.html:17:7: Size has no twin by hand and its body doesn't derive one (text.go:20); give the helper its twin by hand, ui.RegisterHelper(F, `(…) => …`), or move the value behind a prop
+meter.vuka.html:18:7: Abs has no twin by hand and its body doesn't derive one (text.go:30); give the helper its twin by hand, ui.RegisterHelper(F, `(…) => …`), or move the value behind a prop
+meter.vuka.html:19:7: Count has no twin by hand and its body doesn't derive one (text.go:40); give the helper its twin by hand, ui.RegisterHelper(F, `(…) => …`), or move the value behind a prop
+meter.vuka.html:20:7: Head has no twin by hand and its body doesn't derive one (text.go:46); give the helper its twin by hand, ui.RegisterHelper(F, `(…) => …`), or move the value behind a prop
+meter.vuka.html:21:7: Shout has no twin by hand and its body doesn't derive one (text.go:52); give the helper its twin by hand, ui.RegisterHelper(F, `(…) => …`), or move the value behind a prop
+text.go:12:2: Stars's body doesn't derive a JavaScript twin: a for loop: a derived twin has no loops; give it a twin by hand: ui.RegisterHelper(Stars, `(n) => …`)
+text.go:20:2: Size's body doesn't derive a JavaScript twin: a switch: write it as if and else; give it a twin by hand: ui.RegisterHelper(Size, `(n) => …`)
+text.go:30:3: Abs's body doesn't derive a JavaScript twin: n is assigned again: a derived twin's parameters and locals keep the value they're given; give it a twin by hand: ui.RegisterHelper(Abs, `(n) => …`)
+text.go:40:13: Count's body doesn't derive a JavaScript twin: Count calls itself: a derived twin has no recursion; give it a twin by hand: ui.RegisterHelper(Count, `(n) => …`)
+text.go:46:10: Head's body doesn't derive a JavaScript twin: s[:3] slices a string's UTF-8 bytes, which the browser's strings don't hold: slice []rune(s) and write string(…) of it; give it a twin by hand: ui.RegisterHelper(Head, `(s) => …`)
+text.go:52:38: Shout's body doesn't derive a JavaScript twin: strings.ToUpper() runs on the server; give it a twin by hand: ui.RegisterHelper(Shout, `(s) => …`)

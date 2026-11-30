@@ -1,0 +1,23 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Meter calls helpers whose bodies don't derive a twin.
+@ui.Client
+type Meter struct {
+	N    int
+	Name string
+	on   ui.State[bool]
+}
+</script>
+
+<div>
+  <p>{Stars(N)}</p>
+  <p>{Size(N)}</p>
+  <p>{Abs(N)}</p>
+  <p>{Count(N)}</p>
+  <p>{Head(Name)}</p>
+  <p>{Shout(Name)}</p>
+  <button onClick={on = !on}>go</button>
+</div>
