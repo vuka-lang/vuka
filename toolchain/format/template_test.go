@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/vuka-lang/vuka/v2/toolchain/load"
 )
 
 func check(t *testing.T, src, pkg, want string, o Options) {
@@ -119,8 +121,8 @@ func TestParseOptions(t *testing.T) {
 		t.Fatalf("%+v %v", o, err)
 	}
 	for _, c := range []struct{ src, want string }{
-		{"[fmt]\nwidht = 1\n", "vuka.toml:2: unknown key widht in [fmt]; did you mean width?"},
-		{"[build]\n", "vuka.toml:1: unknown table [build]: vuka.toml has [fmt], [compile], [ui] and [vet]"},
+		{"[fmt]\nwidht = 1\n", "vuka.toml:2: unknown key widht in [fmt] (did you mean width?); its keys are width, tailwind"},
+		{"[build]\n", "vuka.toml:1: unknown table [build]: the tables are [fmt], [compile], [vet], [db], [ui], [ui.sources], [ui.upgrading], [ui.icons.<name>] and [ui.libraries.<name>]"},
 		{"width = 90\n", "vuka.toml:1: width is outside a table: write it under [fmt]"},
 		{"[fmt]\ntailwind = yes\n", "vuka.toml:2: tailwind is true or false"},
 	} {
@@ -243,4 +245,26 @@ func TestTemplateMarkupFuncs(t *testing.T) {
 	src := "row := func(o Order) {\n<li class:x={o.F}>\n<b>{o.Number}</b> — {o.Total}\n</li>\n}\ncell := func(p Person, i int) { <b>{i + 1}.</b> {p.Name} }\n\n<section>\n<List items={Open} row={func(o Order) { <li>{o.Number}</li> }} />\n<List items={Open} row={func(o Order) ui.Node {\n<li>{o.Number}</li>\n}} />\n  var tree func(o Order) ui.Node\n  tree = func(o Order) {\n <li>{tree(o)}</li>\n }\n</section>\n"
 	want := "package pages\n\nrow := func(o Order) {\n  <li class:x={o.F}>\n    <b>{o.Number}</b> — {o.Total}\n  </li>\n}\ncell := func(p Person, i int) { <b>{i + 1}.</b> {p.Name} }\n\n<section>\n  <List items={Open} row={func(o Order) { <li>{o.Number}</li> }} />\n  <List\n    items={Open}\n    row={func(o Order) ui.Node {\n      <li>{o.Number}</li>\n    }}\n  />\n  var tree func(o Order) ui.Node\n  tree = func(o Order) {\n    <li>{tree(o)}</li>\n  }\n</section>\n"
 	check(t, src, "pages", want, Options{})
+}
+
+// TestFmtDeclsDecoded: ParseOptions reads every key load.ConfigDecls
+// declares for [fmt].
+func TestFmtDeclsDecoded(t *testing.T) {
+	decl, _ := load.ConfigDecl("fmt")
+	for _, k := range decl.Keys {
+		v := "true"
+		if k.Kind == load.KindInt {
+			v = "100"
+		}
+		if _, err := ParseOptions("vuka.toml", []byte("[fmt]\n"+k.Name+" = "+v+"\n")); err != nil {
+			t.Errorf("[fmt] %s: %v", k.Name, err)
+		}
+	}
+}
+
+// TestTemplateDirectives: vuka:if and the block it lowers to are both
+// left as written, neither folded into the other (docs/rfc/directives.md).
+func TestTemplateDirectives(t *testing.T) {
+	src := "<script lang=\"go\">\npackage p\n\ntype Orders struct {\n\tAdmin bool\n\tNote  string\n}\n</script>\n\n<section>\n  <h1 vuka:if={Admin} class=\"title\">All orders</h1>\n  <Badge vuka:if={Admin && Note != \"\"} label={Note} />\n  if Admin {\n    <h1 class=\"title\">All orders</h1>\n  }\n  <p>#1 <b vuka:if={Admin}>paid</b></p>\n  <p vuka:if={Note != \"\"}>\n    {Note}\n  </p>\n</section>\n"
+	check(t, src, "", src, Options{})
 }

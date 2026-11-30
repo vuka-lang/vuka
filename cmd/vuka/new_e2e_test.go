@@ -389,8 +389,16 @@ func TestNewVariants(t *testing.T) {
 		check func(dir string)
 	}{
 		{"pgshop", []string{"--db=postgres"}, func(dir string) {
-			if !strings.Contains(read(t, filepath.Join(dir, "main.vuka")), `"github.com/vuka-lang/orm/v2/postgres"`) {
-				t.Error("postgres: no driver import")
+			if !strings.Contains(read(t, filepath.Join(dir, "vuka.toml")), `dialects = ["postgres"]`) {
+				t.Error("postgres: vuka.toml's [db] doesn't name the dialect")
+			}
+			// The link generator links the driver and the migrations
+			// vuka.toml declares; main imports neither.
+			out := filepath.Join(t.TempDir(), "gen")
+			e.run(dir, off, "vuka", "gen", "-o", out)
+			link := read(t, filepath.Join(out, "vuka_link_gen.go"))
+			if !strings.Contains(link, `_ "github.com/vuka-lang/orm/v2/postgres"`) || !strings.Contains(link, `_ "example.com/pgshop/migrations"`) {
+				t.Errorf("postgres: the link file doesn't link [db]:\n%s", link)
 			}
 		}},
 		{"reactshop", []string{"--frontend=react"}, func(dir string) {

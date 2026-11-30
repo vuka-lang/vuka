@@ -137,7 +137,7 @@ func planForward(markup string, base int, sh *Shape, m forwardMode, ui string, p
 							uses++
 							if text != "" {
 								plan.blanks = append(plan.blanks, span{at(a.expr.start), at(a.expr.end)})
-								plan.ins = append(plan.ins, insertion{at(a.expr.start), text})
+								plan.ins = append(plan.ins, insertion{at: at(a.expr.start), text: text})
 							}
 						}
 					}
@@ -284,7 +284,7 @@ func planForward(markup string, base int, sh *Shape, m forwardMode, ui string, p
 	if len(own) > 0 {
 		tag += ",own=" + strings.Join(own, "|")
 	}
-	plan.ins = append(plan.ins, insertion{sh.open, fallField + " " + ui + "Fallthrough `vuka:" + strconv.Quote(tag) + " json:\"-\"`; "})
+	plan.ins = append(plan.ins, insertion{at: sh.open, text: fallField + " " + ui + "Fallthrough `vuka:" + strconv.Quote(tag) + " json:\"-\"`; "})
 	return plan, nil
 }
 
@@ -301,7 +301,7 @@ func parseForward(markup string) (trees []*jsxTree, ok bool) {
 	src := []byte("<>" + markup + "</>")
 	var errs ErrorList
 	f := &fileState{src: src, lines: newLineIndex(src), html: &htmlFile{recv: "p", src: src, lines: newLineIndex(src)}, target: &jsxTarget{names: forwardParse}}
-	p := &jsxParser{f: f, src: src, errs: &errs}
+	p := &jsxParser{f: f, src: src, errs: &errs, unlowered: true}
 	p.tree(0)
 	if len(errs) > 0 || len(p.trees) == 0 {
 		return nil, false
@@ -371,9 +371,9 @@ func forwardElement(plan *forwardPlan, el *jsxElem, markup string, m forwardMode
 			case 's', 'p':
 				// the text stays the template's (edited without a rebuild);
 				// the caller's classes merge into it
-				plan.ins = append(plan.ins, insertion{at(a.quote.end - 1), "{" + fallField + ".Classes()}"})
+				plan.ins = append(plan.ins, insertion{at: at(a.quote.end - 1), text: "{" + fallField + ".Classes()}"})
 			case 'e':
-				plan.ins = append(plan.ins, insertion{at(a.expr.start), fallField + ".Merge("}, insertion{at(a.expr.end), ")"})
+				plan.ins = append(plan.ins, insertion{at: at(a.expr.start), text: fallField + ".Merge("}, insertion{at: at(a.expr.end), text: ")"})
 			}
 		case strings.HasPrefix(a.name, "class:"):
 			class = true
@@ -383,9 +383,9 @@ func forwardElement(plan *forwardPlan, el *jsxElem, markup string, m forwardMode
 			own = appendOnce(own, strings.TrimPrefix(name, passPrefix))
 		case a.kind == 's':
 			plan.blanks = append(plan.blanks, span{at(a.quote.start), at(a.quote.end)})
-			plan.ins = append(plan.ins, insertion{at(a.quote.start), "{" + fallField + ".Or(" + strconv.Quote(a.name) + ", " + strconv.Quote(a.val) + ")}"})
+			plan.ins = append(plan.ins, insertion{at: at(a.quote.start), text: "{" + fallField + ".Or(" + strconv.Quote(a.name) + ", " + strconv.Quote(a.val) + ")}"})
 		case a.kind == 'b':
-			plan.ins = append(plan.ins, insertion{at(a.off + len(a.name)), "={" + fallField + ".Or(" + strconv.Quote(a.name) + ", true)}"})
+			plan.ins = append(plan.ins, insertion{at: at(a.off + len(a.name)), text: "={" + fallField + ".Or(" + strconv.Quote(a.name) + ", true)}"})
 		default:
 			// a value computed in the markup keeps its own lowering (a
 			// state's binding, a field reference): the element keeps it
@@ -397,9 +397,9 @@ func forwardElement(plan *forwardPlan, el *jsxElem, markup string, m forwardMode
 		spread = "All"
 	} else if !m.classTaken && !hasAttr(el, "class") && !hasAttr(el, "className") {
 		// class:x toggles and no class: the caller's is the class they toggle on
-		plan.ins = append(plan.ins, insertion{at(el.tagEnd), " class={" + fallField + ".Merge()}"})
+		plan.ins = append(plan.ins, insertion{at: at(el.tagEnd), text: " class={" + fallField + ".Merge()}"})
 	}
-	plan.ins = append(plan.ins, insertion{at(el.tagEnd), " {" + fallField + "." + spread + "()...}"})
+	plan.ins = append(plan.ins, insertion{at: at(el.tagEnd), text: " {" + fallField + "." + spread + "()...}"})
 	return own
 }
 

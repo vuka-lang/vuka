@@ -281,6 +281,9 @@ a declaration and give each main package a generated file of blank imports
 (`vuka gen` writes it as `vuka_link_gen.go` for plain go tools). Nothing to
 write, nothing to forget: a declaration package is linked when it is discovered.
 
+The same file links the orm dialects and migrations packages a
+[`[db]` table](/reference/vuka-toml#db) in `vuka.toml` declares.
+
 Test files don't count, and a `//vuka:nolink` line above a
 package clause opts that package — or, on a main, the whole program — out;
 see [the CLI](/tools/cli#build-run-test-vet-install).

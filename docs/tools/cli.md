@@ -28,6 +28,7 @@ vuka mod tidy [-check] [-e] [-v] [-go=version] [-compat=version]
 vuka mod why|vendor|graph|… [args]
 vuka build -islands [-watch]
 vuka graphql schema [-check file] [-o file] [package]
+vuka config schema [-o file]
 vuka routes [-json]
 vuka mv [-n] <from> <to>
 vuka gen [-code-only] [-o build]
@@ -602,6 +603,20 @@ vuka graphql schema -check schema.graphql  # compare; exit 1 on a breaking chang
 
 See [The Schema Command](/web/graphql#schema-command).
 
+## Printing vuka.toml's Schema {#config-schema}
+
+`vuka config schema` prints the JSON schema of
+[`vuka.toml`](/reference/vuka-toml): every table vuka reads, each key's
+type, default and doc, made from the declarations the commands read the
+file by. `-o file` writes it. Editors with a TOML language server read it
+from the file's first line, which `vuka new` writes; see
+[Editor Support](/reference/vuka-toml#schema).
+
+```sh
+vuka config schema                     # print it
+vuka config schema -o vuka.schema.json # write it
+```
+
 ## Explaining Code and Diagnostics {#explain}
 
 `vuka explain` shows what Vuka makes of a file: each rewritten line beside the Go it becomes,
@@ -798,7 +813,7 @@ tailwind = true  # sort class lists in Tailwind's order (off by default)
 ```
 
 The editor's format-on-save and range formatting use the same rules and
-the same file. The file's other tables — `[compile]`, `[vet]` and `[ui]` —
+the same file. The file's other tables — `[compile]`, `[vet]`, `[db]` and `[ui]` —
 are listed with every key in [vuka.toml](/reference/vuka-toml).
 
 > [!NOTE]
@@ -853,6 +868,7 @@ vuka fix routes ctx-vars     # two fixers
 | `graphql-args` | lists the GraphQL arguments of a value type, required since v2.14.0, to make pointers of those a client may leave out; changes nothing; only when named ([Nullability](/web/graphql#nullability)) |
 | `ctx-vars` | context processors' reads as their variables ([Processor Variables](#ctx-vars), [W0402](/errors/W0402)) |
 | `routes` | a `pages/` tree's `Routes()` passed to `web.New` ([Serving the Pages](#add-page-routes), [W0701](/errors/W0701)); when named, the `urls` chains it can name written as `route(…)` ([Linking by Name](/web/folder-routes#linking-by-name), [W0706](/errors/W0706)) |
+| `config-schema` | the `#:schema` line naming `vuka.toml`'s JSON schema, at the top of an existing `vuka.toml` ([Editor Support](/reference/vuka-toml#schema)) |
 | `shape-script` | Go-header shapes in the `<script lang="go">` form ([Converting Shapes](#shape-script)) |
 | `templates-package` | a package clause at the start of each `.vuka.html` file |
 | `hooks` | a live page's hook methods marked `@ui.Mount`, `@ui.OnChange`, `@ui.Loads` |

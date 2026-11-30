@@ -74,6 +74,9 @@ Usage:
 	        print the GraphQL schema the app serves (web.GraphQL) as SDL;
 	        -check compares it with a committed one and fails on a change
 	        that breaks clients
+	vuka config schema [-o file]
+	        print vuka.toml's JSON schema, which editors read from the
+	        #:schema line vuka new writes; vuka vet checks the file against it
 	vuka build -islands [-watch]
 	        build only the islands a module registers (in Go or Vuka) into its
 	        frontend's build, for //go:embed: //go:generate go tool vuka build
@@ -209,6 +212,8 @@ func main() {
 		err = mvCmd(os.Args[2:], os.Stdout, os.Stderr)
 	case "graphql":
 		err = graphqlCmd(os.Args[2:], os.Stdout, os.Stderr)
+	case "config":
+		err = configCmd(os.Args[2:], os.Stdout, os.Stderr)
 	case "build-islands":
 		deprecateBuildIslands(os.Args[2:], os.Stderr)
 		err = buildIslands(os.Args[2:], os.Stdout, os.Stderr)
@@ -316,6 +321,16 @@ func runGoAs(cmd string, args []string, stdout, stderr io.Writer, plain bool) er
 	root, modPath, err := load.ModuleRoot(".")
 	if err != nil {
 		return err
+	}
+	if cmd == "vet" {
+		// A vuka.toml at odds with its declarations stops the vet: the
+		// build reads the same file.
+		if ds := load.VetConfig(nil, root, modPath); len(ds) > 0 {
+			writeDiags(stderr, ds, colorFor(stderr))
+			if slices.ContainsFunc(ds, func(d diag.Diagnostic) bool { return d.Severity == diag.Error }) {
+				return exitStatus(1)
+			}
+		}
 	}
 	var release []string
 	if !plain {

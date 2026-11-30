@@ -1,0 +1,215 @@
+{
+  "$id": "https://vuka-lang.github.io/vuka.toml.schema.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "vuka.toml: a project's settings for the vuka command, next to its go.mod. Every table and key is optional.",
+  "properties": {
+    "compile": {
+      "additionalProperties": false,
+      "description": "what the compiler accepts",
+      "properties": {
+        "implicit_ctx": {
+          "default": true,
+          "description": "a call in markup one context.Context short gets the render's ctx",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "db": {
+      "additionalProperties": false,
+      "description": "the app's database: the orm dialects and migrations the link generator links into each main",
+      "properties": {
+        "dialects": {
+          "description": "the orm dialects the app opens, each linked as github.com/vuka-lang/orm/v2/<dialect>",
+          "items": {
+            "enum": [
+              "mysql",
+              "postgres",
+              "sqlite"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "migrations": {
+          "default": "migrations",
+          "description": "the migrations package's directory, relative to the module; linked with every modules/*/migrations",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "fmt": {
+      "additionalProperties": false,
+      "description": "how vuka fmt and the editor's format-on-save lay out .vuka.html files",
+      "properties": {
+        "tailwind": {
+          "default": false,
+          "description": "sort each static class=\"…\" list in Tailwind's order",
+          "type": "boolean"
+        },
+        "width": {
+          "default": 100,
+          "description": "the column a tag's attributes wrap at; 40 or more",
+          "minimum": 40,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "ui": {
+      "additionalProperties": false,
+      "description": "where vuka ui writes the app's components",
+      "properties": {
+        "components": {
+          "description": "the components' directory, relative to the module: components/ui",
+          "type": "string"
+        },
+        "css": {
+          "description": "the stylesheet holding the design tokens, relative to the module: styles/app.css",
+          "type": "string"
+        },
+        "icons": {
+          "anyOf": [
+            {
+              "description": "the [ui.icons.<name>] set a library's components are drawn with; the library's own when unset",
+              "type": "string"
+            },
+            {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "description": "an icon's role and the exported function of the package drawing it: close = \"Close\"",
+                  "type": "string"
+                },
+                "description": "a set of the app's icons, which [ui] icons names",
+                "properties": {
+                  "package": {
+                    "description": "the import path of the app's icon package, relative to the module or full",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "package"
+                ],
+                "type": "object"
+              },
+              "description": "a set of the app's icons, which [ui] icons names",
+              "type": "object"
+            }
+          ],
+          "description": "the [ui.icons.<name>] set a library's components are drawn with; the library's own when unset"
+        },
+        "libraries": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "description": "a templ component library vuka ui add reads, or a change to one vuka knows",
+            "properties": {
+              "components": {
+                "default": "components",
+                "description": "the module's directory holding a package per component",
+                "type": "string"
+              },
+              "css": {
+                "description": "stylesheets the components' classes need, copied beside the app's and imported",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "dir": {
+                "description": "a directory holding the module's source in place of module and version, relative to the app's module",
+                "type": "string"
+              },
+              "icons": {
+                "description": "the directory of components holding the library's icons",
+                "type": "string"
+              },
+              "module": {
+                "description": "the library's Go module (or dir)",
+                "type": "string"
+              },
+              "scripts": {
+                "description": "directories of components holding scripts the components share",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "style": {
+                "description": "a stylesheet styling the components' own classes",
+                "type": "string"
+              },
+              "theme": {
+                "description": "a stylesheet whose tokens the app gets the ones it lacks of",
+                "type": "string"
+              },
+              "version": {
+                "description": "the version of module vuka ui add reads: v1.4.0",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "description": "a templ component library vuka ui add reads, or a change to one vuka knows",
+          "type": "object"
+        },
+        "package": {
+          "description": "the components' Go package name: design",
+          "type": "string"
+        },
+        "registry": {
+          "description": "another registry: an https:// URL or a directory relative to the module; vuka's own when unset",
+          "type": "string"
+        },
+        "sources": {
+          "additionalProperties": {
+            "description": "a components directory and the library@version it was read at",
+            "type": "string"
+          },
+          "description": "where each directory of the components directory came from, written by vuka ui add",
+          "properties": {},
+          "type": "object"
+        },
+        "style": {
+          "default": "default",
+          "description": "the registry's style the tokens and components come in",
+          "type": "string"
+        },
+        "theme": {
+          "description": "the registry's theme whose colours the tokens have; the style's own when unset",
+          "type": "string"
+        },
+        "upgrading": {
+          "additionalProperties": {
+            "description": "a components directory and the library@version it is being upgraded to",
+            "type": "string"
+          },
+          "description": "the directories vuka ui upgrade left with conflicts, and the version each is being taken to",
+          "properties": {},
+          "type": "object"
+        }
+      },
+      "required": [
+        "components",
+        "package"
+      ],
+      "type": "object"
+    },
+    "vet": {
+      "additionalProperties": false,
+      "description": "opt-in checks of vuka vet",
+      "properties": {
+        "wrap_errors": {
+          "default": false,
+          "description": "warn on a bare ? passing on another package's error (W0111)",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "title": "vuka.toml",
+  "type": "object"
+}

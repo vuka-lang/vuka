@@ -290,9 +290,12 @@ same page in the terminal.
 | [E0504](./E0504) | A field of a model the query doesn't join |
 | [E0505](./E0505) | Values columns that don't fit the struct |
 | [E0506](./E0506) | A SQL fragment's template or arguments |
+| [E0507](./E0507) | [db] names a dialect the orm doesn't ship |
+| [E0508](./E0508) | [db] migrations names no migrations package |
 | [W0501](./W0501) | A Count a later join can repeat |
 | [W0502](./W0502) | A join read as the model's rows |
 | [W0503](./W0503) | A method named like an ORM hook with another signature |
+| [W0504](./W0504) | A main imports an orm dialect [db] doesn't declare |
 
 ## Frontend and toolchain
 
@@ -308,6 +311,7 @@ same page in the terminal.
 | [E0608](./E0608) | TypeScript 7 can't build Vue islands |
 | [E0609](./E0609) | The islands have no frontend build to go into |
 | [E0610](./E0610) | npm is older than 11 |
+| [E0611](./E0611) | vuka.toml doesn't fit its tables |
 | [W0601](./W0601) | A component uses a design token no stylesheet defines |
 | [W0602](./W0602) | A component drops its caller's attributes or classes |
 
@@ -344,6 +348,7 @@ same page in the terminal.
 | [E0727](./E0727) | A link gives a query key its page does not keep |
 | [E0728](./E0728) | Two page roots serve one route |
 | [E0729](./E0729) | A page root whose marker places it nowhere |
+| [E0730](./E0730) | A vuka: attribute the language does not lower |
 | [W0701](./W0701) | No main package serves the folder routes |
 | [W0702](./W0702) | A hand-written folder-route option |
 | [W0703](./W0703) | A layout reading the request |

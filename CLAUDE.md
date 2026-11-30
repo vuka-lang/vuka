@@ -71,3 +71,11 @@ the toolchain (`toolchain/`), the docs site (`docs/`), the editor grammars
   cache by age.
 - Tag or release only on the owner's explicit order; the set (vuka, ui,
   web, orm, flow) moves on one version together.
+- Docs pages are minimalist, Laravel-style: a page opens with the smallest
+  complete example that works (code + the one command to run), teaches a
+  FEW features well, and moves exhaustive flags, option tables and edge
+  cases into a reference section at the bottom or a separate reference
+  page — never delete information, re-stage it. One page owns each
+  concept; others link instead of re-explaining. No comparisons to other
+  frameworks. A new feature adds the minimal example to the page that owns
+  its concept, not a new wall of everything it can do.

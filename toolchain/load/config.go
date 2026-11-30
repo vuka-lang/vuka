@@ -10,12 +10,9 @@ import (
 
 // ConfigFile is a project's settings, next to its go.mod: the [fmt] table
 // vuka fmt lays files out by (toolchain/format), the [compile] and [vet]
-// tables the compiler reads, and the [ui] table vuka ui reads.
+// tables the compiler reads, the [db] table the link generator reads, and
+// the [ui] tables vuka ui reads. ConfigDecls declares every key.
 const ConfigFile = "vuka.toml"
-
-// ConfigTables are the tables vuka.toml may hold; [ui] has sub-tables
-// too ([ui.sources], [ui.libraries.<name>]), which vuka ui reads.
-var ConfigTables = []string{"fmt", "compile", "ui", "vet"}
 
 // Compile are a module's compiler settings, vuka.toml's [compile] and
 // [vet] tables:
@@ -96,9 +93,8 @@ func ParseCompile(file string, src []byte) (Compile, error) {
 				return at("implicit_ctx is true or false")
 			}
 			c.NoImplicitCtx = !b
-			return nil
 		}
-		return at("unknown key %s in [compile]: it has implicit_ctx", key)
+		return nil
 	})
 	if err != nil {
 		return c, err
@@ -111,18 +107,25 @@ func ParseCompile(file string, src []byte) (Compile, error) {
 				return at("wrap_errors is true or false")
 			}
 			c.WrapErrors = b
-			return nil
 		}
-		return at("unknown key %s in [vet]: it has wrap_errors", key)
+		return nil
 	})
 	return c, err
 }
 
 // ParseConfig reads vuka.toml — tables of key = value lines and # comments
 // — calling set for each key of table; file names it in errors, which at
-// makes with the key's line. A table not in ConfigTables, or a key outside
-// a table, is an error.
+// makes with the key's line. A table ConfigDecls doesn't declare, a key
+// table's declaration hasn't, or a key outside a table, is an error, so set
+// sees declared keys alone.
 func ParseConfig(file string, src []byte, table string, set func(key, value string, at func(string, ...any) error) error) error {
+	return parseConfig(file, src, table, func(key, value string, _ int, at func(string, ...any) error) error {
+		return set(key, value, at)
+	})
+}
+
+// parseConfig is ParseConfig, set given the key's line too.
+func parseConfig(file string, src []byte, table string, set func(key, value string, line int, at func(string, ...any) error) error) error {
 	in := ""
 	for n, line := range strings.Split(string(src), "\n") {
 		l := strings.TrimSpace(stripTOMLComment(line))
@@ -137,12 +140,8 @@ func ParseConfig(file string, src []byte, table string, set func(key, value stri
 				return at("a table's name ends with ]")
 			}
 			in = strings.TrimSpace(l[1 : len(l)-1])
-			known := strings.HasPrefix(in, "ui.")
-			for _, t := range ConfigTables {
-				known = known || in == t
-			}
-			if !known {
-				return at("unknown table [%s]: vuka.toml has [fmt], [compile], [ui] and [vet]", in)
+			if _, ok := ConfigDecl(in); !ok {
+				return at("%s", unknownTable(in))
 			}
 			continue
 		}
@@ -157,7 +156,12 @@ func ParseConfig(file string, src []byte, table string, set func(key, value stri
 		if in != table {
 			continue
 		}
-		if err := set(key, value, at); err != nil {
+		if decl, _ := ConfigDecl(in); decl != nil {
+			if _, ok := decl.Key(key); !ok {
+				return at("%s", decl.unknownKey(in, key))
+			}
+		}
+		if err := set(key, value, n+1, at); err != nil {
 			return err
 		}
 	}

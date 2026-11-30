@@ -260,7 +260,17 @@ type uiConfig struct {
 	Registry string
 }
 
-var uiKeys = []string{"style", "components", "package", "css", "theme", "icons", "registry"}
+// uiKeys are [ui]'s keys, as load.ConfigDecls declares them.
+var uiKeys = configKeys("ui")
+
+// configKeys are the keys load.ConfigDecls declares for table.
+func configKeys(table string) []string {
+	t, ok := load.ConfigDecl(table)
+	if !ok {
+		panic("vuka.toml declares no table [" + table + "]")
+	}
+	return t.KeyNames()
+}
 
 // readUIConfig reads the [ui] table of the vuka.toml at root; ok is false
 // when there is none.

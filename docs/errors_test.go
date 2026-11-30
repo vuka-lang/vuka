@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-var update = flag.Bool("update", false, "rewrite errors/index.md")
+var update = flag.Bool("update", false, "rewrite errors/index.md and public/vuka.toml.schema.json")
 
 var codeRe = regexp.MustCompile(`^[EW]\d{4}$`)
 
