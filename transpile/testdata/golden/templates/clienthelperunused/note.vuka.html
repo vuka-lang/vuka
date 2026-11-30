@@ -1,0 +1,13 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+@ui.Client
+type Note struct {
+	Text string
+	on   ui.State[bool]
+}
+</script>
+
+<p hidden={!on}>{Text}</p>

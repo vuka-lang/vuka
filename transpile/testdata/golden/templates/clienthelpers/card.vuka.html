@@ -1,0 +1,25 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+// Card shows a count, a title, a price and a score with helpers whose
+// twins are derived from their Go bodies.
+@ui.Client
+type Card struct {
+	Count int
+	Title string
+	Cents int
+	Score float64
+	wide  ui.State[bool]
+}
+</script>
+
+<div class="card">
+  <p>{Plural(Count, "item")}</p>
+  <h3 title={Title}>{Truncate(Title, 8)}</h3>
+  <b>{Initial(Title)} {len([]rune(Title))} {string([]rune(Title)[1:])}</b>
+  <span>{Price(Cents)}</span>
+  <i>{Grade(Score)} {Percent(Score / 100)}</i>
+  <button onClick={wide = !wide}>{Plural(len(Title), "char")}</button>
+</div>

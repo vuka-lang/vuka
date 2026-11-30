@@ -28,3 +28,8 @@ func RackWith(r Rack, on bool) *Rack {
 	r.on = uigen.UseState(on)
 	return &r
 }
+
+func LabelsWith(l Labels, wide bool, n int) *Labels {
+	l.wide, l.n = uigen.UseState(wide), uigen.UseState(n)
+	return &l
+}

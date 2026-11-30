@@ -72,7 +72,26 @@ Totals() runs on the server — register a helper, move it behind a prop or a Pu
 **Helpers are the valve that keeps it closed.** A helper is a pure function
 registered once — `ui.RegisterHelper(FormatMoney, formatMoneyJS)` — with a
 Go body for the server render and a JS twin for the browser, held coherent
-by the same goja tests the JS command twins use. The restricted template
+by the same coherence tests the JS command twins use. **The twin is
+derived when the body allows it:** `ui.RegisterHelper(Plural)`, without
+one, has the compiler check that `Plural`'s Go body keeps to the client
+grammar — its parameters, literals and constants, the operators, `len`,
+string concatenation, number formatting, `[]rune(s)` and `string(…)` of
+runes, slices of lists, `if`/`else` and returns, locals given their value
+once, calls of other helpers — and derive the twin from it, as data: an
+expression of the program's over the parameters, each `if` a branch
+(`["?", cond, then, else]`) of the statements after it, so Go's integer
+division, `ftoa` and half-to-even `fixed` hold exactly as in the spots.
+It travels in the programs calling it (`"hd"`, §9). A body that doesn't fit
+— a loop, a `switch`, a parameter or local assigned again, recursion, a
+string sliced by its bytes, a call of a non-helper — is E0375 at the
+construct, naming it and the fix, the twin by hand, which always wins
+when given. Discovery rides the same analysis: the editor hints a
+component whose markup qualifies (a state in one spot, a prop or a helper
+in another, every spot one the program takes), with the fix adding
+`@ui.Client`, and `vuka explain client file.vuka.html` compiles a
+component as if it had the attribute and lists every refusal at once. The
+restricted template
 grammars that lasted (a decade in Angular's and Vue's case) all pair a
 closed expression language with registered helpers; the one that shipped
 without them had to retrofit expressions under pressure. vuka ships the
@@ -402,9 +421,14 @@ A program is JSON, versioned (`ui.ClientVersion`):
   `["call", helper, args…]`, and Go's numbers: `idiv`, `%`, `int`, `itoa`,
   `ftoa` (fmt's `%v` of a float64), `fixed` (`strconv.FormatFloat(x, 'f',
   n, 64)`, rounded half to even).
-- Helpers' twins are a script, `/_vuka/h/<tag>.js`, each line
+- Helpers' twins by hand are a script, `/_vuka/h/<tag>.js`, each line
   `vuka.helper(name, twin)`; programs are served at `/_vuka/p/<hash>.json`.
-  Both are cached for good.
+  Both are cached for good. A derived twin (§3) is in the program instead:
+  `"hd": {name: [[param…], body]}`, for each helper it calls without a twin
+  by hand and each they call, the parameters `["l", "0"]`… in the body,
+  which adds `["?", c, a, b]`, `["runes", s]`, `["rstr", rs]`, `["chr",
+  r]` and `["slice", xs, lo, hi]` (all but the first in spots too); the
+  runtime registers them as it loads the program, never over a hand twin.
 
 ## 10. Frames, as step 2 built them
 

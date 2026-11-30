@@ -160,6 +160,7 @@ bindings.go f.html.recvType
 bindings.go id.Name
 client.go program
 clienteffects.go f.html.recvType
+clienthelper.go fn.Name()
 contextvars.go p.Func
 contextvet.go f.html.recvType
 decorate.go "Register" + fn.Name()

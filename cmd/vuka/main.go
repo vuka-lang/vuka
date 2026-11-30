@@ -111,6 +111,9 @@ Usage:
 	vuka explain E0201
 	        explain a diagnostic's code, with an example (vuka build/vet
 	        -diag=json print diagnostics as JSON)
+	vuka explain client file.vuka.html
+	        list everything that keeps the component from @ui.Client, each
+	        read or construct at its place with what to do, at once
 	vuka fix [-n] [fixer…]
 	        apply the fixers (all by default); -n only says what would change
 	vuka fmt [-l] [-w] [-d] [-imports] [paths…]

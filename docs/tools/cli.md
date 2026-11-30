@@ -36,6 +36,7 @@ vuka gen -inplace [-check] [dir | dir/...]
 vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
+vuka explain client file.vuka.html
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
 vuka fmt [-l] [-w] [-d] [-check] [-rewrite] [-imports] [paths…]
@@ -628,6 +629,26 @@ error[E0203]: an attribute must start its own line
 
 For more information about this error, try `vuka explain E0203`.
 $ vuka explain E0203
+```
+
+`vuka explain client file.vuka.html` lists everything that keeps a
+component from `@ui.Client`, at once: the file is compiled as if its
+struct had the attribute, and every refusal of the client tier — a read
+of a method or a server function, server state, part of an attribute's
+value, a frame the program can't follow, markup the HTML parser would
+rewrite, a helper whose body doesn't derive a twin, at the helper's own
+line — is printed at its place with what to do. A component with nothing
+to change is said to qualify; the editor hints the same, with a fix
+writing `@ui.Client`.
+
+```text
+$ vuka explain client cards/card.vuka.html
+card.vuka.html: for @ui.Client, Card has 2 things to change:
+
+  cards/card.vuka.html:24:7  E0372  Total() runs on the server
+      → register a helper (ui.RegisterHelper), move it behind a prop or a Push
+  cards/helpers.go:12:2  E0375  Stars's body doesn't derive a JavaScript twin: a for loop: a derived twin has no loops
+      → give it a twin by hand: ui.RegisterHelper(Stars, `(n) => …`)
 ```
 
 ### Diagnostic Codes

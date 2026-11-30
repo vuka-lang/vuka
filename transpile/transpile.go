@@ -90,6 +90,10 @@ type Options struct {
 	// authority is written in the source. vuka.toml's [compile] table sets
 	// it for a module (implicit_ctx = false).
 	NoImplicitCtx bool
+	// AssumeClient names a .vuka.html file of the package compiled as if
+	// its struct had @ui.Client, for vuka explain client: its errors are
+	// everything the client tier refuses in it.
+	AssumeClient string
 	// WrapErrors makes vet warn on a bare ? on a call into another
 	// package, asking for context: ?("…"). vuka.toml's [vet] table sets it
 	// for a module (wrap_errors = true).
@@ -131,6 +135,9 @@ type Output struct {
 	Vars, Available []VarRead
 	// Warnings are what vuka vet reports about the file (W codes).
 	Warnings ErrorList
+	// Hints are what the editor suggests, never an error or a warning: a
+	// component that qualifies for @ui.Client (H0372), with the fix.
+	Hints ErrorList
 	// Unwrapped are the calls in its markup returning (T, error), each
 	// its T there.
 	Unwrapped []Unwrap
@@ -325,7 +332,9 @@ type fileState struct {
 
 	client        *clientComp // its struct's @ui.Client lowering (client.go)
 	clientChecked bool
-	omitChecked   bool // its name?={…} are checked (omitzero.go)
+	hintDone      bool      // whether its markup qualifies for @ui.Client is decided (clienthint.go)
+	hints         ErrorList // and the hint saying so
+	omitChecked   bool      // its name?={…} are checked (omitzero.go)
 }
 
 // spell records that gen, as messages quote it, is src at src offset off.
@@ -676,7 +685,7 @@ func compile(files []File, opts Options, h *compileHints) (*Result, *compileHint
 	if h == nil {
 		h = &compileHints{}
 	}
-	e := &engine{forceCtx: maps.Clone(h.ctx), goFuncs: maps.Clone(h.goFuncs), imp: opts.Importer, errs: &errs, bare: opts.Bare, incompleteCalls: opts.IncompleteCalls, dir: opts.Dir, moduleRoot: opts.ModuleRoot, importPath: opts.ImportPath, templ: opts.Templ, templRegistry: opts.TemplRegistry, scopes: opts.Scopes, noImplicit: opts.NoImplicitCtx, wrapErrors: opts.WrapErrors}
+	e := &engine{forceCtx: maps.Clone(h.ctx), goFuncs: maps.Clone(h.goFuncs), imp: opts.Importer, errs: &errs, bare: opts.Bare, incompleteCalls: opts.IncompleteCalls, dir: opts.Dir, moduleRoot: opts.ModuleRoot, importPath: opts.ImportPath, templ: opts.Templ, templRegistry: opts.TemplRegistry, scopes: opts.Scopes, noImplicit: opts.NoImplicitCtx, wrapErrors: opts.WrapErrors, assumeClient: opts.AssumeClient}
 	if e.imp == nil {
 		e.impFset = token.NewFileSet()
 		e.imp = importer.ForCompiler(e.impFset, "source", nil)
@@ -748,7 +757,7 @@ func compile(files []File, opts Options, h *compileHints) (*Result, *compileHint
 		extra, segs := f.exports(opts.Bare, &errs)
 		src, m, body := f.emit(opts.Bare, extra, segs)
 		src = f.dropUnusedImports(src)
-		res.Files = append(res.Files, Output{Implicit: f.implicitOf(), Name: f.name, GoName: GoName(f.name), Src: src, Map: m, Body: body, Files: e.fileRefs(f), Names: names, Declares: f.declares() || e.embedsDeclaring(f) || f.islandGen.len() > 0 || f.graphqlGen.len() > 0, Vars: f.readsOf(), Available: e.available(), Warnings: warns[f], Unwrapped: f.unwrapsOf(), Lets: f.letsOf(), VariantMethods: f.variantMethodsOf(), Matches: f.matchesOf(), GraphQLArgs: e.gqlArgs[f]})
+		res.Files = append(res.Files, Output{Implicit: f.implicitOf(), Name: f.name, GoName: GoName(f.name), Src: src, Map: m, Body: body, Files: e.fileRefs(f), Names: names, Declares: f.declares() || e.embedsDeclaring(f) || f.islandGen.len() > 0 || f.graphqlGen.len() > 0, Vars: f.readsOf(), Available: e.available(), Warnings: warns[f], Hints: f.hints, Unwrapped: f.unwrapsOf(), Lets: f.letsOf(), VariantMethods: f.variantMethodsOf(), Matches: f.matchesOf(), GraphQLArgs: e.gqlArgs[f]})
 		for _, a := range f.attrs {
 			res.Attrs = append(res.Attrs, *a)
 		}
