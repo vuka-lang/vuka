@@ -12,6 +12,8 @@ github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
 github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
 github.com/vuka-lang/orm/v2 v2.18.0 h1:mSqqbEFs6yGORSQMdKSeL6wzOGQYYCkcXUVIXPRFb9k=
 github.com/vuka-lang/orm/v2 v2.18.0/go.mod h1:0o9nj3EulmDuJAe4VhjQNE9N6tXEuOXfh6aFJmV7ZEw=
+github.com/vuka-lang/orm/v2 v2.25.1-0.20261130180115-3966935a52b8 h1:gSKgMvwv/qSkuy1/B5G+iar/c/iuEHM3WQk3uAfYs9A=
+github.com/vuka-lang/orm/v2 v2.25.1-0.20261130180115-3966935a52b8/go.mod h1:78LfGreyUKLn/cE2447HDtTcjLnxaPd5cOUDIhBGT5s=
 github.com/vuka-lang/ui/v2 v2.10.0 h1:c/J1Z0NQW7v6C64QiFzQm3aSj2H6QFSIhiC+Qv0Sk/0=
 github.com/vuka-lang/ui/v2 v2.10.0/go.mod h1:6QEDwNqLp5F9yRwCT7TpQimmD+Pxm4dZMCbqAGZxfMM=
 github.com/vuka-lang/ui/v2 v2.11.0 h1:uGYhC3F6envQ1BWWbAygwoO5fps49uQvDXHvb28KHeY=
@@ -100,6 +102,8 @@ github.com/vuka-lang/ui/v2 v2.25.1-0.20261130034122-750d513a735e h1:qucDP75BXvyl
 github.com/vuka-lang/ui/v2 v2.25.1-0.20261130034122-750d513a735e/go.mod h1:QWoe4bUTUzpuI5h0c1dxovT2eYCNPgPhqu9JMP++QRY=
 github.com/vuka-lang/ui/v2 v2.25.1-0.20261130054027-d6612e21ee9b h1:63nSe7aBc7YX2e0h57NXuZueByIO2LScGZCeEaoJChg=
 github.com/vuka-lang/ui/v2 v2.25.1-0.20261130054027-d6612e21ee9b/go.mod h1:QWoe4bUTUzpuI5h0c1dxovT2eYCNPgPhqu9JMP++QRY=
+github.com/vuka-lang/ui/v2 v2.25.1-0.20261130175716-ac4cc9680091 h1:mXoktU1xKwTiFWw5ErK6uYF1kdpvG7lxD4EC1yWY6d8=
+github.com/vuka-lang/ui/v2 v2.25.1-0.20261130175716-ac4cc9680091/go.mod h1:ueX/2kiPkqj0epm7PsmFoHznGk0+oUWNBcQ7N4qYwxE=
 github.com/vuka-lang/vuka/v2 v2.10.1-0.20261029044028-67e5ce673348 h1:8x1CeJOb6kaNQ3rgCC75M2f3bW4b6zBAbZJXhi0F/KQ=
 github.com/vuka-lang/vuka/v2 v2.10.1-0.20261029044028-67e5ce673348/go.mod h1:rH7t5WrQ8buhdC6tJV7hCjf24XguTCEikr86umiXU+w=
 github.com/vuka-lang/vuka/v2 v2.10.1-0.20261029063801-cb881f55c818 h1:zsu1nUA1Tdw4CAbAMdCFc6WIsu2UusNf/oc5U5qpvBc=
@@ -302,6 +306,8 @@ github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130174753-5d1ffb6a1ced h1:8WpOllllKj
 github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130174753-5d1ffb6a1ced/go.mod h1:rH7t5WrQ8buhdC6tJV7hCjf24XguTCEikr86umiXU+w=
 github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130175019-81763b8e7200 h1:902G9uOWj31Ehofs3pLC+4D7Q7xBQtNbacDLHeeX4Q0=
 github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130175019-81763b8e7200/go.mod h1:rH7t5WrQ8buhdC6tJV7hCjf24XguTCEikr86umiXU+w=
+github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130175220-edc171031641 h1:uojfZNgw0t76jBrMvu4RTpk+EbUP5Qp41WBpVJAceGw=
+github.com/vuka-lang/vuka/v2 v2.25.1-0.20261130175220-edc171031641/go.mod h1:rH7t5WrQ8buhdC6tJV7hCjf24XguTCEikr86umiXU+w=
 github.com/vuka-lang/web/v2 v2.16.2-0.20261105094351-5d0ff1d04e55 h1:tL10drZNfzP/oE8Ee8cDBJ99aq8QP9ef4pvsMbwQqg0=
 github.com/vuka-lang/web/v2 v2.16.2-0.20261105094351-5d0ff1d04e55/go.mod h1:owktz7Dp3M9s+VTFrfYRnbIetlQ051Lm8KRtsn1m2LI=
 github.com/vuka-lang/web/v2 v2.16.2-0.20261105112256-a7ee386c7090 h1:FtuhSkKQt5AnmXsO+TWAqfe3WvwafrKwmZH/w9P2VyQ=
@@ -356,6 +362,8 @@ github.com/vuka-lang/web/v2 v2.25.1-0.20261130055055-e9e159582e95 h1:fVnXPldobJq
 github.com/vuka-lang/web/v2 v2.25.1-0.20261130055055-e9e159582e95/go.mod h1:w6Y2y+Xti6ZetsYjAmY6P26luEZDgbHLpVgWabFZtfc=
 github.com/vuka-lang/web/v2 v2.25.1-0.20261130174802-1b1552941eee h1:Fn/fIPNI1ZZrrN5BUADkSL+khkiPw/01LQWpqTX+1PA=
 github.com/vuka-lang/web/v2 v2.25.1-0.20261130174802-1b1552941eee/go.mod h1:w6Y2y+Xti6ZetsYjAmY6P26luEZDgbHLpVgWabFZtfc=
+github.com/vuka-lang/web/v2 v2.25.1-0.20261130175957-b0982a614a56 h1:tT6c9vJfKBkXfVyPN86YvEN8IVyHreFH+G0aYj+9ReY=
+github.com/vuka-lang/web/v2 v2.25.1-0.20261130175957-b0982a614a56/go.mod h1:Bzb8A8wsOH9SKLLxlREPQYnLZhN1gdxpCyR6QlscGF0=
 github.com/xyproto/randomstring v1.0.5 h1:YtlWPoRdgMu3NZtP45drfy1GKoojuR7hmRcnhZqKjWU=
 github.com/xyproto/randomstring v1.0.5/go.mod h1:rgmS5DeNXLivK7YprL0pY+lTuhNQW3iGxZ18UQApw/E=
 golang.org/x/mod v0.42.0 h1:ICeL3t2L30ljSPHHxDnR4fqVcBt/zR2zJAb9juavmQg=
