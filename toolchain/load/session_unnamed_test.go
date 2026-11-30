@@ -159,6 +159,7 @@ const reviewedLookups = `
 bindings.go f.html.recvType
 bindings.go id.Name
 client.go program
+clienthelper.go fn.Name()
 contextvars.go p.Func
 contextvet.go f.html.recvType
 decorate.go "Register" + fn.Name()

@@ -57,6 +57,9 @@ func main() {
 			return components.StatsWith(components.Stats{Mean: flt(), Scale: []float64{1, 2, 0.5, 3}[r.IntN(4)], Limit: num(), Label: name(), Active: r.IntN(2) == 0}, r.IntN(2) == 0)
 		},
 	}
+	gen["Labels"] = func() ui.Node {
+		return components.LabelsWith(components.Labels{Count: num(), Name: name(), Cents: num(), Score: append(floats, 50, 75, 89.99, 90, -0.05, 0.125, 0.375)[r.IntN(len(floats)+7)], By: []int{0, 1, -1, 3, 7, -15}[r.IntN(6)]}, r.IntN(2) == 0, num())
+	}
 	// orders a board shows: the first case's, then others taking some
 	// away, adding some, reordering, or none
 	pool := []components.Order{
@@ -93,9 +96,13 @@ func main() {
 	out.Programs = map[string]string{}
 	_, js := ui.ClientHelpers()
 	out.Helpers = string(js)
-	for _, n := range []string{"Totals", "Cart", "Stats", "Board", "Shelf"} {
+	for _, n := range []string{"Totals", "Cart", "Stats", "Board", "Shelf", "Labels"} {
 		c := comp{Name: n}
-		for range 16 {
+		cases := 16
+		if n == "Labels" {
+			cases = 48
+		}
+		for range cases {
 			h, err := ui.String(context.Background(), gen[n]())
 			if err != nil {
 				panic(err)

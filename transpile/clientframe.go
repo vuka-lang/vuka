@@ -338,7 +338,7 @@ func (c *clientComp) hole(j string) int {
 func (e *engine) clientRefused(f *fileState, c *clientComp, err *bindError) {
 	if !c.reported[err.off] {
 		c.reported[err.off] = true
-		e.errs.add(err.codeOr("E0372"), f.at(err.off), "%s", err.msg).help("%s", clientLadder)
+		e.errs.add(err.codeOr("E0372"), f.at(err.off), "%s", err.msg).help("%s", err.ladder())
 	}
 }
 

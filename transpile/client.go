@@ -57,6 +57,7 @@ type clientComp struct {
 	props      []clientInput
 	states     []clientInput
 	helpers    []string
+	derived    map[string]string // the derived twins of the helpers it calls, by name: [params, body] (clienthelper.go)
 	failed     bool
 	normalized bool         // the markup's checked as the HTML parser reads it (clientnorm.go)
 	ready      bool         // every spot is bound: the mount and the program are written
@@ -88,7 +89,7 @@ func (e *engine) clientAttr(f *fileState) *Attr {
 			return a
 		}
 	}
-	return nil
+	return e.assumedClient(f)
 }
 
 // clientOf is the client component tree t is the markup of, or nil.
@@ -178,7 +179,7 @@ func (e *engine) bindClient(f *fileState, t *jsxTree, c *clientComp) bool {
 		if err != nil {
 			if !c.reported[err.off] {
 				c.reported[err.off] = true
-				e.errs.add(err.codeOr("E0372"), f.at(err.off), "%s", err.msg).help("%s", clientLadder)
+				e.errs.add(err.codeOr("E0372"), f.at(err.off), "%s", err.msg).help("%s", err.ladder())
 			}
 			return nil
 		}
@@ -386,7 +387,7 @@ func (e *engine) clientCompArgs(f *fileState, c *clientComp, el *jsxElem) bool {
 		if ce.err != nil {
 			if !c.reported[ce.err.off] {
 				c.reported[ce.err.off] = true
-				e.errs.add(ce.err.codeOr("E0372"), f.at(ce.err.off), "%s", ce.err.msg).help("%s", clientLadder)
+				e.errs.add(ce.err.codeOr("E0372"), f.at(ce.err.off), "%s", ce.err.msg).help("%s", ce.err.ladder())
 			}
 			continue
 		}
@@ -689,18 +690,27 @@ type clientExpr struct {
 	c   *clientComp
 	env *clientEnv // the locals of the frames around, clientframe.go
 	err *bindError
+
+	defs map[types.Object]string // a derived twin's locals, each its value (clienthelper.go)
 }
 
 func (ce *clientExpr) fail(n ast.Node, format string, args ...any) string {
 	if ce.err == nil {
-		msg := strings.ReplaceAll(fmt.Sprintf(format, args...), ce.f.html.recv+".", "")
+		msg := fmt.Sprintf(format, args...)
+		if ce.f.html != nil {
+			msg = strings.ReplaceAll(msg, ce.f.html.recv+".", "")
+		}
 		ce.err = &bindError{ce.f.orig(n.Pos()), msg, ""}
 	}
 	return "null"
 }
 
 func (ce *clientExpr) text(n ast.Node) string {
-	return strings.TrimPrefix(string(ce.f.src[ce.f.orig(n.Pos()):ce.f.orig(n.End())]), ce.f.html.recv+".")
+	s := string(ce.f.src[ce.f.orig(n.Pos()):ce.f.orig(n.End())])
+	if ce.f.html != nil {
+		s = strings.TrimPrefix(s, ce.f.html.recv+".")
+	}
+	return s
 }
 
 // spot is a spot's expression: x as the page shows it, a float as fmt
@@ -711,7 +721,7 @@ func (ce *clientExpr) spot(x ast.Expr) string {
 	if why := ce.shown(t); why != "" && ce.err == nil {
 		return ce.fail(x, "%s is %s, which a client component's spot can't show: %s", ce.text(x), ce.e.display(t), why)
 	}
-	if isFloat(t) {
+	if t != nil && isFloat(t) {
 		j = `["ftoa",` + j + `]`
 	}
 	return j
@@ -783,6 +793,9 @@ func (ce *clientExpr) field(x *ast.SelectorExpr) (*types.Var, string) {
 // shown is why a spot can't show a value of type t, "" when it can: a
 // string, number or bool, a ui.Class.
 func (ce *clientExpr) shown(t types.Type) string {
+	if t == nil {
+		return "its type isn't known"
+	}
 	if isClass(t) {
 		return ""
 	}
@@ -812,6 +825,9 @@ func stringer(t types.Type) bool {
 // when it can: booleans, strings, ints and float64, and structs, slices,
 // arrays, maps and pointers of them.
 func (ce *clientExpr) data(t types.Type) string {
+	if t == nil || isInvalid(t) {
+		return "its type isn't known"
+	}
 	for _, m := range []*types.Interface{marshalIface, textIface} {
 		if types.Implements(t, m) || types.Implements(types.NewPointer(t), m) {
 			return "it writes its own JSON; give the component the text or numbers it shows as props"
@@ -838,11 +854,17 @@ func (ce *clientExpr) data(t types.Type) string {
 }
 
 func isFloat(t types.Type) bool {
+	if t == nil {
+		return false
+	}
 	b, ok := t.Underlying().(*types.Basic)
 	return ok && b.Info()&types.IsFloat != 0
 }
 
 func isInt(t types.Type) bool {
+	if t == nil {
+		return false
+	}
 	b, ok := t.Underlying().(*types.Basic)
 	return ok && b.Info()&types.IsInteger != 0
 }
@@ -891,12 +913,20 @@ func (ce *clientExpr) expr(x ast.Expr) string {
 		if n := ce.env.local(e.info.Uses[x]); n != "" {
 			return `["l",` + jsonString(n) + `]`
 		}
+		if j, ok := ce.defs[e.info.Uses[x]]; ok {
+			return j
+		}
+		if ce.f.html == nil {
+			return ce.fail(x, "%s is a variable of the server's", x.Name)
+		}
 		if o, ok := e.info.Uses[x].(*types.Var); ok && o.Parent() != e.pkg.Scope() && o.Pkg() == e.pkg && !o.IsField() && o.Name() != ce.f.html.recv {
 			return ce.fail(x, "a client component reads only its props, states and helpers; %s is a local of the markup's", x.Name)
 		}
 		return ce.fail(x, "a client component reads only its props, states and helpers; %s is a variable of the server's", x.Name)
 	case *ast.IndexExpr:
 		return ce.index(x)
+	case *ast.SliceExpr:
+		return ce.slice(x)
 	case *ast.UnaryExpr:
 		switch x.Op {
 		case token.NOT:
@@ -948,6 +978,9 @@ func (ce *clientExpr) expr(x ast.Expr) string {
 }
 
 func isNumeric(t types.Type) bool {
+	if t == nil {
+		return false
+	}
 	b, ok := t.Underlying().(*types.Basic)
 	return ok && b.Info()&types.IsNumeric != 0
 }
@@ -1182,6 +1215,12 @@ func (ce *clientExpr) call(x *ast.CallExpr) string {
 		switch {
 		case isInt(to) && isFloat(from):
 			return `["int",` + ce.expr(x.Args[0]) + `]`
+		case isRunes(to) && isString(from):
+			return `["runes",` + ce.expr(x.Args[0]) + `]`
+		case isString(to) && isRunes(from):
+			return `["rstr",` + ce.expr(x.Args[0]) + `]`
+		case isString(to) && isInt(from):
+			return `["chr",` + ce.expr(x.Args[0]) + `]`
 		case isNumeric(to) && isNumeric(from), isString(to) && isString(from), types.Identical(to.Underlying(), from.Underlying()):
 			if why := ce.data(to); why != "" {
 				return ce.fail(x, "%s can't run in the browser: %s", ce.text(x), why)
@@ -1251,6 +1290,9 @@ func (ce *clientExpr) call(x *ast.CallExpr) string {
 	}
 	var b strings.Builder
 	name := e.helperName(fn)
+	if !e.handTwin(fn) && !ce.derive(x, fn, name) {
+		return "null"
+	}
 	b.WriteString(`["call",` + jsonString(name))
 	for i, a := range x.Args {
 		if why := ce.data(sig.Params().At(i).Type()); why != "" {
@@ -1311,22 +1353,30 @@ func (e *engine) isHelper(fn *types.Func) bool {
 			for _, s := range e.srcs {
 				srcs = append(srcs, s.Src)
 			}
-		} else {
-			srcs = packageSources(e.packageDir(fn))
+		} else if dir := e.packageDir(fn); !inGoroot(dir) {
+			srcs = packageSources(dir) // the standard library registers none
 		}
 		names = map[string]bool{}
 		for _, src := range srcs {
 			for _, m := range registerHelper.FindAllSubmatch(src, -1) {
-				names[string(m[1])] = true
+				names[string(m[1])] = names[string(m[1])] || string(m[2]) == ","
 			}
 		}
 		e.helpers[pkg] = names
 	}
-	return names[fn.Name()]
+	_, ok = names[fn.Name()]
+	return ok
 }
 
-// registerHelper is a helper's registration in Go: RegisterHelper(F, …).
-var registerHelper = regexp.MustCompile(`\bRegisterHelper\(\s*(?:\w+\.)?(\w+)\s*,`)
+// handTwin reports whether fn, a helper, is registered with its twin
+// written by hand; one registered without is the compiler's to derive.
+func (e *engine) handTwin(fn *types.Func) bool {
+	return e.isHelper(fn) && e.helpers[fn.Pkg().Path()][fn.Name()]
+}
+
+// registerHelper is a helper's registration in Go: RegisterHelper(F, …),
+// or RegisterHelper(F) for a twin derived from F's body.
+var registerHelper = regexp.MustCompile(`\bRegisterHelper\(\s*(?:\w+\.)?(\w+)\s*([,)])`)
 
 // packageDir is the directory of fn's package, "" when it can't be found.
 func (e *engine) packageDir(fn *types.Func) string {
@@ -1344,6 +1394,11 @@ func (e *engine) packageDir(fn *types.Func) string {
 		return ""
 	}
 	return p.Dir
+}
+
+func inGoroot(dir string) bool {
+	root := build.Default.GOROOT
+	return root != "" && dir != "" && strings.HasPrefix(dir, filepath.Join(root, "src")+string(filepath.Separator))
 }
 
 // packageSources are the Go and Vuka files of the package in dir.
@@ -1428,7 +1483,19 @@ func (c *clientComp) program() string {
 			lk = `,"lk":{` + strings.Join(ps, ",") + `}`
 		}
 	}
-	return `{"v":1,"p":` + keys(c.props) + `,"st":` + keys(c.states) + `,"h":[` + strings.Join(h, ",") + `],"s":[` + strings.Join(slots, ",") + `]` + lk + `}`
+	hd := ""
+	if len(c.derived) > 0 {
+		ns := make([]string, 0, len(c.derived))
+		for n := range c.derived {
+			ns = append(ns, n)
+		}
+		sort.Strings(ns)
+		for i, n := range ns {
+			ns[i] = jsonString(n) + ":" + c.derived[n]
+		}
+		hd = `,"hd":{` + strings.Join(ns, ",") + `}`
+	}
+	return `{"v":1,"p":` + keys(c.props) + `,"st":` + keys(c.states) + `,"h":[` + strings.Join(h, ",") + `],"s":[` + strings.Join(slots, ",") + `]` + lk + hd + `}`
 }
 
 // renderClient writes the client component's program into the trailer.

@@ -537,6 +537,8 @@ func (e *engine) bindTree(f *fileState, t *jsxTree) bool {
 		if !c.failed {
 			return false
 		}
+	} else if !f.hintDone {
+		e.clientHint(f, t)
 	}
 	ok := true
 	var walk func(ns []jsxNode)

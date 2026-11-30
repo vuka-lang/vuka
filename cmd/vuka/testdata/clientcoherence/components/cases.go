@@ -23,3 +23,8 @@ func ShelfWith(s Shelf, on bool) *Shelf {
 	s.on = uigen.UseState(on)
 	return &s
 }
+
+func LabelsWith(l Labels, wide bool, n int) *Labels {
+	l.wide, l.n = uigen.UseState(wide), uigen.UseState(n)
+	return &l
+}
