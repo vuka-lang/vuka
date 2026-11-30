@@ -440,6 +440,11 @@ func runGoAs(cmd string, args []string, stdout, stderr io.Writer, plain bool) er
 		if err != nil {
 			return err
 		}
+		cfg, err := buildConfig(root, overlay)
+		if err != nil {
+			return err
+		}
+		css = append(css, cfg...)
 		if len(css) > 0 {
 			if overlay, err = addToOverlay(overlay, tmp, css); err != nil {
 				return err
