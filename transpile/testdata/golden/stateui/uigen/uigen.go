@@ -4,6 +4,7 @@
 package uigen
 
 import (
+	"encoding/json"
 	"reflect"
 	"unsafe"
 
@@ -136,3 +137,21 @@ func ClientMount(p Program, vals ...any) stateui.Node { return stateui.Child("")
 func ClientChild(slot int, n stateui.Node) stateui.Node { return n }
 
 func ClientSpot[T any](slot int, v T) stateui.State[T] { return stateui.GenDerived(v) }
+
+// Fire is a program's expression read when the event fires.
+func Fire(x string) Operand { return Operand{json.RawMessage(x)} }
+
+// Operand is a value read when the event fires.
+type Operand struct{ x json.RawMessage }
+
+func (o Operand) MarshalJSON() ([]byte, error) {
+	return append(append([]byte(`{"$x":`), o.x...), '}'), nil
+}
+
+// Effects declares effects for the chain's next push.
+func Effects(c stateui.Commands, src string, fx ...stateui.Effect) stateui.Commands {
+	return c.GenEffects(src, fx)
+}
+
+// Add is p's add of a fire-time value.
+func Add(p stateui.PropPath, n any) stateui.Effect { return p.AddOf(n) }

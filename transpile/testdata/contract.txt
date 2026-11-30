@@ -20,6 +20,12 @@
 # Plan gives it a public replacement; none is left. An entry no golden uses
 # fails the test.
 
+public github.com/vuka-lang/ui/v2.Item
+public github.com/vuka-lang/ui/v2.ItemAt
+public github.com/vuka-lang/ui/v2.Prop
+public github.com/vuka-lang/ui/v2.RegisterServer
+public github.com/vuka-lang/ui/v2.Server
+public github.com/vuka-lang/ui/v2.This
 public github.com/vuka-lang/vuka/v2.And
 public github.com/vuka-lang/vuka/v2.Arg
 public github.com/vuka-lang/vuka/v2.As
@@ -237,6 +243,7 @@ generated github.com/vuka-lang/ui/v2.GuardNode
 generated github.com/vuka-lang/ui/v2.HTML
 generated github.com/vuka-lang/ui/v2.IslandPage
 generated github.com/vuka-lang/ui/v2.LiveSchema
+generated github.com/vuka-lang/ui/v2/uigen.Add
 generated github.com/vuka-lang/ui/v2/uigen.Assign
 generated github.com/vuka-lang/ui/v2/uigen.And
 generated github.com/vuka-lang/ui/v2/uigen.At
@@ -252,7 +259,9 @@ generated github.com/vuka-lang/ui/v2/uigen.ClientSpot
 generated github.com/vuka-lang/ui/v2/uigen.Dec
 generated github.com/vuka-lang/ui/v2/uigen.Derive
 generated github.com/vuka-lang/ui/v2/uigen.Derived
+generated github.com/vuka-lang/ui/v2/uigen.Effects
 generated github.com/vuka-lang/ui/v2/uigen.Eq
+generated github.com/vuka-lang/ui/v2/uigen.Fire
 generated github.com/vuka-lang/ui/v2/uigen.From
 generated github.com/vuka-lang/ui/v2/uigen.Ge
 generated github.com/vuka-lang/ui/v2/uigen.Gt

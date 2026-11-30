@@ -1,0 +1,5 @@
+orders.vuka.html:31:66: ui.Prop's "ID": Line has no field of that JSON name, so the effect would change nothing; did you mean "id"?; a path's steps are JSON names, as encoding/json writes the props: a prop's, then its fields'
+orders.vuka.html:31:79: ui.Prop's "Done": Line has no field of that JSON name, so the effect would change nothing; did you mean "done"?; a path's steps are JSON names, as encoding/json writes the props: a prop's, then its fields'
+orders.vuka.html:32:69: ui.Prop(…).Toggle on string: the effect would change nothing; a path's steps are JSON names, as encoding/json writes the props: a prop's, then its fields'
+orders.vuka.html:33:49: ui.Prop's "Count": Orders has no prop of that JSON name, so the effect would change nothing; did you mean "count"?; a path's steps are JSON names, as encoding/json writes the props: a prop's, then its fields'
+orders.vuka.html:33:74: ui.Prop's "Rows": Orders has no prop of that JSON name, so the effect would change nothing; its props are "Lines", "count"; a path's steps are JSON names, as encoding/json writes the props: a prop's, then its fields'

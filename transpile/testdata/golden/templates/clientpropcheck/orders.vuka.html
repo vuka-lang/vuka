@@ -1,0 +1,36 @@
+<script lang="go">
+package main
+
+import (
+	"context"
+
+	ui "vukatest.local/stateui"
+)
+
+// Line is an order's line: its JSON names aren't its Go names.
+type Line struct {
+	ID   int    `json:"id"`
+	Done bool   `json:"done"`
+	Note string `json:"note"`
+}
+
+@ui.Server
+func Complete(ctx context.Context, id int) error { return nil }
+
+// Orders spells its effects by hand, with Go names where the JSON's differ.
+@ui.Client
+type Orders struct {
+	Lines []Line
+	Count int `json:"count"`
+}
+</script>
+
+<ul>
+  for _, l := range Lines {
+    <li key={l.ID}>
+      <button onClick={ui.JS.Optimistic(ui.Prop("Lines", ui.Item("ID", l.ID), "Done").Set(true)).Push(Complete, l.ID)}>done</button>
+      <button onClick={ui.JS.Optimistic(ui.Prop("Lines", 0, "note").Toggle()).Push(Complete, l.ID)}>note</button>
+      <button onClick={ui.JS.Optimistic(ui.Prop("Count").Add(1), ui.Prop("Rows").Append(1)).Push(Complete, l.ID)}>count</button>
+    </li>
+  }
+</ul>

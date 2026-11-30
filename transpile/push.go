@@ -419,6 +419,8 @@ func (e *engine) pushMethod(f *fileState, call *ast.CallExpr, options bool, h as
 			}
 			pname := strings.TrimSpace(p.Name() + " " + e.display(p.Type()))
 			switch {
+			case isNamed(at, stateGenPath(f.target.pkg), "Operand"):
+				// read when the event fires (uigen.Fire): its program's value, of the argument's type
 			case isTargetNamed(f, at, "ValueCondition"):
 				if !scalarParam(p.Type()) {
 					return fail(a.expr, "%s is an element's value, a string, and %s's %s parameter, %s, takes no string", text(a.expr), name, ordinalWord(i+1), pname)

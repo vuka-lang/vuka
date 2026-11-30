@@ -1,0 +1,55 @@
+<script lang="go">
+package main
+
+import (
+	"context"
+	"slices"
+
+	ui "vukatest.local/stateui"
+)
+
+// Line is an order's line.
+type Line struct {
+	ID   int    `json:"id"`
+	A    string `json:"a"`
+	Qty  int    `json:"qty"`
+	Done bool   `json:"done"`
+}
+
+@ui.Server
+func Complete(ctx context.Context, id int) error { return nil }
+
+@ui.Server
+func Add(ctx context.Context, name string) error { return nil }
+
+// Orders writes its props where an effect can't be sound.
+@ui.Client
+type Orders struct {
+	Lines []Line
+	Other []Line
+	Count int
+	at    ui.State[int]
+}
+</script>
+
+<section>
+  <button onClick={Count = 3}>orphan</button>
+  <button onClick={Complete(ctx, 1); Count++}>after the push</button>
+  <button onClick={Lines[at.Get()].Done = true; Complete(ctx, 1)}>by index</button>
+  <button onClick={Count *= 2; Complete(ctx, 1)}>times</button>
+  <button onClick={Count = Count + 1; Complete(ctx, 1)}>self read</button>
+  <button onClick={Lines = append(Lines, Line{A: "x"}); Add(ctx, "x")}>no key</button>
+  <button onClick={Lines = append(Lines, Line{ID: 9}); Add(ctx, "x")}>key not sent</button>
+  <ul>
+    for _, l := range Lines {
+      <li key={l.ID}>
+        <button onClick={l.ID = 3; Complete(ctx, l.ID)}>key</button>
+        <button onClick={Lines = slices.DeleteFunc(Lines, func(x Line) bool { return x.ID == l.ID }); Complete(ctx, l.ID)}>del</button>
+        <button onClick={func() { Complete(ctx, l.ID) }}>closure</button>
+      </li>
+    }
+  </ul>
+  for _, o := range Other {
+    <p key={o.A + o.A}><button onClick={o.Done = true; Complete(ctx, o.ID)}>computed key</button></p>
+  }
+</section>

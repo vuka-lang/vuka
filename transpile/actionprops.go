@@ -142,7 +142,16 @@ func (e *engine) actionPush(f *fileState, a *jsxAttr) (*stateBind, bool) {
 	if mentionsThis(e, arg) {
 		return nil, false // checkEventCall reports the read
 	}
-	pieces = append(pieces, keep(arg), gen(")"))
+	j, fire, err := e.fireArg(f, e.clientEvent(f, a), arg)
+	if err != nil {
+		e.errs.add(err.codeOr("E0373"), f.at(err.off), "%s", err.msg).help("%s", clientLadder)
+		return nil, true
+	}
+	if fire {
+		pieces = append(pieces, gen(j), gen(")"))
+	} else {
+		pieces = append(pieces, keep(arg), gen(")"))
+	}
 	return &stateBind{start: a.expr.start, end: a.expr.end, pieces: pieces}, true
 }
 

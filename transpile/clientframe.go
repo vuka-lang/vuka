@@ -38,7 +38,16 @@ type clientFrame struct {
 	list  string   // a for's list
 	key   string   // a for's locals, "" for none
 	val   string
-	tpls  []int // each arm's template, -1 for an empty one
+	kj    string // a for's item key, as the program reads it
+	tpls  []int  // each arm's template, -1 for an empty one
+}
+
+// event notes a, an event attribute of c's markup, in env.
+func (c *clientComp) event(a *jsxAttr, env *clientEnv) {
+	if c.events == nil {
+		c.events = map[*jsxAttr]*clientEnv{}
+	}
+	c.events[a] = env
 }
 
 // clientTpl is a frame's template: the source of its ui.HTML call and what
@@ -51,6 +60,8 @@ type clientTpl struct {
 // clientEnv is the locals a frame's markup reads: the loops' around it.
 type clientEnv struct {
 	locals map[types.Object]string
+	offs   map[int]string // the same by where each is declared: a later round's objects are others
+	f      *fileState
 	parent *clientEnv
 }
 
@@ -58,6 +69,11 @@ func (env *clientEnv) local(o types.Object) string {
 	for ; env != nil; env = env.parent {
 		if n, ok := env.locals[o]; ok {
 			return n
+		}
+		if o != nil && o.Pos().IsValid() && env.f != nil && env.f.tf != nil && env.f.tf.Base() <= int(o.Pos()) && int(o.Pos()) <= env.f.tf.Base()+env.f.tf.Size() {
+			if n, ok := env.offs[env.f.orig(o.Pos())]; ok {
+				return n
+			}
 		}
 	}
 	return ""
@@ -179,7 +195,7 @@ func (e *engine) bindFrame(f *fileState, c *clientComp, n *jsxBlock, env *client
 				e.headGets(f, rs.X)
 			}
 		}()
-		inner := &clientEnv{locals: map[types.Object]string{}, parent: env}
+		inner := &clientEnv{locals: map[types.Object]string{}, offs: map[int]string{}, f: f, parent: env}
 		name := func(x ast.Expr) string {
 			id, ok := x.(*ast.Ident)
 			if !ok || id.Name == "_" {
@@ -194,6 +210,7 @@ func (e *engine) bindFrame(f *fileState, c *clientComp, n *jsxBlock, env *client
 			}
 			n := id.Name + "#" + strconv.Itoa(fr.slot)
 			inner.locals[o] = n
+			inner.offs[f.orig(o.Pos())] = n
 			return n
 		}
 		fr.key, fr.val = name(rs.Key), name(rs.Value)
@@ -227,6 +244,7 @@ func (e *engine) bindFrame(f *fileState, c *clientComp, n *jsxBlock, env *client
 			e.clientRefused(f, c, ce.err)
 			return
 		}
+		fr.kj = kj
 		c.keyedList(fr, kj)
 		c.slots = append(c.slots, "")
 		c.frames = append(c.frames, fr)
@@ -439,10 +457,6 @@ func (e *engine) frameAttr(f *fileState, c *clientComp, env *clientEnv, el *jsxE
 		x := e.exprAt(f, sp)
 		return x != nil && (e.clientReads(f, c, x) || e.readsLocal(x, env))
 	}
-	locals := func(sp span) bool {
-		x := e.exprAt(f, sp)
-		return x != nil && e.readsLocal(x, env)
-	}
 	refuse := func(off int, format string, args ...any) {
 		if !c.reported[off] {
 			c.reported[off] = true
@@ -452,9 +466,7 @@ func (e *engine) frameAttr(f *fileState, c *clientComp, env *clientEnv, el *jsxE
 	switch {
 	case c.itemKeys[a] || a.bind != nil && a.name == "data-vk-key":
 	case a.event || a.stmts:
-		if a.kind == 'e' && locals(a.expr) {
-			refuse(a.expr.start, "%s reads the loop's values: a handler inside a client component's for reads its states and constants", a.name)
-		}
+		c.event(a, env) // its reads of the loop's values are read when the event fires (clienteffects.go)
 	case a.ref || a.model || a.name == "bind:value" || a.kind == 'r':
 		refuse(a.off, "%s inside a client component's if or for: a form binding is the server's markup", htmlName(a.name))
 	case strings.HasPrefix(a.name, "class:") || strings.HasPrefix(a.name, "style:"):
