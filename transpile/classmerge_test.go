@@ -13,9 +13,11 @@ func TestClassAdditiveForms(t *testing.T) {
 		return map[string]string{"page.vuka.html": strings.Replace(fallPage, "@@", markup, 1), "card.vuka.html": fallCard}
 	}
 	for name, c := range map[string]struct{ markup, want string }{
-		"quoted extras":        {`<p class={p.Hint} class:"w-12 text-sm">x</p>`, `class:="w-12 text-sm"`},
-		"bare always-on class": {`<p class="row" class:w-12>x</p>`, `class:w-12`},
-		"a second class":       {`<p class="w-12" class={p.Hint}>x</p>`, `class="w-12" class={p.Hint}`},
+		"quoted extras":             {`<p class={p.Hint} class:"w-12 text-sm">x</p>`, `class:="w-12 text-sm"`},
+		"bare always-on class":      {`<p class="row" class:w-12>x</p>`, `class:w-12`},
+		"a second class":            {`<p class="w-12" class={p.Hint}>x</p>`, `class="w-12" class={p.Hint}`},
+		"class list":                {`<p class={p.Hint, "w-12 text-sm"}>x</p>`, `MergeClasses(p.Hint, "w-12 text-sm")`},
+		"class list on a component": {`<Card class={p.Hint, "mt-4"}>a</Card>`, `MergeClasses(p.Hint, "mt-4")`},
 	} {
 		src, err := compileFiles(page(c.markup))
 		if err != nil {
