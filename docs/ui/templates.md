@@ -271,6 +271,8 @@ Holes accept Go expressions; their required type depends on their place:
 | `title={o.Ref}`, `title="{o.Ref}"` | an attribute's value |
 | `href="/orders/{o.ID}"` | part of a value |
 | `class:late={o.Late}` | a toggled class: a bool or a `ui.State[bool]` |
+| `class="w-12" class={headCell}` | class attributes merge, in written order |
+| `class={headCell} class:w-12`, `class:"w-12 text-sm"` | always-on classes added to the element's class (which it must have) |
 | `<input {attrs...}>` | an attribute set |
 | `onClick={c.Inc}`, `onClick={c.Add(2)}`, `onChange={c.Choose(this.value)}` | an event: a method value, or a call of an exported method, pushed when the event fires with the element's reads ([Events](/ui/events)); a `ctx` it names is the event's |
 | `bind:value={Q}` | two-way: the field's value, and what is typed sets it — a field marked `@ui.Bind` on a live page (`@ui.Bind` on the field, its debounce and `validate:` rules), else an error |
