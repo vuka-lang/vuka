@@ -434,10 +434,10 @@ func (p *jsxParser) element(off int) *jsxElem {
 				i++
 			}
 			p.checkPass(el, a)
-			if p.at(i) != '=' {
-				a.kind = 'b'
-			} else {
-				i = p.space(i + 1)
+			if eq := p.at(i) == '='; eq || a.name == "class:" && (p.at(i) == '"' || p.at(i) == '\'') {
+				if eq {
+					i = p.space(i + 1)
+				}
 				switch q := p.at(i); q {
 				case '"', '\'':
 					end := strings.IndexByte(string(p.src[i+1:]), q)
@@ -480,6 +480,8 @@ func (p *jsxParser) element(off int) *jsxElem {
 				default:
 					p.fail(i, "attribute %s needs a value: %s=\"…\" or %s={…}", a.name, a.name, a.name)
 				}
+			} else {
+				a.kind = 'b'
 			}
 			switch {
 			case a.name == "bind:value" && a.kind != 'e':
@@ -575,6 +577,33 @@ func (p *jsxParser) lets(a *jsxAttr) []letVar {
 func (p *jsxParser) checkStyle(el *jsxElem) {
 	if style, props := el.styleAttrs(); len(props) > 0 && style != nil && style.kind == 'p' {
 		p.fail(style.off, "a style with holes beside %s: write the whole style as one value, style={…}, or each property as style:prop={…}", props[0].name)
+	}
+	p.checkClass(el)
+}
+
+// checkClass refuses the additive class forms — class:"extra classes" and a
+// bare class:name — on an element with no class of its own to add to.
+func (p *jsxParser) checkClass(el *jsxElem) {
+	if el.comp != nil {
+		return
+	}
+	hasClass := false
+	for _, a := range el.attrs {
+		if !a.pass && (a.name == "class" || a.name == "className") {
+			hasClass = true
+		}
+	}
+	if hasClass {
+		return
+	}
+	for _, a := range el.attrs {
+		switch {
+		case a.pass || !strings.HasPrefix(a.name, "class:"):
+		case a.name == "class:" && a.kind != 'b':
+			p.fail(a.off, `%s on <%s> adds classes to the element's class — it has none; write them there: class="…"`, a.name, el.tag)
+		case a.name != "class:" && a.kind == 'b':
+			p.fail(a.off, `%s on <%s> adds a class to the element's class — it has none; write it there: class=%q`, a.name, el.tag, strings.TrimPrefix(a.name, "class:"))
+		}
 	}
 }
 
