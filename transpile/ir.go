@@ -547,7 +547,10 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 		case a.kind == 'r':
 			w.unsupported(a.off, "an attribute set, {…...},", "")
 			continue
-		case a.name == "bind:value" || a.model || a.ref || a.of || a.idStr || a.scope != nil:
+		case a.name == "bind:value":
+			w.bindValue(b, el, a) // irbind.go
+			continue
+		case a.model || a.ref || a.of || a.idStr || a.scope != nil:
 			w.unsupported(a.off, "a form binding, "+a.name+",", "name the fields and take them with onSubmit={Save} on the <form>")
 			continue
 		case a.omit:
@@ -848,6 +851,13 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 			if id, ok := arg.(*ast.Ident); ok && i == 0 && id.Name == "ctx" {
 				continue // the event's context: the host's
 			}
+			if r, ok := w.elRead(a.expr, arg); ok { // this.value, this.checked, this.dataId (irbind.go)
+				if r == nil {
+					return
+				}
+				args = append(args, hostir.ElOf(r))
+				continue
+			}
 			sp := span{a.expr.start + int(arg.Pos()) - 1, a.expr.start + int(arg.End()) - 1}
 			op, ok := w.operand(sp, "an event's argument")
 			if !ok {
@@ -906,12 +916,13 @@ func (w *irWriter) operand(s span, where string) (hostir.Operand, bool) {
 		return hostir.Operand{}, false
 	}
 	op, why := irOperand(x)
+	if strings.HasPrefix(why, "a read of the element") {
+		w.misplacedRead(s.start, strings.TrimSpace(text)) // irbind.go
+		return hostir.Operand{}, false
+	}
 	if why != "" {
 		e := w.unfit(s.start, "E0318", "{%s} can't be compiled for a host build: %s is a state path (user.name) or a literal in template IR v0, and this is %s", strings.TrimSpace(text), where, why)
 		e.Help = "compute the value in the host and keep it in the state: the template reads it by its path"
-		if strings.HasPrefix(why, "a read of the element") {
-			e.Help = "an event's arguments are resolved when the page renders: collect what the visitor typed with a form, <form onSubmit={Save}>"
-		}
 		return hostir.Operand{}, false
 	}
 	if op.P != nil && !w.serverPath(s.start, op.P, where) {
@@ -1112,6 +1123,10 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 		return hostir.Cond{}, false
 	}
 	p, why := irPath(x)
+	if strings.HasPrefix(why, "a read of the element") {
+		w.misplacedRead(s.start, strings.TrimSpace(text)) // irbind.go
+		return hostir.Cond{}, false
+	}
 	if why != "" {
 		if _, lit := irLiteral(x); lit {
 			why = "a literal"

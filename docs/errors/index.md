@@ -238,6 +238,8 @@ same page in the terminal.
 | [E0379](./E0379) | A template variable read by a member it does not give |
 | [E0380](./E0380) | A host page reads a name that is no field and no template variable |
 | [E0381](./E0381) | Two island files with one name |
+| [E0386](./E0386) | A read of the element a host build can't compile |
+| [E0387](./E0387) | A bind:value a host build can't compile |
 | [E0388](./E0388) | An island placement the host build can't place |
 | [E0389](./E0389) | An island prop its component doesn't take |
 | [E0390](./E0390) | A server function a form can't call |

@@ -1,0 +1,50 @@
+{
+  "s": [
+    "<form><input name=\"q\"",
+    " placeholder=\"search\"><input type=\"number\"",
+    "><select",
+    "><option value=\"new\">new</option></select><textarea",
+    "></textarea><input type=\"checkbox\"",
+    "",
+    "></form>"
+  ],
+  "d": [
+    {
+      "t": "bindvalue",
+      "field": "q",
+      "pace": null
+    },
+    {
+      "t": "bindvalue",
+      "field": "qty",
+      "pace": {
+        "kind": "debounce",
+        "ms": 500
+      }
+    },
+    {
+      "t": "bindvalue",
+      "field": "sort",
+      "pace": {
+        "kind": "throttle",
+        "ms": 300
+      }
+    },
+    {
+      "t": "bindvalue",
+      "field": "note",
+      "pace": null
+    },
+    {
+      "t": "bindvalue",
+      "field": "done",
+      "pace": null
+    },
+    {
+      "t": "send",
+      "event": "Save",
+      "on": "change",
+      "args": []
+    }
+  ]
+}

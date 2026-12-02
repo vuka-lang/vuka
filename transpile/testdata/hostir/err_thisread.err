@@ -1,1 +1,0 @@
-E0318 err_thisread.vuka.html:1:26: {this.value} can't be compiled for a host build: an event's argument is a state path (user.name) or a literal in template IR v0, and this is a read of the element (this…), made in the browser; an event's arguments are resolved when the page renders: collect what the visitor typed with a form, <form onSubmit={Save}>
