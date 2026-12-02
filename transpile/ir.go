@@ -28,6 +28,21 @@ import (
 // EmitIR compiles the template file name, src, to the template IR of a host
 // build. Its errors are an ErrorList, positioned in the file as written.
 func EmitIR(name string, src []byte) (*hostir.Tree, error) {
+	return emitIR(name, src, false)
+}
+
+// EmitLayoutIR compiles the template file name, src, to the template IR of
+// a host build's layout: markup around the page, or the next layout of a
+// route's chain, which renders where the layout writes {children} — a
+// slot node ({"t":"slot"}), once, between tags and outside any if or for
+// (E0319). A layout is stateless in template IR v0: it reads the state of
+// the page it wraps by bare paths, as the page does, and binds no events
+// (E0317).
+func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
+	return emitIR(name, src, true)
+}
+
+func emitIR(name string, src []byte, layout bool) (*hostir.Tree, error) {
 	var errs ErrorList
 	if bad := hostHeader(name, src); bad != nil {
 		return nil, ErrorList{bad}
@@ -40,9 +55,13 @@ func EmitIR(name string, src []byte) (*hostir.Tree, error) {
 	if root == nil {
 		return nil, errs
 	}
-	w := &irWriter{f: f, errs: &errs, keys: map[*jsxAttr]bool{}}
+	w := &irWriter{f: f, errs: &errs, keys: map[*jsxAttr]bool{}, layout: layout}
 	b := &irBuilder{}
 	w.nodes(b, root.kids, false)
+	if layout && w.slots == 0 && len(errs) == 0 {
+		e := errs.add("E0319", token.Position{Filename: name, Line: 1, Column: 1}, "a host layout renders the page it wraps where it writes {children}, and this one has none")
+		e.Help = "write {children} where the page goes: <main>{children}</main>"
+	}
 	if len(errs) > 0 {
 		sortErrors(errs)
 		return nil, errs
@@ -169,7 +188,16 @@ type irWriter struct {
 	errs  *ErrorList
 	loops []string          // the as names of the loops being written, innermost last
 	keys  map[*jsxAttr]bool // the key attributes loops took
+
+	layout bool // a layout's template (EmitLayoutIR): {children} is its slot
+	slots  int  // the slots written
+	arms   int  // the if arms being written
 }
+
+// slotName is what a layout's markup writes where the page it wraps
+// renders, {children}: Go layouts' Children field, read by a bare path as
+// a host template reads its state.
+const slotName = "children"
 
 // unsupported reports a construct outside the IR: E0317.
 func (w *irWriter) unsupported(off int, what, help string) {
@@ -215,6 +243,10 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 		w.unsupported(n.expr.start, "a {json(…)} in a script", "")
 		return
 	}
+	if w.layout && strings.TrimSpace(w.text(n.expr)) == slotName {
+		w.slot(b, n.expr.start)
+		return
+	}
 	op, ok := w.operand(n.expr, "a hole")
 	if !ok {
 		return
@@ -227,6 +259,22 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 	if ok {
 		b.static(html.EscapeString(s))
 	}
+}
+
+// slot writes a layout's {children}: once, outside any if or for, so the
+// page it wraps renders exactly once whatever the state.
+func (w *irWriter) slot(b *irBuilder, at int) {
+	switch {
+	case len(w.loops) > 0 || w.arms > 0:
+		w.errs.add("E0319", w.f.at(at), "{children} inside an if or a for can't be compiled for a host build: a host layout renders the page it wraps once, whatever the state").
+			Help = "move {children} out of the if or for, branching around it: if wide { <aside>…</aside> } <main>{children}</main>"
+	case w.slots > 0:
+		w.errs.add("E0319", w.f.at(at), "a second {children} can't be compiled for a host build: a host layout renders the page it wraps once").
+			Help = "keep one {children}"
+	default:
+		b.dyn(&hostir.Slot{})
+	}
+	w.slots++
 }
 
 // litText is a literal as the text it renders: a string or a number; null
@@ -563,6 +611,10 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		w.unsupported(a.off, "an event modifier, "+w.writtenName(a)+",", "drop the modifier: "+a.name+"={…}")
 		return
 	}
+	if w.layout {
+		w.unsupported(a.off, "an event binding in a layout, "+a.name+"={…},", "a host layout is stateless in template IR v0: bind the event in the page")
+		return
+	}
 	// the binding is the whole attribute, the engine's own, which names
 	// the DOM event: onClick listens to click
 	on := strings.ToLower(a.name[2:])
@@ -796,6 +848,8 @@ func (w *irWriter) branch(b *irBuilder, n *jsxBlock, i int) {
 	if !ok {
 		return
 	}
+	w.arms++
+	defer func() { w.arms-- }()
 	then := &irBuilder{}
 	w.nodes(then, n.bodies[i], false)
 	node := &hostir.If{C: c, Then: then.tree()}
