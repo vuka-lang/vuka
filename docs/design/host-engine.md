@@ -100,6 +100,23 @@ SDKs must match):
 - The protocol `session` is a random id per mounted instance, kept across
   resume; `unmount` is fire-and-forget and bridges must not modify the
   state they are given.
+- Protocol framing, resolved by the serving implementation: a request frame
+  is `{"id", "method", "params"}`; a frame without `method` is a reply
+  (`{"id", "r"}` or `{"id", "err"}`) — ids are per sender. The manifest file
+  is authoritative when given; a manifest in `ready` must then match it.
+  `ready`'s reply `addr` is the bound host:port. Frames are capped at 64 MiB
+  and any framing violation closes the connection. Engine exit statuses:
+  0 after `stop`, socket close or SIGINT/SIGTERM; 1 on a failed `ready`;
+  2 on usage errors. The `stop` reply is sent only after shutdown completes
+  and every mounted instance's `unmount` went out. Error codes beyond the
+  host's own: `not_ready`, `already_ready`, `stopping`, `bad_params`,
+  `ready_failed`, `unknown_method`, `internal`.
+- v0 SDK limits that follow from the protocol: a computed `key(self)` method
+  is not supported yet (the manifest carries `const` or a state `path`; the
+  decorator's constant covers the common case); `subscribe` field templates
+  are expanded once at mount (no resubscribe-on-change until the event reply
+  carries topics); `vuka.State[T]` signals await the manifest's "signal"
+  kind.
 - Compiler-side: `cat` carries no `esc` — it appears only in attribute
   values and is attribute-escaped by position. Class lists compile to a
   plain `cat` (no Tailwind-aware utility merging in host builds, v0). An
