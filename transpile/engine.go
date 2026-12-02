@@ -133,6 +133,17 @@ func (e *engine) run() {
 			continue
 		}
 		e.resolveSelfTargets()
+		nkeys := len(*e.errs)
+		keyed := e.lowerLiveKeys()
+		if len(*e.errs) > nkeys {
+			break
+		}
+		if keyed {
+			// The methods type-check, and BroadcastKey is the type's, before
+			// anything is decided from its method set.
+			e.progress = true
+			continue
+		}
 		routed := false
 		for _, f := range e.vuka {
 			routed = e.lowerRoutes(f) || routed
@@ -306,7 +317,7 @@ func (e *engine) run() {
 		for _, f := range e.vuka {
 			e.droppedHandlers(f)
 			e.implicitLive(f)
-			if len(f.susWarnings) == 0 && len(f.ambigWarns) == 0 && len(f.tryWarns) == 0 && len(f.attrWarns) == 0 && len(f.pushWarns) == 0 && len(f.hiddenWarns) == 0 && len(f.derivedWarns) == 0 && len(f.singleWarns) == 0 {
+			if len(f.susWarnings) == 0 && len(f.ambigWarns) == 0 && len(f.tryWarns) == 0 && len(f.attrWarns) == 0 && len(f.pushWarns) == 0 && len(f.hiddenWarns) == 0 && len(f.derivedWarns) == 0 && len(f.singleWarns) == 0 && len(f.liveKeyWarns) == 0 {
 				continue
 			}
 			if e.warns == nil {
@@ -320,6 +331,7 @@ func (e *engine) run() {
 			e.warns[f] = append(e.warns[f], f.hiddenWarns...)
 			e.warns[f] = append(e.warns[f], f.derivedWarns...)
 			e.warns[f] = append(e.warns[f], f.singleWarns...)
+			e.warns[f] = append(e.warns[f], f.liveKeyWarns...)
 		}
 		for f, ws := range e.gqlWarns {
 			if e.warns == nil {
@@ -511,7 +523,7 @@ func (e *engine) needsTypes() bool {
 // remove the construct that needed it while what follows still needs types.
 func (e *engine) needsTypesNow() bool {
 	for _, f := range e.vuka {
-		if f.rt != "" || len(f.attrs) > 0 || f.mayEmbed() || len(f.tries) > 0 || len(f.matches) > 0 || len(f.jsx) > 0 || len(f.statics) > 0 || len(f.staticFuncs) > 0 || len(e.genericEmbeds) > 0 || f.readsVars || f.readsDirect || f.mayRoute || e.mayUseStatics(f) || e.mayUseFieldRefs(f) {
+		if f.rt != "" || len(f.attrs) > 0 || len(f.liveLits) > 0 || f.mayEmbed() || len(f.tries) > 0 || len(f.matches) > 0 || len(f.jsx) > 0 || len(f.statics) > 0 || len(f.staticFuncs) > 0 || len(e.genericEmbeds) > 0 || f.readsVars || f.readsDirect || f.mayRoute || e.mayUseStatics(f) || e.mayUseFieldRefs(f) {
 			return true
 		}
 	}

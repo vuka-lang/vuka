@@ -191,6 +191,7 @@ guards.go name
 htmlfile.go h.recvType
 jsxcomp.go id.Name
 jsxcomp.go n
+livekey.go l.typ
 loadswrites.go si.typeName
 match.go id.Name
 match.go x.Sel.Name

@@ -172,6 +172,10 @@ same page in the terminal.
 | [E0310](./E0310) | Island component not found |
 | [E0311](./E0311) | Island component is ambiguous |
 | [E0312](./E0312) | Two islands share a name |
+| [E0313](./E0313) | A ui.Live{…} setting that is not Key |
+| [E0314](./E0314) | A Key that is not string literals and fields |
+| [E0315](./E0315) | Settings on an embed other than ui.Live |
+| [E0316](./E0316) | A broadcast key declared twice |
 | [E0320](./E0320) | Bad @ui.Island arguments |
 | [E0321](./E0321) | Bad ui.Layout |
 | [E0322](./E0322) | Bad bind: tag |
@@ -234,6 +238,7 @@ same page in the terminal.
 | [W0312](./W0312) | A form field's control leaves out a constraint attribute |
 | [W0313](./W0313) | A depends tag names a field the form lacks |
 | [W0314](./W0314) | A form field set by a single attribute |
+| [W0315](./W0315) | A Key naming a field the URL sets |
 | [W0320](./W0320) | A form component named by its former name in ui |
 | [W0351](./W0351) | A Suspense wait list names a binding it never shows |
 | [W0352](./W0352) | A Suspense on a live page waits for nothing |

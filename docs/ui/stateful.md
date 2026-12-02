@@ -664,6 +664,48 @@ is assignable to, and those over one taking `any`. The compiler gives the overlo
 
 Message update methods are dispatched by message type, not exposed as browser events.
 
+### Sharing One Render Among Sessions {#broadcast-key}
+
+When a message reaches many sessions showing the same thing, the component
+can say so on its embed, and the batch renders once for all of them:
+
+```html
+<script lang="go">
+package components
+
+import "github.com/vuka-lang/ui/v2"
+
+type Feed struct {
+    ui.Live{Key: Room}
+    Room string
+    items []string
+}
+</script>
+
+<ul>
+  for _, it := range items {
+    <li>{it}</li>
+  }
+</ul>
+```
+
+The key adds to what the session already groups by — the component's type,
+its place on the page and the URL:
+
+| Embed | Renders shared by |
+|---|---|
+| `ui.Live` | none: each session renders its own |
+| `ui.Live{Key: ""}` | every session on the same URL |
+| `ui.Live{Key: Room}` | the sessions on the same URL whose `Room` is the same |
+
+`Key` joins string literals and the struct's own exported string and integer
+fields with `+` (`Room + ":" + Lang`); the compiler writes the
+`BroadcastKey() string` method from it. A key it can't write — computed, or
+read through another value — is that method written by hand, in place of the
+braces. A key that promises the same render for sessions rendering
+differently falls back to private renders, and `live.Verify` fails the test
+naming the component.
+
 ## Change Tracking {#change-tracking}
 
 A `.vuka.html` file's struct tracks its server state: each unexported field
