@@ -39,6 +39,7 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
+vuka ir [-compact] file.vuka.html
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
 vuka fmt [-l] [-w] [-d] [-check] [-rewrite] [-imports] [paths…]
@@ -683,6 +684,18 @@ card.vuka.html: for @ui.Client, Card has 2 things to change:
       → register a helper (ui.RegisterHelper), move it behind a prop or a Push
   cards/helpers.go:12:2  E0375  Stars's body doesn't derive a JavaScript twin: a for loop: a derived twin has no loops
       → give it a twin by hand: ui.RegisterHelper(Stars, `(n) => …`)
+```
+
+`vuka ir file.vuka.html` prints the template IR a host build compiles the
+template to: the JSON an engine renders against the state a host in another
+language returns, statics interleaved with dynamics (`-compact` puts it on
+one line). The template is markup alone, reading its state by bare paths;
+what template IR v0 can't hold is [E0317](/errors/E0317) or
+[E0318](/errors/E0318), at its place.
+
+```text
+$ vuka ir -compact counter.vuka.html
+{"s":["<p>","</p><button",">+1</button>"],"d":[{"t":"v","p":["count"],"esc":"text"},{"t":"send","event":"Add","on":"click","args":[{"lit":1}]}]}
 ```
 
 ### Diagnostic Codes

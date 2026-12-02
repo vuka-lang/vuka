@@ -1,0 +1,2 @@
+E0318 err_call.vuka.html:1:5: {len(items)} can't be compiled for a host build: a hole is a state path (user.name) or a literal in template IR v0, and this is a call; compute the value in the host and keep it in the state: the template reads it by its path
+E0318 err_call.vuka.html:1:18: {strings.ToUpper(name)} can't be compiled for a host build: a hole is a state path (user.name) or a literal in template IR v0, and this is a call; compute the value in the host and keep it in the state: the template reads it by its path

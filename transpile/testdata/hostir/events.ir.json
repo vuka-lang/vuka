@@ -1,0 +1,102 @@
+{
+  "s": [
+    "<div><button",
+    ">+1</button><button",
+    ">literals</button><button",
+    ">paths</button><button",
+    ">bare</button><button onclick=\"history.back()\">inline</button><input name=\"q\"",
+    "",
+    "><form",
+    "><input name=\"title\"></form><form",
+    "><input name=\"q\"></form></div>"
+  ],
+  "d": [
+    {
+      "t": "send",
+      "event": "Add",
+      "on": "click",
+      "args": [
+        {
+          "lit": 1
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Add",
+      "on": "click",
+      "args": [
+        {
+          "lit": -2.5
+        },
+        {
+          "lit": "two"
+        },
+        {
+          "lit": true
+        },
+        {
+          "lit": null
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Move",
+      "on": "click",
+      "args": [
+        {
+          "p": [
+            "card",
+            "id"
+          ]
+        },
+        {
+          "p": [
+            "room",
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Reset",
+      "on": "click",
+      "args": []
+    },
+    {
+      "t": "send",
+      "event": "Search",
+      "on": "input",
+      "args": [
+        {
+          "p": [
+            "query"
+          ]
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Key",
+      "on": "keydown",
+      "args": []
+    },
+    {
+      "t": "submit",
+      "event": "Save",
+      "on": "submit"
+    },
+    {
+      "t": "send",
+      "event": "Search",
+      "on": "submit",
+      "args": [
+        {
+          "lit": "all"
+        }
+      ]
+    }
+  ]
+}

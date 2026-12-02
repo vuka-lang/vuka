@@ -1,0 +1,3 @@
+E0317 err_many.vuka.html:2:3: a component tag, <Card>, can't be compiled for a host build: it is outside template IR v0; write its markup in the template
+E0318 err_many.vuka.html:3:7: {len(x)} can't be compiled for a host build: a hole is a state path (user.name) or a literal in template IR v0, and this is a call; compute the value in the host and keep it in the state: the template reads it by its path
+E0317 err_many.vuka.html:4:15: a JS command chain or a call of a.b can't be compiled for a host build: it is outside template IR v0; send an event by its name: onClick={Save()}

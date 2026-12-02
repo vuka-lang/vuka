@@ -1,0 +1,149 @@
+{
+  "s": [
+    "<div>",
+    "",
+    "<ol>",
+    "</ol></div>"
+  ],
+  "d": [
+    {
+      "t": "for",
+      "over": [
+        "rooms"
+      ],
+      "as": "room",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<section><h2>",
+          "</h2>",
+          "",
+          "</section>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "room",
+              "title"
+            ],
+            "esc": "text"
+          },
+          {
+            "t": "for",
+            "over": [
+              "room",
+              "cards"
+            ],
+            "as": "card",
+            "key": [
+              "meta",
+              "id"
+            ],
+            "tree": {
+              "s": [
+                "<article>",
+                " in ",
+                "</article>"
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "card",
+                    "title"
+                  ],
+                  "esc": "text"
+                },
+                {
+                  "t": "v",
+                  "p": [
+                    "room",
+                    "title"
+                  ],
+                  "esc": "text"
+                }
+              ]
+            }
+          },
+          {
+            "t": "for",
+            "over": [
+              "room",
+              "children"
+            ],
+            "as": "room",
+            "key": null,
+            "tree": {
+              "s": [
+                "<p>",
+                "</p>"
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "room",
+                    "title"
+                  ],
+                  "esc": "text"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "t": "for",
+      "over": [
+        "tags"
+      ],
+      "as": "tag",
+      "key": null,
+      "tree": {
+        "s": [
+          "<span>",
+          "</span>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "tag"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    },
+    {
+      "t": "for",
+      "over": [
+        "counters"
+      ],
+      "as": "n",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<li>",
+          "</li>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "n",
+              "label"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    }
+  ]
+}

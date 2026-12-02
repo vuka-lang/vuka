@@ -1,0 +1,1 @@
+E0317 err_stmts.vuka.html:1:9: statements in onClick={…} can't be compiled for a host build: it is outside template IR v0; send an event and change the state in its handler: onClick={Toggle()}

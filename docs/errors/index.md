@@ -176,6 +176,8 @@ same page in the terminal.
 | [E0314](./E0314) | A Key that is not string literals and fields |
 | [E0315](./E0315) | Settings on an embed other than ui.Live |
 | [E0316](./E0316) | A broadcast key declared twice |
+| [E0317](./E0317) | A template construct a host build cannot compile |
+| [E0318](./E0318) | A template expression a host build cannot compile |
 | [E0320](./E0320) | Bad @ui.Island arguments |
 | [E0321](./E0321) | Bad ui.Layout |
 | [E0322](./E0322) | Bad bind: tag |

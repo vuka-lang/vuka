@@ -1,0 +1,9 @@
+<section class="feed">
+  <h1>{room.title}</h1>
+  for _, post := range posts {
+    <article key={post.id} class="card">
+      <p>{post.body}</p>
+      <button onClick={Like(post.id, 1)}>Like</button>
+    </article>
+  }
+</section>

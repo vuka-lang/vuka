@@ -1,0 +1,1 @@
+E0318 err_boolhole.vuka.html:1:5: {true} can't be compiled for a host build: a bool where text goes; template IR v0 writes a string or a number there

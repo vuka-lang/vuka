@@ -1,0 +1,16 @@
+<div>
+  if ready {
+    <p>ready</p>
+  }
+  if user.role == "admin" {
+    <b>admin</b>
+  } else if user.role != role {
+    <i>other</i>
+  } else if (count == 0) {
+    <i>none</i>
+  } else {
+    <span>{user.role}</span>
+  }
+  <p vuka:if={open}>open</p>
+  <p>{if flag { <b>inline</b> }}</p>
+</div>

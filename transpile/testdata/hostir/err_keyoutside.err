@@ -1,0 +1,2 @@
+E0317 err_keyoutside.vuka.html:2:6: a key outside a loop's item can't be compiled for a host build: it is outside template IR v0; key goes on the element a for's body renders for each item: for _, it := range items { <li key={it.id}>…</li> }
+E0318 err_keyoutside.vuka.html:4:14: key={other.id} can't be compiled for a host build: a loop item's key is a path in the item it, and this is a path outside the item, other.id; key={it.id}

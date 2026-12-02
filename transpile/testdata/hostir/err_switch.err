@@ -1,0 +1,1 @@
+E0317 err_switch.vuka.html:2:3: a switch can't be compiled for a host build: it is outside template IR v0; write it as if and else: if kind == "a" { … } else { … }

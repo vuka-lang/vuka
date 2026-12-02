@@ -1,0 +1,40 @@
+{
+  "s": [
+    "<div><h1>Hello, ",
+    "!</h1><p>",
+    " new messages &amp; a literal 42</p><p>{braces}} stay text</p><pre>  kept\n    as written</pre><title>",
+    "</title><textarea>",
+    "</textarea></div>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "user",
+        "name"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "count"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "title"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "draft"
+      ],
+      "esc": "text"
+    }
+  ]
+}

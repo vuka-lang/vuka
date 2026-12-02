@@ -1,0 +1,1 @@
+E0317 err_omit.vuka.html:1:4: an attribute left out when zero, href?={…}, can't be compiled for a host build: it is outside template IR v0
