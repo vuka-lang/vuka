@@ -199,6 +199,7 @@ type jsxParser struct {
 	attrBrace bool       // reading an attribute's {…}
 	goFunc    string     // in a component's attribute whose func literal is Go by its prop's type: why (markupfn.go)
 	unlowered bool       // reading markup before its directives are lowered: a vuka: attribute is an attribute (directives.go)
+	comments  bool       // a <!-- comment --> between tags is nothing: a host build's markup (ir.go)
 }
 
 func (p *jsxParser) fail(off int, format string, args ...any) {
@@ -641,6 +642,12 @@ func (p *jsxParser) children(i int, el *jsxElem, open int, inMatch bool) ([]jsxN
 				p.fail(i, "unexpected closing tag in a block; close the block's } first")
 			}
 			return kids, i
+		case c == '<' && p.comments && strings.HasPrefix(string(p.src[i:min(i+4, len(p.src))]), "<!--"):
+			end := strings.Index(string(p.src[i+4:]), "-->")
+			if end < 0 {
+				p.fail(i, "unclosed <!-- comment: end it with -->")
+			}
+			i += 4 + end + 3
 		case c == '<':
 			if !jsxTagAt(p.src, i) {
 				p.fail(i, "expected a tag name after <")

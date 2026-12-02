@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
 
+- Python pages: the markup names the class's members. In a `{…}` hole or an `on…={…}` value, `{count}` or `add` in `onClick={add(1)}` goes to the field or method in the `<script lang="python">` block, hovers with the Python extension's answer at its declaration (its declaration line when there is none), and shows a method's signature, with the active argument, inside its call. Completion there offers the class's fields and public methods (fields first in a hole, methods first in an event value), not the lifecycle methods (`mount`, `key`, `subscribe`, `update`, `info`, `unmount`) or names starting with `_`. Text, tag and attribute names, quoted values, comments and statement lines are untouched, as are pages without a host block. The members are read from the block again after each edit.
+
+## 0.13.0
+
+- Python pages: a `.vuka.html` whose first element is `<script lang="python">` highlights the block with VS Code's Python grammar (comments, brackets and indentation are Python's there) and the markup after it as usual. Completion, hover, signature help, go to definition and diagnostics inside the block come from the Python extension (Pylance or Pyright) with the workspace's interpreter: the extension keeps the block's code, on the page's lines and dedented as the SDK compiles it, in a git-ignored file under `.vuka/python/`, passes requests there and maps the answers, edits (an added import lands in the block) and diagnostics back onto the page. Positions outside the block are served as before; inside it the Vuka server, Emmet and tag closing stay out.
 - Emmet abbreviations expand in `.vuka.html` markup only, through the extension's own completion provider (`@vscode/emmet-helper`, as VS Code's Emmet uses): in a text node, after indentation, inside elements and after a tag or `{…}` hole on the line, in both the Go-header and `<script lang="go">` forms. Nothing is offered in the Go header, a hole, a tag's attributes, a comment, a `<script>`/`<style>` body or a statement line, and a component name such as `ui.DataTable` isn't read as a tag and a class. The `emmet.includeLanguages` default is gone: built-in Emmet read the Go header as HTML too. The `emmet.*` settings apply.
 
 ## 0.12.0

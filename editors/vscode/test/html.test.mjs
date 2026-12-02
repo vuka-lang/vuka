@@ -10,9 +10,9 @@ const vuka = read('../syntaxes/vuka.tmLanguage.json');
 const inject = read('../syntaxes/vuka-html-injection.tmLanguage.json');
 const highlighter = await createHighlighter({
   themes: ['github-dark'],
-  langs: ['go', 'typescript', 'css', 'html',
+  langs: ['go', 'typescript', 'css', 'html', 'python',
     { ...vuka, name: 'vuka', embeddedLangs: ['go'] },
-    { ...html, name: 'vuka-html', embeddedLangs: ['go', 'typescript', 'css', 'html'] },
+    { ...html, name: 'vuka-html', embeddedLangs: ['go', 'typescript', 'css', 'html', 'python'] },
     { ...inject, name: 'vuka-html-injection', injectTo: ['source.go'], embeddedLangs: ['vuka-html'] }],
 });
 
@@ -159,6 +159,43 @@ for (const needle of ['<main class', 'Read only', '<style scoped>', '<script lan
 for (const needle of ['package pages', 'type Index', '<-ch']) {
   assert.ok(scopesAt(script, 'vuka-html', needle).includes('meta.embedded.block.go'), needle);
 }
+
+// A host-language page: the <script lang="python"> block is Python's own
+// grammar, never markup or Go; the markup after it is vuka's.
+const py = readFileSync(new URL('./fixtures-html/python.vuka.html', import.meta.url), 'utf8');
+for (const [needle, scope] of [
+  ['script lang="python"', 'entity.name.tag.html'],
+  ['import vuka', 'keyword.control.import.python'],
+  ['class Counter', 'storage.type.class.python'],
+  ['Counter(', 'entity.name.type.class.python'],
+  ['def add', 'storage.type.function.python'],
+  ['int = 0', 'support.type.python'],
+  ['<b>not markup', 'string.quoted.docstring'],
+  ['{count} is no hole', 'string.quoted.docstring'],
+  ['< 0', 'keyword.operator'],
+  ['> 10', 'keyword.operator'],
+  ['-> None', 'punctuation.separator.annotation.result.python'],
+  ['# <main> in a comment', 'comment.line.number-sign.python'],
+  ['</script>', 'punctuation.definition.tag.begin.html'],
+  ['<main class', 'punctuation.definition.tag'],
+  ['count}</p>', 'source.go'],
+  ['add(1)', 'source.go'],
+]) expect(py, 'vuka-html', needle, scope);
+for (const needle of ['import vuka', 'def add', '< 0', '<b>not markup', '# <main>']) {
+  const scopes = scopesAt(py, 'vuka-html', needle);
+  if (!scopes.includes('source.python') || !scopes.includes('meta.embedded.block.python') || scopes.some((s) => s.startsWith('meta.tag') || s.startsWith('source.go'))) {
+    failures++;
+    console.error(`FAIL ${needle}: ${scopes.join(' ')}, want Python only`);
+  }
+}
+for (const needle of ['<main class', 'count}</p>', 'reset</button>']) {
+  if (scopesAt(py, 'vuka-html', needle).some((s) => s.includes('python'))) {
+    failures++;
+    console.error(`FAIL ${needle}: markup after the header is still Python`);
+  }
+}
+// The Go page's script form is untouched by the host rule.
+assert.ok(!scopesAt(script, 'vuka-html', 'package pages').includes('source.python'));
 
 // Every token has a reviewable expected scope, as in the .vuka fixtures.
 // Snapshot creation is explicit: a missing snapshot is a test failure.

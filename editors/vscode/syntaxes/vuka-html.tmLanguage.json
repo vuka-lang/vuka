@@ -6,6 +6,7 @@
   "patterns": [
     { "include": "#go-header" },
     { "include": "#go-script" },
+    { "include": "#host-script" },
     { "include": "#markup" }
   ],
   "repository": {
@@ -254,6 +255,28 @@
       "name": "meta.embedded.block.go",
       "contentName": "source.go",
       "patterns": [{ "include": "#package" }, { "include": "#imports" }, { "include": "#go-code" }]
+    },
+    "host-script": {
+      "comment": "A host-language page's component: its <script lang=\"python\">, the file's first element (docs/design/host-engine.md). The block is the host language's own grammar; another host language is one more entry like #host-python, with its grammar's scope.",
+      "patterns": [{ "include": "#host-python" }]
+    },
+    "host-python": {
+      "begin": "(<)(script)\\b(?=[^>]*\\blang\\s*=\\s*[\"']?(?i:python)\\b)([^>]*)(>)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.html" },
+        "3": { "patterns": [{ "include": "text.html.basic#attribute" }] },
+        "4": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "end": "(</)(script)\\s*(>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.html" },
+        "3": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "name": "meta.embedded.block.python",
+      "contentName": "source.python",
+      "patterns": [{ "include": "source.python" }]
     },
     "go-header": {
       "comment": "The header form's Go: up to the markup's first line, a tag's, or a markup func's binding, row := func(…) {, which no Go declaration is.",

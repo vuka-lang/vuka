@@ -1,0 +1,1 @@
+E0317 err_goscript.vuka.html:2:1: a Go header (a package clause, a struct) can't be compiled for a host build: a host template is markup alone, its state declared in the host's language (template IR v0); delete the header and read the state by bare paths: {count}, {user.name}

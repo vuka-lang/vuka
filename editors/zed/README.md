@@ -30,10 +30,11 @@ search for Vuka, **Install**.
 | | VS Code | Zed |
 |---|---|---|
 | `.vuka` highlighting | TextMate grammar | tree-sitter grammar: `?`, `match`/`case` with guards, `enum`, `decorator`, `@attributes` (and `@T{…}`, field and parameter attributes), statics, markup with its holes, `{if}`/`{for}`/`{match}` blocks and `<script>`/`<style>` |
-| `.vuka.html` highlighting | TextMate grammar | tree-sitter grammar: the Go header or `<script lang="go">`, markup, holes in text, attributes and strings, statement lines, `<script lang="ts">` as TypeScript, `<style>` as CSS |
+| `.vuka.html` highlighting | TextMate grammar | tree-sitter grammar: the Go header or `<script lang="go">`, markup, holes in text, attributes and strings, statement lines, `<script lang="ts">` as TypeScript, `<script lang="python">` as Python, `<style>` as CSS |
 | Shape names coloured by the server (props, state, events, components) | semantic tokens | semantic tokens, with `"semantic_tokens": "combined"` (see [Settings](#settings)) |
 | Completion, hover, signature help, definition, references, rename, symbols, diagnostics, inlay hints, quick fixes | `vuka lsp` | `vuka lsp` |
 | TypeScript in `<script lang="ts">` | bundled server | installed by the extension with Zed's Node, unless one is on `PATH` |
+| Python in a page's `<script lang="python">` | highlighting; completion, hover, definition, signature help and diagnostics from the Python extension | highlighting (Zed doesn't pass an embedded block to another language's server) |
 | Format on save | `vuka fmt`, through the server | `vuka fmt`, through the server (Zed's default formatter) |
 | Organize imports on save | on by default | one setting (see [Settings](#settings)) |
 | Closing tags as you type | `>` and `</` | `>` adds the closing tag |

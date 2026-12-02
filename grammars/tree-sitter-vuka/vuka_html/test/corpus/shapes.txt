@@ -186,3 +186,106 @@ p { color: red }
       (attribute_name))
     (raw_text)
     (tag_name)))
+
+==================
+A shape whose live embed has a broadcast key
+==================
+
+package pages
+
+type Feed struct {
+	ui.Live{Key: Topic}
+	Topic string
+}
+<ul>{Topic}</ul>
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (qualified_type
+              (package_identifier)
+              (type_identifier))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (identifier))
+                (literal_element
+                  (identifier)))))
+          (field_declaration
+            (field_identifier)
+            (type_identifier))))))
+  (element
+    (start_tag
+      (tag_name))
+    (hole
+      (identifier))
+    (end_tag
+      (tag_name))))
+
+==================
+A host-language page
+==================
+
+<script lang="python">
+import vuka
+
+
+@vuka.live(key="")
+class Counter(vuka.Live):
+    count: int = 0
+
+    def add(self, n: int) -> None:
+        if n < 0 or n > 10:
+            return
+        self.count += n
+</script>
+
+<main>
+  <p>{count}</p>
+  <button onClick={add(1)}>+1</button>
+</main>
+
+---
+
+(source_file
+  (raw_element
+    (tag_name)
+    (html_attribute
+      (attribute_name)
+      (quoted_value
+        (value_text)))
+    (raw_text)
+    (tag_name))
+  (element
+    (start_tag
+      (tag_name))
+    (element
+      (start_tag
+        (tag_name))
+      (hole
+        (identifier))
+      (end_tag
+        (tag_name)))
+    (element
+      (start_tag
+        (tag_name)
+        (html_attribute
+          (attribute_name)
+          (hole
+            (call_expression
+              (identifier)
+              (argument_list
+                (int_literal))))))
+      (text)
+      (end_tag
+        (tag_name)))
+    (end_tag
+      (tag_name))))
