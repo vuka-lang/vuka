@@ -99,6 +99,9 @@ func TestIRCmdContext(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "count: count is no field of the page's state and no template variable") {
 		t.Errorf("an unknown name: %v", err)
 	}
+	if err := irCmd([]string{"-context", ctx, "-state", "", page}, &out); err == nil || !strings.Contains(err.Error(), "count: count is no field") {
+		t.Errorf("-state \"\", a page with no fields: %v", err)
+	}
 	os.WriteFile(page, []byte("<h1>{site.titel}</h1>\n"), 0o644)
 	if err := irCmd([]string{"-context", ctx, page}, &out); err == nil || !strings.Contains(err.Error(), "site.titel: the template variable site has no field titel") {
 		t.Errorf("a member: %v", err)

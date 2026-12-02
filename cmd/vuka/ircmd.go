@@ -26,12 +26,14 @@ func irCmd(args []string, stdout io.Writer) error {
 	compDir := fs.String("components", "", "the build's components `dir` (default: the nearest components directory up from the file)")
 	layout := fs.Bool("layout", false, "compile a layout: {children} is where the page it wraps renders")
 	ctxFlag := fs.String("context", "", "the app's template variables, as the manifest's \"context\" (JSON, or @file): reads of them, and of the built-ins, are checked")
-	stateFlag := fs.String("state", "", "the page's state fields, comma-separated: with -context, a name that is neither is an error")
+	stateFlag := fs.String("state", "", "the page's state fields, comma-separated (\"\" for none): with -context, a name that is neither is an error")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [-context json|@file [-state a,b]] [file.vuka.html]")
-	hctx, err := irContext(*ctxFlag, *stateFlag, fs.Arg(0))
+	stateSet := false
+	fs.Visit(func(f *flag.Flag) { stateSet = stateSet || f.Name == "state" })
+	hctx, err := irContext(*ctxFlag, *stateFlag, stateSet, fs.Arg(0))
 	if err != nil {
 		return err
 	}
@@ -181,10 +183,11 @@ func readTemplates(dir string) ([]transpile.HostTemplate, error) {
 }
 
 // irContext is the template variables -context gives (JSON, or @file of
-// it), with the page file's fields -state gives; nil without -context.
-func irContext(ctxFlag, stateFlag, file string) (*transpile.HostContext, error) {
+// it), with the page file's fields -state gives (stateSet: given, perhaps
+// empty — a page with no fields); nil without -context.
+func irContext(ctxFlag, stateFlag string, stateSet bool, file string) (*transpile.HostContext, error) {
 	if ctxFlag == "" {
-		if stateFlag != "" {
+		if stateSet {
 			return nil, errors.New("vuka ir: -state goes with -context")
 		}
 		return nil, nil
@@ -206,7 +209,7 @@ func irContext(ctxFlag, stateFlag, file string) (*transpile.HostContext, error) 
 	if err := hostir.CheckContext(hc.Vars); err != nil {
 		return nil, fmt.Errorf("vuka ir: -context: %v", err)
 	}
-	if stateFlag != "" && file != "" {
+	if stateSet && file != "" {
 		var fields []string
 		for _, f := range strings.Split(stateFlag, ",") {
 			if f = strings.TrimSpace(f); f != "" {
