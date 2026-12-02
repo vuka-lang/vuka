@@ -1,0 +1,6 @@
+E0388 pages/index.vuka.html:2:14: <ui.Island> holds text: it holds <ui.Template fallback> and one island's tag; <ui.Island><ui.Template fallback>…</ui.Template><Chart client:load/></ui.Island>
+E0388 pages/index.vuka.html:3:35: <ui.Island> holds a second tag, <Counter>: it holds one island's; <ui.Island><ui.Template fallback>…</ui.Template><Chart client:load/></ui.Island>
+E0388 pages/index.vuka.html:4:27: <ui.Template loading>: an island's template is its fallback, <ui.Template fallback>; what shows until the island mounts goes in <ui.Template fallback>; its own content between its tag's
+E0388 pages/index.vuka.html:5:14: <ui.Island> takes no attributes: its island's tag does; <ui.Island><ui.Template fallback>…</ui.Template><Chart client:load/></ui.Island>
+E0388 pages/index.vuka.html:6:3: <ui.Island> places no island; <ui.Island><ui.Template fallback>…</ui.Template><Chart client:load/></ui.Island>
+E0388 pages/index.vuka.html:7:3: <ui.Template> outside an <ui.Island>: a template labels an island's fallback inside its wrapper; <ui.Island><ui.Template fallback>…</ui.Template><Chart client:load/></ui.Island>

@@ -1,0 +1,7 @@
+<div>
+  <input ref="user"/>
+  <button onClick={ui.JS.SetAttr(ui.Ref("user"), "readonly", "")}>lock</button>
+  <button onClick={ui.JS.RemoveAttr(ui.Ref("user"), "readonly")}>unlock</button>
+  <button onClick={ui.JS.ToggleAttr(ui.This, "aria-pressed", "true", "false")}>press</button>
+  <button onClick={ui.JS.SetAttr(ui.This, "href", "javascript:alert(1)")}>sanitized by the engine</button>
+</div>
