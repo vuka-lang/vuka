@@ -242,6 +242,74 @@ Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
 peer closes. `--dev` enables the engine's development behaviours (errors in
 responses, verbose logs).
 
+## Endpoints
+
+A host app serves plain request/response routes beside its live pages —
+a JSON API, a file export, a webhook — under the `endpoints` capability
+in `ready`'s `caps`. Nothing renders and nothing is kept between calls.
+
+The manifest declares them: `"endpoints": [{"method", "path", "params"}]`.
+`method` is GET, POST, PUT, PATCH or DELETE (a GET answers HEAD too, its
+body dropped); `path` has a route's segments; `params` gives path
+parameters a kind (`string`, `int`, `float`, `bool`; `string` when not
+listed), converted as a page's URL bindings are.
+
+Engine → host, one call per hit:
+
+| method | params | result |
+|---|---|---|
+| `request` | `{"endpoint", "method", "url", "params", "query", "headers", "body"}` | `{"status", "headers", "body"}` |
+
+`endpoint` and `method` are the declared path and method; `url` the path
+and query as sent; `params` the converted path parameters; `query` each
+query parameter's values (`{"q": ["a", "b"]}`); `headers` the allowlisted
+request headers by lower-case name, several values joined by `", "`. A
+body, request's or response's, is `{"kind": "json", "data": <value>}`,
+`{"kind": "text", "data": "<string>"}` or `{"kind": "base64", "data":
+"<standard base64>"}`, absent when there is none.
+
+Clarifications resolved with the first implementation (engines and SDKs
+must match):
+- Request headers: Accept, Accept-Language, Content-Type, If-Match,
+  If-Modified-Since, If-None-Match, If-Unmodified-Since, Referer,
+  User-Agent, X-Requested-With — nothing else. Cookie, Authorization and
+  proxy headers stay with the engine (identity is a later capability).
+- Request body kind: `json` for application/json and `*/*+json` (a body
+  that isn't JSON is a 400, no call); `text` for text/*,
+  application/x-www-form-urlencoded, application/xml and
+  application/javascript when the bytes are UTF-8; else `base64`.
+- Response: `status` 200–599 (absent: 200); `headers` only
+  Cache-Control, Content-Disposition, Content-Language, Content-Type,
+  ETag, Expires, Last-Modified, Location (with 201 or 3xx), Retry-After
+  and Vary; no body with 204 or 304. Content-Type defaults by the body's
+  kind: application/json, text/plain; charset=utf-8,
+  application/octet-stream. A response breaking these is refused: a 500,
+  logged.
+- Bodies are capped at 1 MiB (decoded bytes) each way: a larger request
+  is a 413 without a call (a Content-Length over the cap is refused
+  before reading); a larger response is refused. No streaming in this
+  version.
+- A path parameter that doesn't convert is a 404 without a call. An
+  `err` reply maps by code: `bad_request` 400, `unauthenticated` 401,
+  `forbidden` 403, `not_found` 404, `conflict` 409, `invalid` 422 (the
+  message is the response's), `unknown_method` 501; any other code is a
+  500 whose message shows only in development — as event errors.
+- A host that didn't declare `endpoints` still has its endpoints routed;
+  the engine answers them 501 and never calls it.
+- A GET endpoint may not take a page route's paths, nor two endpoints of
+  one method each other's (paths compared with parameter names ignored):
+  manifest errors.
+- Endpoints are app routes: the engine's cross-origin protection refuses
+  a browser's cross-site POST, PUT, PATCH or DELETE; requests that carry
+  no Origin (scripts, servers) pass.
+- Python: `@vuka.get(path)` (`post`, `put`, `patch`, `delete`) on module
+  functions, collected at load. Arguments bind by parameter: a path
+  parameter by name (its annotation its kind), `vuka.Request` the
+  request, `body` (or a dataclass annotation) the body, anything else a
+  query parameter; a value that doesn't convert is `invalid`. The return
+  value is the response: `vuka.Response(status, body, headers)`, `None`
+  (204), `bytes`, `str` or a JSON value.
+
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
 The ui module gains **host components**: a component implementation whose
