@@ -1,0 +1,11 @@
+<section>
+  <ul class="log" id="log">
+    for _, m := range messages.Rows() {
+      <li key={m.id} class="msg">
+        <span>{m.text}</span>
+        <button onClick={Remove(m.id)}>x</button>
+      </li>
+    }
+  </ul>
+  <p>{count} messages</p>
+</section>

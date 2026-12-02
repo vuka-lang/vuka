@@ -308,9 +308,11 @@ type irWriter struct {
 	slots  int  // the slots written
 	arms   int  // the if arms being written
 
-	signals map[string]bool // the page's signals, by name (irjs.go)
-	refs    map[string]bool // the ref attributes its elements have
-	refUses []refUse        // the refs its chains name
+	streams map[string]bool          // the streams whose containers are written (irstream.go)
+	rowKeys map[*jsxAttr]hostir.Path // a stream row's key attribute: its data-vk-row's path
+	signals map[string]bool          // the page's signals, by name (irjs.go)
+	refs    map[string]bool          // the ref attributes its elements have
+	refUses []refUse                 // the refs its chains name
 }
 
 // slotName is what a layout's markup writes where the page it wraps
@@ -453,6 +455,14 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 			return
 		}
 	}
+	if el.tag == "input" && w.uploadAttr(el) != nil {
+		w.upload(b, el)
+		return
+	}
+	if loop, name := w.streamContainer(el); loop != nil && !isVoid(el.tag) {
+		w.streamElement(b, el, loop, name)
+		return
+	}
 	if el.tag == "html" {
 		b.static("<!DOCTYPE html>")
 	}
@@ -518,6 +528,12 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 		name := htmlName(a.name)
 		switch {
 		case a.name == "is:inline":
+			continue
+		case w.rowKeys[a] != nil:
+			// a stream row's key: what the browser matches the row by
+			b.static(` data-vk-row="`)
+			b.dyn(&hostir.Value{P: w.rowKeys[a], Esc: hostir.Attr})
+			b.static(`"`)
 			continue
 		case w.keys[a]:
 			continue
@@ -872,6 +888,11 @@ func (w *irWriter) exprText(base span, x ast.Expr) string {
 // operand is the expression at s as a path or a literal, or reports it.
 func (w *irWriter) operand(s span, where string) (hostir.Operand, bool) {
 	text := w.text(s)
+	if m := streamRead.FindStringSubmatch(strings.TrimSpace(text)); m != nil {
+		w.errs.add("E0354", w.f.at(s.start), "%s.Rows() is read outside its container's loop: it is what is queued, not what the browser shows", m[1]).
+			Help = "keep counts in fields beside the stream, changed where the records change; Rows() is only a container's loop"
+		return hostir.Operand{}, false
+	}
 	x, err := parser.ParseExpr(text)
 	if err != nil {
 		w.unfit(s.start, "E0318", "{%s} can't be compiled for a host build: %s is a state path (user.name) or a literal in template IR v0", strings.TrimSpace(text), where)
@@ -1105,6 +1126,11 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 // the key of the element it renders for each.
 func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 	head := n.heads[0]
+	if name, ok := w.streamHead(n); ok {
+		w.errs.add("E0353", w.f.at(head.start), "the loop over %s.Rows() isn't the only content of an element", name).
+			Help = "the browser owns a stream's container's children: make the loop all its element holds, <ul>for _, m := range " + name + ".Rows() { … }</ul>"
+		return
+	}
 	text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(w.text(head)), "{"))
 	bad := func(why string) {
 		w.unfit(head.start, "E0318", "%s can't be compiled for a host build: a loop is for _, it := range items, %s", text, why).
@@ -1198,6 +1224,9 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 	}
 	return append(hostir.Path{}, p[1:]...)
 }
+
+// streamRead is a read of a stream's Rows(), outside its container's loop.
+var streamRead = regexp.MustCompile(`\b([A-Za-z_]\w*)\.Rows\(\)`)
 
 // sortErrors orders errors by their file and their place in it.
 func sortErrors(l ErrorList) {
