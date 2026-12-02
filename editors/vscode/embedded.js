@@ -11,6 +11,7 @@ const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
 const host = require('./host');
+const members = require('./members');
 
 // shadows are the open pages' shadow files, by page URI.
 const shadows = new Map();
@@ -57,6 +58,7 @@ function remove(key) {
   clearTimeout(s.timer);
   fs.rmSync(s.file, { force: true });
   collection.delete(vscode.Uri.parse(key));
+  indexes.delete(key);
 }
 
 // settled waits, a while at most, for the editor's copy of a shadow file
@@ -180,6 +182,125 @@ function provideSignatureHelp(document, position, _token, context) {
   );
 }
 
+// Markup on a host page: an identifier in a {…} hole or an on…={…} value
+// that names a public member of the page's class (members.js) goes to its
+// declaration in the block; hover and signature help come from the
+// language's tooling at that declaration in the shadow; completion there
+// offers the class's public fields and methods, and nothing else.
+
+// indexes are the open host pages' member indexes, by page URI, kept for
+// the version they were read from: an edit reads the block again when
+// the next request asks.
+const indexes = new Map();
+
+function memberIndex(document, r) {
+  const key = document.uri.toString();
+  const cached = indexes.get(key);
+  if (cached && cached.version === document.version) return cached.index;
+  const index = members.memberIndex(r.block, r.sh);
+  indexes.set(key, { version: document.version, index });
+  return index;
+}
+
+// markupMember is the public member the markup identifier at position
+// names, with the page's reading and the identifier's range; null
+// anywhere else.
+function markupMember(document, position) {
+  const r = reading(document);
+  const word = r && members.markupWord(r.text, document.offsetAt(position));
+  if (!word || !word.name) return null;
+  const index = memberIndex(document, r);
+  const member = index && index.members.find((m) => m.name === word.name && members.isPublic(m));
+  return member ? { r, member, word, range: new vscode.Range(document.positionAt(word.start), document.positionAt(word.end)) } : null;
+}
+
+// inMarkupSpot reports whether position is in a hole or an event value of
+// a host page's markup.
+function inMarkupSpot(document, position) {
+  const r = reading(document);
+  return Boolean(r && members.markupSpot(r.text, document.offsetAt(position)));
+}
+
+// markupCallee is the public method whose call's arguments position is in.
+function markupCallee(document, position) {
+  const r = reading(document);
+  const call = r && members.calleeAt(r.text, document.offsetAt(position));
+  if (!call) return null;
+  const index = memberIndex(document, r);
+  const member = index && index.members.find((m) => m.name === call.name && m.kind === 'method' && members.isPublic(m));
+  return member ? { r, member, call } : null;
+}
+
+function memberRange(m) {
+  return new vscode.Range(m.page.line, m.page.character, m.page.line, m.page.character + m.name.length);
+}
+
+function declaration(m) {
+  return m.kind === 'method' ? `def ${m.name}${m.detail}` : `${m.name}: ${m.detail}`;
+}
+
+// memberHover is the language's hover at a member's declaration in the
+// shadow, else its declaration line.
+async function memberHover(document, m) {
+  const synced = await sync(document);
+  const hovers = synced && await vscode.commands.executeCommand('vscode.executeHoverProvider', synced.doc.uri, new vscode.Position(m.line, m.character));
+  if (hovers && hovers.length) return hovers.flatMap((h) => h.contents);
+  return [new vscode.MarkdownString().appendCodeblock(declaration(m), 'python')];
+}
+
+function provideMarkupDefinition(document, position) {
+  const found = markupMember(document, position);
+  if (!found) return undefined;
+  const target = memberRange(found.member);
+  return [{
+    originSelectionRange: found.range,
+    targetUri: document.uri,
+    targetRange: document.lineAt(target.start.line).range,
+    targetSelectionRange: target,
+  }];
+}
+
+async function provideMarkupHover(document, position) {
+  const found = markupMember(document, position);
+  if (!found) return undefined;
+  return new vscode.Hover(await memberHover(document, found.member), found.range);
+}
+
+async function provideMarkupSignatureHelp(document, position) {
+  const found = markupCallee(document, position);
+  if (!found) return undefined;
+  const m = found.member;
+  const info = new vscode.SignatureInformation(`${m.name}${m.detail}`);
+  let at = m.name.length + 1;
+  for (const p of m.params) {
+    info.parameters.push(new vscode.ParameterInformation([at, at + p.length]));
+    at += p.length + 2;
+  }
+  const docs = await memberHover(document, m);
+  info.documentation = docs.find((d) => d instanceof vscode.MarkdownString) || docs[0];
+  const help = new vscode.SignatureHelp();
+  help.signatures = [info];
+  help.activeSignature = 0;
+  help.activeParameter = Math.min(found.call.active, Math.max(0, m.params.length - 1));
+  return help;
+}
+
+function provideMarkupCompletionItems(document, position) {
+  const r = reading(document);
+  const word = r && members.markupWord(r.text, document.offsetAt(position));
+  if (!word) return undefined;
+  const range = new vscode.Range(document.positionAt(word.start), document.positionAt(word.end));
+  // Fields lead in a hole, methods in an event value.
+  const first = word.kind === 'event' ? 'method' : 'field';
+  return members.offered(memberIndex(document, r)).map((m) => {
+    const item = new vscode.CompletionItem(m.name, m.kind === 'method' ? vscode.CompletionItemKind.Method : vscode.CompletionItemKind.Field);
+    item.detail = declaration(m);
+    item.range = range;
+    item.sortText = (m.kind === first ? '0' : '1') + m.name;
+    return item;
+  });
+}
+
 // pageDiagnostics puts a shadow file's diagnostics on its page, when the
 // shadow is the page as it is now.
 function pageDiagnostics(key, s) {
@@ -234,6 +355,10 @@ function register(context) {
     vscode.languages.registerHoverProvider(selector, { provideHover }),
     vscode.languages.registerDefinitionProvider(selector, { provideDefinition }),
     vscode.languages.registerSignatureHelpProvider(selector, { provideSignatureHelp }, '(', ','),
+    vscode.languages.registerCompletionItemProvider(selector, { provideCompletionItems: provideMarkupCompletionItems }, '{'),
+    vscode.languages.registerHoverProvider(selector, { provideHover: provideMarkupHover }),
+    vscode.languages.registerDefinitionProvider(selector, { provideDefinition: provideMarkupDefinition }),
+    vscode.languages.registerSignatureHelpProvider(selector, { provideSignatureHelp: provideMarkupSignatureHelp }, '(', ','),
     vscode.languages.onDidChangeDiagnostics(showDiagnostics),
     vscode.workspace.onDidOpenTextDocument(schedule),
     vscode.workspace.onDidChangeTextDocument((e) => schedule(e.document)),
@@ -243,4 +368,4 @@ function register(context) {
   vscode.workspace.textDocuments.forEach(schedule);
 }
 
-module.exports = { register, inHost, outsideHost };
+module.exports = { register, inHost, outsideHost, inMarkupSpot, markupMember, markupCallee };

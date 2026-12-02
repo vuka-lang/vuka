@@ -68,16 +68,18 @@ async function start() {
       synchronize: {
         fileEvents: vscode.workspace.createFileSystemWatcher('**/*.{vuka,vuka.html,go,mod}'),
       },
-      // A host page's <script lang="python"> is its language's (embedded.js).
+      // A host page's <script lang="python"> is its language's, and so are
+      // the members its markup names (embedded.js).
       middleware: {
         provideCompletionItem: (document, position, context, token, next) =>
-          typedCloser(document, position) || embedded.inHost(document, position) ? [] : next(document, position, context, token),
+          typedCloser(document, position) || embedded.inHost(document, position) || embedded.inMarkupSpot(document, position)
+            ? [] : next(document, position, context, token),
         provideHover: (document, position, token, next) =>
-          embedded.inHost(document, position) ? null : next(document, position, token),
+          embedded.inHost(document, position) || embedded.markupMember(document, position) ? null : next(document, position, token),
         provideDefinition: (document, position, token, next) =>
-          embedded.inHost(document, position) ? null : next(document, position, token),
+          embedded.inHost(document, position) || embedded.markupMember(document, position) ? null : next(document, position, token),
         provideSignatureHelp: (document, position, context, token, next) =>
-          embedded.inHost(document, position) ? null : next(document, position, context, token),
+          embedded.inHost(document, position) || embedded.markupCallee(document, position) ? null : next(document, position, context, token),
         handleDiagnostics: (uri, diagnostics, next) => next(uri, embedded.outsideHost(uri, diagnostics)),
         provideCodeActions: organizeMiddleware(() =>
           vscode.workspace.getConfiguration('vuka').get('organizeImportsOnSave', true),
