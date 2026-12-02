@@ -156,12 +156,19 @@ binary lives in vuka-lang/web and is what the Python wheel bundles.
 
 ## Python SDK v0 (vuka-lang/python, phase 2)
 
-A page is one `.vuka.html` file — the component above its markup, as in Go;
-only the header dialect is the project's language. The markup grammar below
-the header is identical in every language: same parser, same IR.
+A page is one `.vuka.html` file — the component above its markup, as in Go.
+In a host language the component lives in a `<script lang="…">` block, the
+file's first element, at most one: the closing tag is a hard delimiter (no
+header-end heuristics in an indentation-significant language), the `lang`
+attribute makes the file self-describing, and the shape is Vue SFC's, so
+editor grammars and LSP virtual-document patterns already exist for it. A
+`<script>` without a host `lang` stays a browser script; Go pages keep the
+bare header unchanged. The markup grammar is identical in every language:
+same parser, same IR.
 
-```python
-# pages/index.vuka.html
+```html
+<!-- pages/index.vuka.html -->
+<script lang="python">
 import vuka
 
 @vuka.live("/", key="", subscribe="counts")
@@ -171,6 +178,7 @@ class Index(vuka.Live):
 
     def add(self, n: int):
         self.count += n
+</script>
 
 <div>
   <p>{count}</p>
