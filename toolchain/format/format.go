@@ -74,7 +74,7 @@ type exprResult struct {
 
 // construct is a Vuka construct found in the source and its Go stand-in.
 type construct struct {
-	kind       byte // 'J' JSX, 'S' static field, 'F' static method, 'D' decorator, 'A' attribute, 'B' field attribute, 'P' parameter attribute, 'E' a composed decorator's elements, 'G' guard, 'T' ?, 'M' match, 'C' a decorator's call parameter, 'N' an enum
+	kind       byte // 'J' JSX, 'S' static field, 'F' static method, 'D' decorator, 'A' attribute, 'B' field attribute, 'P' parameter attribute, 'E' a composed decorator's elements, 'G' guard, 'T' ?, 'M' match, 'C' a decorator's call parameter, 'N' an enum, 'K' an embed's settings (ui.Live{Key: …})
 	start, end int
 	el         *jElem
 	text       string // what is put back: the attribute, decorator head, static method head, static's name
@@ -140,6 +140,9 @@ func (fm *formatter) standIn(c *construct) string {
 		return "switch"
 	case 'N':
 		return "type " + fm.marker("N", 0) + " int"
+	case 'K':
+		// A type argument as wide as the braces: an embedded generic type.
+		return "[" + fm.marker("K", textWidth(c.text)-2) + "]"
 	}
 	panic("unknown construct")
 }
@@ -351,6 +354,13 @@ func scan(src []byte) ([]*construct, error) {
 			}
 			cs = append(cs, c)
 			i, prev, prevIdx = last, toks[last], last
+		case t.tok == token.IDENT && top().structOf && (p.tok == token.SEMICOLON || p.tok == token.LBRACE) && embedSettings(src, toks, i) != nil:
+			c := embedSettings(src, toks, i)
+			cs = append(cs, c)
+			for i < len(toks) && toks[i].off < c.end-1 {
+				i++
+			}
+			prev, prevIdx = toks[i], i
 		case t.tok == token.IDENT && t.lit == "enum" && depth == 0 && p.tok == token.SEMICOLON && i+1 < len(toks) && toks[i+1].tok == token.IDENT:
 			c, last, err := enumAt(src, toks, i)
 			if err != nil {
@@ -685,6 +695,24 @@ func matchClose(toks []tok, j int) (int, int, bool) {
 	return j, 0, false
 }
 
+// embedSettings is the settings braces of the embedded field starting at
+// toks[i], a struct field's first token: ui.Live{Key: Room}. They stand as
+// a type argument, so gofmt lays the struct out as it will be.
+func embedSettings(src []byte, toks []tok, i int) *construct {
+	j := i + 1
+	if j+1 < len(toks) && toks[j].tok == token.PERIOD && toks[j+1].tok == token.IDENT {
+		j += 2
+	}
+	if j >= len(toks) || toks[j].tok != token.LBRACE {
+		return nil
+	}
+	_, end, ok := matchClose(toks, j)
+	if !ok {
+		return nil
+	}
+	return &construct{kind: 'K', start: toks[j].off, end: end, text: string(src[toks[j].off:end])}
+}
+
 // namedStruct reports whether the struct keyword at toks[i] declares a named type.
 func namedStruct(toks []tok, i int, inTypeGroup bool) bool {
 	k := i - 1
@@ -877,6 +905,9 @@ func (fm *formatter) restore(src, orig []byte, cs []*construct, switches []bool)
 			b.Truncate(b.Len() - len(c.rest)) // the type's start, before its identifier
 			b.WriteString(c.text + " " + c.rest + c.name)
 			last = t.end()
+		case strings.HasPrefix(t.lit, m+"K") && k > 0 && k+1 < len(toks) && toks[k-1].tok == token.LBRACK && toks[k+1].tok == token.RBRACK:
+			put(toks[k-1].off, toks[k+1].end(), next('K').text)
+			k++
 		case t.lit == m+"N" && k > 0 && k+1 < len(toks) && toks[k-1].tok == token.TYPE:
 			put(toks[k-1].off, toks[k+1].end(), next('N').text)
 			k++

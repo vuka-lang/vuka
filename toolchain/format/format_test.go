@@ -39,6 +39,8 @@ func TestConstructs(t *testing.T) {
 			"package p\n\ntype Post struct {\n\tID     int64    @PK\n\tTitle  string   `json:\"title\"` @Char{Max: 200}\n\tAuthor FK[User] @Rel{OnDelete: Cascade} @Index // the author\n\tBody   string\n}\n"},
 		{"field attribute over lines", "package p\n\ntype T struct {\n\tMeta JSON @Opts{\nA: 1,\n}\n}\n",
 			"package p\n\ntype T struct {\n\tMeta JSON @Opts{\n\t\tA: 1,\n\t}\n}\n"},
+		{"embed settings", "package p\n\ntype Chat struct {\n\tui.Live{Key: Room + \":\" + Lang}\n\tRoom string `json:\"room\"`\n\tLang  string\n\tn int // count\n}\n",
+			"package p\n\ntype Chat struct {\n\tui.Live{Key: Room + \":\" + Lang}\n\tRoom string `json:\"room\"`\n\tLang string\n\tn    int // count\n}\n"},
 		{"field references", "package p\n\nfunc f() { _ = Post.Author.Name.Eq( \"ada\" ) }\n",
 			"package p\n\nfunc f() { _ = Post.Author.Name.Eq(\"ada\") }\n"},
 		{"try", "package p\n\nfunc f() error {\n\tx:=g()?\n\tg()?\n\treturn h(x)?\n}\n",
