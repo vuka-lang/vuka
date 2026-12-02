@@ -25,7 +25,8 @@ type Tree struct {
 	D []Node   `json:"d"`
 }
 
-// Node is a dynamic: *Value, *Cat, *If, *For, *Send or *Submit.
+// Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, or, in a
+// layout's tree, *Slot.
 type Node interface{ irNode() }
 
 // Path is a state path: its first segment a field of the component's state,
@@ -86,12 +87,18 @@ type Submit struct {
 	On    string `json:"on"`
 }
 
+// Slot is where a layout renders what it wraps: the page, or the next
+// layout of the route's chain ({"t": "slot"}). It is a layout's alone, once
+// in its tree, between tags and outside any if or for.
+type Slot struct{}
+
 func (*Value) irNode()  {}
 func (*Cat) irNode()    {}
 func (*If) irNode()     {}
 func (*For) irNode()    {}
 func (*Send) irNode()   {}
 func (*Submit) irNode() {}
+func (*Slot) irNode()   {}
 
 // Operand is a value-or-literal: a path ({"p": […]}), or a literal
 // ({"lit": <json>}) when P is nil, its JSON compact in Lit.
@@ -242,6 +249,7 @@ type (
 	forN   For
 	send   Send
 	submit Submit
+	slot   Slot
 )
 
 func (n *Value) MarshalJSON() ([]byte, error)  { return marshalTagged("v", (*value)(n)) }
@@ -250,6 +258,7 @@ func (n *If) MarshalJSON() ([]byte, error)     { return marshalTagged("if", (*if
 func (n *For) MarshalJSON() ([]byte, error)    { return marshalTagged("for", (*forN)(n)) }
 func (n *Send) MarshalJSON() ([]byte, error)   { return marshalTagged("send", (*send)(n)) }
 func (n *Submit) MarshalJSON() ([]byte, error) { return marshalTagged("submit", (*submit)(n)) }
+func (n *Slot) MarshalJSON() ([]byte, error)   { return marshalTagged("slot", (*slot)(n)) }
 
 // UnmarshalJSON reads a tree, each dynamic by its "t".
 func (t *Tree) UnmarshalJSON(b []byte) error {
@@ -303,6 +312,9 @@ func decodeNode(b json.RawMessage) (Node, error) {
 	case "submit":
 		x := &Submit{}
 		n, into = x, (*submit)(x)
+	case "slot":
+		x := &Slot{}
+		n, into = x, (*slot)(x)
 	default:
 		return nil, fmt.Errorf("hostir: unknown dynamic %q", tag.T)
 	}

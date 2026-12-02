@@ -1,0 +1,3 @@
+E0317 err_hostlater.vuka.html:2:1: a <script lang="python"> below markup can't be compiled for a host build: it is outside template IR v0; the host's code is the file's first element: only blank lines and <!-- comments --> come before it, the markup below it
+E0317 err_hostlater.vuka.html:5:1: a <script lang="php"> below markup can't be compiled for a host build: it is outside template IR v0; the host's code is the file's first element: only blank lines and <!-- comments --> come before it, the markup below it
+E0317 err_hostlater.vuka.html:6:1: a <script lang="lua"> can't be compiled for a host build: it is outside template IR v0; a script the browser runs is js or ts: drop its lang

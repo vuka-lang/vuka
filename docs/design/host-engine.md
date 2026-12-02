@@ -93,7 +93,8 @@ SDKs must match):
 - URL binding: a path parameter wins over a query parameter of the same
   name; a missing parameter leaves the host's default; a bad path parameter
   is a 404, a bad query parameter a 422 with field errors; navigating to
-  another URL of the same route remounts (v0 has no update call).
+  another URL of the same route remounts unless the host declared the
+  `update` cap (see "Caps: update and resubscribe" below).
 - An absent `key` never shares (implemented as a unique per-instance key);
   query-bound URL fields block shared renders, the engine's existing rule
   for Go pages — path-bound fields don't.
@@ -113,10 +114,10 @@ SDKs must match):
   `ready_failed`, `unknown_method`, `internal`.
 - v0 SDK limits that follow from the protocol: a computed `key(self)` method
   is not supported yet (the manifest carries `const` or a state `path`; the
-  decorator's constant covers the common case); `subscribe` field templates
-  are expanded once at mount (no resubscribe-on-change until the event reply
-  carries topics); `vuka.State[T]` signals await the manifest's "signal"
-  kind.
+  decorator's constant covers the common case); `vuka.State[T]` signals
+  await the manifest's "signal" kind. `subscribe` field templates are
+  re-expanded after every call once the engine takes `resubscribe` (below);
+  against an engine without it they are expanded once at mount.
 - Compiler-side: `cat` carries no `esc` — it appears only in attribute
   values and is attribute-escaped by position. Class lists compile to a
   plain `cat` (no Tailwind-aware utility merging in host builds, v0). An
@@ -169,13 +170,14 @@ Engine → host:
 | `mount` | `{"component", "session", "url", "state"}` — state pre-filled from URL bindings | `{"state", "subscribe": ["topic", …]}` |
 | `event` | `{"component", "session", "state", "event", "args": […]}` | `{"state"}` |
 | `info` | `{"component", "session", "state", "topic", "data"}` | `{"state"}` |
+| `update` | `{"component", "session", "state", "url", "params"}` — only with the `update` cap | `{"state"}` |
 | `unmount` | `{"component", "session"}` | `{}` |
 
 Host → engine:
 
 | method | params | result |
 |---|---|---|
-| `ready` | `{"manifest": <manifest>}` — first frame after connecting | `{"addr"}` — where the engine is serving |
+| `ready` | `{"manifest": <manifest>, "caps": [...]}` — first frame after connecting; `caps` optional | `{"addr", "caps": [...]}` — where the engine is serving, and the caps it uses |
 | `publish` | `{"topic", "data"}` | `{}` |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
@@ -189,6 +191,51 @@ An `event` whose handler raises maps to the engine's error reply for that
 event (the session keeps its previous state); a failed `mount` is the page's
 error response. The engine logs `err` frames with the host's message under
 development verbosity.
+
+### Caps: update and resubscribe
+
+`ready`'s params may list `"caps"`, the optional parts of the protocol the
+host takes. The engine ignores names it doesn't know and replies with the
+ones it uses; an engine that predates caps replies without any. A host
+that lists none gets exactly the v0 behaviour above, so older SDKs keep
+working unchanged.
+
+- **`update`** — a navigation to another URL of the route an instance is
+  on (a patch: other path parameters, another query) keeps the instance.
+  The engine binds the manifest's `url` fields from the new URL into the
+  instance's current state, the same way it does before `mount`: a
+  parameter the new URL no longer has removes its field. It then calls
+  `update` with that state, the new `url`, and `params`, the route's path
+  parameters. The host adjusts the state, and the page re-renders and
+  patches. State survives navigation within a route, as it does for Go
+  pages with an `Update`. A parameter that doesn't convert fails the
+  navigation before the host is called. That failure, or an `err` reply,
+  leaves nothing mounted, and the browser loads the URL and gets the
+  route's own 404 or 422. Navigating to a different route always mounts
+  the new route's component. **Without the cap** (remount fallback), the
+  instance is unmounted and mounted afresh, its `mount` seeing the new URL.
+- **`resubscribe`** — the results of `event`, `info` and `update` may carry
+  `"subscribe": ["topic", …]`, which replaces the instance's topics: the
+  engine subscribes it to the new ones and unsubscribes it from the ones
+  it no longer lists. An empty list unsubscribes it from everything; if
+  `subscribe` is absent, the topics stay as they are. `mount`'s
+  `subscribe` is unchanged. An SDK re-expands its `subscribe="room:{room}"`
+  templates after each call and sends the list when it changed. For
+  `update` it sends the list whenever there are templates, because the
+  engine rebound the URL fields before the call and so knows topics the
+  sent state can't show. **Without the cap** the engine ignores
+  `subscribe` in these results, and the topics stay the ones `mount`
+  listed.
+
+```json
+→ {"id": 1, "method": "ready", "params": {"manifest": {…}, "caps": ["update", "resubscribe"]}}
+← {"id": 1, "r": {"addr": "127.0.0.1:8000", "caps": ["update", "resubscribe"]}}
+← {"id": 9, "method": "update", "params": {"component": "Room", "session": "9f2c…",
+   "state": {"room": "b", "items": [{"id": 1}]}, "url": "/rooms/b?tab=all", "params": {"room": "b"}}}
+→ {"id": 9, "r": {"state": {"room": "b", "items": []}, "subscribe": ["room:b"]}}
+```
+
+(→ host to engine, ← engine to host; ids are per sender.)
 
 Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
 (restart on crash, `stop` + wait on exit). The engine exits when its socket
@@ -327,8 +374,10 @@ the attribute, default on the right (`Annotated[str, vuka.url]` underneath).
 over the page's own fields (`subscribe="room:{room}"`), checked at startup
 and re-evaluated when the fields change, so a URL patch resubscribes;
 `self.subscribe(...)` in `mount` stays as the escape hatch for computed
-topics (the SDK expands both into the mount/event responses the protocol
-already carries — no protocol change). A computed broadcast key is a
+topics (the SDK expands both into `mount`'s result, and into the results
+of `event`, `info` and `update` under the `resubscribe` cap). An optional
+`update(self)` hook runs on a same-route URL patch (the `update` cap),
+the `Url` fields already rebound; without it the state passes through. A computed broadcast key is a
 `key(self)` method — the same ladder as Go, with decorator-key-plus-method a
 startup error, mirroring E0316. `Subscribe` is likewise a candidate word for the Go
 embed literal's reserved vocabulary, keeping one vocabulary across hosts.
