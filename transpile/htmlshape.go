@@ -178,7 +178,7 @@ func parseShape(name string, src []byte, lines []string, head TemplateHead) (*Sh
 	}
 	// The head (package clause, imports) and the header's skeleton parse as
 	// Go, at the file's own offsets.
-	text := string(src[:off[head.Top]]) + skel
+	text := string(blankLiveLits([]byte(string(src[:off[head.Top]]) + skel)))
 	fset := token.NewFileSet()
 	// AllErrors: what .vuka allows and the skeleton keeps isn't Go, and any
 	// amount of it mustn't stop the parser short of a struct.

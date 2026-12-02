@@ -286,6 +286,7 @@ type fileState struct {
 	hiddenWarns   ErrorList             // model on an <input type="hidden"> (W0115, forms.go)
 	derivedWarns  ErrorList             // ui.Derived deprecates with one state (W0117, derived.go)
 	singleWarns   ErrorList             // ui's single field attributes, the tags' earlier spelling (W0314, fieldsingle.go)
+	liveKeyWarns  ErrorList             // Key naming a field the URL sets (W0315, livekey.go)
 	derivedWarned bool
 	hiddenSeen    map[int]bool // the offsets hiddenWarns holds, so a second parse adds none
 	susChecked    bool         // its <ui.Suspense>s are checked (suspense.go)
@@ -312,6 +313,8 @@ type fileState struct {
 	enums          []*enumDecl
 	variantMethods []VariantMethod     // its methods on value-enum variants (enummethods.go)
 	enumGen        genWriter           // the enums' generated methods
+	liveLits       []*liveLit          // its ui.Live{…} literals (livekey.go)
+	liveKeyGen     genWriter           // and the BroadcastKey methods they declare
 	islandGen      genWriter           // imported islands' props types
 	fieldGen       genWriter           // the field attributes' registrations
 	graphqlGen     genWriter           // the package's GraphQL registrations (graphql.go)
@@ -461,10 +464,11 @@ func (f *fileState) makeTrailer(bare bool) {
 		w.gen("\n", a.end)
 	}
 	f.renderStatics()
-	if (f.deco.len() > 0 || f.static.len() > 0 || f.enumGen.len() > 0 || f.islandGen.len() > 0 || f.graphqlGen.len() > 0 || f.loaderGen.len() > 0 || f.optionsGen.len() > 0 || f.fieldsOn || f.syncNeeded()) && w.len() == 0 && len(f.src) > 0 && f.src[len(f.src)-1] != '\n' {
+	if (f.deco.len() > 0 || f.static.len() > 0 || f.enumGen.len() > 0 || f.liveKeyGen.len() > 0 || f.islandGen.len() > 0 || f.graphqlGen.len() > 0 || f.loaderGen.len() > 0 || f.optionsGen.len() > 0 || f.fieldsOn || f.syncNeeded()) && w.len() == 0 && len(f.src) > 0 && f.src[len(f.src)-1] != '\n' {
 		w.gen("\n", len(f.src))
 	}
 	w.append(&f.enumGen)
+	w.append(&f.liveKeyGen)
 	w.append(&f.islandGen)
 	w.append(&f.static)
 	w.append(&f.loaderGen)
@@ -712,6 +716,7 @@ func compile(files []File, opts Options, h *compileHints) (*Result, *compileHint
 		f.readsDirect = f.vuka && e.ctx != nil && mayReadDirect(f.src)
 		if f.vuka {
 			f.scan(&errs)
+			f.scanLiveLits(&errs)
 			e.islandImports(f, &errs)
 			e.islandPages(f, files)
 			f.attrEdits()
@@ -814,6 +819,7 @@ func Syntax(file File, opts Options, others ...File) ErrorList {
 		return errs
 	}
 	f.scan(&errs)
+	f.scanLiveLits(&errs)
 	if len(errs) == 0 {
 		f.attrEdits()
 		f.makeTrailer(opts.Bare)

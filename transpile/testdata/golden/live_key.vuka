@@ -1,0 +1,42 @@
+package main
+
+import (
+	"fmt"
+
+	ui "vukatest.local/opttarget"
+)
+
+// Lobby shares one render among everyone on the same URL.
+type Lobby struct {
+	ui.Live{Key: ""}
+}
+
+// Room splits its renders by room and seat.
+type Room struct {
+	ui.Live{Key: Name + "#" + Seat}
+	Name string
+	Seat int
+	note string
+}
+
+// Board is a generic live component keyed by a field.
+type Board[T any] struct {
+	ui.Live{Key: Topic}
+	Topic string
+	Cards []T
+}
+
+// broadcastKeyer is the runtime's live.BroadcastKeyer.
+type broadcastKeyer interface{ BroadcastKey() string }
+
+var (
+	_ broadcastKeyer = (*Lobby)(nil)
+	_ broadcastKeyer = (*Room)(nil)
+	_ broadcastKeyer = (*Board[string])(nil)
+)
+
+func main() {
+	for _, k := range []broadcastKeyer{&Lobby{}, &Room{Name: "general", Seat: 7}, &Board[string]{Topic: "cards"}} {
+		fmt.Printf("%q\n", k.BroadcastKey())
+	}
+}
