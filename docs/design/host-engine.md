@@ -157,12 +157,12 @@ binary lives in vuka-lang/web and is what the Python wheel bundles.
 ## Python SDK v0 (vuka-lang/python, phase 2)
 
 ```python
+# pages/index.py — the route is the folder, as in every vuka app
 import vuka
 
-@vuka.live("/", key="")
-class Index(vuka.Live):
+class Index(vuka.Live, key=""):
     count: int = 0
-    category: str = vuka.url("category")
+    category: vuka.Url[str] = "all"
 
     def mount(self):
         self.subscribe("counts")
@@ -171,11 +171,25 @@ class Index(vuka.Live):
         self.count += n
 ```
 
-The SDK derives the manifest from the decorated classes and the compiled IR,
-spawns the bundled engine, and serves events from a worker loop. Handlers
-mutate `self`; the SDK serializes the fields back as the new state. `python
-app.py` is the whole developer story; templates are compiled by the bundled
-vuka binary at startup in dev and ahead of time for deployment.
+The surface is three nouns. `class Index(vuka.Live, key="")` is the
+one-to-one translation of Go's `ui.Live{Key: ""}` — inheritance with class
+keywords is Python's spelling of a configured embed, validated at import
+time by `__init_subclass__`. Routes come from the folder layout
+(`pages/index.py` pairs with `pages/index.vuka.html`; `path="/x"` is the
+explicit override). `vuka.Url[str]` marks a URL-bound field, named by the
+attribute, default on the right (`Annotated[str, vuka.url]` underneath). A
+computed broadcast key is a `key(self)` method — the same ladder as Go, with
+kwarg-plus-method a startup error, mirroring E0316. Public methods are the
+events; `vuka.publish(topic, data)` broadcasts from anywhere.
+
+The SDK derives the manifest from the classes and the compiled IR, spawns
+the bundled engine, and serves events from a worker loop; handlers mutate
+`self` and the SDK serializes the fields back as the new state. Startup is
+the compile step: building the manifest compiles the templates with the
+bundled vuka binary and cross-checks them against the classes — an event
+with no method, a non-string `key`, an unbindable `Url` kind are boot
+errors with the template's file:line and did-you-mean. `python app.py` is
+the whole developer story.
 
 ## Milestones
 
