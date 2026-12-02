@@ -59,7 +59,7 @@ once.
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
 | Static assets | 🔧 web#166 | — | manifest |
 | Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |
-| Flash, error pages | 🔧 web#168 | — | manifest/state |
+| Flash, error pages | 🔧 web#168 | 🔧 web#168 | manifest + result field |
 | Uploads | 🔧 web#169 | — | protocol |
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
 | JS command chains | 🔧 vuka#617 | — | IR (free) |
