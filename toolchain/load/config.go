@@ -117,7 +117,9 @@ func ParseCompile(file string, src []byte) (Compile, error) {
 // — calling set for each key of table; file names it in errors, which at
 // makes with the key's line. A table ConfigDecls doesn't declare, a key
 // table's declaration hasn't, or a key outside a table, is an error, so set
-// sees declared keys alone.
+// sees declared keys alone. In a host project's file (HostProject) the
+// tables ConfigDecls doesn't declare, and keys outside a table, are the
+// app's own, read by the host engine at run time, and are skipped.
 func ParseConfig(file string, src []byte, table string, set func(key, value string, at func(string, ...any) error) error) error {
 	return parseConfig(file, src, table, func(key, value string, _ int, at func(string, ...any) error) error {
 		return set(key, value, at)
@@ -127,6 +129,7 @@ func ParseConfig(file string, src []byte, table string, set func(key, value stri
 // parseConfig is ParseConfig, set given the key's line too.
 func parseConfig(file string, src []byte, table string, set func(key, value string, line int, at func(string, ...any) error) error) error {
 	in := ""
+	hosted := HostProject(file)
 	for n, line := range strings.Split(string(src), "\n") {
 		l := strings.TrimSpace(stripTOMLComment(line))
 		if l == "" {
@@ -140,10 +143,13 @@ func parseConfig(file string, src []byte, table string, set func(key, value stri
 				return at("a table's name ends with ]")
 			}
 			in = strings.TrimSpace(l[1 : len(l)-1])
-			if _, ok := ConfigDecl(in); !ok {
+			if _, ok := ConfigDecl(in); !ok && !hosted {
 				return at("%s", unknownTable(in))
 			}
 			continue
+		}
+		if _, ok := ConfigDecl(in); hosted && (in == "" || !ok) {
+			continue // the app's: its lines may be TOML this reader doesn't parse
 		}
 		key, value, ok := strings.Cut(l, "=")
 		if !ok {
