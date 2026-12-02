@@ -617,6 +617,28 @@ off; a `templ.executablePath` you set yourself is left alone.
 > Both servers use gopls's shared daemon (`-remote=auto`), so the type-checking is
 > done once for the whole editor.
 
+### Python Pages {#python-pages}
+
+A page written in Python is one `.vuka.html` file whose first element is
+`<script lang="python">` (see the [host engine design](https://github.com/vuka-lang/vuka/blob/main/docs/design/host-engine.md)).
+The block is highlighted as Python, and the markup after it as any page's.
+
+Inside the block, completion, hover, signature help, go to definition and
+Python's diagnostics come from your Python extension: the Vuka extension keeps
+the block in a file of its own under `.vuka/python/` (git-ignored, at the
+page's path, the block's code on the page's lines) and passes each request
+there and the answers back. Outside the block nothing changes.
+
+It needs:
+
+- the [Python extension](https://marketplace.visualstudio.com/items?itemName=ms-python.python)
+  with Pylance (or another language server that serves `.py` files);
+- the workspace's interpreter set to the environment the app runs in, with
+  the `vuka` package installed, so `import vuka` resolves.
+
+Python's own entries for the block also appear in the Problems panel under its
+file in `.vuka/python/`, beside the same entries on the page.
+
 ## GoLand {#goland}
 
 The plugin lives in
@@ -641,6 +663,9 @@ closing markup tags as you type, the VS Code extension's snippets, run buttons
 on tests, and `vuka run -watch`, `vuka test` and `vuka routes` tasks. It runs
 `go tool vuka lsp` when `go.mod` declares vuka as a tool, else `vuka lsp`, and
 installs the TypeScript server for `<script lang="ts">` with Zed's Node.
+A Python page's `<script lang="python">` block is highlighted as Python;
+completion and diagnostics there are VS Code's only, since Zed doesn't pass an
+embedded block to another language's server.
 
 Two settings complete it — the server's colours for shape names, and organized
 imports on save:

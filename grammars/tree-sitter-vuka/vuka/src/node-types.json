@@ -1187,6 +1187,16 @@
             "named": true
           }
         ]
+      },
+      "value": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "literal_value",
+            "named": true
+          }
+        ]
       }
     },
     "children": {

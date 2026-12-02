@@ -1,0 +1,77 @@
+==================
+An embed with settings: the broadcast key
+==================
+
+package p
+
+type Room struct {
+	ui.Live{Key: Name + "#" + Seat}
+	Name string
+	Seat int
+}
+
+type Lobby struct {
+	ui.Live{Key: ""} `json:"-"`
+}
+
+type Profile struct {
+	ui.Live
+}
+
+---
+
+(source_file
+  (package_clause
+    (package_identifier))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (qualified_type
+              (package_identifier)
+              (type_identifier))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (identifier))
+                (literal_element
+                  (binary_expression
+                    (binary_expression
+                      (identifier)
+                      (interpreted_string_literal
+                        (interpreted_string_literal_content)))
+                    (identifier))))))
+          (field_declaration
+            (field_identifier)
+            (type_identifier))
+          (field_declaration
+            (field_identifier)
+            (type_identifier))))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (qualified_type
+              (package_identifier)
+              (type_identifier))
+            (literal_value
+              (keyed_element
+                (literal_element
+                  (identifier))
+                (literal_element
+                  (interpreted_string_literal))))
+            (raw_string_literal
+              (raw_string_literal_content)))))))
+  (type_declaration
+    (type_spec
+      (type_identifier)
+      (struct_type
+        (field_declaration_list
+          (field_declaration
+            (qualified_type
+              (package_identifier)
+              (type_identifier))))))))

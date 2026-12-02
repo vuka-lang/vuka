@@ -1,0 +1,188 @@
+1:
+  "<" text.html.vuka meta.embedded.block.python punctuation.definition.tag.begin.html
+  "script" text.html.vuka meta.embedded.block.python entity.name.tag.html
+  "lang" text.html.vuka meta.embedded.block.python meta.attribute.lang.html entity.other.attribute-name.html
+  "=" text.html.vuka meta.embedded.block.python meta.attribute.lang.html punctuation.separator.key-value.html
+  "\"" text.html.vuka meta.embedded.block.python meta.attribute.lang.html string.quoted.double.html punctuation.definition.string.begin.html
+  "python" text.html.vuka meta.embedded.block.python meta.attribute.lang.html string.quoted.double.html
+  "\"" text.html.vuka meta.embedded.block.python meta.attribute.lang.html string.quoted.double.html punctuation.definition.string.end.html
+  ">" text.html.vuka meta.embedded.block.python punctuation.definition.tag.end.html
+2:
+  "import" text.html.vuka meta.embedded.block.python source.python keyword.control.import.python
+  "vuka" text.html.vuka meta.embedded.block.python source.python
+3:
+
+4:
+
+5:
+  "@" text.html.vuka meta.embedded.block.python source.python meta.function.decorator.python entity.name.function.decorator.python punctuation.definition.decorator.python
+  "vuka" text.html.vuka meta.embedded.block.python source.python meta.function.decorator.python entity.name.function.decorator.python
+  "." text.html.vuka meta.embedded.block.python source.python meta.function.decorator.python entity.name.function.decorator.python punctuation.separator.period.python
+  "live" text.html.vuka meta.embedded.block.python source.python meta.function.decorator.python entity.name.function.decorator.python
+  "(" text.html.vuka meta.embedded.block.python source.python meta.function.decorator.python punctuation.definition.arguments.begin.python
+  ")" text.html.vuka meta.embedded.block.python source.python meta.function.decorator.python punctuation.definition.arguments.end.python
+6:
+  "class" text.html.vuka meta.embedded.block.python source.python meta.class.python storage.type.class.python
+  "Counter" text.html.vuka meta.embedded.block.python source.python meta.class.python entity.name.type.class.python
+  "(" text.html.vuka meta.embedded.block.python source.python meta.class.python meta.class.inheritance.python punctuation.definition.inheritance.begin.python
+  "vuka" text.html.vuka meta.embedded.block.python source.python meta.class.python meta.class.inheritance.python entity.other.inherited-class.python
+  "." text.html.vuka meta.embedded.block.python source.python meta.class.python meta.class.inheritance.python meta.member.access.python punctuation.separator.period.python
+  "Live" text.html.vuka meta.embedded.block.python source.python meta.class.python meta.class.inheritance.python meta.member.access.python entity.other.inherited-class.python
+  ")" text.html.vuka meta.embedded.block.python source.python meta.class.python meta.class.inheritance.python punctuation.definition.inheritance.end.python
+  ":" text.html.vuka meta.embedded.block.python source.python meta.class.python punctuation.section.class.begin.python
+7:
+  "\"\"\"" text.html.vuka meta.embedded.block.python source.python string.quoted.docstring.multi.python punctuation.definition.string.begin.python
+  "A counter: <b>not markup</b>, and {count} is no hole." text.html.vuka meta.embedded.block.python source.python string.quoted.docstring.multi.python
+  "\"\"\"" text.html.vuka meta.embedded.block.python source.python string.quoted.docstring.multi.python punctuation.definition.string.end.python
+8:
+
+9:
+  "count" text.html.vuka meta.embedded.block.python source.python
+  ":" text.html.vuka meta.embedded.block.python source.python punctuation.separator.colon.python
+  "int" text.html.vuka meta.embedded.block.python source.python support.type.python
+  "=" text.html.vuka meta.embedded.block.python source.python keyword.operator.assignment.python
+  "0" text.html.vuka meta.embedded.block.python source.python constant.numeric.dec.python
+10:
+  "step" text.html.vuka meta.embedded.block.python source.python
+  ":" text.html.vuka meta.embedded.block.python source.python punctuation.separator.colon.python
+  "vuka" text.html.vuka meta.embedded.block.python source.python
+  "." text.html.vuka meta.embedded.block.python source.python meta.member.access.python punctuation.separator.period.python
+  "Url" text.html.vuka meta.embedded.block.python source.python meta.member.access.python meta.item-access.python meta.indexed-name.python
+  "[" text.html.vuka meta.embedded.block.python source.python meta.member.access.python meta.item-access.python punctuation.definition.arguments.begin.python
+  "int" text.html.vuka meta.embedded.block.python source.python meta.member.access.python meta.item-access.python meta.item-access.arguments.python support.type.python
+  "]" text.html.vuka meta.embedded.block.python source.python meta.member.access.python meta.item-access.python punctuation.definition.arguments.end.python
+  "=" text.html.vuka meta.embedded.block.python source.python keyword.operator.assignment.python
+  "5" text.html.vuka meta.embedded.block.python source.python constant.numeric.dec.python
+11:
+
+12:
+  "def" text.html.vuka meta.embedded.block.python source.python meta.function.python storage.type.function.python
+  "add" text.html.vuka meta.embedded.block.python source.python meta.function.python entity.name.function.python
+  "(" text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python punctuation.definition.parameters.begin.python
+  "self" text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python variable.parameter.function.language.python variable.parameter.function.language.special.self.python
+  "," text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python punctuation.separator.parameters.python
+  "n" text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python variable.parameter.function.language.python
+  ":" text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python punctuation.separator.annotation.python
+  "int" text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python support.type.python
+  ")" text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python punctuation.definition.parameters.end.python
+  "->" text.html.vuka meta.embedded.block.python source.python meta.function.python punctuation.separator.annotation.result.python
+  "None" text.html.vuka meta.embedded.block.python source.python meta.function.python constant.language.python
+  ":" text.html.vuka meta.embedded.block.python source.python meta.function.python punctuation.section.function.begin.python
+13:
+  "if" text.html.vuka meta.embedded.block.python source.python keyword.control.flow.python
+  "n" text.html.vuka meta.embedded.block.python source.python
+  "<" text.html.vuka meta.embedded.block.python source.python keyword.operator.comparison.python
+  "0" text.html.vuka meta.embedded.block.python source.python constant.numeric.dec.python
+  "or" text.html.vuka meta.embedded.block.python source.python keyword.operator.logical.python
+  "n" text.html.vuka meta.embedded.block.python source.python
+  ">" text.html.vuka meta.embedded.block.python source.python keyword.operator.comparison.python
+  "10" text.html.vuka meta.embedded.block.python source.python constant.numeric.dec.python
+  ":" text.html.vuka meta.embedded.block.python source.python punctuation.separator.colon.python
+14:
+  "return" text.html.vuka meta.embedded.block.python source.python keyword.control.flow.python
+15:
+  "self" text.html.vuka meta.embedded.block.python source.python variable.language.special.self.python
+  "." text.html.vuka meta.embedded.block.python source.python meta.member.access.python punctuation.separator.period.python
+  "count" text.html.vuka meta.embedded.block.python source.python meta.member.access.python meta.attribute.python
+  "+=" text.html.vuka meta.embedded.block.python source.python keyword.operator.assignment.python
+  "n" text.html.vuka meta.embedded.block.python source.python
+16:
+
+17:
+  "def" text.html.vuka meta.embedded.block.python source.python meta.function.python storage.type.function.python
+  "reset" text.html.vuka meta.embedded.block.python source.python meta.function.python entity.name.function.python
+  "(" text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python punctuation.definition.parameters.begin.python
+  "self" text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python variable.parameter.function.language.python variable.parameter.function.language.special.self.python
+  ")" text.html.vuka meta.embedded.block.python source.python meta.function.python meta.function.parameters.python punctuation.definition.parameters.end.python
+  ":" text.html.vuka meta.embedded.block.python source.python meta.function.python punctuation.section.function.begin.python
+18:
+  "self" text.html.vuka meta.embedded.block.python source.python variable.language.special.self.python
+  "." text.html.vuka meta.embedded.block.python source.python meta.member.access.python punctuation.separator.period.python
+  "count" text.html.vuka meta.embedded.block.python source.python meta.member.access.python meta.attribute.python
+  "=" text.html.vuka meta.embedded.block.python source.python keyword.operator.assignment.python
+  "0" text.html.vuka meta.embedded.block.python source.python constant.numeric.dec.python
+  "#" text.html.vuka meta.embedded.block.python source.python comment.line.number-sign.python punctuation.definition.comment.python
+  " <main> in a comment" text.html.vuka meta.embedded.block.python source.python comment.line.number-sign.python
+19:
+  "</" text.html.vuka meta.embedded.block.python punctuation.definition.tag.begin.html
+  "script" text.html.vuka meta.embedded.block.python entity.name.tag.html
+  ">" text.html.vuka meta.embedded.block.python punctuation.definition.tag.end.html
+20:
+
+21:
+  "<" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "main" text.html.vuka meta.tag.vuka entity.name.tag.html
+  "class" text.html.vuka meta.tag.vuka entity.other.attribute-name.html
+  "=" text.html.vuka meta.tag.vuka
+  "\"" text.html.vuka meta.tag.vuka string.quoted.double.html
+  "counter" text.html.vuka meta.tag.vuka string.quoted.double.html
+  "\"" text.html.vuka meta.tag.vuka string.quoted.double.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+22:
+  "<" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "p" text.html.vuka meta.tag.vuka entity.name.tag.html
+  "class" text.html.vuka meta.tag.vuka entity.other.attribute-name.html
+  "=" text.html.vuka meta.tag.vuka
+  "\"" text.html.vuka meta.tag.vuka string.quoted.double.html
+  "count" text.html.vuka meta.tag.vuka string.quoted.double.html
+  "\"" text.html.vuka meta.tag.vuka string.quoted.double.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+  "{" text.html.vuka meta.embedded.expression.go punctuation.section.embedded.begin.vuka
+  "count" text.html.vuka meta.embedded.expression.go source.go variable.other.go
+  "}" text.html.vuka meta.embedded.expression.go punctuation.section.embedded.end.vuka
+  "</" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "p" text.html.vuka meta.tag.vuka entity.name.tag.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+23:
+  "<" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "button" text.html.vuka meta.tag.vuka entity.name.tag.html
+  "onClick" text.html.vuka meta.tag.vuka entity.other.attribute-name.html
+  "=" text.html.vuka meta.tag.vuka
+  "{" text.html.vuka meta.tag.vuka meta.embedded.expression.go punctuation.section.embedded.begin.vuka
+  "add" text.html.vuka meta.tag.vuka meta.embedded.expression.go source.go entity.name.function.support.go
+  "(" text.html.vuka meta.tag.vuka meta.embedded.expression.go source.go punctuation.definition.begin.bracket.round.go
+  "1" text.html.vuka meta.tag.vuka meta.embedded.expression.go source.go constant.numeric.decimal.go
+  ")" text.html.vuka meta.tag.vuka meta.embedded.expression.go source.go punctuation.definition.end.bracket.round.go
+  "}" text.html.vuka meta.tag.vuka meta.embedded.expression.go punctuation.section.embedded.end.vuka
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+  "+1" text.html.vuka
+  "</" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "button" text.html.vuka meta.tag.vuka entity.name.tag.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+24:
+  "<" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "button" text.html.vuka meta.tag.vuka entity.name.tag.html
+  "onClick" text.html.vuka meta.tag.vuka entity.other.attribute-name.html
+  "=" text.html.vuka meta.tag.vuka
+  "{" text.html.vuka meta.tag.vuka meta.embedded.expression.go punctuation.section.embedded.begin.vuka
+  "add" text.html.vuka meta.tag.vuka meta.embedded.expression.go source.go entity.name.function.support.go
+  "(" text.html.vuka meta.tag.vuka meta.embedded.expression.go source.go punctuation.definition.begin.bracket.round.go
+  "step" text.html.vuka meta.tag.vuka meta.embedded.expression.go source.go variable.other.go
+  ")" text.html.vuka meta.tag.vuka meta.embedded.expression.go source.go punctuation.definition.end.bracket.round.go
+  "}" text.html.vuka meta.tag.vuka meta.embedded.expression.go punctuation.section.embedded.end.vuka
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+  "+" text.html.vuka
+  "{" text.html.vuka meta.embedded.expression.go punctuation.section.embedded.begin.vuka
+  "step" text.html.vuka meta.embedded.expression.go source.go variable.other.go
+  "}" text.html.vuka meta.embedded.expression.go punctuation.section.embedded.end.vuka
+  "</" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "button" text.html.vuka meta.tag.vuka entity.name.tag.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+25:
+  "<" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "button" text.html.vuka meta.tag.vuka entity.name.tag.html
+  "onClick" text.html.vuka meta.tag.vuka entity.other.attribute-name.html
+  "=" text.html.vuka meta.tag.vuka
+  "{" text.html.vuka meta.tag.vuka meta.embedded.expression.go punctuation.section.embedded.begin.vuka
+  "reset" text.html.vuka meta.tag.vuka meta.embedded.expression.go source.go variable.other.go
+  "}" text.html.vuka meta.tag.vuka meta.embedded.expression.go punctuation.section.embedded.end.vuka
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+  "reset" text.html.vuka
+  "</" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "button" text.html.vuka meta.tag.vuka entity.name.tag.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+26:
+  "</" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "main" text.html.vuka meta.tag.vuka entity.name.tag.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+27:
