@@ -1,0 +1,119 @@
+{
+  "s": [
+    "<div><ul data-vk-ref=\"menu\" style=\"display: none\"><li>a</li></ul><button",
+    ">show</button><button",
+    ">show with</button><button",
+    ">hide</button><button",
+    ">toggle</button><button",
+    ">transition</button><button",
+    ">remove</button></div>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "show",
+          {
+            "to": {
+              "ref": "menu"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "show",
+          {
+            "to": {
+              "ref": "menu"
+            },
+            "display": "flex",
+            "transition": [
+              "ease-out duration-200",
+              "opacity-0",
+              "opacity-100"
+            ],
+            "time": 300
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "hide",
+          {
+            "to": {
+              "ref": "menu"
+            }
+          }
+        ],
+        [
+          "toggle",
+          {}
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "toggle",
+          {
+            "to": {
+              "ref": "menu"
+            },
+            "display": "grid"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "transition",
+          {
+            "to": {
+              "ref": "menu"
+            },
+            "transition": [
+              "a",
+              "b",
+              "c"
+            ],
+            "time": 1000
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "remove",
+          {
+            "to": {
+              "closest": "li"
+            }
+          }
+        ],
+        [
+          "remove",
+          {}
+        ]
+      ]
+    }
+  ]
+}

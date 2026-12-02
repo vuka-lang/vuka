@@ -1,0 +1,25 @@
+<script lang="python">
+import vuka
+</script>
+
+<main>
+  <Counter count={count} label="Clicks" onPick={Pick} client:load />
+  <Counter count={3} once client:idle>
+    <small>{note}</small>
+  </Counter>
+  <ui.Island>
+    <ui.Template fallback><p style="min-height: 12rem">Loading {title}…</p></ui.Template>
+    <Chart points={sales} title={title} mode="bar" onPick={Pick} client:visible={"200px"} />
+  </ui.Island>
+  <Clock zone="UTC" client:media={"(max-width: 600px)"} />
+  <Clock zone={user.zone} client:only />
+  <Counter count={0} />
+  <ul>
+    for _, it := range items {
+      <li key={it.id}><Counter count={it.n} label={it.label} client:visible /></li>
+    }
+  </ul>
+  <components.Panel n={count}>
+    <b>{note}</b>
+  </components.Panel>
+</main>

@@ -59,14 +59,15 @@ once.
 | Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call |
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
 | Static assets | 🔧 web#166 | — | manifest |
+| Configuration (`vuka.toml`, the six layers, `--config-dump`) | 🔧 python#34 | 🔧 python#34 | manifest + one call |
 | Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |
 | Flash, error pages | 🔧 web#168 | — | manifest/state |
 | Uploads | 🔧 web#169 | — | protocol |
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
 | JS command chains | 🔧 vuka#617 | — | IR (free) |
-| Islands | 🔧 vuka#618 | — | IR + assets (free) |
-| Streams | 🔧 ui#151 | — | manifest/result ops |
-| Presence | 🔧 ui#152 | — | manifest/result ops |
+| Islands | ✅ vuka#618 | ✅ | IR + manifest (free) |
+| Streams | 🔧 ui#151 | 🔧 ui#151 | manifest/result ops |
+| Presence | 🔧 ui#152 | 🔧 ui#152 | manifest/result ops |
 | Page test harness | — | 🔧 #18 | SDK mirror |
 | CSS/Tailwind pipeline | — | 🔧 #19 | SDK mirror |
 | State deltas | 🔧 web#157 | — | caps |

@@ -1,1 +1,9 @@
-<input bind:value={p.Q}/>
+<div>
+  <input bind:value={p.Q}/>
+  <div bind:value={q}></div>
+  <input value="x" bind:value={q}/>
+  <input bind:value={q} onInput={Go()}/>
+  for _, it := range items {
+    <input bind:value={it}/>
+  }
+</div>
