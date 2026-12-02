@@ -126,6 +126,70 @@ SDKs must match):
   `send`. A loop's `key={it}` is the empty path (the item itself); `over`
   resolves in the enclosing scope, so an inner `as` may shadow an outer.
 
+### Template components
+
+A host build's stateless template components are the templates under its
+`components` directory, compiled with its pages. Each compiles to a
+**component declaration**:
+
+```json
+{"name": "components.Card", "params": [{"name": "title", "kind": "any"}], "children": true, "ir": <tree>}
+```
+
+`name` is the template's directory and its file's type name, as a Go build
+names a component by package and type (`components/order-row.vuka.html` is
+`components.OrderRow`); two templates of one name are E0369. Its params
+are inferred, as no declaration is needed for them: every name the
+template reads that no loop around the read binds, sorted by name, each
+with a kind from how it is read — `list` when ranged over, `object` when a
+member of it is read, else `any`. `children` is true when the template
+holds `{children}`, which compiles to the node `{"t":"children"}`: the
+place the caller's content renders. In a component's template `children`
+is that place only — a read of it as a value, or a loop item so named, is
+E0367.
+
+A component tag compiles to a **call**, a dynamic in text:
+
+| node | shape | meaning |
+|---|---|---|
+| call | `{"t":"call", "component":"components.Card", "args":{"title":<value-or-literal>…}, "children":<tree-or-null>}` | renders the component's tree against `args`, each read in the caller's scope; `children` is the content between the tags, a tree in the caller's scope |
+| children | `{"t":"children"}` | in a component's tree only: where its call's `children` renders; nothing when the call has none |
+
+A tag names a component by `<pkg.Name/>`, or by `<Name/>` from a template
+of the same package; anything else is E0365, with the nearest name. A tag
+passes every param by name — an attribute's string or `{literal}` is a
+literal, a bare attribute `true`, `{path}` a path; `nil` passes none — and
+nothing else: a missing, unknown or repeated argument, or a non-null
+literal for a `list` or `object` param, is E0366. Content for a component
+without `{children}`, or `children={…}` on its tag, is E0367. A
+component's own `send`/`submit` nodes bind events of the live component
+whose page renders it. Not in this IR: named slots, events passed to a
+component, attribute sets, type arguments (E0317); stateful/embedded
+children and islands are later milestones.
+
+Scoping: a component's tree sees its args alone — never its caller's
+state or loops — and its loops shadow a param of the same name inside the
+loop, as loops do in a page. A call's args and its `children` resolve in
+the caller's scope at the call, its loops included, wherever the
+component renders them; `{children}` inside a call's own `children`
+forwards the enclosing component's content. A `key` on a component tag
+that a loop's body renders is the item's key, as on an element.
+
+Recursion is allowed when it can stop: a cycle of calls none of which is
+inside an `if`, a `for` or another call's `children` is E0368. The engine
+caps call depth (64 nested calls), failing the render with an error that
+names the component.
+
+Engine-side, a call renders as a tree of its own whose statics are the
+component's: one fingerprint per component, so a page showing a component
+fifty times sends its statics once, and a children tree fingerprints by
+the caller's statics as any branch does. The manifest carries the
+declarations in `templates` (below); the engine checks every call against
+them at startup — the component exists, the args are exactly its params,
+`children` only for one with `{children}`, literals fit kinds — and checks
+that a template's `send`/`submit` events, through the templates it calls,
+are among the `events` of every live component rendering it.
+
 ## The component manifest
 
 The host declares its app to the engine once, at startup:
@@ -141,7 +205,8 @@ The host declares its app to the engine once, at startup:
     "state": {"count": {"kind": "int"}, "category": {"kind": "string", "url": "category"}},
     "events": ["Add", "Save"],
     "key": {"const": ""}            // or {"path": ["room"]}, or absent: never shared
-  }]
+  }],
+  "templates": [<component declaration>…]   // optional: the build's template components
 }
 ```
 

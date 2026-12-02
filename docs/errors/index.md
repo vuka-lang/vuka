@@ -220,6 +220,11 @@ same page in the terminal.
 | [E0362](./E0362) | A form in a stream row that doesn't submit to a method taking it |
 | [E0363](./E0363) | A form in a stream row that checks as the visitor types |
 | [E0364](./E0364) | A Suspense timing that isn't a duration |
+| [E0365](./E0365) | A component tag naming no component of the host build |
+| [E0366](./E0366) | A component tag's arguments don't fit the component |
+| [E0367](./E0367) | Content for a component without {children} |
+| [E0368](./E0368) | Components that render each other without end |
+| [E0369](./E0369) | Two template components with one name |
 | [E0370](./E0370) | A deferred group's section is misplaced |
 | [E0371](./E0371) | A variant or its value is unknown |
 | [E0372](./E0372) | A client component reads what only the server has |

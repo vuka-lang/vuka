@@ -1,0 +1,5 @@
+E0365 components/list.vuka.html:1:5: <Crad> names no component of the host build; did you mean Card?
+E0365 components/list.vuka.html:1:22: <components.Lst> names no component of the host build; did you mean components.List?
+E0365 pages/index.vuka.html:2:3: <components.Crad> names no component of the host build; did you mean components.Card?
+E0365 pages/index.vuka.html:3:3: <Card> names no component of the host build; did you mean components.Card?
+E0365 pages/index.vuka.html:4:3: <widgets.Chart> names no component of the host build; its components are components.Card, components.List

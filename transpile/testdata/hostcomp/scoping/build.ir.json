@@ -1,0 +1,164 @@
+{
+"components": [
+  {
+    "name": "components.Row",
+    "params": [
+      {
+        "name": "item",
+        "kind": "object"
+      },
+      {
+        "name": "labels",
+        "kind": "list"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<li class=\"row\"><span>",
+        "</span>",
+        "",
+        "",
+        "</li>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "item",
+            "name"
+          ],
+          "esc": "text"
+        },
+        {
+          "t": "for",
+          "over": [
+            "item",
+            "tags"
+          ],
+          "as": "item",
+          "key": null,
+          "tree": {
+            "s": [
+              "<b>",
+              "</b>"
+            ],
+            "d": [
+              {
+                "t": "v",
+                "p": [
+                  "item"
+                ],
+                "esc": "text"
+              }
+            ]
+          }
+        },
+        {
+          "t": "for",
+          "over": [
+            "labels"
+          ],
+          "as": "label",
+          "key": null,
+          "tree": {
+            "s": [
+              "<i>",
+              " of ",
+              "</i>"
+            ],
+            "d": [
+              {
+                "t": "v",
+                "p": [
+                  "label"
+                ],
+                "esc": "text"
+              },
+              {
+                "t": "v",
+                "p": [
+                  "item",
+                  "name"
+                ],
+                "esc": "text"
+              }
+            ]
+          }
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/list.vuka.html": {
+  "s": [
+    "<ul>",
+    "</ul>"
+  ],
+  "d": [
+    {
+      "t": "for",
+      "over": [
+        "items"
+      ],
+      "as": "it",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "call",
+            "component": "components.Row",
+            "args": {
+              "item": {
+                "p": [
+                  "it"
+                ]
+              },
+              "labels": {
+                "p": [
+                  "labels"
+                ]
+              }
+            },
+            "children": {
+              "s": [
+                "<small>",
+                ", ",
+                "</small>"
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "it",
+                    "note"
+                  ],
+                  "esc": "text"
+                },
+                {
+                  "t": "v",
+                  "p": [
+                    "title"
+                  ],
+                  "esc": "text"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+}
+}

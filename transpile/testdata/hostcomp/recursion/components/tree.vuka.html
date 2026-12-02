@@ -1,0 +1,10 @@
+<li>
+  {node.label}
+  if node.kids {
+    <ul>
+      for _, k := range node.kids {
+        <Tree node={k}/>
+      }
+    </ul>
+  }
+</li>
