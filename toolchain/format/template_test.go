@@ -63,6 +63,36 @@ func TestTemplatePackage(t *testing.T) {
 	}
 }
 
+// TestTemplateHostPage: a page whose first element is a host-language
+// script has no Go header, so no package clause is added and formatting is
+// idempotent; a browser script keeps today's behaviour.
+func TestTemplateHostPage(t *testing.T) {
+	py := "<script lang=\"python\">\nimport vuka\n\nclass Counter(vuka.Live):\n    count: int = 0\n</script>\n\n<main>\n  <p>{count}</p>\n</main>\n"
+	php := "<script lang='php'>\n$x = 1;\n</script>\n\n<p>{x}</p>\n"
+	commented := "<!-- a page -->\n<script lang=\"python\">\npass\n</script>\n\n<p />\n"
+	for _, src := range []string{py, php, commented} {
+		got, err := Template([]byte(src), "pages")
+		if err != nil {
+			t.Fatalf("%q: %v", src, err)
+		}
+		if strings.Contains(string(got), "package pages") {
+			t.Errorf("package clause added to a host page:\n%s", got)
+		}
+		again, err := Template(got, "pages")
+		if err != nil || string(again) != string(got) {
+			t.Errorf("not idempotent (%v):\n%s\nvs\n%s", err, got, again)
+		}
+	}
+	if out := TemplatePackage([]byte(py), "pages"); string(out) != py {
+		t.Errorf("TemplatePackage changed a host page:\n%s", out)
+	}
+	// A plain <script> first is a browser script: the package is still added.
+	browser := "<script>\nconsole.log(1)\n</script>\n<p/>\n"
+	if out := TemplatePackage([]byte(browser), "pages"); !strings.Contains(string(out), "package pages") {
+		t.Errorf("browser-script page lost its package clause:\n%s", out)
+	}
+}
+
 // TestTemplateWidth: a tag wraps its attributes past the width, and joins
 // them back when it fits.
 func TestTemplateWidth(t *testing.T) {
