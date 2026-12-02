@@ -82,6 +82,8 @@ func checkAligned(t *testing.T, at string, tr hostir.Tree) {
 			}
 		case *hostir.For:
 			checkAligned(t, at+".for "+d.As, d.Tree)
+		case *hostir.Rows:
+			checkAligned(t, at+".rows "+d.As, d.Tree)
 		case *hostir.Call:
 			if d.Children != nil {
 				checkAligned(t, at+".call "+d.Component, *d.Children)
@@ -97,7 +99,7 @@ func TestHostIRRoundTrip(t *testing.T) {
 	leaf := func(s string) hostir.Tree { return hostir.Tree{S: []string{s}, D: []hostir.Node{}} }
 	els := leaf("<i>none</i>")
 	tree := &hostir.Tree{
-		S: []string{`<main class="`, `"><h1>`, `</h1>`, ``, ``, `<button`, `>+</button><form`, `></form>`, ``, `</main>`},
+		S: []string{`<main class="`, `"><h1>`, `</h1>`, ``, ``, `<button`, `>+</button><form`, `></form>`, ``, `<ul`, `>`, `</ul></main>`},
 		D: []hostir.Node{
 			&hostir.Cat{Parts: []hostir.Operand{hostir.Literal("page "), hostir.PathOf("theme")}},
 			&hostir.Value{P: hostir.Path{"user", "name"}, Esc: hostir.Text},
@@ -114,6 +116,11 @@ func TestHostIRRoundTrip(t *testing.T) {
 			&hostir.Submit{Event: "Save", On: "submit"},
 			&hostir.Slot{},
 			&hostir.Upload{Field: "avatar", Class: "photo wide"},
+			&hostir.Stream{P: hostir.Path{"messages"}},
+			&hostir.Rows{Over: hostir.Path{"messages"}, As: "m", Key: hostir.Path{"id"}, Tree: hostir.Tree{
+				S: []string{`<li data-vk-row="`, `"></li>`},
+				D: []hostir.Node{&hostir.Value{P: hostir.Path{"m", "id"}, Esc: hostir.Attr}},
+			}},
 		},
 	}
 	for name, enc := range map[string]func(*hostir.Tree) ([]byte, error){
@@ -134,7 +141,7 @@ func TestHostIRRoundTrip(t *testing.T) {
 		}
 	}
 	b, _ := hostir.Marshal(tree, "")
-	for _, want := range []string{`{"t":"v","p":["user","name"],"esc":"text"}`, `"else":null`, `"key":null`, `{"lit":null}`, `{"op":"ne","l":{"p":["count"]},"r":{"lit":0}}`, `"c":["ready"]`, `{"t":"submit","event":"Save","on":"submit"}`, `{"lit":"<&>"}`, `{"t":"slot"}`, `{"t":"upload","field":"avatar","class":"photo wide"}`} {
+	for _, want := range []string{`{"t":"v","p":["user","name"],"esc":"text"}`, `"else":null`, `"key":null`, `{"lit":null}`, `{"op":"ne","l":{"p":["count"]},"r":{"lit":0}}`, `"c":["ready"]`, `{"t":"submit","event":"Save","on":"submit"}`, `{"lit":"<&>"}`, `{"t":"slot"}`, `{"t":"upload","field":"avatar","class":"photo wide"}`, `{"t":"stream","p":["messages"]}`, `{"t":"rows","over":["messages"],"as":"m","key":["id"],"tree":`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the document lacks %s:\n%s", want, b)
 		}
