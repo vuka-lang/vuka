@@ -25,8 +25,8 @@ type Tree struct {
 	D []Node   `json:"d"`
 }
 
-// Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, or, in a
-// layout's tree, *Slot.
+// Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *Call,
+// *Children or, in a layout's tree, *Slot.
 type Node interface{ irNode() }
 
 // Path is a state path: its first segment a field of the component's state,
@@ -204,14 +204,16 @@ func (c *Cond) UnmarshalJSON(b []byte) error {
 // Marshal is t's JSON, indented by indent ("" for compact), with markup's
 // < > & left as they are: what a person reads, and the same document as
 // encoding/json's.
-func Marshal(t *Tree, indent string) ([]byte, error) {
+func Marshal(t *Tree, indent string) ([]byte, error) { return marshalIndent(t, indent) }
+
+func marshalIndent(v any, indent string) ([]byte, error) {
 	var b bytes.Buffer
 	e := json.NewEncoder(&b)
 	e.SetEscapeHTML(false)
 	if indent != "" {
 		e.SetIndent("", indent)
 	}
-	if err := e.Encode(t); err != nil {
+	if err := e.Encode(v); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil
@@ -312,6 +314,10 @@ func decodeNode(b json.RawMessage) (Node, error) {
 	case "submit":
 		x := &Submit{}
 		n, into = x, (*submit)(x)
+	case "call":
+		return decodeCall(b)
+	case "children":
+		return &Children{}, nil
 	case "slot":
 		x := &Slot{}
 		n, into = x, (*slot)(x)

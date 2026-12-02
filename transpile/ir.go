@@ -28,9 +28,15 @@ import (
 // language, so the markup reads it by bare paths, {user.name}.
 
 // EmitIR compiles the template file name, src, to the template IR of a host
-// build. Its errors are an ErrorList, positioned in the file as written.
+// build. Its errors are an ErrorList, positioned in the file as written. A
+// component tag in it names a component of no build: EmitHost compiles a
+// page with its build's components.
 func EmitIR(name string, src []byte) (*hostir.Tree, error) {
-	return emitIR(name, src, false)
+	b, err := EmitHost([]HostTemplate{{Name: name, Src: src}}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return b.Pages[name], nil
 }
 
 // EmitLayoutIR compiles the template file name, src, to the template IR of
@@ -39,41 +45,53 @@ func EmitIR(name string, src []byte) (*hostir.Tree, error) {
 // slot node ({"t":"slot"}), once, between tags and outside any if or for
 // (E0319). A layout is stateless in template IR v0: it reads the state of
 // the page it wraps by bare paths, as the page does, and binds no events
-// (E0317).
+// (E0317). A component tag in it names a component of no build.
 func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
-	return emitIR(name, src, true)
-}
-
-func emitIR(name string, src []byte, layout bool) (*hostir.Tree, error) {
 	var errs ErrorList
-	src, bad := hostScript(name, src)
-	if bad != nil {
-		return nil, ErrorList{bad}
-	}
-	if bad := hostHeader(name, src); bad != nil {
-		return nil, ErrorList{bad}
-	}
-	f, start, ok := hostMarkup(name, src, &errs)
-	if !ok {
-		return nil, errs
-	}
-	root := f.parseHost(start, &errs)
-	if root == nil {
-		return nil, errs
-	}
-	w := &irWriter{f: f, errs: &errs, keys: map[*jsxAttr]bool{}, layout: layout}
-	b := &irBuilder{}
-	w.nodes(b, root.kids, false)
-	if layout && w.slots == 0 && len(errs) == 0 {
-		e := errs.add("E0319", token.Position{Filename: name, Line: 1, Column: 1}, "a host layout renders the page it wraps where it writes {children}, and this one has none")
-		e.Help = "write {children} where the page goes: <main>{children}</main>"
+	w, t := emitTemplate(name, src, false, true, &errs)
+	if w != nil {
+		for _, c := range w.calls {
+			w.resolve(c, nil)
+		}
 	}
 	if len(errs) > 0 {
 		sortErrors(errs)
 		return nil, errs
 	}
+	return t, nil
+}
+
+// emitTemplate lowers one template: a page's, a layout's, or with comp a
+// component's, whose free reads are its params. Its errors go to errs; nil
+// when its markup didn't parse.
+func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (*irWriter, *hostir.Tree) {
+	n0 := len(*errs)
+	src, bad := hostScript(name, src)
+	if bad != nil {
+		*errs = append(*errs, bad)
+		return nil, nil
+	}
+	if bad := hostHeader(name, src); bad != nil {
+		*errs = append(*errs, bad)
+		return nil, nil
+	}
+	f, start, ok := hostMarkup(name, src, errs)
+	if !ok {
+		return nil, nil
+	}
+	root := f.parseHost(start, errs)
+	if root == nil {
+		return nil, nil
+	}
+	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}}}
+	b := &irBuilder{}
+	w.nodes(b, root.kids, false)
+	if layout && w.slots == 0 && len(*errs) == n0 {
+		e := errs.add("E0319", token.Position{Filename: name, Line: 1, Column: 1}, "a host layout renders the page it wraps where it writes {children}, and this one has none")
+		e.Help = "write {children} where the page goes: <main>{children}</main>"
+	}
 	t := b.tree()
-	return &t, nil
+	return w, &t
 }
 
 // hostLangs are the languages a host's code is written in: a template's
@@ -282,6 +300,8 @@ type irWriter struct {
 	loops []string          // the as names of the loops being written, innermost last
 	keys  map[*jsxAttr]bool // the key attributes loops took
 
+	irCalls // the component tags it wrote, and a component's params (ircall.go)
+
 	layout bool // a layout's template (EmitLayoutIR): {children} is its slot
 	slots  int  // the slots written
 	arms   int  // the if arms being written
@@ -335,9 +355,12 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 	case n.json:
 		w.unsupported(n.expr.start, "a {json(…)} in a script", "")
 		return
+	case w.slot(n.expr):
+		b.dyn(&hostir.Children{})
+		return
 	}
 	if w.layout && strings.TrimSpace(w.text(n.expr)) == slotName {
-		w.slot(b, n.expr.start)
+		w.layoutSlot(b, n.expr.start)
 		return
 	}
 	op, ok := w.operand(n.expr, "a hole")
@@ -354,9 +377,9 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 	}
 }
 
-// slot writes a layout's {children}: once, outside any if or for, so the
+// layoutSlot writes a layout's {children}: once, outside any if or for, so the
 // page it wraps renders exactly once whatever the state.
-func (w *irWriter) slot(b *irBuilder, at int) {
+func (w *irWriter) layoutSlot(b *irBuilder, at int) {
 	switch {
 	case len(w.loops) > 0 || w.arms > 0:
 		w.errs.add("E0319", w.f.at(at), "{children} inside an if or a for can't be compiled for a host build: a host layout renders the page it wraps once, whatever the state").
@@ -399,12 +422,11 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 	case el.formFor:
 		w.unsupported(el.start, "a form bound to a form type, <form for={…}>,", "name the fields and take them with onSubmit={Save} on the <form>")
 		return
+	case el.comp != nil && lastName(el.tag) == "Island":
+		w.unsupported(el.start, "an island, <"+el.tag+">,", "write its markup in the template")
+		return
 	case el.comp != nil:
-		what := "a component tag, <" + el.tag + ">,"
-		if lastName(el.tag) == "Island" {
-			what = "an island, <" + el.tag + ">,"
-		}
-		w.unsupported(el.start, what, "write its markup in the template")
+		w.call(b, el)
 		return
 	case el.asset:
 		w.unsupported(el.start, "a component's <"+el.tag+"> asset", "")
@@ -821,6 +843,9 @@ func (w *irWriter) operand(s span, where string) (hostir.Operand, bool) {
 		}
 		return hostir.Operand{}, false
 	}
+	if op.P != nil && !w.read(s.start, op.P, "") {
+		return hostir.Operand{}, false
+	}
 	return op, true
 }
 
@@ -963,6 +988,8 @@ func (w *irWriter) branch(b *irBuilder, n *jsxBlock, i int) {
 	w.arms++
 	defer func() { w.arms-- }()
 	then := &irBuilder{}
+	w.guard++
+	defer func() { w.guard-- }()
 	w.nodes(then, n.bodies[i], false)
 	node := &hostir.If{C: c, Then: then.tree()}
 	if i+1 < len(n.heads) {
@@ -998,6 +1025,11 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 				if be.Op == token.NEQ {
 					op = "ne"
 				}
+				for _, o := range []hostir.Operand{l, r} {
+					if o.P != nil && !w.read(s.start, o.P, "") {
+						return hostir.Cond{}, false
+					}
+				}
 				return hostir.Cond{Op: op, L: &l, R: &r}, true
 			}
 		}
@@ -1015,6 +1047,9 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 		if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.NOT {
 			e.Help = "branch the other way: if x { } else { … }, or keep the negation in the state"
 		}
+		return hostir.Cond{}, false
+	}
+	if !w.read(s.start, p, "") {
 		return hostir.Cond{}, false
 	}
 	return hostir.Cond{P: p}, true
@@ -1058,9 +1093,13 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 		bad("over a state path, and this ranges over " + why)
 		return
 	}
+	if !w.read(head.start, over, hostir.KindList) || !w.bindable(head.start, val.Name) {
+		return
+	}
 	node := &hostir.For{Over: over, As: val.Name}
 	w.loops = append(w.loops, val.Name)
-	defer func() { w.loops = w.loops[:len(w.loops)-1] }()
+	w.guard++
+	defer func() { w.loops, w.guard = w.loops[:len(w.loops)-1], w.guard-1 }()
 	if k := w.itemKey(n.bodies[0], val.Name); k != nil {
 		node.Key = k
 	}
@@ -1077,7 +1116,7 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 	var found *jsxAttr
 	for _, k := range flatten(body) {
 		el, ok := k.(*jsxElem)
-		if !ok || el.comp != nil {
+		if !ok {
 			continue
 		}
 		for _, a := range el.attrs {
@@ -1114,10 +1153,10 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 	return append(hostir.Path{}, p[1:]...)
 }
 
-// sortErrors orders errors by their place in the file.
+// sortErrors orders errors by their file and their place in it.
 func sortErrors(l ErrorList) {
 	sort.SliceStable(l, func(i, j int) bool {
 		a, b := l[i].Pos, l[j].Pos
-		return a.Line < b.Line || a.Line == b.Line && a.Column < b.Column
+		return a.Filename < b.Filename || a.Filename == b.Filename && (a.Line < b.Line || a.Line == b.Line && a.Column < b.Column)
 	})
 }

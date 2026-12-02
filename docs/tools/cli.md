@@ -39,7 +39,7 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
-vuka ir [-compact] [-layout] file.vuka.html
+vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
 vuka fmt [-l] [-w] [-d] [-check] [-rewrite] [-imports] [paths…]
@@ -698,6 +698,19 @@ are left out of the IR. What template IR v0 can't hold is
 ```text
 $ vuka ir -compact counter.vuka.html
 {"s":["<p>","</p><button",">+1</button>"],"d":[{"t":"v","p":["count"],"esc":"text"},{"t":"send","event":"Add","on":"click","args":[{"lit":1}]}]}
+```
+
+A component tag renders a template component, a template under the
+nearest `components` directory (`-components dir` names another):
+`<components.Card title={post.title}>…</components.Card>` compiles to a
+call, checked against the component's params, the names its template
+reads ([E0365](/errors/E0365)–[E0369](/errors/E0369)). Given a component's
+file, `vuka ir` prints its declaration — its name, params, whether it
+takes `{children}`, and its tree; given no file, every component's.
+
+```text
+$ vuka ir -compact components/card.vuka.html
+{"name":"components.Card","params":[{"name":"title","kind":"any"}],"children":true,"ir":{"s":["<div>","","</div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"children"}]}}
 ```
 
 `-layout` compiles a layout: markup around the page, which renders where

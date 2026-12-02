@@ -24,7 +24,7 @@ func TestIRCmd(t *testing.T) {
 	bad := filepath.Join(dir, "card.vuka.html")
 	os.WriteFile(bad, []byte("<div>\n  <Badge/>\n</div>\n"), 0o644)
 	err := irCmd([]string{bad}, &out)
-	if err == nil || !strings.Contains(err.Error(), "card.vuka.html:2:3: a component tag, <Badge>,") {
+	if err == nil || !strings.Contains(err.Error(), "card.vuka.html:2:3: <Badge> names no component of the host build") {
 		t.Errorf("got %v", err)
 	}
 	shell := filepath.Join(dir, "shell.vuka.html")
@@ -38,6 +38,40 @@ func TestIRCmd(t *testing.T) {
 		t.Errorf("layout: got %s want %s", out.String(), want)
 	}
 	if err := irCmd([]string{"x.vuka"}, &out); err == nil || !strings.Contains(err.Error(), "usage") {
+		t.Errorf("got %v", err)
+	}
+}
+
+// TestIRCmdComponents: a page's component tags resolve against the nearest
+// components directory; a component's file prints its declaration, and no
+// file every component's.
+func TestIRCmdComponents(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "components"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "pages"), 0o755)
+	card := filepath.Join(dir, "components", "card.vuka.html")
+	os.WriteFile(card, []byte("<div>{title}{children}</div>\n"), 0o644)
+	page := filepath.Join(dir, "pages", "index.vuka.html")
+	os.WriteFile(page, []byte("<components.Card title={t}>hi</components.Card>\n"), 0o644)
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-compact", page}, `{"s":["",""],"d":[{"t":"call","component":"components.Card","args":{"title":{"p":["t"]}},"children":{"s":["hi"],"d":[]}}]}`},
+		{[]string{"-compact", card}, `{"name":"components.Card","params":[{"name":"title","kind":"any"}],"children":true,"ir":{"s":["<div>","","</div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"children"}]}}`},
+		{[]string{"-compact", "-components", filepath.Join(dir, "components")}, `[{"name":"components.Card","params":[{"name":"title","kind":"any"}],"children":true,"ir":{"s":["<div>","","</div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"children"}]}}]`},
+	} {
+		var out strings.Builder
+		if err := irCmd(c.args, &out); err != nil {
+			t.Fatalf("%v: %v", c.args, err)
+		}
+		if out.String() != c.want+"\n" {
+			t.Errorf("%v: got %s want %s", c.args, out.String(), c.want)
+		}
+	}
+	os.WriteFile(page, []byte("<components.Card titel={t}/>\n"), 0o644)
+	var out strings.Builder
+	if err := irCmd([]string{page}, &out); err == nil || !strings.Contains(err.Error(), "did you mean title?") {
 		t.Errorf("got %v", err)
 	}
 }

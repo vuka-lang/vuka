@@ -1,0 +1,2 @@
+E0368 components/a.vuka.html:1:6: components.A renders itself without end: components.A → components.B → components.A, each call rendered whatever the values; put the call that recurses inside an if or a for, so it stops: if node.replies { … }
+E0368 components/self.vuka.html:1:7: components.Self renders itself without end: components.Self → components.Self, each call rendered whatever the values; put the call that recurses inside an if or a for, so it stops: if node.replies { … }

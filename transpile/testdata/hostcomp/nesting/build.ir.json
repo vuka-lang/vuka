@@ -1,0 +1,166 @@
+{
+"components": [
+  {
+    "name": "components.Card",
+    "params": [
+      {
+        "name": "title",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<section><h3>",
+        "</h3>",
+        "</section>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "title"
+          ],
+          "esc": "text"
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  },
+  {
+    "name": "components.Footer",
+    "params": [
+      {
+        "name": "note",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<footer>",
+        "</footer>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "note"
+          ],
+          "esc": "text"
+        }
+      ]
+    }
+  },
+  {
+    "name": "components.Layout",
+    "params": [
+      {
+        "name": "heading",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<div class=\"layout\"><header>",
+        "</header>",
+        "</div>"
+      ],
+      "d": [
+        {
+          "t": "call",
+          "component": "components.Card",
+          "args": {
+            "title": {
+              "p": [
+                "heading"
+              ]
+            }
+          },
+          "children": {
+            "s": [
+              "",
+              ""
+            ],
+            "d": [
+              {
+                "t": "children"
+              }
+            ]
+          }
+        },
+        {
+          "t": "call",
+          "component": "components.Footer",
+          "args": {
+            "note": {
+              "p": [
+                "heading"
+              ]
+            }
+          },
+          "children": null
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "",
+    ""
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Layout",
+      "args": {
+        "heading": {
+          "p": [
+            "site",
+            "title"
+          ]
+        }
+      },
+      "children": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "call",
+            "component": "components.Card",
+            "args": {
+              "title": {
+                "lit": "inner"
+              }
+            },
+            "children": {
+              "s": [
+                "<em>",
+                "</em>"
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "site",
+                    "tagline"
+                  ],
+                  "esc": "text"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
+}
+}

@@ -120,11 +120,13 @@ Usage:
 	vuka explain client file.vuka.html
 	        list everything that keeps the component from @ui.Client, each
 	        read or construct at its place with what to do, at once
-	vuka ir [-compact] [-layout] file.vuka.html
+	vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]
 	        print the template IR a host build compiles a template to: the
 	        JSON an engine renders against a host's state (E0317 and E0318
-	        name what template IR v0 can't hold); -layout compiles a layout,
-	        its {children} the slot the page renders in (E0319)
+	        name what template IR v0 can't hold); a component's file, or
+	        no file, prints the components directory's declarations;
+	        -layout compiles a layout, its {children} the slot the page
+	        renders in (E0319)
 	vuka css [-o file] [-watch | -minify] [-source glob]… [-not glob]… [stylesheet]
 	        build a stylesheet as vuka run and build do a Go app's, for a
 	        project the go command doesn't build (a host SDK's): app.css or

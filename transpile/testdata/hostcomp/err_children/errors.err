@@ -1,0 +1,5 @@
+E0367 components/panel.vuka.html:1:13: children is the component's content, which renders where {children} stands between tags; it is no value to read; write {children} where the content goes; a value the caller passes is a param of another name
+E0367 components/panel.vuka.html:2:6: children is the component's content, which renders where {children} stands between tags; it is no value to read; write {children} where the content goes; a value the caller passes is a param of another name
+E0367 components/panel.vuka.html:5:3: a loop's item named children: in a component's template, children is its content; name the item otherwise: for _, child := range items { … }
+E0367 pages/index.vuka.html:2:3: <components.Badge> has content, and components.Badge has no {children} to render it; write {children} in components.Badge's template where the content goes, or close the tag: <components.Badge/>
+E0367 pages/index.vuka.html:3:31: children={…} on <components.Badge>: a component's content goes between its tags; <components.Badge>…</components.Badge>

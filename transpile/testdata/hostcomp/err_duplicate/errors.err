@@ -1,0 +1,1 @@
+E0369 components/card.vuka.html:1:1: components/card.vuka.html declares component components.Card, which admin/components/card.vuka.html declares too: a component's name is its directory's and its file's; rename one of the files, or move it to a directory of another name
