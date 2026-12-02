@@ -101,10 +101,12 @@ func (*Submit) irNode() {}
 func (*Slot) irNode()   {}
 
 // Operand is a value-or-literal: a path ({"p": […]}), or a literal
-// ({"lit": <json>}) when P is nil, its JSON compact in Lit.
+// ({"lit": <json>}) when P is nil, its JSON compact in Lit. An event's
+// argument may instead be an element read ({"el": …}, El; bind.go).
 type Operand struct {
 	P   Path
 	Lit json.RawMessage
+	El  *ElRead
 }
 
 // PathOf is the operand reading path p.
@@ -120,6 +122,11 @@ func Literal(v any) Operand {
 }
 
 func (o Operand) MarshalJSON() ([]byte, error) {
+	if o.El != nil {
+		return encode(struct {
+			El *ElRead `json:"el"`
+		}{o.El})
+	}
 	if o.P != nil {
 		return encode(struct {
 			P Path `json:"p"`
@@ -143,9 +150,13 @@ func (o *Operand) UnmarshalJSON(b []byte) error {
 		*o = Operand{}
 		return json.Unmarshal(p, &o.P)
 	}
+	if el, ok := raw["el"]; ok {
+		*o = Operand{El: &ElRead{}}
+		return json.Unmarshal(el, o.El)
+	}
 	lit, ok := raw["lit"]
 	if !ok {
-		return fmt.Errorf("hostir: an operand is {\"p\": …} or {\"lit\": …}, not %s", b)
+		return fmt.Errorf("hostir: an operand is {\"p\": …}, {\"lit\": …} or {\"el\": …}, not %s", b)
 	}
 	// the literal in the form the compiler writes: compact, markup as is
 	d := json.NewDecoder(bytes.NewReader(lit))
@@ -292,6 +303,9 @@ func decodeNode(b json.RawMessage) (Node, error) {
 	}
 	if err := json.Unmarshal(b, &tag); err != nil {
 		return nil, err
+	}
+	if n, ok, err := decodeBindNode(tag.T, b); ok {
+		return n, err
 	}
 	var n Node
 	var into any
