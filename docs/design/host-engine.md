@@ -386,6 +386,112 @@ as JSON — each island's name, chunk, adapter, framework, file and props.
 built as `vuka run` does a Go app's, islands added or removed found
 again, until stdin closes.
 
+### The ui kit
+
+A `<ui.X …>` tag in a host template renders a component of the ui kit
+(`<ui.Button>`, `<ui.Card>`, `<ui.Modal>`, `<ui.DataTable>`, …,
+docs/ui/components.md#kit) — unless the build declares a template
+component of that name (a project's own `components/ui/button.vuka.html`
+is `<ui.Button>`, as a Go project's own `ui` package is the one its import
+names). It compiles to a **kit node**, a dynamic in text, which the engine
+renders with the kit's own Go component, the code a Go page's tag runs:
+
+| node | shape | meaning |
+|---|---|---|
+| kit | `{"t":"kit", "component":"ui.Button", "props":{<name>:<prop value>…}, "attrs":[{"name","value"}…]?, "children":<tree-or-null>}` | the component, its props by name, the attributes it forwards, the content between its tags (a tree in the caller's scope) |
+
+A **prop value** is one of:
+
+| value | meaning |
+|---|---|
+| `{"p":[…]}`, `{"lit":…}` | a value-or-literal, read in the scope the node renders in |
+| `{"event":"close", "args":[<value-or-literal>…]?}` | an event of the page's: `onClose={close}`, `on={remove(row.id)}` |
+| `{"tree":<tree>, "let":"row"?}` | markup: a `<slot:footer>`; `let` names the value a slot taking one is given (`<slot:actions let={row}>`) |
+| `{"items":[{"props":{…}, "tree":<tree>?, "let":"row"?}…]}` | a repeated slot: one `<slot:column>` per element, its attributes the element's props, its content the element's content prop |
+
+`attrs` are the attributes a component forwarding what it has no prop for
+(a Go page's fallthrough) takes: `data-*`, `aria-*` and the global HTML
+attributes, in the order written.
+
+**The schema.** What each component takes is the kit's schema,
+`live/host/kitschema.json` in vuka-lang/ui, generated (`go generate`) from
+the kit's Go prop structs and the constants of their named types:
+`{"v":1, "components":[{"name", "children", "fallthrough", "props":[{"name",
+"field", "kind", …}]}], "unavailable":{tag: why}}`. A prop's `kind` comes
+from its field's Go type: `string`, `bool`, `int`, `float`, `enum` (a named
+string type; `values` its constants' values, `consts` their names), `node`
+(text, or markup by a slot), `event` (an `any` field named `On…`; `args`,
+how many values the component passes its handler: a pager's page number, a
+search box's text), `slot` (a `func(T) Node`), `slots` (a slice of structs
+with one markup field: `slot` the element's tag, `content` that field,
+`props` the element's), `any`, `list`, `object` (JSON decoded into the
+field), and `go` (a func, `[]ui.Attr`, a Go struct: a Go page's alone).
+Generated from the types, not written by hand, the schema follows the kit;
+the vuka CLI links it from the ui module it is built with (`vuka ir -kit`
+prints it) and the engine built from the same module checks and renders
+by it, so compiler and engine agree on every prop. Generic components are
+their instantiation over `any`: a host's rows are JSON values.
+
+**Compile-time checks.** The compiler checks a tag as a Go page's is
+checked against the structs: a tag naming no kit component, an attribute
+naming no prop, a `<slot:x>` naming no slot (each with the nearest name)
+is E0393, as is a component that doesn't render on a host page
+(`<ui.ModalOf>`, which follows a Go state); a literal its prop's kind
+doesn't take — a string for a bool, a variant no constant has the value
+of (`variant="primay"`, did you mean `"primary"`), `{ui.Primay}` — a prop
+set twice or a required prop left out is E0382; a `go` prop, an event
+prop given no event, a slot's prop written as an attribute, content for a
+component that takes none is E0383. `variant={ui.Primary}` compiles to the
+constant's value, and type arguments on the tag (`<ui.DataTable[row]>`)
+are dropped: the same markup compiles for a Go page and a host page.
+
+**Rendering.** The engine fills a value of the component's Go type from
+the props — a value converted to the field's kind (a `node` literal is
+`ui.Text`, `list`/`object` decoded from JSON, a `ui.Page` without its
+counts completed as `ui.NewPage` does), markup as a node rendering its
+tree in the caller's scope (`let` bound as a loop's item), a repeated slot
+as the slice — and renders it with the engine's tree builder in the host
+component's render context. The kit's frames keep their own fingerprinted
+statics, so a page's kit markup is sent once like any other statics, and a
+handler the component renders registers with the host component's
+instance exactly as a Go page's does: the HTML is the Go page's byte for
+byte (vuka-lang/ui `live/host/hosttest/kitpage` is the fixture holding
+both to it).
+
+**Events.** An `event` prop is a Go handler the engine makes: the
+component calls it as it calls any (a click, a pager's push), and it runs
+the page's event — an `event` call to the host, its args the values the
+component passes (a pager's `"2"`) or, for `on={remove(row.id)}`, the
+bound arguments. One callback is one host call. What a kit component does
+on its own — the browser-only commands (opening and closing a modal by
+`ref`, dismissing a toast), a table paging, sorting or searching its own
+`rows` from the URL (a patch the engine renders, as for a Go page: the
+table keeps its parameters in the address) — never reaches the host. A
+kit component that is stateful (one embedding `ui.Live`) is an instance of
+its own under the host component's, its events handled by its Go code;
+its callback props still reach the host's events.
+
+**Stylesheet.** A manifest any of whose trees renders a kit node links the
+kit's stylesheet (`ui.Styles`, what a Go app's layout places with
+`ui.StyleTag`) from every page, before the app's own `css` (so the app's
+tokens override the kit's, as docs/ui/theming.md asks), served at
+`/_vuka/ui.css?v=<content tag>` immutable and revalidated by its ETag.
+
+**Caps.** `"kit"`: the host's templates may render kit nodes. The engine
+takes them whatever the caps; the cap in its reply tells the host the
+engine knows them (an engine without it refuses a kit node as an unknown
+node type at `ready`). The Python SDK declares it when a page or layout
+renders the kit.
+
+The engine checks every kit node at `ready` against the same schema —
+the component, each prop and its literal's kind, an event among the
+component's `events`, content and attributes only where taken — so a
+manifest from any host is held to what the compiler checks. Not in this
+version: kit components inside a host loop get handler ids by position,
+not by the item's key (a Go page's keyed ids); a `Tab`'s `on` in a
+`tabs` list (no JSON names a Go handler: tabs take `href`); icons as props
+(`icon={ui.Icon("plus")}` is a call).
+
 ## The component manifest
 
 The host declares its app to the engine once, at startup:
