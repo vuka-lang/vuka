@@ -61,6 +61,7 @@ once.
 | Page titles, crumbs, document head and lang | 🔧 web#183 | 🔧 web#183 | manifest (texts) + `vuka ir -text/-head` |
 | Navigation and pushes from handlers, push results | 🔧 web#184 | 🔧 web#184 | result fields (`push` cap) |
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
+| Deferred fields, Suspense, load when seen | 🔧 web#185 | 🔧 web#185 | manifest/IR + one call |
 | Static assets | 🔧 web#166 | — | manifest |
 | Configuration (`vuka.toml`, the six layers, `--config-dump`) | 🔧 python#34 | 🔧 python#34 | manifest + one call |
 | Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |

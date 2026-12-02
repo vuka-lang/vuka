@@ -1,0 +1,1 @@
+E0370 err_layout_await.vuka.html:2:3: <ui.Await> shows a deferred group of a live page, and a layout has none; show the group in the page that defers it

@@ -1,0 +1,9 @@
+E0370 err_await.vuka.html:2:3: <ui.Await> needs a key: the deferred group it shows; write <ui.Await key="group">, a group the page's host defers
+E0370 err_await.vuka.html:5:26: <ui.Await> takes only key, the group it shows, and the timings wait, delay and minShow: its <slot:pending> and <slot:error> are what shows meanwhile; drop size
+E0106 err_await.vuka.html:6:5: <ui.Await> has no slot loading; its slots are <slot:pending>, <slot:error>
+E0370 err_await.vuka.html:8:13: <ui.Await key="not a name">: a group is a name; write the group's name: key="orders"
+E0364 err_await.vuka.html:9:26: <ui.Await delay> takes a duration written as a string, such as delay="200ms"; a Go duration that is not negative: "150ms", "1s"; "0s" turns a delay off
+E0370 err_await.vuka.html:10:24: <slot:pending> takes no values: let goes on <slot:error>, which takes the error; drop the let
+E0351 err_await.vuka.html:12:21: <ui.Suspense for={a.b}>: "a.b" is not a field's name: a host page's boundary names the deferred fields it waits for; list the fields by name: for={orders, total}
+E0351 err_await.vuka.html:12:26: <ui.Suspense> takes only for={fields} and the timings wait, delay and minShow: its <slot:fallback> and <slot:error> are its fallbacks; drop from
+E0351 err_await.vuka.html:13:25: <slot:error> passes one value, the error: let={a}; name only the error

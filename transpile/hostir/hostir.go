@@ -27,7 +27,8 @@ type Tree struct {
 
 // Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *JS,
 // *Bind, *BindAttr, *Call, *Children, *Upload, *Stream, *Rows, *Island,
-// *Kit, *ExprValue, *Attribute, *Style or, in a layout's tree, *Slot.
+// *Kit, *ExprValue, *Attribute, *Style, *Await or, in a layout's tree,
+// *Slot.
 type Node interface{ irNode() }
 
 // Path is a state path: its first segment a field of the component's state,
@@ -405,6 +406,8 @@ func decodeNode(b json.RawMessage) (Node, error) {
 		return &Children{}, nil
 	case "kit":
 		return decodeKit(b)
+	case "await":
+		return decodeAwait(b)
 	case "slot":
 		x := &Slot{}
 		n, into = x, (*slot)(x)

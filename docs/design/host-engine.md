@@ -802,6 +802,7 @@ Engine → host:
 | `unmount` | `{"component", "session"}` | `{}` |
 | `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
 | `change` | `{"component", "session", "state", "changed": ["field", …]}` — after a bound field's write, for a component declaring `on_change` (cap `"bind"`) | `{"state"}` |
+| `load` | `{"component", "session", "state", "group"}` — a deferred group's loader (cap `"deferred"`, see Deferred loading) | `{"state"}` |
 
 Host → engine:
 
@@ -1382,6 +1383,89 @@ The Python SDK: `ctx.visitor` (handlers and guards) and `req.visitor`
 (endpoints) are a mapping of the values with `id` and `user`;
 assignments and deletions are the result's `session`, `visitor.cycle()`
 its `cycle`; `ctx.user` is `ctx.visitor.user`.
+
+## Deferred loading
+
+A slow mount blocks first paint, so a host page defers its slow fields as
+a Go live page does (`@ui.Defer("group")` fields, `@ui.Loads("group")`
+loaders, `<ui.Await>` and `<ui.Suspense>` in the markup —
+docs/ui/stateful.md#deferred-fields, docs/web/parts.md#suspense-live).
+Under the `deferred` capability in `ready`'s `caps`
+(vuka-lang/web#185):
+
+The manifest declares a component's groups:
+
+```json
+"deferred": {"orders": {"fields": ["orders", "total"], "when": "mount"},
+             "comments": {"fields": ["comments"], "when": "visible"}}
+```
+
+A group's `fields` are declared state fields (kinds as usual), none
+URL-bound, none in two groups; group names are identifiers that differ by
+more than their first letter's case. `when` is `mount` (the default: the
+group loads once the page's live socket has joined) or `visible` (once its
+fallback comes within 200px of the viewport, as Go's
+`@ui.Defer("g").WhenSeen()`). A manifest deferring groups from a host
+without the cap fails `ready`. Until its group has loaded a deferred
+field holds what `mount` returned (the host's default).
+
+The markup shows groups with one IR node, in text:
+
+| node | shape | meaning |
+|---|---|---|
+| await | `{"t":"await", "groups":["orders"], "then":<tree>, "fallback":<tree-or-null>, "error":<tree-or-null>, "let":"err", "wait":200, "delay":150, "minShow":400}` | `fallback` while any of its groups loads, `error` once a loader failed, `then` once all have loaded |
+
+- `<ui.Await key="orders">` compiles to `groups: ["orders"]`, its
+  `<slot:pending>` to `fallback`, its `<slot:error let={err}>` to `error`
+  with `let`, the rest of its content to `then`. `<ui.Suspense for={tiles,
+  tabs}>` compiles to `fields` (deferred fields; the engine waits for
+  their groups), its `<slot:fallback>` and `<slot:error>` likewise;
+  without `for` it has neither, and the engine waits for the groups of the
+  deferred fields `then` reads — none: `then` renders at once, as a Go
+  boundary reading no deferred field does (W0352). An await names `groups`
+  or `fields`, not both, and only those of its component (manifest
+  errors, with the nearest name); it belongs to a page's tree — a template
+  component's or a layout's is E0370 (`<ui.Await>`) or E0317
+  (`<ui.Suspense>`) in the compiler, a manifest error in the engine.
+- Inside `error`, the path `[let]` is the error's message: `{err}` and
+  `{err.Error()}` compile to it. Without an `error` tree the section
+  shows Go's default, `<span role="alert">This part couldn't load.</span>`;
+  without a `fallback`, an empty `<span aria-busy="true">`.
+- `wait`, `delay` and `minShow` are a boundary's timings in milliseconds,
+  written in markup as duration strings on either tag (`delay="0s"`, else
+  E0364). Absent, the engine's defaults apply (`delay` 150ms); `delay` 0
+  shows the fallback at once. They behave as Go's: `wait` holds the first
+  render (the HTTP response and the join) for the groups, up to the
+  longest `wait` of the page, so a load finishing in time ships its
+  content and the fallback is never sent; `delay` keeps a fallback
+  invisible, its space reserved; `minShow` keeps a visible one up before
+  the content replaces it.
+- A group loading when seen needs its fallback in view: the engine marks
+  the fallback's root element `data-vk-seen="<group>"` when the fallback
+  is one element (or its default span); a fallback of several elements
+  marks itself by writing the attribute. (Go asks the author to mark it,
+  `<ui.Skeleton for="g">`; the IR knows the group, so the engine does.)
+
+The engine renders an await as Go's `ui.Await` of the instance, so the
+section patches, holds and hides exactly as a Go page's does. Once the
+page has joined, the engine starts each `mount` group not started yet —
+each its own `load` call, all of them at once — and a `visible` group when
+the browser reports its fallback seen, once per page. A `load` carries a
+copy of the state taken when the load started, and the host returns the
+full state: the engine takes **only the group's fields** from it and
+drops the rest, as a Go loader's copy gives its page only its group's
+fields. Results apply in order with the instance's events, under its
+session's lock, so an event running while a group loads is neither lost
+nor overwritten. An `err` frame is the group's error (`LoadErr`), its
+message the visitor's as an event's is; the rest of the page goes on
+loading and taking events. A page rendered without a socket to send loads
+over later (a form posted without script) loads every group before it
+renders. A patch keeping the instance (`update`) keeps its loads; a
+remount starts them again.
+
+A host runs a session's `load` calls concurrently with each other and
+with its `event`/`info`/`update` calls (which stay in order among
+themselves): a loader works on the copy it was given.
 
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
