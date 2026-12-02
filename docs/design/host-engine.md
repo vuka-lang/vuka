@@ -255,13 +255,16 @@ The host declares its app to the engine once, at startup:
   }],
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
   "templates": [<component declaration>…],  // optional: the build's template components
-  "css": "/srv/app/.vuka/css/app.css"       // optional: the app's stylesheet
+  "css": "/srv/app/.vuka/css/app.css",      // optional: the app's stylesheet
+  "context": [{"name": "site", "fields": ["title", "year"]}]  // optional: template variables
 }
 ```
 
 A route may also name its layout chain and its guards:
 `{"path": "/admin", "component": "Admin", "layouts": ["site"], "guards":
-["signed_in"]}` (see the layouts and guards clarifications above).
+["signed_in"]}` (see the layouts and guards clarifications above), and its
+page's title: `"title": "Admin"`, the document's `<title>` and the
+template variable `page.title` (absent: the manifest's `name`).
 
 `state` declares the fields and their kinds (`string`, `int`, `float`,
 `bool`, `any`); a field with `url` binds from the page URL (path or query
@@ -376,6 +379,84 @@ Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
 (restart on crash, `stop` + wait on exit). The engine exits when its socket
 peer closes. `--dev` enables the engine's development behaviours (errors in
 responses, verbose logs).
+
+## Context processors
+
+A host app's template variables (vuka-lang/web#181) are Go's context
+processors (`web.ContextProcessors`, docs/web/context-processors.md) for
+templates whose values a host computes: names every page, layout and
+template component reads with no declaration, `{site.title}`, the value
+never part of a page's state.
+
+**Manifest.** `"context": [{"name", "fields", "personal"}]` declares the
+host's variables. `name` is an identifier, given once, never a built-in's;
+`fields` are the members a read may name after it (`site.title`) — absent
+when the host doesn't know them (any member reads), `[]` for none;
+`personal` says the value is one visitor's own.
+
+**Built-ins.** The engine gives, with no host call and no cap: `request`
+(`path`; `query`, each parameter's first value; `params`, the route's path
+parameters), `csrfToken` (personal: the visitor's browser's token) and
+`page` (`title`, `component`, `route`). The table grows with the engine:
+`messages` once flash messages land, and the visitor's variables with
+sessions.
+
+**IR.** A read is a path like a state read; no node of its own. Its root
+resolves innermost first: an enclosing loop's `as`, then a field of the
+component's state (a template component's param), then a variable — a
+layout, which has no state of its own, reads a variable before the state
+of the page it wraps. A path rooted at none of them is a manifest error
+naming the nearest; a read naming a member a variable doesn't give
+(`site.titel`, `csrfToken.x`) is one too. The compiler resolves the same
+way when told the variables (`vuka ir -context <json> [-state a,b]`): a
+member a variable doesn't give is E0379, a page's name that is no field
+and no variable E0380 (with `-state`, the page's fields, which win a read
+named like a variable), and a template component reading a variable
+doesn't take it as a param. Without `-context` the compiler reads no
+variables, as before.
+
+**Protocol.** Engine → host, with the `"context"` cap (a manifest
+declaring variables from a host without it fails `ready`):
+
+| method | params | result |
+|---|---|---|
+| `context` | `{"name", "visitor", "url", "params"}` — the variable, who the render is for (absent until the engine has sessions), the page's URL and its route's path parameters | `{"values": {…}}` — an object; with `fields` declared, only those members (a missing one is null) |
+
+The results of `event`, `info` and `update` may carry `"refresh":
+["cart", …]`: the processors of those variables run again on their next
+read, which is the render after the call, so the spots showing them
+change in that call's reply (Go's `web.RefreshVars`). A name the manifest
+doesn't declare fails the call.
+
+**Semantics** (Go's): a processor runs only when a render reads its
+variable, at most once per request or live event, every later read of the
+render sharing the value. A host's value records the page's URL as its
+input: on a live page it holds across events while the page stays on its
+URL, and runs again after a navigation to another URL or a `refresh`. The
+values are never sent to `mount`, `event`, `info` or `update`. A render
+reading a personal variable makes its page's instance the session's own
+(`ui.ReadPersonal`): it never shares a broadcast render, nor takes another
+session's — excluded from the group, not hashed into its key.
+
+**Engine-side.** The engine lists one `web.VarFunc` per variable in its
+app's `web.ContextProcessors` — the built-ins' its own, each host
+variable's the `context` call — so web's store keeps them per request and
+per live connection; ui's host renderer reads them through the render's
+variable source (`ui.VarSourceOf(ctx)`) and records personal reads.
+
+**Python.** `@vuka.context_processor` (or `("name")`, `(personal=True)`)
+on a function returning a dataclass or `TypedDict` (fields declared and
+checked at startup) or a `dict` (fields absent); the variable is named
+after the function. It takes provided services and `vuka.Context`
+(`call == "context"`, no `session`) like a handler, and may be an `async
+def`. The SDK marks a processor personal when it takes `vuka.Context` and
+reads `visitor` or `user`. `vuka.refresh("name")` in an event, `info` or
+`update` handler is the result's `refresh` (a no-op in `mount`). Startup
+errors carry the template's file:line and the nearest name: a variable or
+field no processor gives, two processors of one name, a processor named
+like a built-in, a processor's parameter nothing provides. The SDK passes
+`-context` and `-state` to `vuka ir` when the app has processors, and
+declares the `context` cap then.
 
 ## Endpoints
 
