@@ -1,0 +1,2 @@
+E0317 err_attr_forms.vuka.html:1:16: a class toggle with a quoted value, class:on, can't be compiled for a host build: it is outside template IR v0; toggle the class by a value: class:on={on}
+E0317 err_attr_forms.vuka.html:1:31: a CSS property attribute with holes in its value, style:--x, can't be compiled for a host build: it is outside template IR v0; give the property one value: style:--x={v}

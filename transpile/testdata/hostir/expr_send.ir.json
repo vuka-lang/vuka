@@ -1,0 +1,137 @@
+{
+  "s": [
+    "<div><button",
+    ">add</button><input",
+    ">",
+    "</div>"
+  ],
+  "d": [
+    {
+      "t": "send",
+      "event": "Add",
+      "on": "click",
+      "args": [
+        {
+          "op": "+",
+          "args": [
+            {
+              "p": [
+                "n"
+              ]
+            },
+            {
+              "lit": 1
+            }
+          ]
+        },
+        {
+          "op": "!",
+          "args": [
+            {
+              "p": [
+                "on"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Search",
+      "on": "input",
+      "args": [
+        {
+          "op": ">",
+          "args": [
+            {
+              "op": "len",
+              "args": [
+                {
+                  "p": [
+                    "q"
+                  ]
+                }
+              ]
+            },
+            {
+              "lit": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": "for",
+      "over": [
+        "items"
+      ],
+      "as": "it",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<button",
+          ">",
+          "</button>"
+        ],
+        "d": [
+          {
+            "t": "send",
+            "event": "Pick",
+            "on": "click",
+            "args": [
+              {
+                "p": [
+                  "it",
+                  "id"
+                ]
+              },
+              {
+                "op": "-",
+                "args": [
+                  {
+                    "p": [
+                      "it",
+                      "n"
+                    ]
+                  },
+                  {
+                    "lit": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "t": "expr",
+            "x": {
+              "op": "==",
+              "args": [
+                {
+                  "op": "-",
+                  "args": [
+                    {
+                      "p": [
+                        "it",
+                        "n"
+                      ]
+                    },
+                    {
+                      "lit": 1
+                    }
+                  ]
+                },
+                {
+                  "lit": 0
+                }
+              ]
+            },
+            "esc": "text"
+          }
+        ]
+      }
+    }
+  ]
+}

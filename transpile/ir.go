@@ -369,7 +369,7 @@ func (w *irWriter) nodes(b *irBuilder, ns []jsxNode, raw bool) {
 func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 	switch {
 	case n.inner != nil:
-		w.unsupported(n.inner.off, "innerHTML={…}", "render the content as markup, or as text: <div>{body}</div>")
+		w.innerHTML(b, n)
 		return
 	case n.json:
 		w.unsupported(n.expr.start, "a {json(…)} in a script", "")
@@ -388,8 +388,12 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 		}
 		return
 	}
-	op, ok := w.operand(n.expr, "a hole")
+	op, ok := w.exprOperand(n.expr, "a hole")
 	if !ok {
+		return
+	}
+	if op.X != nil {
+		w.holeExpr(b, op)
 		return
 	}
 	if op.P != nil {
@@ -559,11 +563,7 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 		case a.model || a.ref || a.of || a.idStr || a.scope != nil:
 			w.unsupported(a.off, "a form binding, "+a.name+",", "name the fields and take them with onSubmit={Save} on the <form>")
 			continue
-		case a.omit:
-			w.unsupported(a.off, "an attribute left out when zero, "+a.name+"?={…},", "")
-			continue
-		case !a.pass && strings.HasPrefix(a.name, "style:"):
-			w.unsupported(a.off, "a CSS property attribute, "+a.name+",", `write the style in the style attribute: style="--x: {x}"`)
+		case w.styleGroup(b, el, a):
 			continue
 		case !a.pass && a.name == "ref" && a.kind == 's' && a.val != "":
 			w.refs[a.val] = true
@@ -597,29 +597,7 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 				}
 				continue
 			}
-			op, ok := w.operand(a.expr, "an attribute")
-			if !ok {
-				continue
-			}
-			if op.P != nil {
-				b.static(" " + name + `="`)
-				b.dyn(&hostir.Value{P: op.P, Esc: hostir.Attr})
-				b.static(`"`)
-				continue
-			}
-			var v any
-			json.Unmarshal(op.Lit, &v)
-			switch v := v.(type) {
-			case nil:
-			case bool:
-				if v {
-					b.static(" " + name)
-				}
-			case string:
-				b.static(" " + name + `="` + html.EscapeString(v) + `"`)
-			default:
-				b.static(" " + name + `="` + string(op.Lit) + `"`)
-			}
+			w.attrExpr(b, a, name)
 		case 'p':
 			if w.signalAttr(b, name, a) {
 				continue
@@ -630,7 +608,7 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 					parts = append(parts, hostir.Literal(pt.text))
 					continue
 				}
-				op, ok := w.operand(pt.expr, "an attribute")
+				op, ok := w.exprOperand(pt.expr, "an attribute")
 				if !ok {
 					return
 				}
@@ -652,11 +630,15 @@ func (w *irWriter) attrValue(b *irBuilder, name string, parts []hostir.Operand) 
 	switch {
 	case len(parts) == 0:
 		b.static(" " + name + `=""`)
-	case len(parts) == 1 && parts[0].P == nil:
+	case len(parts) == 1 && isLitOperand(parts[0]):
 		var s string
 		json.Unmarshal(parts[0].Lit, &s)
 		b.static(" " + name + `="` + html.EscapeString(s) + `"`)
-	case len(parts) == 1:
+	case len(parts) == 1 && parts[0].X != nil:
+		b.static(" " + name + `="`)
+		b.dyn(&hostir.ExprValue{X: *parts[0].X, Esc: hostir.Attr})
+		b.static(`"`)
+	case len(parts) == 1 && parts[0].P != nil:
 		b.static(" " + name + `="`)
 		b.dyn(&hostir.Value{P: parts[0].P, Esc: hostir.Attr})
 		b.static(`"`)
@@ -672,7 +654,7 @@ func (w *irWriter) attrValue(b *irBuilder, name string, parts []hostir.Operand) 
 func joinLits(parts []hostir.Operand) []hostir.Operand {
 	var out []hostir.Operand
 	for _, p := range parts {
-		if p.P != nil {
+		if !isLitOperand(p) {
 			out = append(out, p)
 			continue
 		}
@@ -680,7 +662,7 @@ func joinLits(parts []hostir.Operand) []hostir.Operand {
 		if s == "" {
 			continue
 		}
-		if n := len(out); n > 0 && out[n-1].P == nil {
+		if n := len(out); n > 0 && isLitOperand(out[n-1]) {
 			out[n-1] = hostir.Literal(litString(out[n-1].Lit) + s)
 			continue
 		}
@@ -707,17 +689,17 @@ func litString(lit json.RawMessage) string {
 // className, class:"more", class={a, "b"}, then each bare class:name.
 func (w *irWriter) class(b *irBuilder, el *jsxElem) {
 	var groups [][]hostir.Operand
-	var toggles []string
+	var toggles []classToggle
 	for _, a := range el.attrs {
 		if a.pass || !isClassAttr(a) {
 			continue
 		}
 		if a.name != "class" && a.name != "className" && a.name != "class:" {
-			if a.kind != 'b' {
-				w.unsupported(a.off, "a class toggled by a value, "+a.name+"={…},", "keep the class in the state and read it: class={item.tone}, or branch: if on { … } else { … }")
+			t, ok := w.classToggle(a)
+			if !ok {
 				return
 			}
-			toggles = append(toggles, strings.TrimPrefix(a.name, "class:"))
+			toggles = append(toggles, t)
 			continue
 		}
 		var g []hostir.Operand
@@ -730,7 +712,7 @@ func (w *irWriter) class(b *irBuilder, el *jsxElem) {
 					g = append(g, hostir.Literal(pt.text))
 					continue
 				}
-				op, ok := w.operand(pt.expr, "a class")
+				op, ok := w.exprOperand(pt.expr, "a class")
 				if !ok {
 					return
 				}
@@ -742,7 +724,7 @@ func (w *irWriter) class(b *irBuilder, el *jsxElem) {
 				items = w.listItems(a.expr)
 			}
 			for i, it := range items {
-				op, ok := w.operand(it, "a class")
+				op, ok := w.exprOperand(it, "a class")
 				if !ok {
 					return
 				}
@@ -756,15 +738,16 @@ func (w *irWriter) class(b *irBuilder, el *jsxElem) {
 			groups = append(groups, g)
 		}
 	}
-	if len(toggles) > 0 {
-		groups = append(groups, []hostir.Operand{hostir.Literal(strings.Join(toggles, " "))})
-	}
 	var parts []hostir.Operand
 	for i, g := range groups {
 		if i > 0 {
 			parts = append(parts, hostir.Literal(" "))
 		}
 		parts = append(parts, g...)
+	}
+	if len(toggles) > 0 {
+		w.classList(b, parts, toggles)
+		return
 	}
 	w.attrValue(b, "class", parts)
 }
@@ -865,7 +848,7 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 				continue
 			}
 			sp := span{a.expr.start + int(arg.Pos()) - 1, a.expr.start + int(arg.End()) - 1}
-			op, ok := w.operand(sp, "an event's argument")
+			op, ok := w.exprOperand(sp, "an event's argument")
 			if !ok {
 				return
 			}
@@ -1103,7 +1086,7 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 	text := w.text(s)
 	x, err := parser.ParseExpr(text)
 	if err != nil {
-		w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or two values compared with == or !=", text)
+		w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or state paths and literals combined by %s", text, exprSet)
 		return hostir.Cond{}, false
 	}
 	x = ast.Unparen(x)
@@ -1124,9 +1107,9 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 				return hostir.Cond{Op: op, L: &l, R: &r}, true
 			}
 		}
-		w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: what == and != compare are state paths or literals, and this compares %s", text, why).
-			Help = "compute the value in the host and keep it in the state"
-		return hostir.Cond{}, false
+	}
+	if isOperation(x) {
+		return w.exprCond(s, x)
 	}
 	p, why := irPath(x)
 	if strings.HasPrefix(why, "a read of the element") {
@@ -1137,11 +1120,8 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 		if _, lit := irLiteral(x); lit {
 			why = "a literal"
 		}
-		e := w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or two values compared with == or !=, and this is %s", text, why)
+		e := w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or state paths and literals combined by %s, and this is %s", text, exprSet, why)
 		e.Help = "compute the condition in the host and keep it in the state: if ready { … }"
-		if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.NOT {
-			e.Help = "branch the other way: if x { } else { … }, or keep the negation in the state"
-		}
 		return hostir.Cond{}, false
 	}
 	if !w.serverPath(s.start, p, "an if's condition") || !w.read(s.start, p, "") {

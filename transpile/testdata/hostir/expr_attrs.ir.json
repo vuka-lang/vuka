@@ -1,0 +1,175 @@
+{
+  "s": [
+    "<form><button",
+    "",
+    "",
+    "",
+    ">Save</button><a href=\"",
+    "\" class=\"",
+    "\">next</a><input",
+    "",
+    "></form>"
+  ],
+  "d": [
+    {
+      "t": "attr",
+      "name": "disabled",
+      "x": {
+        "op": "||",
+        "args": [
+          {
+            "p": [
+              "busy"
+            ]
+          },
+          {
+            "op": "==",
+            "args": [
+              {
+                "op": "len",
+                "args": [
+                  {
+                    "p": [
+                      "items"
+                    ]
+                  }
+                ]
+              },
+              {
+                "lit": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "aria-busy",
+      "x": {
+        "p": [
+          "busy"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "title",
+      "x": {
+        "op": "+",
+        "args": [
+          {
+            "lit": "n: "
+          },
+          {
+            "p": [
+              "name"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "data-n",
+      "x": {
+        "op": "+",
+        "args": [
+          {
+            "p": [
+              "n"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      }
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "/orders/"
+        },
+        {
+          "op": "+",
+          "args": [
+            {
+              "p": [
+                "id"
+              ]
+            },
+            {
+              "lit": 1
+            }
+          ]
+        },
+        {
+          "lit": "?page="
+        },
+        {
+          "op": "-",
+          "args": [
+            {
+              "p": [
+                "page"
+              ]
+            },
+            {
+              "lit": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": "expr",
+      "x": {
+        "op": "+",
+        "args": [
+          {
+            "p": [
+              "tone"
+            ]
+          },
+          {
+            "lit": "-x"
+          }
+        ]
+      },
+      "esc": "attr"
+    },
+    {
+      "t": "attr",
+      "name": "value",
+      "x": {
+        "op": "-",
+        "args": [
+          {
+            "p": [
+              "n"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "hidden",
+      "x": {
+        "op": "!",
+        "args": [
+          {
+            "p": [
+              "open"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

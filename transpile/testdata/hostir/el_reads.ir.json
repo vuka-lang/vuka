@@ -51,18 +51,20 @@
       ],
       "tree": {
         "s": [
-          "<li><button data-id=\"",
-          "\" aria-label=\"pick\"",
+          "<li><button",
+          " aria-label=\"pick\"",
           ">pick</button></li>"
         ],
         "d": [
           {
-            "t": "v",
-            "p": [
-              "o",
-              "id"
-            ],
-            "esc": "attr"
+            "t": "attr",
+            "name": "data-id",
+            "x": {
+              "p": [
+                "o",
+                "id"
+              ]
+            }
           },
           {
             "t": "send",

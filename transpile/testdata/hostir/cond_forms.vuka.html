@@ -1,0 +1,22 @@
+<div>
+  if len(items) == 0 {
+    <p>none</p>
+  } else if n > 0 && !busy {
+    <p>{n}</p>
+  } else if user.role == "admin" || n <= -2 {
+    <p>admin</p>
+  }
+  if ready {
+    <b>path</b>
+  }
+  if kind == "a" {
+    <b>eq</b>
+  }
+  for _, it := range items {
+    <li key={it.id}>
+      if it.qty >= 2 {
+        <i>{it.qty - 1}</i>
+      }
+    </li>
+  }
+</div>

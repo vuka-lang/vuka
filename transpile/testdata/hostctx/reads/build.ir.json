@@ -50,11 +50,11 @@
     "<main><h1>",
     "</h1><p>",
     " items, ",
-    " in the cart</p><a href=\"",
-    "\" data-q=\"",
-    "\">",
-    "</a><input type=\"hidden\" name=\"csrf\" value=\"",
-    "\"><p>page ",
+    " in the cart</p><a",
+    "",
+    ">",
+    "</a><input type=\"hidden\" name=\"csrf\"",
+    "><p>page ",
     "</p><p>",
     "</p>",
     "",
@@ -86,21 +86,25 @@
       "esc": "text"
     },
     {
-      "t": "v",
-      "p": [
-        "request",
-        "path"
-      ],
-      "esc": "attr"
+      "t": "attr",
+      "name": "href",
+      "x": {
+        "p": [
+          "request",
+          "path"
+        ]
+      }
     },
     {
-      "t": "v",
-      "p": [
-        "request",
-        "query",
-        "tab"
-      ],
-      "esc": "attr"
+      "t": "attr",
+      "name": "data-q",
+      "x": {
+        "p": [
+          "request",
+          "query",
+          "tab"
+        ]
+      }
     },
     {
       "t": "v",
@@ -112,11 +116,13 @@
       "esc": "text"
     },
     {
-      "t": "v",
-      "p": [
-        "csrfToken"
-      ],
-      "esc": "attr"
+      "t": "attr",
+      "name": "value",
+      "x": {
+        "p": [
+          "csrfToken"
+        ]
+      }
     },
     {
       "t": "v",

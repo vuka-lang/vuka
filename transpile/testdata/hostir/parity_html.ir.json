@@ -1,0 +1,41 @@
+{
+  "s": [
+    "<article><h1>",
+    "</h1><div class=\"body\">",
+    "</div><p>",
+    "</p><p",
+    ">t</p></article>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "title"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "body"
+      ],
+      "esc": "html"
+    },
+    {
+      "t": "v",
+      "p": [
+        "body"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "attr",
+      "name": "title",
+      "x": {
+        "p": [
+          "body"
+        ]
+      }
+    }
+  ]
+}

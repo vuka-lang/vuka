@@ -240,6 +240,8 @@ same page in the terminal.
 | [E0381](./E0381) | Two island files with one name |
 | [E0382](./E0382) | A ui kit prop given a value it does not take |
 | [E0383](./E0383) | A ui kit prop a host page cannot set that way |
+| [E0384](./E0384) | An operator a host template's expressions don't have |
+| [E0385](./E0385) | Markup written as is from what isn't a field of kind html |
 | [E0386](./E0386) | A read of the element a host build can't compile |
 | [E0387](./E0387) | A bind:value a host build can't compile |
 | [E0388](./E0388) | An island placement the host build can't place |
