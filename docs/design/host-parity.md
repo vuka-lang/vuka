@@ -1,0 +1,86 @@
+# Host parity: what Go has, every host gets
+
+Companion to the host-engine RFC (host-engine.md). It enforces one rule and
+tracks one matrix.
+
+## The rule
+
+A capability lands for hosts only when it lands **language-neutral**: its
+mechanism in the engine, its declaration in the manifest, its markup in the
+IR, its calls in the host protocol. A host SDK contributes nothing but the
+idiomatic spelling. Anything an SDK does that another language could not
+mirror in a thin layer is a design bug, and review treats it as one. This is
+what makes the next language an adjustment, not a port.
+
+## What a new host SDK implements — all of it
+
+1. The socket: frames (4-byte BE length + JSON), ids per sender, requests
+   `{"id","method","params"}`, replies `{"id","r"|"err"}`, out-of-order
+   replies, half-close reads.
+2. The calls: answer `mount`/`event`/`info`/`update`/`unmount` (and the
+   capabilities it advertises in `ready.caps`); send `ready`/`publish`/`stop`.
+3. The manifest: derive it from the language's page declarations; templates
+   compile through `vuka ir` (the bundled CLI) — never reimplemented.
+4. Pages: split `<script lang="…">` from markup (first element, hard
+   delimiter), run the header as native code with the file's own lines.
+5. Supervision: own the socket, spawn the engine, restart it, forward stop.
+6. The conformance suite (below) passing over a real socket.
+
+Everything else — diffing, fan-out, shared renders, resume, URL state,
+broadcast keys — is the engine's and arrives free.
+
+## The matrix
+
+Status: ✅ shipped · 🔧 open issue · — not applicable. The PHP column is the
+test of the rule: every 🔧 planned language-neutral fills both columns at
+once.
+
+| Capability | Engine/protocol | Python | PHP (planned) |
+|---|---|---|---|
+| Live pages, events, state, patches | ✅ | ✅ | via protocol |
+| URL state, typed bindings | ✅ | ✅ | via manifest |
+| Broadcasts, subscribe templates | ✅ | ✅ | via manifest |
+| Shared broadcast renders (`key`) | ✅ | ✅ `key=""` | via manifest |
+| One info per broadcast group | ✅ ui#150/web#163 | ✅ (engine-side) | free |
+| `update` on URL patches, resubscribe | ✅ | ✅ | caps |
+| Resume, reconnect | ✅ | ✅ (engine-side) | free |
+| Dev loop (watch, swap, old build serves) | — | ✅ #10 | SDK mirror |
+| Dev progress/banner | — | 🔧 #17 | SDK mirror |
+| Worker concurrency, per-session order | — | 🔧 PR #14 | SDK mirror |
+| Dependency injection, Context, override | — | 🔧 PR #16 | SDK mirror |
+| Async handlers/providers | — | 🔧 #15 | SDK mirror |
+| Distribution (wheels / composer) | — | ✅ #4 | 🔧 vuka#606 |
+| Editor: header IntelliSense, markup nav | ✅ 0.14.0 | ✅ | one lang entry |
+| Browser signals (`State[T]`) | 🔧 ui#146 | reserved | manifest kind |
+| Embedded live components, `Prop[T]` | 🔧 ui#147 | — | manifest/IR |
+| Engine-side declared validation | 🔧 ui#148 | — | manifest |
+| Computed broadcast keys (templates) | 🔧 web#158 | — | manifest |
+| Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call |
+| Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
+| Static assets | 🔧 web#166 | — | manifest |
+| Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |
+| Flash, error pages | 🔧 web#168 | — | manifest/state |
+| Uploads | 🔧 web#169 | — | protocol |
+| Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
+| JS command chains | 🔧 vuka#617 | — | IR (free) |
+| Islands | 🔧 vuka#618 | — | IR + assets (free) |
+| Streams | 🔧 ui#151 | — | manifest/result ops |
+| Presence | 🔧 ui#152 | — | manifest/result ops |
+| Page test harness | — | 🔧 #18 | SDK mirror |
+| CSS/Tailwind pipeline | — | 🔧 #19 | SDK mirror |
+| State deltas | 🔧 web#157 | — | caps |
+| Windows transport (TCP loopback) | 🔧 web#162 | — | shared |
+| In-process engine (c-shared) | 🔧 python#7 | — | optional |
+
+Rows marked "SDK mirror" are the only genuinely per-language work, and each
+is deliberately thin: a watcher, a pool, a decorator surface, a test client.
+
+## The conformance suite
+
+The fixtures any host must pass, driven over a real socket against the real
+engine: the counter/feed behaviors, every protocol method, the strictness
+rules (declared events/fields/kinds), error mapping, caps negotiation and
+the v0 fallbacks, ordering under concurrency. It grows with every matrix
+row. It starts as the engine-side host tests plus the Python e2e; extracting
+it into a runnable suite a non-Python SDK consumes is tracked in its own
+issue, and the PHP SDK (vuka#606) must begin by passing it.
