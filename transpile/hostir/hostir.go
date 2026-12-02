@@ -26,7 +26,7 @@ type Tree struct {
 }
 
 // Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *Call,
-// *Children, *Stream, *Rows or, in a layout's tree, *Slot.
+// *Children, *Upload, *Stream, *Rows or, in a layout's tree, *Slot.
 type Node interface{ irNode() }
 
 // Path is a state path: its first segment a field of the component's state,
@@ -91,6 +91,18 @@ type Submit struct {
 // layout of the route's chain ({"t": "slot"}). It is a layout's alone, once
 // in its tree, between tags and outside any if or for.
 type Slot struct{}
+
+// Upload is an upload field's control, between tags: the engine renders
+// the file input the browser runtime sends a chosen file from, as a Go
+// form's ui.File field renders it (<input type="file" upload={avatar}>).
+// Field is the component's state field of kind upload; Class, the classes
+// its box adds ("" for none).
+type Upload struct {
+	Field string `json:"field"`
+	Class string `json:"class,omitempty"`
+}
+
+func (*Upload) irNode() {}
 
 // Stream is a stream's container attributes, between its start tag's
 // attributes, last: the batch of operations the host queued on the stream
@@ -274,6 +286,7 @@ type (
 	send   Send
 	submit Submit
 	slot   Slot
+	upload Upload
 	stream Stream
 	rows   Rows
 )
@@ -285,6 +298,7 @@ func (n *For) MarshalJSON() ([]byte, error)    { return marshalTagged("for", (*f
 func (n *Send) MarshalJSON() ([]byte, error)   { return marshalTagged("send", (*send)(n)) }
 func (n *Submit) MarshalJSON() ([]byte, error) { return marshalTagged("submit", (*submit)(n)) }
 func (n *Slot) MarshalJSON() ([]byte, error)   { return marshalTagged("slot", (*slot)(n)) }
+func (n *Upload) MarshalJSON() ([]byte, error) { return marshalTagged("upload", (*upload)(n)) }
 func (n *Stream) MarshalJSON() ([]byte, error) { return marshalTagged("stream", (*stream)(n)) }
 func (n *Rows) MarshalJSON() ([]byte, error)   { return marshalTagged("rows", (*rows)(n)) }
 
@@ -347,6 +361,9 @@ func decodeNode(b json.RawMessage) (Node, error) {
 	case "slot":
 		x := &Slot{}
 		n, into = x, (*slot)(x)
+	case "upload":
+		x := &Upload{}
+		n, into = x, (*upload)(x)
 	case "stream":
 		x := &Stream{}
 		n, into = x, (*stream)(x)

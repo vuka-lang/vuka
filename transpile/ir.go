@@ -444,6 +444,10 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 			return
 		}
 	}
+	if el.tag == "input" && w.uploadAttr(el) != nil {
+		w.upload(b, el)
+		return
+	}
 	if loop, name := w.streamContainer(el); loop != nil && !isVoid(el.tag) {
 		w.streamElement(b, el, loop, name)
 		return
