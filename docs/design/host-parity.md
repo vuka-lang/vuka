@@ -54,6 +54,7 @@ once.
 | Browser signals (`State[T]`) | 🔧 ui#146 | reserved | manifest kind |
 | Embedded live components, `Prop[T]` | 🔧 ui#147 | — | manifest/IR |
 | Engine-side declared validation | 🔧 ui#148 | — | manifest |
+| Field errors from handlers | 🔧 ui#164 (`form_errors`) | 🔧 `vuka.Invalid` | cap |
 | Computed broadcast keys (templates) | 🔧 web#158 | — | manifest |
 | Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call |
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
