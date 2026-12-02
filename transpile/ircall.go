@@ -150,6 +150,14 @@ var kindRank = map[string]int{hostir.KindAny: 0, hostir.KindObject: 1, hostir.Ki
 // a component's template, a path no loop binds reads a param. children is
 // the slot, no value: false after reporting it.
 func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
+	if p[0] == hostir.PageRoot {
+		if w.comp {
+			w.errs.add("E0318", w.f.at(off), "the page's title and crumbs, ui.PageTitle(ctx) and ui.PageCrumbs(ctx), can't be read in a host build's component: a component reads its params").
+				Help = "pass them from the page or layout: <Header title={ui.PageTitle(ctx)} />"
+			return false
+		}
+		return true
+	}
 	if !w.comp || slices.Contains(w.loops, p[0]) {
 		return true
 	}

@@ -21,13 +21,28 @@ func irCmd(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("ir", flag.ContinueOnError)
 	compact := fs.Bool("compact", false, "print the IR on one line")
 	compDir := fs.String("components", "", "the build's components `dir` (default: the nearest components directory up from the file)")
-	layout := fs.Bool("layout", false, "compile a layout: {children} is where the page it wraps renders")
+	layout := fs.Bool("layout", false, "compile a layout: {children} is where the page it wraps renders (a root layout's <body>)")
+	head := fs.Bool("head", false, "compile the document's head: layouts/head.vuka.html, or a root layout's <head> and <html lang>")
+	var texts textFlags
+	fs.Var(&texts, "text", "compile a title's or a breadcrumb's `template`, \"Room {room}\" (repeatable; prints a list)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]")
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout | -head] [file.vuka.html] | vuka ir [-compact] -text template…")
 	if fs.NArg() > 1 || fs.NArg() == 1 && !strings.HasSuffix(fs.Arg(0), ".vuka.html") {
 		return usage
+	}
+	if texts.set {
+		if fs.NArg() > 0 || *layout || *head {
+			return usage
+		}
+		return textIR(texts.list, *compact, stdout)
+	}
+	if *head {
+		if *layout {
+			return usage
+		}
+		return headIR(fs, *compact, stdout, usage)
 	}
 	if *layout {
 		return layoutIR(fs, *compact, stdout, usage)

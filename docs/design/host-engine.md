@@ -255,9 +255,14 @@ The host declares its app to the engine once, at startup:
   }],
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
   "templates": [<component declaration>…],  // optional: the build's template components
-  "css": "/srv/app/.vuka/css/app.css"       // optional: the app's stylesheet
+  "css": "/srv/app/.vuka/css/app.css",      // optional: the app's stylesheet
+  "head": <tree without dynamics>,          // optional: every page's <head> markup
+  "lang": "sw"                              // optional: <html lang>
 }
 ```
+
+A component may also carry `"title"` and `"crumbs"` (see "Titles and the
+document head" below).
 
 A route may also name its layout chain and its guards:
 `{"path": "/admin", "component": "Admin", "layouts": ["site"], "guards":
@@ -287,6 +292,104 @@ Files the stylesheet references with `url()` aren't served by the engine
 in v0: that is the static assets clarification's ground (vuka-lang/web#166),
 which a later `css` can lean on without changing this key.
 
+## Titles and the document head
+
+What a Go page's `Title()` and `Crumbs()` give, and what a Go app's root
+layout puts in `<html>` and `<head>`, a host app declares in the manifest
+(vuka-lang/web#183).
+
+- **Texts.** A component's `"title"` is a **text**: `{"lit":…}`, `{"p":[…]}`
+  or `{"cat":[<value-or-literal>…]}`, their concatenation — what a host
+  spells as a template, `"Room {room}"`, compiled by `vuka ir -text
+  'Room {room}'` (repeatable; it prints a list, one text per template;
+  `{{` and `}}` are a brace; a hole that is no state path is E0318). A
+  literal is a string, a number or a boolean. Texts take the expression
+  operand of vuka#637 once it lands; until then a title is literals and
+  paths.
+- **Crumbs.** `"crumbs": [{"label": <text>, "href": <text>}]`, `href`
+  absent for the page itself (`""`, as `ui.Crumb`'s).
+- **Read from the URL.** Both read the component's URL fields alone: a Go
+  live page's `Title` and `Crumbs` run once its fields are bound and
+  before its mount hook, and these are evaluated against the fields the
+  URL binds, never against what `mount` or an event set. A path whose
+  first segment isn't a declared field with `url`, or reads a member of
+  one, is a manifest error. A value renders as values do (null as
+  nothing).
+- **The document's title.** The engine writes the page's title as the
+  document's `<title>` on its load, and each navigation's reply carries
+  the title of the page it moved to — a patch's, from its new URL — which
+  the runtime sets as `document.title`, as for a Go page. An event doesn't
+  retitle the page (a Go handler doesn't either). A component without a
+  title, or whose title is empty, is titled with the app's `name`.
+- **Layouts read them** as a Go layout does: `ui.PageTitle(ctx)` and
+  `ui.PageCrumbs(ctx)` compile to the paths `["$page","title"]` and
+  `["$page","crumbs"]`, each crumb `{"Label", "Href"}` as `ui.Crumb` has
+  them (`for _, c := range ui.PageCrumbs(ctx) { <a href={c.Href}>{c.Label}</a> }`).
+  `$page` is reserved: a page and a layout may read it, a template
+  component may not (E0318 in the compiler; a manifest error in the
+  engine), and a layout's `$page` reads aren't fields its pages must
+  declare. They follow the page across patches, as a Go layout's header
+  does.
+- **The head.** `"head"` is a tree with no dynamics, markup every page's
+  `<head>` holds after the engine's `<meta charset>`, `<meta viewport>`
+  and `<title>`; no `<title>`, `<html>`, `<head>` or `<body>` in it (manifest
+  errors). `"lang"` is the `<html>`'s `lang`, a language tag. The compiler
+  makes both with `vuka ir -head <file>`, printing `{"head", "lang"}`: a
+  head file (`layouts/head.vuka.html` in an SDK's layout) is markup that
+  goes in `<head>` whole; a **root layout** — `<html lang="…"><head>…</head>
+  <body>…{children}…</body></html>` — gives its `<head>`'s content and its
+  `lang`, and `vuka ir -layout` of it compiles its `<body>`'s content as the
+  layout, the engine writing the document around it. A value, a
+  `<title>`, or any attribute of `<html>` (but a literal `lang`), `<head>`
+  or `<body>` is E0317. One head per app in v1 (a Go app's several root
+  layouts with several heads come later).
+- Python: `@vuka.live(title="Room {room}", crumbs=[("Rooms", "/rooms"),
+  "{room}"])`, holes naming `vuka.Url` fields (checked at startup); or a
+  `title(self)` method the SDK lowers at startup — `return "Rooms"`, `return
+  f"Room {self.room}"`, `return self.room` — anything else a startup error
+  pointing at `title=`. A field named `title` stays state. The SDK takes
+  the head from `layouts/head.vuka.html` or a root layout, and an app with
+  two different heads is a startup error.
+
+## Pushes from handlers
+
+What a Go handler does with `PushNavigate`, `PushPatch`, `PushJS`,
+`PushEvent` or a redirect, and the value a Go push's Success gets, a
+host's result says (vuka-lang/web#184). Under the **`push`** cap, the
+results of `event`, `info` and `update` may carry, all optional:
+
+| field | shape | what the engine does |
+|---|---|---|
+| `navigate` | `{"url", "replace"?}` | moves the page to another page, as `PushNavigate` (the runtime's `navigate` op; `replace` takes the current history entry's place) |
+| `patch` | `{"url"}` | moves the page to another URL of its route, as `PushPatch`: an instance whose host takes `update` stays |
+| `js` | `[[name, {args}]…]` | runs the commands, This the instance's root, as `PushJS`: the browser runtime's op list in the encoding of a host build's js node (vuka#632) |
+| `events` | `[{"name", "detail"}]` | fires each on the instance's root: Go's `PushEvent` (`vk:event`, not bubbling, `{name, payload}`) for the page's scripts, then a `CustomEvent` of `name`, bubbling, its detail `detail`, which the document's and the window's listeners hear |
+| `result` | `<json>` | an event's alone: what its handler returned, which a push's Success gets (`ui.Result`), as a Go handler's value — an object as `{"fields"}`, any other value as `{"value": <its text>}`, null none |
+
+The engine runs them once the reply is applied, as Go's pushed commands
+run, in this order: `js`, `events`, then the move. They are checked
+before the result's state is taken; one the engine refuses fails the call
+as an error reply and the instance keeps its state: a `navigate` or
+`patch` URL — or a `js` `navigate`/`patch` href, or a URL attribute's
+`set_attr`/`toggle_attr` value — that a script mustn't load (anything but
+a path or an `http`/`https` URL: `javascript:`, `data:`, …), as a guard's
+redirect to one is refused; both `navigate` and `patch`; an op the
+runtime hasn't; a `set_attr`, `remove_attr` or `toggle_attr` naming an
+`on…` attribute or `srcdoc`; a `push`, `open` or state op in `js` (they
+need what only a render knows; a pushed chain takes them once vuka#632's
+resolution covers pushes); an event named `vk:…`, empty, or with spaces;
+a `result` on an `info` or `update`. **Without the cap** the engine drops
+these fields, so a host predating it works as before. Pushes on `mount`
+are not in this version (a page that mustn't be seen is a guard's).
+
+Python: `self.navigate(url, replace=False)`, `self.patch(url)` and
+`self.push_event(name, detail=None)` in an event, `info` or `update`
+(once per call for a move; called in `mount` it raises, naming
+guards), and an event handler's return value is its `result`. The names
+`navigate`, `patch` and `push_event` are `vuka.Live`'s: an event method so
+named is a startup error. The SDK's test client follows a reply's moves
+and records its events (`LivePage.path`, `.title`, `.pushed`).
+
 ## Host protocol v0
 
 Transport: a unix domain socket the host SDK owns. The SDK spawns the engine
@@ -302,8 +405,8 @@ Engine → host:
 | method | params | result |
 |---|---|---|
 | `mount` | `{"component", "session", "url", "state"}` — state pre-filled from URL bindings | `{"state", "subscribe": ["topic", …]}` |
-| `event` | `{"component", "session", "state", "event", "args": […]}` | `{"state"}` |
-| `info` | `{"component", "session", "state", "topic", "data"}` | `{"state"}` |
+| `event` | `{"component", "session", "state", "event", "args": […]}` | `{"state"}` (with the `push` cap: `navigate`, `patch`, `js`, `events`, `result`) |
+| `info` | `{"component", "session", "state", "topic", "data"}` | `{"state"}` (with the `push` cap: as event's, no `result`) |
 | `update` | `{"component", "session", "state", "url", "params"}` — only with the `update` cap | `{"state"}` |
 | `unmount` | `{"component", "session"}` | `{}` |
 | `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
