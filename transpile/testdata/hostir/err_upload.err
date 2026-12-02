@@ -1,0 +1,5 @@
+E0318 err_upload.vuka.html:2:30: upload={user.avatar} can't be compiled for a host build: it names an upload field of the component's state, upload={avatar}
+E0317 err_upload.vuka.html:3:3: an upload control without type="file" can't be compiled for a host build: it is outside template IR v0; write <input type="file" upload={avatar}>
+E0317 err_upload.vuka.html:4:38: the attribute name on an upload control can't be compiled for a host build: it is outside template IR v0; the engine renders the control: give it type="file", upload={field} and a static class, and style it by its box (.vk-file)
+E0317 err_upload.vuka.html:5:22: upload without a field, upload, can't be compiled for a host build: it is outside template IR v0; name the upload field: <input type="file" upload={avatar}>
+E0317 err_upload.vuka.html:7:24: an upload control inside a for, can't be compiled for a host build: it is outside template IR v0; a field's control renders once: put it outside the loop

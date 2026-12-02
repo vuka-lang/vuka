@@ -441,6 +441,10 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 			return
 		}
 	}
+	if el.tag == "input" && w.uploadAttr(el) != nil {
+		w.upload(b, el)
+		return
+	}
 	if el.tag == "html" {
 		b.static("<!DOCTYPE html>")
 	}

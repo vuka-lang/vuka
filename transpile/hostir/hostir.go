@@ -26,7 +26,7 @@ type Tree struct {
 }
 
 // Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *Call,
-// *Children or, in a layout's tree, *Slot.
+// *Children, *Upload or, in a layout's tree, *Slot.
 type Node interface{ irNode() }
 
 // Path is a state path: its first segment a field of the component's state,
@@ -91,6 +91,18 @@ type Submit struct {
 // layout of the route's chain ({"t": "slot"}). It is a layout's alone, once
 // in its tree, between tags and outside any if or for.
 type Slot struct{}
+
+// Upload is an upload field's control, between tags: the engine renders
+// the file input the browser runtime sends a chosen file from, as a Go
+// form's ui.File field renders it (<input type="file" upload={avatar}>).
+// Field is the component's state field of kind upload; Class, the classes
+// its box adds ("" for none).
+type Upload struct {
+	Field string `json:"field"`
+	Class string `json:"class,omitempty"`
+}
+
+func (*Upload) irNode() {}
 
 func (*Value) irNode()  {}
 func (*Cat) irNode()    {}
@@ -252,6 +264,7 @@ type (
 	send   Send
 	submit Submit
 	slot   Slot
+	upload Upload
 )
 
 func (n *Value) MarshalJSON() ([]byte, error)  { return marshalTagged("v", (*value)(n)) }
@@ -261,6 +274,7 @@ func (n *For) MarshalJSON() ([]byte, error)    { return marshalTagged("for", (*f
 func (n *Send) MarshalJSON() ([]byte, error)   { return marshalTagged("send", (*send)(n)) }
 func (n *Submit) MarshalJSON() ([]byte, error) { return marshalTagged("submit", (*submit)(n)) }
 func (n *Slot) MarshalJSON() ([]byte, error)   { return marshalTagged("slot", (*slot)(n)) }
+func (n *Upload) MarshalJSON() ([]byte, error) { return marshalTagged("upload", (*upload)(n)) }
 
 // UnmarshalJSON reads a tree, each dynamic by its "t".
 func (t *Tree) UnmarshalJSON(b []byte) error {
@@ -321,6 +335,9 @@ func decodeNode(b json.RawMessage) (Node, error) {
 	case "slot":
 		x := &Slot{}
 		n, into = x, (*slot)(x)
+	case "upload":
+		x := &Upload{}
+		n, into = x, (*upload)(x)
 	default:
 		return nil, fmt.Errorf("hostir: unknown dynamic %q", tag.T)
 	}
