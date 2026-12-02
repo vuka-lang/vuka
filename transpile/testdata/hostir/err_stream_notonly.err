@@ -1,0 +1,1 @@
+E0353 err_stream_notonly.vuka.html:3:3: the loop over messages.Rows() isn't the only content of an element; the browser owns a stream's container's children: make the loop all its element holds, <ul>for _, m := range messages.Rows() { … }</ul>

@@ -1,0 +1,10 @@
+<div>
+  <select onChange={Choose(this.value)}><option value="a">a</option></select>
+  <input type="checkbox" onChange={Ship(7, this.checked)} />
+  <input onInput={Search(this.value)} />
+  <ul>
+    for _, o := range orders {
+      <li key={o.id}><button data-id={o.id} aria-label="pick" onClick={Pick(this.dataId, o.id, this.ariaLabel, (this.value))}>pick</button></li>
+    }
+  </ul>
+</div>

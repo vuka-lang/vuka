@@ -1,0 +1,31 @@
+<script lang="python">
+import vuka
+</script>
+
+<main>
+  <ui.Button variant="primary" on={save}>Save</ui.Button>
+  <ui.Button variant={ui.Danger} size="sm" on={remove(item.id, "now")} iconOnly title="Remove">x</ui.Button>
+  <ui.Badge variant="success" soft data-id={item.id}>{status}</ui.Badge>
+  <ui.Card title="Members" noPad>
+    <slot:header><ui.Badge>{count}</ui.Badge></slot:header>
+    <p>{note}</p>
+  </ui.Card>
+  <ui.Input name="email" label="Email" type="email" value={email} required/>
+  <ui.Modal ref="edit" open={editing} onClose={cancel}>
+    <slot:title>Edit {item.name}</slot:title>
+    <p>Sure?</p>
+    <slot:footer><ui.Button on={cancel}>Close</ui.Button></slot:footer>
+  </ui.Modal>
+  <ui.DataTable[row] page={page} onPage={goTo} searchPlaceholder="Find">
+    <slot:column header="Name" sort="name" let={r}><b>{r.name}</b></slot:column>
+    <slot:column align="right" let={r}>
+      <slot:header><i>Role</i></slot:header>
+      {r.role}
+    </slot:column>
+    <slot:actions let={r}><ui.ActionMenu on={remove(r.id)}>Delete</ui.ActionMenu></slot:actions>
+  </ui.DataTable>
+  for _, t := range tiles {
+    <ui.Tile key={t.id} label={t.label} value={t.value}/>
+  }
+  <components.Panel heading={note}/>
+</main>

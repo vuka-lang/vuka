@@ -1,0 +1,26 @@
+{
+  "s": [
+    "<button",
+    ">menu</button><nav data-vk-ref=\"nav\">site</nav><main>",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "toggle",
+          {
+            "to": {
+              "ref": "nav"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "slot"
+    }
+  ]
+}

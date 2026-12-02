@@ -1,18 +1,20 @@
 {
   "s": [
-    "<!DOCTYPE html><html><a href=\"",
-    "\" title=\"a &#34;quoted&#34; &amp; title\">x</a><a href=\"",
+    "<!DOCTYPE html><html><a",
+    " title=\"a &#34;quoted&#34; &amp; title\">x</a><a href=\"",
     "\">y</a><img src=\"",
-    "\"><input disabled maxlength=\"20\" name=\"q\" required><label for=\"q\" className=\"raw\">z</label><div data-state=\"",
-    "\">w</div></html>"
+    "\"><input disabled maxlength=\"20\" name=\"q\" required><label for=\"q\" className=\"raw\">z</label><div",
+    ">w</div></html>"
   ],
   "d": [
     {
-      "t": "v",
-      "p": [
-        "link"
-      ],
-      "esc": "attr"
+      "t": "attr",
+      "name": "href",
+      "x": {
+        "p": [
+          "link"
+        ]
+      }
     },
     {
       "t": "cat",
@@ -54,11 +56,13 @@
       ]
     },
     {
-      "t": "v",
-      "p": [
-        "state"
-      ],
-      "esc": "attr"
+      "t": "attr",
+      "name": "data-state",
+      "x": {
+        "p": [
+          "state"
+        ]
+      }
     }
   ]
 }

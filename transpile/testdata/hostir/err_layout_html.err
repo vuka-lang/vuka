@@ -1,0 +1,1 @@
+E0385 err_layout_html.vuka.html:1:18: <main innerHTML={banner}> can't be compiled for a host build: a layout reads the page's fields by name, and markup is written as is only in the page whose field it is; write <div innerHTML={body}/> in the page
