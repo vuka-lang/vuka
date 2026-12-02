@@ -12,6 +12,7 @@ const { extractCommand, nameProblem, extractArguments } = require('./refactor');
 const { organizeMiddleware } = require('./organize');
 const { createResolver } = require('./resolve');
 const { emmetCompletions, triggerCharacters: emmetTriggers } = require('./emmet');
+const embedded = require('./embedded');
 
 let client;
 let versionItem;
@@ -67,9 +68,17 @@ async function start() {
       synchronize: {
         fileEvents: vscode.workspace.createFileSystemWatcher('**/*.{vuka,vuka.html,go,mod}'),
       },
+      // A host page's <script lang="python"> is its language's (embedded.js).
       middleware: {
         provideCompletionItem: (document, position, context, token, next) =>
-          typedCloser(document, position) ? [] : next(document, position, context, token),
+          typedCloser(document, position) || embedded.inHost(document, position) ? [] : next(document, position, context, token),
+        provideHover: (document, position, token, next) =>
+          embedded.inHost(document, position) ? null : next(document, position, token),
+        provideDefinition: (document, position, token, next) =>
+          embedded.inHost(document, position) ? null : next(document, position, token),
+        provideSignatureHelp: (document, position, context, token, next) =>
+          embedded.inHost(document, position) ? null : next(document, position, context, token),
+        handleDiagnostics: (uri, diagnostics, next) => next(uri, embedded.outsideHost(uri, diagnostics)),
         provideCodeActions: organizeMiddleware(() =>
           vscode.workspace.getConfiguration('vuka').get('organizeImportsOnSave', true),
         ),
@@ -353,7 +362,7 @@ function typedCloser(document, position) {
 // who maps vuka-html in emmet.includeLanguages has built-in Emmet instead.
 function provideEmmet(document, position) {
   const emmet = vscode.workspace.getConfiguration('emmet', document);
-  if ((emmet.get('includeLanguages') || {})['vuka-html']) {
+  if ((emmet.get('includeLanguages') || {})['vuka-html'] || embedded.inHost(document, position)) {
     return undefined;
   }
   const config = {
@@ -460,6 +469,7 @@ function activate(context) {
     vscode.commands.registerCommand('vuka.showRoute', showRoute),
     vscode.commands.registerCommand(extractCommand, extractComponent),
   );
+  embedded.register(context);
   const config = vscode.workspace.getConfiguration('vuka');
   if (config.get('offerGoDropIn')) {
     enableGoDropIn(context, true).catch(() => {});

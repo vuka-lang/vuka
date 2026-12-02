@@ -98,6 +98,8 @@ module.exports = grammar(go, {
             $.qualified_type,
             $.generic_type,
           )),
+          // ui.Live{Key: Name + "#" + Seat}: an embed's settings (the broadcast key).
+          optional(field('value', $.literal_value)),
         ),
       ),
       field('tag', optional($._string_literal)),

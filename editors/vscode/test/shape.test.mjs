@@ -14,6 +14,9 @@ assert.ok(pkg.activationEvents.includes('onLanguage:vuka-html'));
 const grammar = pkg.contributes.grammars.find((g) => g.language === 'vuka-html');
 assert.equal(grammar.embeddedLanguages['meta.embedded.block.go'], 'go');
 assert.equal(grammar.tokenTypes['meta.embedded.block.go'], 'other');
+// A host page's block is Python to the editor: comments, brackets, snippets.
+assert.equal(grammar.embeddedLanguages['meta.embedded.block.python'], 'python');
+assert.equal(grammar.embeddedLanguages['source.python'], 'python');
 
 const fixture = readFileSync(new URL('./fixtures-html/shape.vuka.html', import.meta.url), 'utf8');
 assert.equal(markupStart(fixture), fixture.indexOf('<main class'));
