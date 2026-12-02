@@ -64,6 +64,7 @@ A **dynamic** is one of:
 | send | `{"t":"send", "event":"Add", "on":"click", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; `on` names the DOM event (default `click`; the compiler derives it from the attribute, `onInput` → `input`); args are resolved at render time |
 | submit | `{"t":"submit", "event":"Save", "on":"submit"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
 | slot | `{"t":"slot"}` | a layout's alone: where the page it wraps (or the next layout of the route's chain) renders — see the layouts clarification below |
+| upload | `{"t":"upload", "field":"avatar", "class":"photo"}` | an upload field's control, between tags: the engine renders the file input a Go form's `ui.File` field renders — see "Uploads" below; `class` optional |
 | stream | `{"t":"stream", "p":["messages"]}` | a stream's container attributes, last among its start tag's: the batch of the stream's queued operations (see Caps: streams and presence) |
 | rows | `{"t":"rows", "over":["messages"], "as":"m", "key":["id"], "tree":<tree>}` | a stream's rows, its container's only content right after the stream node: `tree` once per row the batch inserts, one element rendering the row's key in `data-vk-row` |
 
@@ -306,7 +307,7 @@ Engine → host:
 | method | params | result |
 |---|---|---|
 | `mount` | `{"component", "session", "url", "state"}` — state pre-filled from URL bindings | `{"state", "subscribe": ["topic", …]}` |
-| `event` | `{"component", "session", "state", "event", "args": […]}` | `{"state"}` |
+| `event` | `{"component", "session", "state", "event", "args": […], "uploads"?}` — `uploads` only for a component with upload fields holding files (see "Uploads") | `{"state"}` |
 | `info` | `{"component", "session", "state", "topic", "data"}` | `{"state"}` |
 | `update` | `{"component", "session", "state", "url", "params"}` — only with the `update` cap | `{"state"}` |
 | `unmount` | `{"component", "session"}` | `{}` |
@@ -318,6 +319,7 @@ Host → engine:
 |---|---|---|
 | `ready` | `{"manifest": <manifest>, "caps": [...]}` — first frame after connecting; `caps` optional | `{"addr", "caps": [...]}` — where the engine is serving, and the caps it uses |
 | `publish` | `{"topic", "data"}` | `{}` |
+| `read_upload` | `{"ref", "offset", "max"?}` — during the event that was given `ref` (cap `"uploads"`) | `{"data": "<standard base64>", "eof"}` |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
 State is a JSON object. The engine stores it per session and passes the
@@ -529,6 +531,104 @@ must match):
   query parameter; a value that doesn't convert is `invalid`. The return
   value is the response: `vuka.Response(status, body, headers)`, `None`
   (204), `bytes`, `str` or a JSON value.
+
+## Uploads
+
+A page takes files through **upload fields**, under the `uploads`
+capability in `ready`'s `caps`. The engine owns the upload endpoint and
+the files, exactly as it does for a Go form's `ui.File` field; the host
+declares the field and reads finished files in its events. The host
+never sees a refused file, never holds one between calls, and may run on
+another machine than the engine.
+
+The manifest declares a field of kind `upload` in a component's `state`:
+
+```json
+"state": {
+  "avatar": {"kind": "upload", "accept": "image/*", "max_size": 2097152},
+  "docs":   {"kind": "upload", "max_entries": 3}
+}
+```
+
+`accept` is the HTML attribute's list (`image/*`, `.pdf`,
+`application/pdf`), matched against the file's name, its declared type
+and the type its first 512 bytes sniff as — the `ui.File` rule; `max_size`
+is bytes (default 10 MiB, `ui.DefaultFileMax`); `max_entries` how many
+files the field holds at once (default 1: a new file replaces the one
+held once it is stored). An upload field has no `url`; the other kinds
+take none of the three keys.
+
+**The control.** The template writes `<input type="file"
+upload={avatar}/>` (a static `class` allowed, nothing else); the compiler
+emits `{"t":"upload","field":"avatar"}` between tags, outside any `for`,
+in a page's tree only (not a layout's or a template component's). The
+engine renders the markup of a `ui.File` field's control — the field's
+hidden reference, ticket and refusal inputs, the file input
+(`name="_vk_file.<field>"`, `accept`) and a `<progress>` bar — so the
+browser runtime sends a chosen file as it sends a Go form's: at once,
+over HTTP, to the app's upload route (`POST /_vuka/upload`), the body
+the file, `Vk-Upload` the field's ticket, `Vk-Upload-Name` its name. The
+route also takes `multipart/form-data`: a part `_vk_upload.<field>` (the
+ticket) before a part `_vk_file.<field>` (the file). The ticket is an
+HMAC of the instance's session, the field and an expiry (24 hours),
+under a key the engine makes at start. The answer is the runtime's:
+`200 {"ref","name","size"}`, or `{"error": rule}` with 413 `max`, 415
+`accept`, 409 `entries`, 400/410/500 `failed`.
+
+**Limits, engine-side.** A `Content-Length` over `max_size` is refused
+before a byte is read; otherwise the file is read through a limit of
+`max_size + 1` and refused when it passes it. A type the field doesn't
+accept is refused after the first 512 bytes. A field holding
+`max_entries` files refuses another (`entries`). A refused file is never
+stored and the host hears nothing of it.
+
+**What the page reads.** The field's value, the engine's alone, is
+merged over the host's state at each render: `{"entries": [{"name",
+"size", "type", "progress", "done"}…], "error", "busy"}` — every file,
+those going up included with their `progress` (0–100, by the request's
+length; 0 when unknown); the rule of the last refusal (`""` once a file
+is taken); whether a file is going up. The control's `<progress>` shows
+the engine's progress while one is. The engine tells the instance its
+uploads changed — a file started, each tenth of it (each MiB without a
+length), stored, refused — and it renders again; no host call is made.
+A host's state never carries an upload field: a returned state holding
+one is refused, as an undeclared field is. A component with upload fields
+shares no broadcast render (its controls carry its own tickets).
+
+**Handoff: engine-held files and a read call.** An `event` call carries
+`"uploads": {"<field>": [{"ref", "name", "size", "type"}…]}`, the
+field's stored files (absent when there are none); `type` is the sniffed
+type, else the declared one. The host reads a file with `read_upload
+{"ref", "offset", "max"}`, which answers `{"data", "eof"}` — at most `max`
+bytes, and never more than **1 MiB** per call (a 1 MiB chunk is a frame
+of about 1.4 MB, well under the 64 MiB frame cap), standard base64.
+A read is valid only while the event that was given `ref` runs: outside
+it the answer is the err code `not_in_event`; for a file consumed, of an
+instance gone or never given, `gone`; an offset outside the file,
+`bad_params`. Chosen over an inline handoff (the bytes in the `event`
+params) because a file may be as large as `max_size`, which a frame
+shouldn't carry whole; an event that doesn't touch its files moves none
+of their bytes; and a host on another machine reads them over the same
+socket with no shared filesystem.
+
+**Cleanup, mirroring `ui.File`.** A file is consumed once: when an event
+that read it (any `read_upload` of its `ref`) succeeds, its file is
+removed and it leaves the field. An event that fails keeps every file —
+as a Go form failing on another field keeps its file — and one that
+reads nothing keeps them too. Files an instance never consumed are
+removed when it unmounts; the store (a directory of the machine, as for
+`ui.File`) removes any left behind after `ui.FileTTL` (24 hours).
+
+A manifest with an upload field from a host that didn't declare the
+`uploads` cap fails `ready`, as guards without their cap do.
+
+- Python: `avatar: vuka.Upload` (any file, one at a time) or `avatar:
+  vuka.Upload = vuka.Upload(accept="image/*", max_size="2MB",
+  max_entries=1)`; in an event, `ctx.uploads("avatar")` is the field's
+  files, each `name`, `size`, `type`, `read()`, `open()` (a binary stream)
+  and `chunks()`, reading over `read_upload` 1 MiB at a time; the field is
+  left out of the state. `vuka.testing`'s `LivePage.upload(field, data)`
+  sends a file as multipart.
 
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
