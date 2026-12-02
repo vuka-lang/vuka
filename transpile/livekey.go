@@ -317,7 +317,7 @@ func (e *engine) liveKeyBody(f *fileState, l *liveLit) (string, bool) {
 						help("compute the key in a method of its own, func (p *%s) BroadcastKey() string", l.typ).Len = len(x.Name)
 					ok = false
 				default:
-					if _, url := reflect.StructTag(tags[i]).Lookup("url"); url {
+					if reflect.StructTag(tags[i]).Get("url") != "" {
 						w := &Error{Code: "W0315", Pos: pos, Len: len(x.Name),
 							Msg:  x.Name + " is read from the URL (its url: tag), and the URL is already in a shared render's key",
 							Help: "leave " + x.Name + " out of Key"}
