@@ -31,8 +31,9 @@ One routed live component per page, written in the host language, rendered
 from IR, updated over the live socket, with broadcasts and shared broadcast
 renders (`key`). Engine-held state. Explicitly out of v0: embedded live
 components, islands, streams, uploads, presence, forms machinery beyond field
-collection, JS command chains, SSR, memo for host components, the compiled
-host dialect. The engine's existing resume works unchanged (state is
+collection, SSR, memo for host components, the compiled host dialect. (JS
+command chains and browser signals joined v0 later: see "Chains and
+signals" below.) The engine's existing resume works unchanged (state is
 engine-held, so a parked session carries it).
 
 ---
@@ -63,6 +64,9 @@ A **dynamic** is one of:
 | send | `{"t":"send", "event":"Add", "on":"click", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; `on` names the DOM event (default `click`; the compiler derives it from the attribute, `onInput` → `input`); args are resolved at render time |
 | submit | `{"t":"submit", "event":"Save", "on":"submit"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
 | slot | `{"t":"slot"}` | a layout's alone: where the page it wraps (or the next layout of the route's chain) renders — see the layouts clarification below |
+| js | `{"t":"js", "on":"click", "ops":[[<name>, {<args>}]…]}` | a JS command chain, between a start tag's attributes: the browser runtime's op list, rendered as its `data-vk-js-<on>` attribute — see "Chains and signals" |
+| bind | `{"t":"bind", "x":<expr>}` | a binding of the page's signals between tags: the runtime's `<vk-t data-vk-b>`, kept up to date in the browser |
+| battr | `{"t":"battr", "name":"hidden", "x":<expr>}` | an attribute binding the page's signals, between a start tag's attributes: its value at render, then `data-vk-b-<name>` |
 
 A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`. A
 **cond** is a path (JSON truthiness: `false`, `null`, `0`, `""`, `[]`, `{}`
@@ -115,8 +119,8 @@ SDKs must match):
   `ready_failed`, `unknown_method`, `internal`.
 - v0 SDK limits that follow from the protocol: a computed `key(self)` method
   is not supported yet (the manifest carries `const` or a state `path`; the
-  decorator's constant covers the common case); `vuka.State[T]` signals
-  await the manifest's "signal" kind. `subscribe` field templates are
+  decorator's constant covers the common case); `vuka.State[T]` fields are
+  the manifest's "signal" kind (see "Chains and signals"). `subscribe` field templates are
   re-expanded after every call once the engine takes `resubscribe` (below);
   against an engine without it they are expanded once at mount.
 - Layouts (vuka-lang/web#164): a host app's layouts are templates
@@ -172,6 +176,63 @@ SDKs must match):
   bare `onSubmit={Save}` on a form is a `submit`; with arguments it is a
   `send`. A loop's `key={it}` is the empty path (the item itself); `over`
   resolves in the enclosing scope, so an inner `as` may shadow an outer.
+
+### Chains and signals
+
+An on… attribute holding a chain of `ui.JS` commands — or statements
+writing the page's signals and calling its events — compiles to a **js**
+node: `{"t":"js", "on":"click", "ops":[…]}`. Each op is `[name, {args}]`,
+the command exactly as the Go backend encodes the same chain (ui's
+`EncodeJS`; the args in its order), which the engine renders as the
+browser runtime's `data-vk-js-<on>` attribute — the runtime is unchanged.
+The engine resolves only what a render knows:
+
+- `["push", {"event":"Save", "args":[<arg>…], "before"|"on_ok"|"on_error"|"after":[<op>…], "timeout":ms, "keep":true}]`
+  becomes `{"h":"<instance>:Save", "args":[…], …}`, the event checked
+  against the component's `events` (a template's pushes, through every
+  page rendering it; a layout pushes none). Outside a live session a push
+  renders as a Go chain's does there, `["push",{}]`.
+- An **arg** (a push's or a `call`'s, a `set_value`'s value, a
+  `set_text`'s text) is a value-or-literal resolved at render, or an
+  element read `{"$read":<cond>}` the browser makes when the event fires.
+- `patch`/`navigate` hrefs and `set_attr`/`toggle_attr` values of URL
+  attributes are sanitized as Go's commands sanitize them; a command
+  naming an `on…` attribute or `srcdoc` is a manifest error.
+- Every other op passes through as written; an op name outside the
+  runtime's is a manifest error.
+
+Targets, texts and durations are literals at compile time; `ui.Ref("x")`
+needs an element with `ref="x"` in the same template, which renders as
+`data-vk-ref`. A step needing a Go value — `Into`, `Options`,
+`Optimistic`, a component's `Call` — is E0376.
+
+A **signal** is a component state field of kind `"signal"`,
+`{"kind":"signal", "initial":<json>}` (null when absent; no `url`, never a
+`key` path). The engine keeps it out of the host state object — mount,
+event, info and update never carry it, and a host returning one is an
+error. Its key is `<instance>:<field>:1`, as a Go component's state keys
+are. Markup reads a signal through an **expr**: `{"lit":…}`, `{"p":[…]}` (a
+state path, its value at render), `{"sig":["draft","title"]}` (a signal,
+then a path in its value) or `{"op":…, "args":[…]}` with the runtime's
+`!`, `neg`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `len`.
+A **bind** node renders `<vk-t data-vk-b="<expr>">value</vk-t>`; a **battr**
+node renders the attribute with its value at render (a bool its presence,
+an `aria-*` attribute's `"true"`/`"false"`) and `data-vk-b-<name>`. Every
+other node reading a signal's path (`v`, `cat`, `if`, `for`, `send`, `call`
+args, a layout) is a manifest error: the server never sees a signal.
+
+Writes are the chain's **state ops**, resolved to the runtime's own:
+
+- `["state_set", {"sig":[…], "v":<value-or-literal>}]` → `{"s", "i"[, "p"], "v"}`
+- `["state_toggle", {"sig":[…]}]` → `{"s", "i"[, "p"]}` (a bool signal)
+- `["state_inc", {"sig":[…], "by":n}]` → `{"s", "i"[, "p"], "by"}` (a number signal)
+
+The compiler learns the page's signals from its host (`vuka ir -signals
+open,tab`). A signal read where the server renders — an `if`, a loop, a
+key, a class, an event's or a component's argument — is E0377; a write
+that isn't a signal's, or sets one to a value reading another, is E0378.
+A server patch renders a signal's initial value again; the runtime puts
+the browser's value back, so the browser's value wins.
 
 ### Template components
 
@@ -500,9 +561,11 @@ exported/unexported distinction: a plain annotated field is server state
 `vuka.Url[T]` is server state bound from the URL, joining the page's URL
 state; `vuka.State[T]` is a browser signal (`ui.State[T]`) — rendered once
 as its initial value, then browser-owned with no round trip, excluded from
-the host state object, and a handler reading it is a startup error, as in
-Go. Signals for host components land in milestone 2 (manifest state kind
-"signal", an IR declaration for the initial value); `vuka.Prop[T]` is
+the host state object; a handler reading or writing it raises (the SDK
+can't read a handler's body at startup, so the check is the field's
+descriptor, at the call). The manifest declares it as kind "signal" with
+its initial value, and the SDK compiles the page with `vuka ir -signals`
+(see "Chains and signals"); `vuka.Prop[T]` is
 reserved for the embedding milestone. `vuka.Url[str]` marks a URL-bound field, named by
 the attribute, default on the right (`Annotated[str, vuka.url]` underneath).
 `subscribe` declares the page's topics: a literal, a tuple, or a template
