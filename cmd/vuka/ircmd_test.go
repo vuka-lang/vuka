@@ -27,6 +27,16 @@ func TestIRCmd(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "card.vuka.html:2:3: a component tag, <Badge>,") {
 		t.Errorf("got %v", err)
 	}
+	shell := filepath.Join(dir, "shell.vuka.html")
+	os.WriteFile(shell, []byte(`<div class="shell"><header>{title}</header><main>{children}</main></div>`+"\n"), 0o644)
+	out.Reset()
+	if err := irCmd([]string{"-compact", "-layout", shell}, &out); err != nil {
+		t.Fatal(err)
+	}
+	want = `{"s":["<div class=\"shell\"><header>","</header><main>","</main></div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"slot"}]}` + "\n"
+	if out.String() != want {
+		t.Errorf("layout: got %s want %s", out.String(), want)
+	}
 	if err := irCmd([]string{"x.vuka"}, &out); err == nil || !strings.Contains(err.Error(), "usage") {
 		t.Errorf("got %v", err)
 	}

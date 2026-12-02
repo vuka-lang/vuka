@@ -1,0 +1,1 @@
+E0319 err_layout_none.vuka.html:1:1: a host layout renders the page it wraps where it writes {children}, and this one has none; write {children} where the page goes: <main>{children}</main>
