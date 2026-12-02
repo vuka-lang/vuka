@@ -16,7 +16,8 @@ import (
 // TestHostIR compiles each testdata/hostir/*.vuka.html for a host build and
 // compares its IR with name.ir.json, or, for an err_ case, its errors with
 // name.err. A case whose name has layout_ compiles as a layout
-// (EmitLayoutIR).
+// (EmitLayoutIR); one with a name.signals file is a page whose signals are
+// the names the file lists.
 func TestHostIR(t *testing.T) {
 	cases, _ := filepath.Glob("testdata/hostir/*.vuka.html")
 	if len(cases) == 0 {
@@ -32,6 +33,15 @@ func TestHostIR(t *testing.T) {
 			emit := transpile.EmitIR
 			if strings.Contains(name, "layout_") {
 				emit = transpile.EmitLayoutIR
+			}
+			if sig, err := os.ReadFile(strings.TrimSuffix(path, ".vuka.html") + ".signals"); err == nil {
+				emit = func(name string, src []byte) (*hostir.Tree, error) {
+					b, err := transpile.EmitHost([]transpile.HostTemplate{{Name: name, Src: src, Signals: strings.Fields(string(sig))}}, nil)
+					if err != nil {
+						return nil, err
+					}
+					return b.Pages[name], nil
+				}
 			}
 			tree, err := emit(filepath.Base(path), src)
 			if strings.HasPrefix(name, "err_") {
@@ -155,3 +165,55 @@ func TestHostIRRoundTrip(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// TestHostIRChainsRoundTrip: a js node's ops keep their arguments' order
+// and values through JSON, and the binding nodes' expressions every form.
+func TestHostIRChainsRoundTrip(t *testing.T) {
+	tree := &hostir.Tree{
+		S: []string{`<button`, `>`, `</button><p`, `>`, `</p>`},
+		D: []hostir.Node{
+			&hostir.JS{On: "click", Ops: []hostir.Op{
+				hostir.NewOp("toggle_class", "to", map[string]string{"ref": "menu"}, "names", []string{"open"}),
+				hostir.NewOp("state_set", "sig", hostir.Path{"tab"}, "v", hostir.Literal("<env>")),
+				hostir.NewOp("push", "event", "Save", "args", []any{hostir.PathOf("it", "id"), map[string]any{"$read": map[string]bool{"value": true}}}, "on_ok", []hostir.Op{hostir.NewOp("hide")}),
+			}},
+			&hostir.Bind{X: hostir.Expr{Op: "+", Args: []hostir.Expr{{Sig: hostir.Path{"n"}}, {Lit: json.RawMessage("1")}}}},
+			&hostir.BindAttr{Name: "hidden", X: hostir.Expr{Op: "!", Args: []hostir.Expr{{Sig: hostir.Path{"open"}}}}},
+			&hostir.Bind{X: hostir.Expr{Op: "&&", Args: []hostir.Expr{{P: hostir.Path{"ready"}}, {Lit: json.RawMessage("null")}}}},
+		},
+	}
+	b, err := hostir.Marshal(tree, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back hostir.Tree
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	if !reflect.DeepEqual(&back, tree) {
+		t.Errorf("decoded differs:\n%s\n%#v", b, back)
+	}
+	for _, want := range []string{
+		`["toggle_class",{"to":{"ref":"menu"},"names":["open"]}]`,
+		`["state_set",{"sig":["tab"],"v":{"lit":"<env>"}}]`,
+		`"on_ok":[["hide",{}]]`,
+		`{"t":"bind","x":{"op":"+","args":[{"sig":["n"]},{"lit":1}]}}`,
+		`{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}`,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the document lacks %s:\n%s", want, b)
+		}
+	}
+	for _, bad := range []string{
+		`{"s":["",""],"d":[{"t":"bind","x":{"op":"*","args":[]}}]}`,
+		`{"s":["",""],"d":[{"t":"bind","x":{"op":"!","args":[]}}]}`,
+		`{"s":["",""],"d":[{"t":"js","on":"click","ops":[["x"]]}]}`,
+		`{"s":["",""],"d":[{"t":"js","on":"click","ops":[["x",[]]]}]}`,
+		`{"s":["",""],"d":[{"t":"bind","x":{"q":1}}]}`,
+	} {
+		var tr hostir.Tree
+		if err := json.Unmarshal([]byte(bad), &tr); err == nil {
+			t.Errorf("%s decoded", bad)
+		}
+	}
+}

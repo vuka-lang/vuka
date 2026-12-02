@@ -39,7 +39,7 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
-vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]
+vuka ir [-compact] [-components dir] [-layout] [-signals a,b] [file.vuka.html]
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
 vuka fmt [-l] [-w] [-d] [-check] [-rewrite] [-imports] [paths…]
@@ -716,11 +716,25 @@ $ vuka ir -compact components/card.vuka.html
 `-layout` compiles a layout: markup around the page, which renders where
 the layout writes `{children}` — a slot node, once, outside any `if` or
 `for` ([E0319](/errors/E0319)). A layout reads the page's state and binds
-no events.
+no events; its chains change the page alone.
 
 ```text
 $ vuka ir -compact -layout shell.vuka.html
 {"s":["<div class=\"shell\"><header>","</header><main>","</main></div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"slot"}]}
+```
+
+An on… attribute holding a chain of `ui.JS` commands compiles to a js
+node, the command list the browser runs ([E0376](/errors/E0376) for a step
+the host build can't compile). `-signals` names the page's signals, fields
+the host declared browser-owned (`vuka.State` in Python): the markup reads
+them in text and attributes, which compile to bindings, and writes them in
+on… attributes (`open = !open`, `n++`), compiled to the chain's state ops
+([E0377](/errors/E0377) for a signal read where the server renders,
+[E0378](/errors/E0378) for a write the browser can't run).
+
+```text
+$ vuka ir -compact -signals open panel.vuka.html
+{"s":["<button",">menu</button><nav",">…</nav>"],"d":[{"t":"js","on":"click","ops":[["state_toggle",{"sig":["open"]}]]},{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}]}
 ```
 
 ### Diagnostic Codes
