@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -24,11 +26,19 @@ func irCmd(args []string, stdout io.Writer) error {
 	compact := fs.Bool("compact", false, "print the IR on one line")
 	compDir := fs.String("components", "", "the build's components `dir` (default: the nearest components directory up from the file)")
 	layout := fs.Bool("layout", false, "compile a layout: {children} is where the page it wraps renders")
+	ctxFlag := fs.String("context", "", "the app's template variables, as the manifest's \"context\" (JSON, or @file): reads of them, and of the built-ins, are checked")
+	stateFlag := fs.String("state", "", "the page's state fields, comma-separated (\"\" for none): with -context, a name that is neither is an error")
 	sigList := fs.String("signals", "", "the page's signals, comma-separated: `fields` the host keeps in the browser")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [-signals a,b] [file.vuka.html]")
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [-signals a,b] [-context json|@file [-state a,b]] [file.vuka.html]")
+	stateSet := false
+	fs.Visit(func(f *flag.Flag) { stateSet = stateSet || f.Name == "state" })
+	hctx, err := irContext(*ctxFlag, *stateFlag, stateSet, fs.Arg(0))
+	if err != nil {
+		return err
+	}
 	if fs.NArg() > 1 || fs.NArg() == 1 && !strings.HasSuffix(fs.Arg(0), ".vuka.html") {
 		return usage
 	}
@@ -40,7 +50,7 @@ func irCmd(args []string, stdout io.Writer) error {
 		return errors.New("vuka ir: -signals names a page's signals: a layout or a component has none")
 	}
 	if *layout {
-		return layoutIR(fs, *compact, stdout, usage)
+		return layoutIR(fs, *compact, stdout, usage, hctx)
 	}
 	indent := "  "
 	if *compact {
@@ -84,7 +94,7 @@ func irCmd(args []string, stdout io.Writer) error {
 	if inComps && len(signals) > 0 {
 		return errors.New("vuka ir: -signals names a page's signals: a layout or a component has none")
 	}
-	b, err := transpile.EmitHost(pages, comps)
+	b, err := transpile.EmitHostContext(pages, comps, hctx)
 	if err != nil {
 		return err
 	}
@@ -111,7 +121,7 @@ func irCmd(args []string, stdout io.Writer) error {
 
 // layoutIR prints a layout's tree: the one file, compiled by
 // transpile.EmitLayoutIR.
-func layoutIR(fs *flag.FlagSet, compact bool, stdout io.Writer, usage error) error {
+func layoutIR(fs *flag.FlagSet, compact bool, stdout io.Writer, usage error, hctx *transpile.HostContext) error {
 	if fs.NArg() != 1 {
 		return usage
 	}
@@ -119,7 +129,7 @@ func layoutIR(fs *flag.FlagSet, compact bool, stdout io.Writer, usage error) err
 	if err != nil {
 		return err
 	}
-	tree, err := transpile.EmitLayoutIR(filepath.Clean(fs.Arg(0)), src)
+	tree, err := transpile.EmitLayoutIRContext(filepath.Clean(fs.Arg(0)), src, hctx)
 	if err != nil {
 		return err
 	}
@@ -182,6 +192,45 @@ func readTemplates(dir string) ([]transpile.HostTemplate, error) {
 		return nil
 	})
 	return out, err
+}
+
+// irContext is the template variables -context gives (JSON, or @file of
+// it), with the page file's fields -state gives (stateSet: given, perhaps
+// empty — a page with no fields); nil without -context.
+func irContext(ctxFlag, stateFlag string, stateSet bool, file string) (*transpile.HostContext, error) {
+	if ctxFlag == "" {
+		if stateSet {
+			return nil, errors.New("vuka ir: -state goes with -context")
+		}
+		return nil, nil
+	}
+	src := []byte(ctxFlag)
+	if strings.HasPrefix(ctxFlag, "@") {
+		b, err := os.ReadFile(ctxFlag[1:])
+		if err != nil {
+			return nil, err
+		}
+		src = b
+	}
+	hc := &transpile.HostContext{}
+	d := json.NewDecoder(bytes.NewReader(src))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&hc.Vars); err != nil {
+		return nil, fmt.Errorf("vuka ir: -context: a list of {\"name\", \"fields\", \"personal\"}: %v", err)
+	}
+	if err := hostir.CheckContext(hc.Vars); err != nil {
+		return nil, fmt.Errorf("vuka ir: -context: %v", err)
+	}
+	if stateSet && file != "" {
+		var fields []string
+		for _, f := range strings.Split(stateFlag, ",") {
+			if f = strings.TrimSpace(f); f != "" {
+				fields = append(fields, f)
+			}
+		}
+		hc.State = map[string][]string{filepath.Clean(file): fields}
+	}
+	return hc, nil
 }
 
 // signalNames is -signals' names: comma-separated identifiers, each once.

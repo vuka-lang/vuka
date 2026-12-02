@@ -737,6 +737,21 @@ $ vuka ir -compact -signals open panel.vuka.html
 {"s":["<button",">menu</button><nav",">…</nav>"],"d":[{"t":"js","on":"click","ops":[["state_toggle",{"sig":["open"]}]]},{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}]}
 ```
 
+`-context` gives the app's template variables — what the host's context
+processors compute, as the manifest's `context` lists them (JSON, or
+`@file`) — which every template reads by name with no declaration, beside
+the engine's built-ins `request`, `csrfToken`, `messages` and `page`. A read naming a
+member a variable doesn't give is [E0379](/errors/E0379); a component
+reading a variable doesn't take it as a param. With `-state`, the page's
+fields, a field named like a variable wins, and a name that is neither is
+[E0380](/errors/E0380). Without `-context` a template reads no variables,
+as before.
+
+```text
+$ vuka ir -compact -context '[{"name":"site","fields":["title"]}]' -state count index.vuka.html
+{"s":["<h1>","</h1><p>","</p>"],"d":[{"t":"v","p":["site","title"],"esc":"text"},{"t":"v","p":["count"],"esc":"text"}]}
+```
+
 ### Diagnostic Codes
 
 Every diagnostic of the compiler, `vuka vet`, the editor and the libraries'
