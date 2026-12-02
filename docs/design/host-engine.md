@@ -71,8 +71,10 @@ A **dynamic** is one of:
 | js | `{"t":"js", "on":"click", "ops":[[<name>, {<args>}]…]}` | a JS command chain, between a start tag's attributes: the browser runtime's op list, rendered as its `data-vk-js-<on>` attribute — see "Chains and signals" |
 | bind | `{"t":"bind", "x":<expr>}` | a binding of the page's signals between tags: the runtime's `<vk-t data-vk-b>`, kept up to date in the browser |
 | battr | `{"t":"battr", "name":"hidden", "x":<expr>}` | an attribute binding the page's signals, between a start tag's attributes: its value at render, then `data-vk-b-<name>` |
+| bindvalue | `{"t":"bindvalue", "field":"q", "pace":null}` | `bind:value={q}`: the field's value as the element's and the binding writing it back — see "Element reads and bound fields" below |
 
-A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`. A
+A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`; a
+`send`'s args may also hold an element read, `{"el": …}` (below). A
 **cond** is a path (JSON truthiness: `false`, `null`, `0`, `""`, `[]`, `{}`
 are false) or `{"op":"eq"|"ne", "l":<value-or-literal>, "r":<value-or-literal>}`.
 
@@ -529,6 +531,7 @@ Engine → host:
 | `update` | `{"component", "session", "state", "url", "params"}` — only with the `update` cap | `{"state"}` |
 | `unmount` | `{"component", "session"}` | `{}` |
 | `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
+| `change` | `{"component", "session", "state", "changed": ["field", …]}` — after a bound field's write, for a component declaring `on_change` (cap `"bind"`) | `{"state"}` |
 
 Host → engine:
 
@@ -679,6 +682,7 @@ field no processor gives, two processors of one name, a processor named
 like a built-in, a processor's parameter nothing provides. The SDK passes
 `-context` and `-state` to `vuka ir` when the app has processors, and
 declares the `context` cap then.
+
 ### Caps: streams and presence
 
 Two caps name result fields and manifest kinds an engine takes; the
@@ -758,6 +762,61 @@ New IR nodes (the stream form):
 ```text
 stream  {"t":"stream", "p":["messages"]}                      between the container's attributes, last
 rows    {"t":"rows", "over":["messages"], "as":"m", "key":["id"], "tree":<tree>}   the container's only content
+```
+
+### Element reads and bound fields
+
+What a Go page's `this.value` event arguments and `@ui.Bind` fields are
+(vuka-lang/vuka#639), with the engine doing the work.
+
+**Element reads.** A `send`'s arg may be `{"el": "value"}`, `{"el":
+"checked"}` or `{"el": {"attr": "data-id"}}` — the template's
+`this.value`, `this.checked` and `this.<attr>` (a dashed name written in
+camelCase, `this.dataId`), allowed only as an event call's arguments
+(E0386 elsewhere). The engine renders each as the browser runtime's read
+marker, so the browser reads the element when the event fires, and the
+host gets what it read among `event`'s `args`: a value's text, a
+checkbox's `true`/`false`, an attribute's text or null. No new call.
+
+**Bound fields.** A state field the page's inputs write is declared
+`"bind": {"debounce": ms}` in the manifest's `state` (`ms` ≥ 0, the
+browser's wait after the last keystroke). The template's `bind:value={q}`
+on an `<input>`, `<select>` or `<textarea>` compiles to `{"t":
+"bindvalue", "field": "q", "pace": null}`; `bind:value.debounce.500ms`
+and `.throttle.1s` give `"pace": {"kind": "debounce" | "throttle", "ms":
+n}` in place of the field's debounce. The field is a bound state field
+named bare (E0387 otherwise; a manifest error in the engine), never in a
+layout or a template. The engine renders the field's value as the
+element's `value` and the binding Go's `ui.BindValue` renders: the pace,
+then a push of the field's write, the element's value as the event's.
+
+A write is the engine's to apply: it converts the value to the field's
+kind (a string as typed; an int, a float or a bool parsed, an empty one
+null; `any` a JSON value when the text is one, else the text — one that
+doesn't convert fails the write), and a value equal to the field's calls
+nothing. Then:
+
+- a component without `"on_change": true` makes **no host call**: the
+  state changes in the engine, the page re-renders, and a URL-bound field
+  writes the address, as an event changing it does (the browser's patch
+  to that address is the page's own move, answered without `update`);
+- a component declaring `"on_change": true` makes **one `change` call per
+  write**, the state with the write applied and `changed` naming the
+  fields it changed; the result is `event`'s (`{"state"}`, and
+  `subscribe` under `resubscribe`). An `err` reply fails the write and
+  the instance keeps the state it had before it.
+
+`"bind"` is the cap of a host answering `change`: a manifest declaring
+`on_change` from a host without it fails `ready`. Bound fields without
+`on_change` need no cap. Python: `q: vuka.Bind[str] = vuka.Bind(debounce=300)`
+(`vuka.Bind[vuka.Url[str]]` for URL state too) and an optional
+`on_change(self, changed)` hook, injected and possibly `async` as any
+handler.
+
+```json
+← {"id": 12, "method": "change", "params": {"component": "Search", "session": "9f2c…",
+   "state": {"q": "ap", "shown": ["apple", "apricot", "banana"]}, "changed": ["q"]}}
+→ {"id": 12, "r": {"state": {"q": "ap", "shown": ["apple", "apricot"]}}}
 ```
 
 ## Endpoints
@@ -925,6 +984,7 @@ A manifest with an upload field from a host that didn't declare the
   and `chunks()`, reading over `read_upload` 1 MiB at a time; the field is
   left out of the state. `vuka.testing`'s `LivePage.upload(field, data)`
   sends a file as multipart.
+
 ## Sessions and the visitor
 
 (vuka-lang/web#167.) The engine owns the visitor's cookie and the
