@@ -1,8 +1,8 @@
 {
   "s": [
-    "<!DOCTYPE html><html><body><button",
+    "<button",
     ">menu</button><nav data-vk-ref=\"nav\">site</nav><main>",
-    "</main></body></html>"
+    "</main>"
   ],
   "d": [
     {

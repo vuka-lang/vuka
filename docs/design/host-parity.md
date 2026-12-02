@@ -57,6 +57,8 @@ once.
 | Engine-side declared validation | 🔧 ui#148 | — | manifest |
 | Computed broadcast keys (templates) | 🔧 web#158 | — | manifest |
 | Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call |
+| Page titles, crumbs, document head and lang | 🔧 web#183 | 🔧 web#183 | manifest (texts) + `vuka ir -text/-head` |
+| Navigation and pushes from handlers, push results | 🔧 web#184 | 🔧 web#184 | result fields (`push` cap) |
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
 | Static assets | 🔧 web#166 | — | manifest |
 | Configuration (`vuka.toml`, the six layers, `--config-dump`) | 🔧 python#34 | 🔧 python#34 | manifest + one call |

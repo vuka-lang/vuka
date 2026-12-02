@@ -94,7 +94,11 @@ func emitTemplate(name string, src []byte, signals []string, comp, layout bool, 
 		w.declared = declared[0]
 	}
 	b := &irBuilder{}
-	w.nodes(b, root.kids, false)
+	kids := root.kids
+	if layout {
+		kids = w.documentBody(kids) // a root layout's <body> (irdoc.go)
+	}
+	w.nodes(b, kids, false)
 	w.checkRefs()
 	if layout && w.slots == 0 && len(*errs) == n0 {
 		e := errs.add("E0319", token.Position{Filename: name, Line: 1, Column: 1}, "a host layout renders the page it wraps where it writes {children}, and this one has none")
@@ -1000,6 +1004,9 @@ func irPath(x ast.Expr) (hostir.Path, string) {
 			segs = append(segs, e.Sel.Name)
 			x = e.X
 		case *ast.CallExpr:
+			if p, ok := pageCall(e); ok && len(segs) == 0 {
+				return p, "" // ui.PageTitle(ctx), ui.PageCrumbs(ctx) (irdoc.go)
+			}
 			return nil, "a call"
 		case *ast.IndexExpr, *ast.IndexListExpr, *ast.SliceExpr:
 			return nil, "an index"
