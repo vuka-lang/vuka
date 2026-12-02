@@ -17,7 +17,7 @@ func TestIRCmd(t *testing.T) {
 	if err := irCmd([]string{"-compact", ok}, &out); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"s":["<p>","</p><button onClick=\"","\">+1</button>"],"d":[{"t":"v","p":["count"],"esc":"text"},{"t":"send","event":"Add","args":[{"lit":1}]}]}` + "\n"
+	want := `{"s":["<p>","</p><button",">+1</button>"],"d":[{"t":"v","p":["count"],"esc":"text"},{"t":"send","event":"Add","on":"click","args":[{"lit":1}]}]}` + "\n"
 	if out.String() != want {
 		t.Errorf("got %s want %s", out.String(), want)
 	}
