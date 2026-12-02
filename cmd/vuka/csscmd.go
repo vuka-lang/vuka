@@ -58,6 +58,12 @@ func cssCmd(args []string, stderr io.Writer) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
+	if rel, err := filepath.Rel(filepath.Join(root, ".vuka"), dst); err == nil && filepath.IsLocal(rel) {
+		// output, git-ignored as the rest of .vuka is
+		if err := writeIfChanged(filepath.Join(root, ".vuka", ".gitignore"), []byte("*\n")); err != nil {
+			return err
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

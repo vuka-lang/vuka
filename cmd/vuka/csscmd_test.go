@@ -60,6 +60,9 @@ func TestCSSPlain(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, ".vuka", "tailwind", "app.css")); err != nil {
 		t.Fatalf("default output: %v", err)
 	}
+	if b, _ := os.ReadFile(filepath.Join(root, ".vuka", ".gitignore")); string(b) != "*\n" {
+		t.Fatalf("output in .vuka, not git-ignored: %q", b)
+	}
 	if err := cssCmd([]string{"-watch", "-minify"}, io.Discard); err == nil {
 		t.Fatal("-watch with -minify: no error")
 	}
