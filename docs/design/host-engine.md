@@ -255,7 +255,10 @@ The host declares its app to the engine once, at startup:
   }],
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
   "templates": [<component declaration>…],  // optional: the build's template components
-  "css": "/srv/app/.vuka/css/app.css"       // optional: the app's stylesheet
+  "css": "/srv/app/.vuka/css/app.css",      // optional: the app's stylesheet
+  "config": [{"section": "pay", "fields": {"retries": "int", "timeout": "duration"},
+              "defaults": {"retries": 3, "timeout": "30s"}, "from": "app.py:12"}],  // optional
+  "config_file": "/srv/app/vuka.toml"       // optional: the project's settings file
 }
 ```
 
@@ -287,6 +290,58 @@ Files the stylesheet references with `url()` aren't served by the engine
 in v0: that is the static assets clarification's ground (vuka-lang/web#166),
 which a later `css` can lean on without changing this key.
 
+### The app's configuration
+
+Clarification (vuka-lang/python#34). A host app reads `vuka.toml` and the
+environment exactly as a Go app does (`web/config`, docs/web/configuration.md),
+and the precedence rules exist once: in the engine. The host declares what
+it reads; the engine resolves it and hands back values.
+
+- **`config`** declares the app's tables: a Go app's `config.Section`, its
+  struct spelled as `fields` (name → kind) with `defaults`. Kinds mirror
+  what web/config converts to: `string`, `int`, `float`, `bool`,
+  `duration`, `any`, a list of one (`[]int`) or a table of one
+  (`map[string]int`); a dotted field (`smtp.host`) is a sub-table's key.
+  Defaults are written as a file writes them (a duration as `"30s"`);
+  `from` is the declaration's place, which errors and the dump name. The
+  Python SDK declares its own `[server]` (`addr`, `workers`) beside the
+  app's tables.
+- **`config_file`** is the project's `vuka.toml` (beside the script): the
+  base layer, the one a Go module's file is under `vuka run` (the dump
+  calls it `embedded`). Nothing is read beside the engine's binary — it
+  is the engine's, not the app's.
+- **Resolution** happens at `ready`, before serving, when the manifest has
+  either key or the host declares the `config` cap: each key from its
+  environment variable (`pay.retries` is `PAY_RETRIES`), the env files a
+  top-level `dotenv` names, the `--config` file (`VUKA_CONFIG`; the host
+  passes its own `--config` to the engine), the project file, then the
+  default. A key of a declared table no field takes, a value or default
+  that doesn't convert, fail `ready` (`ready_failed`) with web/config's
+  messages, file:line and did-you-mean included. `[db]` in a host app's
+  files fails `ready`: it is the Go build's (the orm's dialects and
+  migrations), and a host app opens its database itself.
+- **Values**: with the `config` cap, `ready`'s reply carries
+  `"config": {section: {field: value}}` (a sub-table nested, a duration in
+  seconds), and the host may call `config` (`{"key", "kind"}` →
+  `{"value", "layer", "from"}`, `{}` when unset, `err` `bad_value` when it
+  doesn't convert) for keys no section declares.
+- **`--config-dump`** given to the engine prints web/config's dump at
+  `ready` and exits (status 1 with the errors when they don't resolve):
+  the host's own `--config-dump` drives it, and a dev loop can use it to
+  check settings before swapping engines.
+- `server.addr`, when set, is where the engine listens without `--addr`
+  (`$PORT` wins over a file's value, not over `SERVER_ADDR`).
+- **The CLI**: a `vuka.toml` with no `go.mod` in its directory or above is
+  a host project's. `vuka fmt` and the editor read `[fmt]` from it, as from
+  a Go module's; the tables vuka doesn't declare (the app's, `[server]`)
+  and top-level keys (`dotenv`) are skipped instead of refused. `[compile]`
+  and `[vet]` tune the Go compiler and have nothing to act on in IR v0;
+  `[ui]` belongs to `vuka ui`, which vendors Go components into a Go
+  module.
+- A development switch stays the real environment's (`--dev`,
+  `VUKA_DEV`), never a file's, as for Go (`VUKA_*` never come from env
+  files): a deployed `vuka.toml` can't turn development on.
+
 ## Host protocol v0
 
 Transport: a unix domain socket the host SDK owns. The SDK spawns the engine
@@ -314,6 +369,7 @@ Host → engine:
 |---|---|---|
 | `ready` | `{"manifest": <manifest>, "caps": [...]}` — first frame after connecting; `caps` optional | `{"addr", "caps": [...]}` — where the engine is serving, and the caps it uses |
 | `publish` | `{"topic", "data"}` | `{}` |
+| `config` | `{"key", "kind"}` — after `ready`, with the `config` cap | `{"value", "layer", "from"}`, `{}` when unset |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
 State is a JSON object. The engine stores it per session and passes the
