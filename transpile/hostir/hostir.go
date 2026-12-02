@@ -25,8 +25,8 @@ type Tree struct {
 	D []Node   `json:"d"`
 }
 
-// Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *Call,
-// *Children or, in a layout's tree, *Slot.
+// Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *JS,
+// *Bind, *BindAttr, *Call, *Children or, in a layout's tree, *Slot.
 type Node interface{ irNode() }
 
 // Path is a state path: its first segment a field of the component's state,
@@ -321,6 +321,15 @@ func decodeNode(b json.RawMessage) (Node, error) {
 	case "slot":
 		x := &Slot{}
 		n, into = x, (*slot)(x)
+	case "js":
+		x := &JS{}
+		n, into = x, (*jsN)(x)
+	case "bind":
+		x := &Bind{}
+		n, into = x, (*bindN)(x)
+	case "battr":
+		x := &BindAttr{}
+		n, into = x, (*battr)(x)
 	default:
 		return nil, fmt.Errorf("hostir: unknown dynamic %q", tag.T)
 	}

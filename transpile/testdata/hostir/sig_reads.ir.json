@@ -1,0 +1,274 @@
+{
+  "s": [
+    "<div class=\"panel\"><p>",
+    "</p><p>",
+    " ",
+    " ",
+    " ",
+    " ",
+    "</p><p>",
+    "</p><section",
+    "",
+    "",
+    ">body</section><input",
+    "",
+    "",
+    ">",
+    "</div>"
+  ],
+  "d": [
+    {
+      "t": "bind",
+      "x": {
+        "sig": [
+          "count"
+        ]
+      }
+    },
+    {
+      "t": "bind",
+      "x": {
+        "op": "+",
+        "args": [
+          {
+            "sig": [
+              "count"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      }
+    },
+    {
+      "t": "bind",
+      "x": {
+        "op": "!",
+        "args": [
+          {
+            "sig": [
+              "open"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "bind",
+      "x": {
+        "op": "len",
+        "args": [
+          {
+            "sig": [
+              "name"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "bind",
+      "x": {
+        "op": "neg",
+        "args": [
+          {
+            "sig": [
+              "count"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "bind",
+      "x": {
+        "op": "&&",
+        "args": [
+          {
+            "sig": [
+              "open"
+            ]
+          },
+          {
+            "p": [
+              "ready"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "bind",
+      "x": {
+        "sig": [
+          "draft",
+          "title"
+        ]
+      }
+    },
+    {
+      "t": "battr",
+      "name": "hidden",
+      "x": {
+        "op": "!",
+        "args": [
+          {
+            "sig": [
+              "open"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "battr",
+      "name": "aria-expanded",
+      "x": {
+        "sig": [
+          "open"
+        ]
+      }
+    },
+    {
+      "t": "battr",
+      "name": "data-n",
+      "x": {
+        "sig": [
+          "count"
+        ]
+      }
+    },
+    {
+      "t": "battr",
+      "name": "value",
+      "x": {
+        "sig": [
+          "name"
+        ]
+      }
+    },
+    {
+      "t": "battr",
+      "name": "title",
+      "x": {
+        "op": "+",
+        "args": [
+          {
+            "op": "+",
+            "args": [
+              {
+                "op": "+",
+                "args": [
+                  {
+                    "op": "+",
+                    "args": [
+                      {
+                        "lit": "Hi "
+                      },
+                      {
+                        "sig": [
+                          "name"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "lit": ", "
+                  }
+                ]
+              },
+              {
+                "sig": [
+                  "count"
+                ]
+              }
+            ]
+          },
+          {
+            "lit": " new"
+          }
+        ]
+      }
+    },
+    {
+      "t": "battr",
+      "name": "disabled",
+      "x": {
+        "op": "||",
+        "args": [
+          {
+            "op": ">=",
+            "args": [
+              {
+                "sig": [
+                  "count"
+                ]
+              },
+              {
+                "p": [
+                  "limit"
+                ]
+              }
+            ]
+          },
+          {
+            "op": "!",
+            "args": [
+              {
+                "sig": [
+                  "open"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "for",
+      "over": [
+        "items"
+      ],
+      "as": "it",
+      "key": null,
+      "tree": {
+        "s": [
+          "<i",
+          ">",
+          "</i>"
+        ],
+        "d": [
+          {
+            "t": "battr",
+            "name": "title",
+            "x": {
+              "op": "+",
+              "args": [
+                {
+                  "p": [
+                    "it",
+                    "label"
+                  ]
+                },
+                {
+                  "sig": [
+                    "name"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "t": "v",
+            "p": [
+              "it",
+              "label"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    }
+  ]
+}

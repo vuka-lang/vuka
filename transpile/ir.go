@@ -48,7 +48,7 @@ func EmitIR(name string, src []byte) (*hostir.Tree, error) {
 // (E0317). A component tag in it names a component of no build.
 func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 	var errs ErrorList
-	w, t := emitTemplate(name, src, false, true, &errs)
+	w, t := emitTemplate(name, src, nil, false, true, &errs)
 	if w != nil {
 		for _, c := range w.calls {
 			w.resolve(c, nil)
@@ -64,7 +64,7 @@ func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 // emitTemplate lowers one template: a page's, a layout's, or with comp a
 // component's, whose free reads are its params. Its errors go to errs; nil
 // when its markup didn't parse.
-func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (*irWriter, *hostir.Tree) {
+func emitTemplate(name string, src []byte, signals []string, comp, layout bool, errs *ErrorList) (*irWriter, *hostir.Tree) {
 	n0 := len(*errs)
 	src, bad := hostScript(name, src)
 	if bad != nil {
@@ -83,9 +83,11 @@ func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (
 	if root == nil {
 		return nil, nil
 	}
-	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}}}
+	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}},
+		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}}
 	b := &irBuilder{}
 	w.nodes(b, root.kids, false)
+	w.checkRefs()
 	if layout && w.slots == 0 && len(*errs) == n0 {
 		e := errs.add("E0319", token.Position{Filename: name, Line: 1, Column: 1}, "a host layout renders the page it wraps where it writes {children}, and this one has none")
 		e.Help = "write {children} where the page goes: <main>{children}</main>"
@@ -305,6 +307,10 @@ type irWriter struct {
 	layout bool // a layout's template (EmitLayoutIR): {children} is its slot
 	slots  int  // the slots written
 	arms   int  // the if arms being written
+
+	signals map[string]bool // the page's signals, by name (irjs.go)
+	refs    map[string]bool // the ref attributes its elements have
+	refUses []refUse        // the refs its chains name
 }
 
 // slotName is what a layout's markup writes where the page it wraps
@@ -361,6 +367,12 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 	}
 	if w.layout && strings.TrimSpace(w.text(n.expr)) == slotName {
 		w.layoutSlot(b, n.expr.start)
+		return
+	}
+	if x, err := parser.ParseExpr(w.text(n.expr)); err == nil && w.readsSignal(x) {
+		if bx, ok := w.bindExpr(n.expr, x); ok {
+			b.dyn(&hostir.Bind{X: bx})
+		}
 		return
 	}
 	op, ok := w.operand(n.expr, "a hole")
@@ -521,6 +533,10 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 		case !a.pass && strings.HasPrefix(a.name, "style:"):
 			w.unsupported(a.off, "a CSS property attribute, "+a.name+",", `write the style in the style attribute: style="--x: {x}"`)
 			continue
+		case !a.pass && a.name == "ref" && a.kind == 's' && a.val != "":
+			w.refs[a.val] = true
+			b.static(` data-vk-ref="` + html.EscapeString(a.val) + `"`)
+			continue
 		case !a.pass && (a.name == "ref" || a.name == "show" || a.name == "transition"):
 			w.unsupported(a.off, "the "+a.name+" attribute", "")
 			continue
@@ -543,6 +559,12 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 		case 's':
 			b.static(" " + name + `="` + html.EscapeString(a.val) + `"`)
 		case 'e':
+			if x, err := parser.ParseExpr(w.text(a.expr)); err == nil && w.readsSignal(x) {
+				if bx, ok := w.bindExpr(a.expr, x); ok {
+					b.dyn(&hostir.BindAttr{Name: name, X: bx})
+				}
+				continue
+			}
 			op, ok := w.operand(a.expr, "an attribute")
 			if !ok {
 				continue
@@ -567,6 +589,9 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 				b.static(" " + name + `="` + string(op.Lit) + `"`)
 			}
 		case 'p':
+			if w.signalAttr(b, name, a) {
+				continue
+			}
 			var parts []hostir.Operand
 			for _, pt := range a.parts {
 				if pt.expr.end == 0 {
@@ -729,7 +754,8 @@ func (w *irWriter) listItems(s span) []span {
 }
 
 // event writes an on… attribute: a call of an event, a send; a bare event
-// name on a form's onSubmit, a submit.
+// name on a form's onSubmit, a submit; a chain of JS commands, or
+// statements writing signals and calling events, a js node (irjs.go).
 func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 	switch {
 	case a.kind == 's':
@@ -738,15 +764,8 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 	case a.kind != 'e':
 		w.unsupported(a.off, "an event attribute without a handler, "+a.name+",", "")
 		return
-	case a.stmts:
-		w.unsupported(a.off, "statements in "+a.name+"={…}", "send an event and change the state in its handler: "+a.name+"={Toggle()}")
-		return
 	case a.emods != nil:
 		w.unsupported(a.off, "an event modifier, "+w.writtenName(a)+",", "drop the modifier: "+a.name+"={…}")
-		return
-	}
-	if w.layout {
-		w.unsupported(a.off, "an event binding in a layout, "+a.name+"={…},", "a host layout is stateless in template IR v0: bind the event in the page")
 		return
 	}
 	// the binding is the whole attribute, the engine's own, which names
@@ -756,6 +775,12 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		w.unsupported(a.off, "an event attribute naming no DOM event the engine binds, "+a.name+",", "")
 		return
 	}
+	if a.stmts {
+		if js := w.jsWrites(a, on); js != nil {
+			b.dyn(js)
+		}
+		return
+	}
 	text := w.text(a.expr)
 	x, err := parser.ParseExpr(text)
 	if err != nil {
@@ -763,8 +788,30 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		return
 	}
 	x = ast.Unparen(x)
+	if c, ok := x.(*ast.CallExpr); ok {
+		if _, ident := c.Fun.(*ast.Ident); !ident {
+			if js := w.jsChain(a, on, x); js != nil {
+				b.dyn(js)
+			}
+			return
+		}
+	}
+	if isUI(x, "JS") {
+		if js := w.jsChain(a, on, x); js != nil {
+			b.dyn(js)
+		}
+		return
+	}
+	if w.layout {
+		w.unsupported(a.off, "an event binding in a layout, "+a.name+"={…},", "a host layout is stateless in template IR v0: bind the event in the page")
+		return
+	}
 	switch x := x.(type) {
 	case *ast.Ident:
+		if w.signals[x.Name] {
+			w.signalRead(a.expr.start, x.Name, a.name+"={…}", "write the signal in the attribute's statements: "+a.name+"={"+x.Name+" = !"+x.Name+"}")
+			return
+		}
 		if isForm && on == "submit" {
 			b.dyn(&hostir.Submit{Event: x.Name, On: on})
 		} else {
@@ -772,11 +819,7 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		}
 		return
 	case *ast.CallExpr:
-		fn, ok := x.Fun.(*ast.Ident)
-		if !ok {
-			w.unsupported(a.expr.start, "a JS command chain or a call of "+w.exprText(a.expr, x.Fun), "send an event by its name: "+a.name+"={Save()}")
-			return
-		}
+		fn := x.Fun.(*ast.Ident)
 		args := []hostir.Operand{}
 		for i, arg := range x.Args {
 			if id, ok := arg.(*ast.Ident); ok && i == 0 && id.Name == "ctx" {
@@ -841,6 +884,9 @@ func (w *irWriter) operand(s span, where string) (hostir.Operand, bool) {
 		if strings.HasPrefix(why, "a read of the element") {
 			e.Help = "an event's arguments are resolved when the page renders: collect what the visitor typed with a form, <form onSubmit={Save}>"
 		}
+		return hostir.Operand{}, false
+	}
+	if op.P != nil && !w.serverPath(s.start, op.P, where) {
 		return hostir.Operand{}, false
 	}
 	if op.P != nil && !w.read(s.start, op.P, "") {
@@ -1026,7 +1072,7 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 					op = "ne"
 				}
 				for _, o := range []hostir.Operand{l, r} {
-					if o.P != nil && !w.read(s.start, o.P, "") {
+					if o.P != nil && (!w.serverPath(s.start, o.P, "an if's condition") || !w.read(s.start, o.P, "")) {
 						return hostir.Cond{}, false
 					}
 				}
@@ -1049,7 +1095,7 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 		}
 		return hostir.Cond{}, false
 	}
-	if !w.read(s.start, p, "") {
+	if !w.serverPath(s.start, p, "an if's condition") || !w.read(s.start, p, "") {
 		return hostir.Cond{}, false
 	}
 	return hostir.Cond{P: p}, true
@@ -1093,7 +1139,7 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 		bad("over a state path, and this ranges over " + why)
 		return
 	}
-	if !w.read(head.start, over, hostir.KindList) || !w.bindable(head.start, val.Name) {
+	if !w.serverPath(head.start, over, "a loop") || !w.read(head.start, over, hostir.KindList) || !w.bindable(head.start, val.Name) {
 		return
 	}
 	node := &hostir.For{Over: over, As: val.Name}
