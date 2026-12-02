@@ -30,9 +30,10 @@ protocol).
 One routed live component per page, written in the host language, rendered
 from IR, updated over the live socket, with broadcasts and shared broadcast
 renders (`key`). Engine-held state. Explicitly out of v0: embedded live
-components, islands, streams, uploads, presence, forms machinery beyond field
-collection, JS command chains, SSR, memo for host components, the compiled
-host dialect. The engine's existing resume works unchanged (state is
+components, islands, uploads, forms machinery beyond field collection, JS
+command chains, SSR, memo for host components, the compiled host dialect.
+(Streams and presence have since joined it as caps: see Caps: streams and
+presence.) The engine's existing resume works unchanged (state is
 engine-held, so a parked session carries it).
 
 ---
@@ -64,6 +65,8 @@ A **dynamic** is one of:
 | submit | `{"t":"submit", "event":"Save", "on":"submit"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
 | slot | `{"t":"slot"}` | a layout's alone: where the page it wraps (or the next layout of the route's chain) renders — see the layouts clarification below |
 | upload | `{"t":"upload", "field":"avatar", "class":"photo"}` | an upload field's control, between tags: the engine renders the file input a Go form's `ui.File` field renders — see "Uploads" below; `class` optional |
+| stream | `{"t":"stream", "p":["messages"]}` | a stream's container attributes, last among its start tag's: the batch of the stream's queued operations (see Caps: streams and presence) |
+| rows | `{"t":"rows", "over":["messages"], "as":"m", "key":["id"], "tree":<tree>}` | a stream's rows, its container's only content right after the stream node: `tree` once per row the batch inserts, one element rendering the row's key in `data-vk-row` |
 
 A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`. A
 **cond** is a path (JSON truthiness: `false`, `null`, `0`, `""`, `[]`, `{}`
@@ -265,7 +268,8 @@ A route may also name its layout chain and its guards:
 ["signed_in"]}` (see the layouts and guards clarifications above).
 
 `state` declares the fields and their kinds (`string`, `int`, `float`,
-`bool`, `any`); a field with `url` binds from the page URL (path or query
+`bool`, `any`, and the engine-held `stream` and `presence`, under Caps:
+streams and presence); a field with `url` binds from the page URL (path or query
 parameter) before `mount`, with kind conversion, and joins the page's URL
 state. `key` maps onto the engine's `BroadcastKeyer`: `const` is a fixed key
 (`""` = shared by URL and props, as in Go), `path` reads the key from state
@@ -378,6 +382,87 @@ Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
 (restart on crash, `stop` + wait on exit). The engine exits when its socket
 peer closes. `--dev` enables the engine's development behaviours (errors in
 responses, verbose logs).
+
+### Caps: streams and presence
+
+Two caps name result fields and manifest kinds an engine takes; the
+engine lists them in `ready`'s reply when it knows them, so a host can
+tell an engine that predates them (which would ignore the fields) and
+fail its start instead of dropping a page's rows.
+
+- **`streams`** (vuka-lang/ui#151) — a state field of kind `"stream"` is a
+  list the engine sends once and forgets, as a Go page's `ui.Stream`
+  field is: its rows are never in the state, and the browser keeps them.
+  The manifest gives the path of a row's key and, optionally, the limit
+  the stream starts with at each mount and the end it trims:
+
+  ```json
+  "messages": {"kind": "stream", "key": ["id"], "limit": 200, "trim": "end"}
+  ```
+
+  A result of `mount`, `event`, `info` or `update` carries operations on
+  it, in the order they apply — `ui.Stream`'s methods, one each:
+
+  ```json
+  "streams": {"messages": [
+    {"op": "insert", "rows": [{"id": 7, "text": "hi"}]},
+    {"op": "prepend", "rows": […]},
+    {"op": "insert_at", "at": 2, "rows": […]},
+    {"op": "delete", "keys": [3]},
+    {"op": "reset", "rows": […]},
+    {"op": "limit", "limit": 50, "trim": "start"}
+  ]}
+  ```
+
+  The next reply carries them as the stream's batch — the rows inserted
+  and the keys deleted, never the list — and the engine drops them once
+  it is written. An insert of a key the browser holds morphs that row in
+  place; a reset replaces every row; a limit trims as `ui.Stream.Limit`
+  does. A row without a key at the manifest's path, an unknown op, or a
+  stream field in `state` fails the call, the instance keeping its state
+  and its rows. Each mount starts the stream afresh (its first batch
+  resets the browser's rows).
+
+  The template's container is the stream form of the IR (see the Template
+  IR section): the `stream` node last among the container's attributes,
+  the `rows` node its only content, a row one element rendering its key
+  in `data-vk-row`. A loop over `messages.Rows()` that is its element's
+  only content compiles to it; the Go backend's E0353, E0354 and E0355
+  hold. A row's `send` names the page's event, as a Go row's `ui.JS.Push`
+  names the owner's method, so a row rendered long ago still works.
+
+- **`presence`** (vuka-lang/ui#152) — a result tracks the instance on a
+  topic under a key, with any JSON meta, or stops:
+
+  ```json
+  "track":   [{"topic": "room:lobby", "key": "ada", "meta": {"name": "Ada"}}],
+  "untrack": ["room:lobby"]
+  ```
+
+  One membership per instance and topic (tracking again replaces it);
+  unmount ends them all. A state field of kind `"presence"` holds a
+  topic's members — `[{"key", "metas": […]}…]`, by key, a meta per
+  instance — which the engine puts in the state it renders, never in the
+  state it sends the host:
+
+  ```json
+  "online": {"kind": "presence", "topic": {"path": ["room"]}}   // or {"const": "lobby"}
+  ```
+
+  Each change is a diff, `{"joins": {key: {"metas": […]}}, "leaves": {…}}`,
+  which the engine publishes as a broadcast (and so through its relay):
+  an instance showing the topic's list, or tracking on it, renders again;
+  one whose topics include the topic also gets it as an `info` call
+  carrying `"presence": <diff>` and `"data": null`. The lists are the
+  engine process's: across replicas a list holds the members that
+  replica's instances track, while the diffs reach every replica.
+
+New IR nodes (the stream form):
+
+```text
+stream  {"t":"stream", "p":["messages"]}                      between the container's attributes, last
+rows    {"t":"rows", "over":["messages"], "as":"m", "key":["id"], "tree":<tree>}   the container's only content
+```
 
 ## Endpoints
 
