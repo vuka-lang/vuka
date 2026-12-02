@@ -1,0 +1,197 @@
+# RFC: the host engine — vuka live pages from other languages
+
+Status: v0 under construction. Python is the first host language.
+
+## The idea
+
+vuka splits into an **engine** and a **host**. The engine owns everything that
+scales with viewers: sockets, sessions, render trees, diffing, patch encoding,
+broadcast fan-out and shared renders, memoization. The host owns business
+logic only: `mount`, `update` and event handlers — pure functions from state
+and an event to new state. The boundary is a protocol, not an API, so a host
+can be Go (in-process, as today), Python, or PHP, and the engine's performance
+work applies to all of them identically: render, diff and fan-out cost the
+same in every language, because they never leave the engine.
+
+Templates never run in the host. The vuka compiler emits a **template IR**
+beside its Go backend, and the engine renders the IR against host-returned
+state. A host handles *events*; it never renders, never diffs, and is never
+called per viewer — one broadcast event is one host call plus N engine-side
+deliveries.
+
+The engine is invisible. A host app is one command in dev and one deployable
+in production. For Python: the SDK package bundles the engine binary; the
+user runs `python app.py` and the SDK supervises the engine as a child over a
+unix socket (an in-process c-shared build is a later option behind the same
+protocol).
+
+## v0 scope
+
+One routed live component per page, written in the host language, rendered
+from IR, updated over the live socket, with broadcasts and shared broadcast
+renders (`key`). Engine-held state. Explicitly out of v0: embedded live
+components, islands, streams, uploads, presence, forms machinery beyond field
+collection, JS command chains, SSR, memo for host components, the compiled
+host dialect. The engine's existing resume works unchanged (state is
+engine-held, so a parked session carries it).
+
+---
+
+## Template IR v0
+
+The compiler (`vuka` CLI) parses `.vuka.html` exactly as it does for Go and
+emits, for a host build, a JSON document per component. The IR mirrors the
+engine's tree model: statics interleaved with dynamics, `len(statics) ==
+len(dynamics) + 1`, so the engine renders straight into its native tree and
+every downstream feature (fingerprinted statics, diffing, token patches,
+interning) applies untouched.
+
+A **tree**:
+
+```json
+{"s": ["<div class=\"", "\"><p>", "</p></div>"], "d": [<dyn>, <dyn>]}
+```
+
+A **dynamic** is one of:
+
+| node | shape | meaning |
+|---|---|---|
+| value | `{"t":"v", "p":["user","name"], "esc":"text"}` | state value by path; `esc` is `text` (HTML-escape), `attr` (attribute-escape) |
+| concat | `{"t":"cat", "parts":[<value-or-literal>…]}` | string concatenation (class/style merges compile to this) |
+| if | `{"t":"if", "c":<cond>, "then":<tree>, "else":<tree-or-null>}` | branch, each arm a tree |
+| for | `{"t":"for", "over":["items"], "as":"it", "key":["id"], "tree":<tree>}` | list; renders the engine's tree-list with per-item keys (`key` null → index keys) |
+| send | `{"t":"send", "event":"Add", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; args are resolved at render time |
+| submit | `{"t":"submit", "event":"Save"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
+
+A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`. A
+**cond** is a path (JSON truthiness: `false`, `null`, `0`, `""`, `[]`, `{}`
+are false) or `{"op":"eq"|"ne", "l":<value-or-literal>, "r":<value-or-literal>}`.
+
+Paths resolve into the component's state object. Inside a `for`, a path whose
+first segment equals the loop's `as` name resolves into the item; everything
+else resolves into the state as usual. Loops nest; inner `as` shadows outer.
+
+A template feature outside this table is a compile error for a host build,
+naming the construct and the v0 limitation — never silent miscompilation.
+
+## The component manifest
+
+The host declares its app to the engine once, at startup:
+
+```json
+{
+  "v": 0,
+  "name": "app",
+  "routes": [{"path": "/", "component": "Index"}],
+  "components": [{
+    "name": "Index",
+    "ir": <tree>,
+    "state": {"count": {"kind": "int"}, "category": {"kind": "string", "url": "category"}},
+    "events": ["Add", "Save"],
+    "key": {"const": ""}            // or {"path": ["room"]}, or absent: never shared
+  }]
+}
+```
+
+`state` declares the fields and their kinds (`string`, `int`, `float`,
+`bool`, `any`); a field with `url` binds from the page URL (path or query
+parameter) before `mount`, with kind conversion, and joins the page's URL
+state. `key` maps onto the engine's `BroadcastKeyer`: `const` is a fixed key
+(`""` = shared by URL and props, as in Go), `path` reads the key from state
+after each batch's updates.
+
+## Host protocol v0
+
+Transport: a unix domain socket the host SDK owns. The SDK spawns the engine
+with `--host-sock <path> --manifest <path>` (plus `--addr`); the engine
+connects, and both sides exchange **frames**: a 4-byte big-endian length
+followed by one JSON object. Every request carries `"id"` (uint64, unique per
+sender); the reply repeats it with `"r"` (result) or `"err"`
+(`{"code","message"}`). Requests from both sides may interleave; neither side
+assumes ordering between distinct ids. The host may answer out of order.
+
+Engine → host:
+
+| method | params | result |
+|---|---|---|
+| `mount` | `{"component", "session", "url", "state"}` — state pre-filled from URL bindings | `{"state", "subscribe": ["topic", …]}` |
+| `event` | `{"component", "session", "state", "event", "args": […]}` | `{"state"}` |
+| `info` | `{"component", "session", "state", "topic", "data"}` | `{"state"}` |
+| `unmount` | `{"component", "session"}` | `{}` |
+
+Host → engine:
+
+| method | params | result |
+|---|---|---|
+| `ready` | `{"manifest": <manifest>}` — first frame after connecting | `{"addr"}` — where the engine is serving |
+| `publish` | `{"topic", "data"}` | `{}` |
+| `stop` | `{}` — graceful shutdown | `{}` |
+
+State is a JSON object. The engine stores it per session and passes the
+current copy with every call; the host returns the full new state (deltas are
+a later optimization behind the same method names). The host holds nothing
+between calls — host workers are stateless, which is what makes the PHP
+lifecycle a non-issue later and lets Python scale workers freely.
+
+An `event` whose handler raises maps to the engine's error reply for that
+event (the session keeps its previous state); a failed `mount` is the page's
+error response. The engine logs `err` frames with the host's message under
+development verbosity.
+
+Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
+(restart on crash, `stop` + wait on exit). The engine exits when its socket
+peer closes. `--dev` enables the engine's development behaviours (errors in
+responses, verbose logs).
+
+## Engine-side shape (vuka-lang/ui, vuka-lang/web)
+
+The ui module gains **host components**: a component implementation whose
+state is a JSON object, whose `Render` executes IR into the native tree, and
+whose mount/update/event/info delegate to a `HostBridge` interface (the
+protocol client lives in web; ui stays transport-free, and tests drive the
+bridge in-memory). The session machinery treats a host component as it does
+any component: it participates in diffing, URL state, broadcasts, and —
+via the manifest's `key` — shared broadcast renders. The engine serving
+binary lives in vuka-lang/web and is what the Python wheel bundles.
+
+## Python SDK v0 (vuka-lang/python, phase 2)
+
+```python
+import vuka
+
+@vuka.live("/", key="")
+class Index(vuka.Live):
+    count: int = 0
+    category: str = vuka.url("category")
+
+    def mount(self):
+        self.subscribe("counts")
+
+    def add(self, n: int):
+        self.count += n
+```
+
+The SDK derives the manifest from the decorated classes and the compiled IR,
+spawns the bundled engine, and serves events from a worker loop. Handlers
+mutate `self`; the SDK serializes the fields back as the new state. `python
+app.py` is the whole developer story; templates are compiled by the bundled
+vuka binary at startup in dev and ahead of time for deployment.
+
+## Milestones
+
+1. **M1 — walking skeleton**: IR emit (vuka) + host components (ui) + an
+   in-memory Go test host proving mount → render → event → patch end to end,
+   engine-side, with the engine's existing live tests' rigor.
+2. **M2 — the serving binary + Python SDK**: `cmd` in web speaking the
+   protocol over the socket; the Python package; a counter and a broadcast
+   feed as the example app; an end-to-end test driving the real socket.
+3. **M3 — distribution and proof**: wheels bundling the engine per platform;
+   the three-language fixture benchmark (engine columns identical, handler
+   column honest).
+
+## Conformance
+
+The protocol and IR documents above are the spec. Every behaviour stated here
+gets a fixture test engine-side (M1) that a host SDK must pass against the
+real socket (M2); the suite grows with the spec and is what keeps future
+hosts — and a future engine implementation — honest.
