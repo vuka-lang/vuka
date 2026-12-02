@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/vuka-lang/ui/v2/live/host"
 	"github.com/vuka-lang/vuka/v2/transpile"
 	"github.com/vuka-lang/vuka/v2/transpile/hostir"
 )
@@ -30,10 +31,15 @@ func irCmd(args []string, stdout io.Writer) error {
 	ctxFlag := fs.String("context", "", "the app's template variables, as the manifest's \"context\" (JSON, or @file): reads of them, and of the built-ins, are checked")
 	stateFlag := fs.String("state", "", "the page's state fields, comma-separated (\"\" for none): with -context, a name that is neither is an error")
 	sigList := fs.String("signals", "", "the page's signals, comma-separated: `fields` the host keeps in the browser")
+	kit := fs.Bool("kit", false, "print the ui kit's schema: the components <ui.…> tags render and their props")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-islands dir] [-layout] [-signals a,b] [-context json|@file [-state a,b]] [file.vuka.html]")
+	if *kit {
+		_, err := stdout.Write(host.KitSchema())
+		return err
+	}
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-islands dir] [-layout] [-signals a,b] [-context json|@file [-state a,b]] [file.vuka.html] | vuka ir -kit")
 	stateSet := false
 	fs.Visit(func(f *flag.Flag) { stateSet = stateSet || f.Name == "state" })
 	hctx, err := irContext(*ctxFlag, *stateFlag, stateSet, fs.Arg(0))
