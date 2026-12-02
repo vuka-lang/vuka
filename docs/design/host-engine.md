@@ -62,6 +62,7 @@ A **dynamic** is one of:
 | for | `{"t":"for", "over":["items"], "as":"it", "key":["id"], "tree":<tree>}` | list; renders the engine's tree-list with per-item keys (`key` null → index keys) |
 | send | `{"t":"send", "event":"Add", "on":"click", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; `on` names the DOM event (default `click`; the compiler derives it from the attribute, `onInput` → `input`); args are resolved at render time |
 | submit | `{"t":"submit", "event":"Save", "on":"submit"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
+| slot | `{"t":"slot"}` | a layout's alone: where the page it wraps (or the next layout of the route's chain) renders — see the layouts clarification below |
 
 A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`. A
 **cond** is a path (JSON truthiness: `false`, `null`, `0`, `""`, `[]`, `{}`
@@ -93,7 +94,8 @@ SDKs must match):
 - URL binding: a path parameter wins over a query parameter of the same
   name; a missing parameter leaves the host's default; a bad path parameter
   is a 404, a bad query parameter a 422 with field errors; navigating to
-  another URL of the same route remounts (v0 has no update call).
+  another URL of the same route remounts unless the host declared the
+  `update` cap (see "Caps: update and resubscribe" below).
 - An absent `key` never shares (implemented as a unique per-instance key);
   query-bound URL fields block shared renders, the engine's existing rule
   for Go pages — path-bound fields don't.
@@ -113,10 +115,55 @@ SDKs must match):
   `ready_failed`, `unknown_method`, `internal`.
 - v0 SDK limits that follow from the protocol: a computed `key(self)` method
   is not supported yet (the manifest carries `const` or a state `path`; the
-  decorator's constant covers the common case); `subscribe` field templates
-  are expanded once at mount (no resubscribe-on-change until the event reply
-  carries topics); `vuka.State[T]` signals await the manifest's "signal"
-  kind.
+  decorator's constant covers the common case); `vuka.State[T]` signals
+  await the manifest's "signal" kind. `subscribe` field templates are
+  re-expanded after every call once the engine takes `resubscribe` (below);
+  against an engine without it they are expanded once at mount.
+- Layouts (vuka-lang/web#164): a host app's layouts are templates
+  compiled like pages (`vuka ir -layout`, `transpile.EmitLayoutIR`), where
+  `{children}` compiles to the slot node `{"t":"slot"}` — the one node a
+  layout adds to the IR. The slot renders between tags, exactly once,
+  outside any `if` or `for` (E0319 in the compiler; a manifest error in
+  the engine), and only in a layout's tree. The manifest's top-level
+  `"layouts": [{"name", "ir"}]` declares them (names: letters, digits,
+  `_`, `-`, `/`); a route's `"layouts": ["site", "admin"]` is its chain,
+  outermost first, each declared, none twice.
+- Layouts are stateless in v1: no state, events (a `send` or `submit` in
+  a layout is E0317 / a manifest error) or host calls of their own. A
+  layout reads the state of the page it wraps by bare paths, so every
+  field it reads must be one each component it wraps declares (a manifest
+  error naming the route, the layout and the field). The page's instance
+  renders the whole chain as nested trees — the slot's dynamic is the
+  next tree in — against its state, again on every render of the page
+  (an event, an info, an update), so the layouts' statics are
+  fingerprinted and sent once as a page's are and a patch carries only
+  what changed, the layouts' values included. Layout persistence across
+  navigations (Go's kept layouts) and layouts with state, a load step or
+  events come later. A layout renders inside the engine's document (the
+  `<body>`), not as the document.
+- Guards (vuka-lang/web#164): a route's `"guards": ["signed_in", …]` are
+  host guards, asked in order before its page mounts — on its request, its
+  live join and every navigation to it, as a Go page's `GuardOf` runs —
+  with the engine → host `guard` call (table below). The first that
+  doesn't pass answers: `{"redirect": url}` is a 302 over HTTP and a
+  redirect reply to a live navigation or join; `{"error": {"code",
+  "message"}}` is the engine's error page — `not_found` 404,
+  `unauthorized` 401, `bad_request` 400, any other code 403 — and a live
+  navigation to it is the browser's to load (it gets that page). An `err`
+  frame is the page's error, as a failed `mount`'s is. A result that is
+  none or more than one of `ok`, `redirect`, `error`, or a redirect to a
+  URL a script mustn't load (`javascript:`, `data:`, …), is an engine
+  error. URL parameters are converted before any guard runs: a bad path
+  parameter is still the 404 and a bad query parameter the 422, with no
+  guard asked. `guard` carries no `session`: it runs before an instance
+  exists; `state` is what the URL binds, as `mount` would get it. A guard
+  sees no request headers or cookies in v1.
+- Caps: `"guards"` (the host answers `guard`; a manifest whose routes
+  name guards from a host without it fails `ready`) and `"layouts"` (the
+  engine knows the manifest's layouts and chains; it takes them whatever
+  the caps, and the cap in its reply tells the host so). The Python SDK
+  declares each only when the app uses it, so an app with neither sends
+  the manifest an older engine knows.
 - Compiler-side: `cat` carries no `esc` — it appears only in attribute
   values and is attribute-escaped by position. Class lists compile to a
   plain `cat` (no Tailwind-aware utility merging in host builds, v0). An
@@ -206,9 +253,14 @@ The host declares its app to the engine once, at startup:
     "events": ["Add", "Save"],
     "key": {"const": ""}            // or {"path": ["room"]}, or absent: never shared
   }],
+  "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
   "templates": [<component declaration>…]   // optional: the build's template components
 }
 ```
+
+A route may also name its layout chain and its guards:
+`{"path": "/admin", "component": "Admin", "layouts": ["site"], "guards":
+["signed_in"]}` (see the layouts and guards clarifications above).
 
 `state` declares the fields and their kinds (`string`, `int`, `float`,
 `bool`, `any`); a field with `url` binds from the page URL (path or query
@@ -234,13 +286,15 @@ Engine → host:
 | `mount` | `{"component", "session", "url", "state"}` — state pre-filled from URL bindings | `{"state", "subscribe": ["topic", …]}` |
 | `event` | `{"component", "session", "state", "event", "args": […]}` | `{"state"}` |
 | `info` | `{"component", "session", "state", "topic", "data"}` | `{"state"}` |
+| `update` | `{"component", "session", "state", "url", "params"}` — only with the `update` cap | `{"state"}` |
 | `unmount` | `{"component", "session"}` | `{}` |
+| `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
 
 Host → engine:
 
 | method | params | result |
 |---|---|---|
-| `ready` | `{"manifest": <manifest>}` — first frame after connecting | `{"addr"}` — where the engine is serving |
+| `ready` | `{"manifest": <manifest>, "caps": [...]}` — first frame after connecting; `caps` optional | `{"addr", "caps": [...]}` — where the engine is serving, and the caps it uses |
 | `publish` | `{"topic", "data"}` | `{}` |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
@@ -255,10 +309,123 @@ event (the session keeps its previous state); a failed `mount` is the page's
 error response. The engine logs `err` frames with the host's message under
 development verbosity.
 
+### Caps: update and resubscribe
+
+`ready`'s params may list `"caps"`, the optional parts of the protocol the
+host takes. The engine ignores names it doesn't know and replies with the
+ones it uses; an engine that predates caps replies without any. A host
+that lists none gets exactly the v0 behaviour above, so older SDKs keep
+working unchanged.
+
+- **`update`** — a navigation to another URL of the route an instance is
+  on (a patch: other path parameters, another query) keeps the instance.
+  The engine binds the manifest's `url` fields from the new URL into the
+  instance's current state, the same way it does before `mount`: a
+  parameter the new URL no longer has removes its field. It then calls
+  `update` with that state, the new `url`, and `params`, the route's path
+  parameters. The host adjusts the state, and the page re-renders and
+  patches. State survives navigation within a route, as it does for Go
+  pages with an `Update`. A parameter that doesn't convert fails the
+  navigation before the host is called. That failure, or an `err` reply,
+  leaves nothing mounted, and the browser loads the URL and gets the
+  route's own 404 or 422. Navigating to a different route always mounts
+  the new route's component. **Without the cap** (remount fallback), the
+  instance is unmounted and mounted afresh, its `mount` seeing the new URL.
+- **`resubscribe`** — the results of `event`, `info` and `update` may carry
+  `"subscribe": ["topic", …]`, which replaces the instance's topics: the
+  engine subscribes it to the new ones and unsubscribes it from the ones
+  it no longer lists. An empty list unsubscribes it from everything; if
+  `subscribe` is absent, the topics stay as they are. `mount`'s
+  `subscribe` is unchanged. An SDK re-expands its `subscribe="room:{room}"`
+  templates after each call and sends the list when it changed. For
+  `update` it sends the list whenever there are templates, because the
+  engine rebound the URL fields before the call and so knows topics the
+  sent state can't show. **Without the cap** the engine ignores
+  `subscribe` in these results, and the topics stay the ones `mount`
+  listed.
+
+```json
+→ {"id": 1, "method": "ready", "params": {"manifest": {…}, "caps": ["update", "resubscribe"]}}
+← {"id": 1, "r": {"addr": "127.0.0.1:8000", "caps": ["update", "resubscribe"]}}
+← {"id": 9, "method": "update", "params": {"component": "Room", "session": "9f2c…",
+   "state": {"room": "b", "items": [{"id": 1}]}, "url": "/rooms/b?tab=all", "params": {"room": "b"}}}
+→ {"id": 9, "r": {"state": {"room": "b", "items": []}, "subscribe": ["room:b"]}}
+```
+
+(→ host to engine, ← engine to host; ids are per sender.)
+
 Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
 (restart on crash, `stop` + wait on exit). The engine exits when its socket
 peer closes. `--dev` enables the engine's development behaviours (errors in
 responses, verbose logs).
+
+## Endpoints
+
+A host app serves plain request/response routes beside its live pages —
+a JSON API, a file export, a webhook — under the `endpoints` capability
+in `ready`'s `caps`. Nothing renders and nothing is kept between calls.
+
+The manifest declares them: `"endpoints": [{"method", "path", "params"}]`.
+`method` is GET, POST, PUT, PATCH or DELETE (a GET answers HEAD too, its
+body dropped); `path` has a route's segments; `params` gives path
+parameters a kind (`string`, `int`, `float`, `bool`; `string` when not
+listed), converted as a page's URL bindings are.
+
+Engine → host, one call per hit:
+
+| method | params | result |
+|---|---|---|
+| `request` | `{"endpoint", "method", "url", "params", "query", "headers", "body"}` | `{"status", "headers", "body"}` |
+
+`endpoint` and `method` are the declared path and method; `url` the path
+and query as sent; `params` the converted path parameters; `query` each
+query parameter's values (`{"q": ["a", "b"]}`); `headers` the allowlisted
+request headers by lower-case name, several values joined by `", "`. A
+body, request's or response's, is `{"kind": "json", "data": <value>}`,
+`{"kind": "text", "data": "<string>"}` or `{"kind": "base64", "data":
+"<standard base64>"}`, absent when there is none.
+
+Clarifications resolved with the first implementation (engines and SDKs
+must match):
+- Request headers: Accept, Accept-Language, Content-Type, If-Match,
+  If-Modified-Since, If-None-Match, If-Unmodified-Since, Referer,
+  User-Agent, X-Requested-With — nothing else. Cookie, Authorization and
+  proxy headers stay with the engine (identity is a later capability).
+- Request body kind: `json` for application/json and `*/*+json` (a body
+  that isn't JSON is a 400, no call); `text` for text/*,
+  application/x-www-form-urlencoded, application/xml and
+  application/javascript when the bytes are UTF-8; else `base64`.
+- Response: `status` 200–599 (absent: 200); `headers` only
+  Cache-Control, Content-Disposition, Content-Language, Content-Type,
+  ETag, Expires, Last-Modified, Location (with 201 or 3xx), Retry-After
+  and Vary; no body with 204 or 304. Content-Type defaults by the body's
+  kind: application/json, text/plain; charset=utf-8,
+  application/octet-stream. A response breaking these is refused: a 500,
+  logged.
+- Bodies are capped at 1 MiB (decoded bytes) each way: a larger request
+  is a 413 without a call (a Content-Length over the cap is refused
+  before reading); a larger response is refused. No streaming in this
+  version.
+- A path parameter that doesn't convert is a 404 without a call. An
+  `err` reply maps by code: `bad_request` 400, `unauthenticated` 401,
+  `forbidden` 403, `not_found` 404, `conflict` 409, `invalid` 422 (the
+  message is the response's), `unknown_method` 501; any other code is a
+  500 whose message shows only in development — as event errors.
+- A host that didn't declare `endpoints` still has its endpoints routed;
+  the engine answers them 501 and never calls it.
+- A GET endpoint may not take a page route's paths, nor two endpoints of
+  one method each other's (paths compared with parameter names ignored):
+  manifest errors.
+- Endpoints are app routes: the engine's cross-origin protection refuses
+  a browser's cross-site POST, PUT, PATCH or DELETE; requests that carry
+  no Origin (scripts, servers) pass.
+- Python: `@vuka.get(path)` (`post`, `put`, `patch`, `delete`) on module
+  functions, collected at load. Arguments bind by parameter: a path
+  parameter by name (its annotation its kind), `vuka.Request` the
+  request, `body` (or a dataclass annotation) the body, anything else a
+  query parameter; a value that doesn't convert is `invalid`. The return
+  value is the response: `vuka.Response(status, body, headers)`, `None`
+  (204), `bytes`, `str` or a JSON value.
 
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
@@ -324,8 +491,10 @@ the attribute, default on the right (`Annotated[str, vuka.url]` underneath).
 over the page's own fields (`subscribe="room:{room}"`), checked at startup
 and re-evaluated when the fields change, so a URL patch resubscribes;
 `self.subscribe(...)` in `mount` stays as the escape hatch for computed
-topics (the SDK expands both into the mount/event responses the protocol
-already carries — no protocol change). A computed broadcast key is a
+topics (the SDK expands both into `mount`'s result, and into the results
+of `event`, `info` and `update` under the `resubscribe` cap). An optional
+`update(self)` hook runs on a same-route URL patch (the `update` cap),
+the `Url` fields already rebound; without it the state passes through. A computed broadcast key is a
 `key(self)` method — the same ladder as Go, with decorator-key-plus-method a
 startup error, mirroring E0316. `Subscribe` is likewise a candidate word for the Go
 embed literal's reserved vocabulary, keeping one vocabulary across hosts.

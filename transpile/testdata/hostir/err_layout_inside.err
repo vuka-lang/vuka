@@ -1,0 +1,2 @@
+E0319 err_layout_inside.vuka.html:3:12: {children} inside an if or a for can't be compiled for a host build: a host layout renders the page it wraps once, whatever the state; move {children} out of the if or for, branching around it: if wide { <aside>…</aside> } <main>{children}</main>
+E0319 err_layout_inside.vuka.html:6:15: {children} inside an if or a for can't be compiled for a host build: a host layout renders the page it wraps once, whatever the state; move {children} out of the if or for, branching around it: if wide { <aside>…</aside> } <main>{children}</main>

@@ -21,12 +21,16 @@ func irCmd(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("ir", flag.ContinueOnError)
 	compact := fs.Bool("compact", false, "print the IR on one line")
 	compDir := fs.String("components", "", "the build's components `dir` (default: the nearest components directory up from the file)")
+	layout := fs.Bool("layout", false, "compile a layout: {children} is where the page it wraps renders")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [file.vuka.html]")
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]")
 	if fs.NArg() > 1 || fs.NArg() == 1 && !strings.HasSuffix(fs.Arg(0), ".vuka.html") {
 		return usage
+	}
+	if *layout {
+		return layoutIR(fs, *compact, stdout, usage)
 	}
 	indent := "  "
 	if *compact {
@@ -85,6 +89,32 @@ func irCmd(args []string, stdout io.Writer) error {
 	default:
 		out, err = hostir.Marshal(b.Pages[file], indent)
 	}
+	if err != nil {
+		return err
+	}
+	_, err = stdout.Write(out)
+	return err
+}
+
+// layoutIR prints a layout's tree: the one file, compiled by
+// transpile.EmitLayoutIR.
+func layoutIR(fs *flag.FlagSet, compact bool, stdout io.Writer, usage error) error {
+	if fs.NArg() != 1 {
+		return usage
+	}
+	src, err := os.ReadFile(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	tree, err := transpile.EmitLayoutIR(filepath.Clean(fs.Arg(0)), src)
+	if err != nil {
+		return err
+	}
+	indent := "  "
+	if compact {
+		indent = ""
+	}
+	out, err := hostir.Marshal(tree, indent)
 	if err != nil {
 		return err
 	}

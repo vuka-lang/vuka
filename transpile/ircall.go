@@ -62,7 +62,7 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 	decls := map[string]*hostir.Component{}
 	var units []*irWriter
 	for _, c := range components {
-		w, t := emitTemplate(c.Name, c.Src, true, &errs)
+		w, t := emitTemplate(c.Name, c.Src, true, false, &errs)
 		if w == nil {
 			continue
 		}
@@ -79,7 +79,7 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, false, &errs)
+		w, t := emitTemplate(p.Name, p.Src, false, false, &errs)
 		if w == nil {
 			continue
 		}

@@ -178,6 +178,7 @@ same page in the terminal.
 | [E0316](./E0316) | A broadcast key declared twice |
 | [E0317](./E0317) | A template construct a host build cannot compile |
 | [E0318](./E0318) | A template expression a host build cannot compile |
+| [E0319](./E0319) | A host layout without one {children} outside if and for |
 | [E0320](./E0320) | Bad @ui.Island arguments |
 | [E0321](./E0321) | Bad ui.Layout |
 | [E0322](./E0322) | Bad bind: tag |
