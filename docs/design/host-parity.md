@@ -51,6 +51,7 @@ once.
 | Async handlers/providers | — | 🔧 #15 | SDK mirror |
 | Distribution (wheels / composer) | — | ✅ #4 | 🔧 vuka#606 |
 | Editor: header IntelliSense, markup nav | ✅ 0.14.0 | ✅ | one lang entry |
+| Element reads, bound fields (`Bind[T]`, `on_change`) | 🔧 vuka#639 | 🔧 vuka#639 | IR + manifest + one call |
 | Browser signals (`State[T]`) | 🔧 ui#146 | reserved | manifest kind |
 | Embedded live components, `Prop[T]` | 🔧 ui#147 | — | manifest/IR |
 | Engine-side declared validation | 🔧 ui#148 | — | manifest |
