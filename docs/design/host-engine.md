@@ -237,6 +237,87 @@ them at startup — the component exists, the args are exactly its params,
 that a template's `send`/`submit` events, through the templates it calls,
 are among the `events` of every live component rendering it.
 
+### Islands
+
+A host build's islands are the browser components of its `islands`
+directory — `.ts`/`.js` modules exporting `mount(el, props, ctx)`, React
+`.tsx`/`.jsx`, Vue `.vue`, Svelte `.svelte` — each named by its file's
+name without the extension, wherever it sits in the directory
+(`islands/Counter.ts` and `islands/charts/Sales.vue` are `Counter` and
+`Sales`; two of one name are E0381). The vuka CLI builds them as it
+builds a Go app's (`vuka islands`, below); a tag naming one places it,
+written as a Go page writes an imported component's tag, and compiles to
+an **island** node, a dynamic in text:
+
+| node | shape | meaning |
+|---|---|---|
+| island | `{"t":"island", "name":"Counter", "client":"load", "arg":"…", "props":{"count":<value-or-literal>…}, "events":{"onPick":"Pick"}, "once":false, "fallback":<tree-or-null>, "children":<tree-or-null>}` | renders the host element the browser runtime mounts the island in |
+
+- `client` is the hydration strategy — `load`, `idle`, `visible` (the
+  default the compiler writes), `media` or `only` — and `arg` the
+  visible strategy's root margin or the media strategy's query (required
+  for `media`, refused for the others); `client:visible={"200px"}`,
+  `client:media={"(max-width: 600px)"}` on the tag.
+- `props` are the island's props by name, each a path the engine reads
+  at render (in the scope the tag stands in: the state, an enclosing
+  loop's item, a template's params) or a literal. `events` are its
+  function props by name, each an event of the live component rendering
+  it (in a template, of every component rendering the template, as a
+  `send` is): a call of the function in the browser sends the event with
+  the call's first argument as the event's one argument (the runtime
+  carries it as the event's `data`; the engine passes it as the host's
+  `args`). A prop and an event of one name is a manifest error.
+- `once` keeps the first render's props. `fallback` shows until the
+  component mounts; `children` is the component's own content (its
+  slot). Both are trees in the tag's scope.
+
+The engine renders the node as `ui.MountIsland` renders a Go page's
+island of the same props, attribute for attribute: `<vk-island
+data-vk-s data-vk-island data-vk-client [data-vk-media |
+data-vk-rootmargin] data-vk-props [data-vk-once] [data-vk-on-<prop>]…>`,
+the fallback, then the content in `<template data-vk-slot>`.
+`data-vk-s` is the placement, `host:<owner>#i<n>` — the component or
+template owning the tree and the island's place among its islands, the
+same on every render (a loop's items share it, as a Go template hole's
+do). `data-vk-props` is the props as JSON, each function prop as
+`{"$vk":"fn","e":"<prop>"}` (`<prop>` lower-cased, letters and digits)
+beside its `data-vk-on-<prop>` handler, the live component's event. The
+host element's statics are the node's, fingerprinted once, so a
+re-render changing the props patches the props alone: the runtime hands
+the mounted component its new props (`update`) and never remounts it, as
+for a Go page.
+
+The tag: `<Counter count={count} label="Clicks" onPick={Pick} client:load
+once>…</Counter>`, or `<ui.Island><ui.Template fallback>…</ui.Template><Chart …/></ui.Island>`
+for a fallback. An undotted tag naming an island is the island, before
+any template component of the name. Its attributes are checked against
+the props the component declares, read from its own types as a Go page's
+imported component's are (Vue `defineProps`/`defineEmits`, React's props
+type, Svelte `$props()`, a vanilla `mount`'s props parameter; a component
+whose types can't be read isn't checked): a prop it doesn't declare, a
+literal of the wrong type, a function prop given anything but an event's
+name is E0380, with the nearest name; a tag naming no island (and any
+tag with `client:*` or `once` in a build without islands), a strategy
+that isn't one, a second strategy, a wrapper holding anything but
+`<ui.Template fallback>` and one island is E0379. Not in this IR: server
+rendering (`server:defer`, E0317), state props (`vuka.State` given to an
+island, which waits for browser signals), an island in a layout (E0317:
+layouts are stateless).
+
+`vuka ir -islands dir` places the islands of `dir` (default: the nearest
+`islands` directory up from the file). `vuka islands [-o dir] [-dev |
+-watch] [-frontend dir] [islands-dir]` builds them as `vuka build` and
+`vuka run` build a Go app's — the CLI's own esbuild for `.ts`/`.js` and
+`.tsx`/`.jsx` (React's packages from the frontend directory's
+`node_modules`), Node or the project's Vite for `.vue` and `.svelte` — no
+toolchain of the host's: into `.vuka/islands` (git-ignored) by default,
+`manifest.json` and the chunks under `i/` (with `.br`/`.gz` encodings
+outside `-dev`), a Go app's built islands' layout, and prints the build
+as JSON — each island's name, chunk, adapter, framework, file and props.
+`-dev` builds unminified with source maps; `-watch` keeps the directory
+built as `vuka run` does a Go app's, islands added or removed found
+again, until stdin closes.
+
 ## The component manifest
 
 The host declares its app to the engine once, at startup:
@@ -255,7 +336,8 @@ The host declares its app to the engine once, at startup:
   }],
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
   "templates": [<component declaration>…],  // optional: the build's template components
-  "css": "/srv/app/.vuka/css/app.css"       // optional: the app's stylesheet
+  "css": "/srv/app/.vuka/css/app.css",      // optional: the app's stylesheet
+  "islands": {"dir": "/srv/app/.vuka/islands"}  // optional: the app's built islands
 }
 ```
 
@@ -286,6 +368,21 @@ do for a Go app, made callable on its own; the engine never compiles CSS.
 Files the stylesheet references with `url()` aren't served by the engine
 in v0: that is the static assets clarification's ground (vuka-lang/web#166),
 which a later `css` can lean on without changing this key.
+
+`islands`, when present, names the directory the host keeps its islands
+built in (`vuka islands`), absolute or relative to the engine's working
+directory; `dir` is its one member, and an empty one is an error. Trees
+placing islands without it are a manifest error. The engine serves the
+directory as a Go app's built islands, under `/_vuka/i/`, and pages
+placing islands load the component loader that mounts them. Outside
+development it reads `manifest.json` once, at `ready` — a missing one,
+or one without an island a tree places, fails `ready` — and serves the
+chunks immutable by their content's name, their encodings taken. In
+development (`--dev`) it follows the directory as `vuka run`'s: a
+rebuilt manifest is re-read and open pages told over the development
+socket (the next mount loads the new chunk), chunks are revalidated, and
+an island not built yet says so on the page. A host rebuilding its
+islands sends no new manifest and restarts nothing.
 
 ## Host protocol v0
 
@@ -543,6 +640,18 @@ where `vuka run` finds it for a Go app (`tailwindcss` on PATH, the
 standalone binary under its release name, or the project's
 `node_modules/.bin`), never downloaded or bundled — and copies a stylesheet
 without that import as it is, needing no Tailwind at all.
+
+Islands follow the Go convention, in the folder beside `pages/`:
+`islands/Counter.ts` is `<Counter/>`. The SDK builds them with the
+bundled CLI — `vuka islands -o .vuka/islands [-dev] islands` in the
+app's folder — once at startup (minified outside development; a failure
+is a startup error), compiles the pages with `vuka ir -islands islands`,
+and names the output in the manifest's `islands`. The dev loop watches
+every file of `islands/`: a change builds them again and recompiles
+every page against them (a tag may name a prop the island no longer
+has), the engine following the built folder without a restart; a failed
+build prints and keeps the last good one. A function prop names a method
+of the page, which gets the call's first argument.
 
 ## Milestones
 

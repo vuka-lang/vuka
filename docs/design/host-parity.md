@@ -63,7 +63,7 @@ once.
 | Uploads | 🔧 web#169 | — | protocol |
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
 | JS command chains | 🔧 vuka#617 | — | IR (free) |
-| Islands | 🔧 vuka#618 | — | IR + assets (free) |
+| Islands | ✅ vuka#618 | ✅ | IR + manifest (free) |
 | Streams | 🔧 ui#151 | — | manifest/result ops |
 | Presence | 🔧 ui#152 | — | manifest/result ops |
 | Page test harness | — | 🔧 #18 | SDK mirror |
