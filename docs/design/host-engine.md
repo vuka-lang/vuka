@@ -157,7 +157,8 @@ SDKs must match):
   parameter is still the 404 and a bad query parameter the 422, with no
   guard asked. `guard` carries no `session`: it runs before an instance
   exists; `state` is what the URL binds, as `mount` would get it. A guard
-  sees no request headers or cookies in v1.
+  sees no request headers or cookies in v1. With the `session` cap it
+  sees the visitor, read-only (see "Sessions and the visitor").
 - Caps: `"guards"` (the host answers `guard`; a manifest whose routes
   name guards from a host without it fails `ready`) and `"layouts"` (the
   engine knows the manifest's layouts and chains; it takes them whatever
@@ -444,6 +445,78 @@ must match):
   query parameter; a value that doesn't convert is `invalid`. The return
   value is the response: `vuka.Response(status, body, headers)`, `None`
   (204), `bytes`, `str` or a JSON value.
+
+## Sessions and the visitor
+
+(vuka-lang/web#167.) The engine owns the visitor's cookie and the
+server-side session it names, as a Go app's auth module owns its sign-in
+session. A host reads the session in the call's context and writes it
+through a declared result; it never sees a cookie, and no result sets one
+(an endpoint's response headers exclude `Set-Cookie` already).
+
+- **Cap `session`.** A host listing it gets the visitor on its calls and
+  may write the session; without it the engine sets no session cookie and
+  the frames are as before.
+- **The cookie.** `vk_visitor`: 32 random bytes (base64url), `HttpOnly`,
+  `SameSite=Lax`, `Path=/`, `Max-Age` 14 days (auth's session TTL),
+  `Secure` on HTTPS (`X-Forwarded-Proto: https` counts) or with the
+  engine's `--secure-cookie` (auth's `SecureCookie`). The engine sets it
+  on the first HTTP response a browser without a live one gets — a
+  page's first render, an endpoint's answer — because a live page's
+  socket has no response to set it on: the socket carries the cookie its
+  page's response set, so events write the session server-side. The CSRF
+  protection counts it as a session cookie, as auth's.
+- **`"visitor"` param.** `mount`, `event`, `info`, `update`, `guard` and
+  `request` carry `"visitor": {"id", "values", "user"}`. `id` is the
+  session's id: the SHA-256 (hex) of the cookie's value — never the value,
+  so a host's logs hold no working cookie — stable across the visitor's
+  pages, tabs and requests until the session is cycled or ends, and
+  distinct from the per-instance `session`. `values` is the session's
+  values object (`{}` for none), read at each call, so two tabs see each
+  other's writes on their next call. `user` is the signed-in identity
+  when the engine knows one — `null` in this version (below). Two
+  browsers are two visitors; a parked page is adopted only by its own
+  visitor's join.
+- **`"session"` result.** The results of `mount`, `event`, `update` and
+  `request` may carry `"session": {"set": {…}, "delete": […], "cycle":
+  true}`, applied once the call returns: `set` values (JSON) replaced,
+  `delete` names removed, `cycle` a new id and cookie with the values
+  kept — the sign-in rotation, so an id planted before it is worth
+  nothing after — and the old session's live pages closed (4001: they
+  reload under the new one). A cycle sets a cookie, so it needs an HTTP
+  response: a `request`'s or a first-render `mount`'s; from an `event`,
+  an `update` or a live join's `mount` it is that call's error
+  (`session_cycle_live`), as a Go app's `auth.SignIn` from a live event
+  is, and nothing of the write applies. `info` results write no session
+  (an error: a topic's message may reach many visitors, and a shared
+  broadcast group's one answer stands for all of them); `guard` results
+  have no `session` (a guard changes nothing).
+- **The store.** The engine's memory, as auth's default `MemorySessions`:
+  ended with the engine, not shared between engines; a session's entry is
+  made by its first write and lasts 14 days. A session that ended gets a
+  new cookie on the visitor's next HTTP request.
+- **Identity, deferred.** Go's auth module identifies users through the
+  app's `Users` (`FindLogin`, `Load`), Go code a host can't provide yet;
+  `SignIn` loads the user through it, and live pages re-check it. Until a
+  host-side `Users` exists in the protocol (a later auth milestone: a
+  `sign_in` / `sign_out` result, the engine loading and re-checking the
+  identity, perms for guards), `visitor.user` stays `null` and a host
+  keeps its signed-in user's id among the session's values, cycling the
+  session when it signs one in.
+
+```json
+← {"id": 10, "method": "event", "params": {"component": "Cart", "session": "4c…", "state": {"count": 0},
+   "event": "Add", "args": [], "visitor": {"id": "e3b0…", "values": {}, "user": null}}}
+→ {"id": 10, "r": {"state": {"count": 1}, "session": {"set": {"count": 1}}}}
+← {"id": 11, "method": "request", "params": {"endpoint": "/signin", "method": "POST", …,
+   "visitor": {"id": "e3b0…", "values": {"count": 1}, "user": null}}}
+→ {"id": 11, "r": {"status": 303, "headers": {"Location": "/"}, "session": {"set": {"user_id": 7}, "cycle": true}}}
+```
+
+The Python SDK: `ctx.visitor` (handlers and guards) and `req.visitor`
+(endpoints) are a mapping of the values with `id` and `user`;
+assignments and deletions are the result's `session`, `visitor.cycle()`
+its `cycle`; `ctx.user` is `ctx.visitor.user`.
 
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
