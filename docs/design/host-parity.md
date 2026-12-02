@@ -62,6 +62,8 @@ once.
 | Flash, error pages | 🔧 web#168 | — | manifest/state |
 | Uploads | 🔧 web#169 | — | protocol |
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
+| ui kit (`<ui.Button>`, `<ui.Modal>`, `<ui.DataTable>`, …): the engine renders the Go components; props, slots and callbacks in the IR | ✅ vuka#636 (kit node, schema, E0381–E0383) | ✅ nothing kit-specific (cap `kit`, generic IR walk) | IR + cap (free) |
+| Vendored ui components (`vuka ui add` for hosts) | 🔧 vuka#636 part 2 | — | IR (free) |
 | JS command chains | 🔧 vuka#617 | — | IR (free) |
 | Islands | 🔧 vuka#618 | — | IR + assets (free) |
 | Streams | 🔧 ui#151 | — | manifest/result ops |
