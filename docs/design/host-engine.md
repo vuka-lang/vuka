@@ -869,6 +869,62 @@ working unchanged.
 
 (→ host to engine, ← engine to host; ids are per sender.)
 
+### Caps: form_errors — field errors from handlers
+
+Declared rules can't know that an email is already registered; the
+handler can. Under the `"form_errors"` cap, the result of an `event` that
+submitted a form (a `submit` node's) may carry `"errors"`:
+
+```json
+→ {"id": 7, "r": {"state": {…the state as sent…},
+   "errors": {"email": ["That email address is already registered"], "": ["Please fix the form"]}}}
+```
+
+- Keys are the submitted fields' names — a control's `name` in the form —
+  and `""`, the form's own; each value a non-empty list of non-empty
+  messages. A key starting `_vk` (the runtime's fields), an empty list or
+  message, errors in the result of an event that wasn't a submit, or in an
+  `info` or `update` result, fail the call. An absent or empty `errors`
+  means the submit succeeded.
+- The engine shows them as a Go struct form shows a submit handler's
+  `SetError` and `Fail` (forms guide, "Errors and Messages"), with the same
+  markup (ui's `FieldErrorNode` and `FormSummaryNode`): a field's first
+  message in a `p.vk-field__error` right before its control (the first
+  control of that name), every control of the name `aria-invalid` and
+  `aria-describedby` its error; the error summary
+  (`div.vk-summary#<form>-summary`, "There is a problem") right after the
+  form's start tag, listing the form's own messages, then those of fields
+  with no control in the form (unlinked, by name), then each field's
+  message in control order, linking to the control's id. A control
+  without an id gets `<form>-<name>`. Messages resolve through the app's
+  message catalogue as `forms.Errorf` keys do.
+- While it shows errors the form carries `data-vk-form="<form>"`, its
+  identity: the component's and the submit's event names in kebab case
+  (`Register` + `save` → `register-save`). The runtime then treats it as a
+  struct form: what was typed stays after the reply, focus moves to the
+  summary and the title starts "Error: ", a second submit waits for the
+  first. Without errors a host form renders exactly as its IR does.
+- They last until the form's next submit, whose result replaces them —
+  none clearing them — through every render between (events, infos,
+  updates); a reset button clears them without calling the host. They are
+  the instance's own: an instance showing errors shares no broadcast
+  render or info call with others of its key.
+- The result's `state` is taken as in any result; an SDK sends the state
+  it was given, so a handler that fails leaves the page as it was.
+- Host markup needs nothing: the engine finds the form by its submit
+  binding and the controls by their written `name`s. Limits: a control
+  whose `name` is dynamic isn't found (its errors show in the summary
+  only); forms a loop renders that submit one event share their errors,
+  shown in the first; the summary's place is the top of the form.
+- **Without the cap** the engine drops `errors` from results. The Python
+  SDK then answers `vuka.Invalid` with an `err` frame of code `invalid`
+  and the summary's (or first) message.
+
+Python: `raise vuka.Invalid(email="already taken", _="Please fix the
+form")` in the submit handler (or `return` it; a mapping for names that
+aren't identifiers). The reply is `{"state": <the state the engine sent>,
+"errors": …}`: the handler's changes to `self` are discarded.
+
 Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
 (restart on crash, `stop` + wait on exit). The engine exits when its socket
 peer closes. `--dev` enables the engine's development behaviours (errors in
