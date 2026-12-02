@@ -1,0 +1,234 @@
+{
+  "s": [
+    "<form><input data-vk-ref=\"q\" name=\"q\"><input data-vk-ref=\"token\" value=\"abc\" readonly><span data-vk-ref=\"likes\">7</span><button",
+    ">focus</button><button",
+    ">copy</button><button",
+    ">set value</button><button",
+    ">set text</button><button",
+    ">exec</button><button",
+    ">busy</button></form>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "focus",
+          {
+            "to": {
+              "ref": "q"
+            }
+          }
+        ],
+        [
+          "focus_first",
+          {
+            "to": {
+              "ref": "q"
+            }
+          }
+        ],
+        [
+          "push_focus",
+          {}
+        ],
+        [
+          "push_focus",
+          {
+            "to": {
+              "ref": "q"
+            }
+          }
+        ],
+        [
+          "pop_focus",
+          {}
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "copy",
+          {
+            "to": {
+              "ref": "token"
+            }
+          }
+        ],
+        [
+          "copy_text",
+          {
+            "text": "hi"
+          }
+        ],
+        [
+          "scroll_to",
+          {
+            "to": {
+              "ref": "q"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "set_value",
+          {
+            "to": {
+              "ref": "q"
+            },
+            "value": {
+              "lit": ""
+            }
+          }
+        ],
+        [
+          "set_value",
+          {
+            "to": {
+              "ref": "q"
+            },
+            "value": {
+              "lit": true
+            }
+          }
+        ],
+        [
+          "set_value",
+          {
+            "to": {
+              "ref": "q"
+            },
+            "value": {
+              "p": [
+                "draft"
+              ]
+            }
+          }
+        ],
+        [
+          "set_value",
+          {
+            "to": {
+              "ref": "q"
+            },
+            "value": {
+              "$read": {
+                "to": {
+                  "ref": "token"
+                },
+                "value": true
+              }
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "set_text",
+          {
+            "to": {
+              "ref": "likes"
+            },
+            "text": {
+              "lit": "8"
+            }
+          }
+        ],
+        [
+          "set_text",
+          {
+            "to": {
+              "ref": "likes"
+            },
+            "text": {
+              "p": [
+                "likes"
+              ]
+            }
+          }
+        ],
+        [
+          "set_text",
+          {
+            "to": {
+              "sel": "#err"
+            },
+            "text": {
+              "$read": {
+                "error": true
+              }
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "exec",
+          {
+            "to": {
+              "ref": "q"
+            },
+            "attr": "data-cancel"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "busy",
+          {}
+        ],
+        [
+          "busy",
+          {
+            "to": {
+              "ref": "q"
+            },
+            "timeout": 5000
+          }
+        ],
+        [
+          "busy",
+          {
+            "to": {
+              "sel": "#a"
+            }
+          }
+        ],
+        [
+          "busy",
+          {
+            "to": {
+              "attr": {
+                "name": "name",
+                "is": [
+                  "q"
+                ]
+              }
+            }
+          }
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "s": [
+    "<div><input data-vk-ref=\"user\"><button",
+    ">lock</button><button",
+    ">unlock</button><button",
+    ">press</button><button",
+    ">sanitized by the engine</button></div>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "set_attr",
+          {
+            "to": {
+              "ref": "user"
+            },
+            "name": "readonly",
+            "value": ""
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "remove_attr",
+          {
+            "to": {
+              "ref": "user"
+            },
+            "name": "readonly"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "toggle_attr",
+          {
+            "name": "aria-pressed",
+            "values": [
+              "true",
+              "false"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "set_attr",
+          {
+            "name": "href",
+            "value": "javascript:alert(1)"
+          }
+        ]
+      ]
+    }
+  ]
+}
