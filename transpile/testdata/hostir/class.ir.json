@@ -1,0 +1,60 @@
+{
+  "s": [
+    "<ul><li class=\"",
+    "\">one hole is a value</li><li class=\"",
+    "\">merged</li><li class=\"row w-12 text-sm\">always-on</li><li class=\"",
+    "\">a list</li><li class=\"",
+    "\">parts</li><li class=\"row selected wide\">bare toggles</li><li class=\"plain\">static</li></ul>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "tone"
+      ],
+      "esc": "attr"
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "row "
+        },
+        {
+          "p": [
+            "tone"
+          ]
+        }
+      ]
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "p": [
+            "tone"
+          ]
+        },
+        {
+          "lit": " mt-4"
+        }
+      ]
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "a "
+        },
+        {
+          "p": [
+            "tone"
+          ]
+        },
+        {
+          "lit": " b"
+        }
+      ]
+    }
+  ]
+}

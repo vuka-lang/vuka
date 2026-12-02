@@ -1,0 +1,1 @@
+E0317 err_asset.vuka.html:2:1: a component's <style> asset can't be compiled for a host build: it is outside template IR v0

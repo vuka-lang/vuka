@@ -1,0 +1,1 @@
+E0317 err_classtoggle.vuka.html:1:17: a class toggled by a value, class:active={…}, can't be compiled for a host build: it is outside template IR v0; keep the class in the state and read it: class={item.tone}, or branch: if on { … } else { … }

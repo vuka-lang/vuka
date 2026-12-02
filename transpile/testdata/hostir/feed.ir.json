@@ -1,0 +1,59 @@
+{
+  "s": [
+    "<section class=\"feed\"><h1>",
+    "</h1>",
+    "</section>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "room",
+        "title"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "for",
+      "over": [
+        "posts"
+      ],
+      "as": "post",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<article class=\"card\"><p>",
+          "</p><button onClick=\"",
+          "\">Like</button></article>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "post",
+              "body"
+            ],
+            "esc": "text"
+          },
+          {
+            "t": "send",
+            "event": "Like",
+            "args": [
+              {
+                "p": [
+                  "post",
+                  "id"
+                ]
+              },
+              {
+                "lit": 1
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

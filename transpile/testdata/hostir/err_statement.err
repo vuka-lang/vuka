@@ -1,0 +1,1 @@
+E0317 err_statement.vuka.html:2:3: a template statement, total := count, can't be compiled for a host build: it is outside template IR v0; compute the value in the host and read it from the state

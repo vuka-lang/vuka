@@ -1,0 +1,1 @@
+E0317 err_bind.vuka.html:1:8: a form binding, bind:value, can't be compiled for a host build: it is outside template IR v0; name the fields and take them with onSubmit={Save} on the <form>

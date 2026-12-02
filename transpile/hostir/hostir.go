@@ -1,0 +1,308 @@
+// Package hostir is the template IR a host build compiles a .vuka.html
+// template to (docs/design/host-engine.md, "Template IR v0"): a tree of
+// statics interleaved with dynamics, which an engine renders against state a
+// host — a program in another language — returns. The types are the schema:
+// their JSON encoding is the IR document.
+//
+//	{"s": ["<p>", "</p>"], "d": [{"t": "v", "p": ["user", "name"], "esc": "text"}]}
+//
+// transpile.EmitIR compiles a template to a Tree.
+package hostir
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+)
+
+// Version is the IR's version, the manifest's "v".
+const Version = 0
+
+// Tree is markup: len(S) == len(D)+1, statics before, between and after the
+// dynamics. A static is HTML as the browser receives it.
+type Tree struct {
+	S []string `json:"s"`
+	D []Node   `json:"d"`
+}
+
+// Node is a dynamic: *Value, *Cat, *If, *For, *Send or *Submit.
+type Node interface{ irNode() }
+
+// Path is a state path: its first segment a field of the component's state,
+// or, inside a For, the item its As names.
+type Path []string
+
+// Escaping is how a Value's text is escaped: Text between tags, Attr in an
+// attribute's value.
+const (
+	Text = "text"
+	Attr = "attr"
+)
+
+// Value is a state value by its path, escaped for its place.
+type Value struct {
+	P   Path   `json:"p"`
+	Esc string `json:"esc"`
+}
+
+// Cat is string concatenation, in an attribute's value: a class merge, or a
+// value with text and holes (href="/o/{o.id}").
+type Cat struct {
+	Parts []Operand `json:"parts"`
+}
+
+// If is a branch, each arm a tree; Else is nil (null) without one.
+type If struct {
+	C    Cond  `json:"c"`
+	Then Tree  `json:"then"`
+	Else *Tree `json:"else"`
+}
+
+// For is a list: Tree rendered for each item of Over, which paths starting
+// with As read. Key is the path in the item its key is; nil (null) keys
+// items by their index.
+type For struct {
+	Over Path   `json:"over"`
+	As   string `json:"as"`
+	Key  Path   `json:"key"`
+	Tree Tree   `json:"tree"`
+}
+
+// Send is an event binding: the engine renders its call attribute's value,
+// the args resolved at render time.
+type Send struct {
+	Event string    `json:"event"`
+	Args  []Operand `json:"args"`
+}
+
+// Submit is a form-submit binding: the engine collects the form's fields
+// and delivers them as the event's one object argument.
+type Submit struct {
+	Event string `json:"event"`
+}
+
+func (*Value) irNode()  {}
+func (*Cat) irNode()    {}
+func (*If) irNode()     {}
+func (*For) irNode()    {}
+func (*Send) irNode()   {}
+func (*Submit) irNode() {}
+
+// Operand is a value-or-literal: a path ({"p": […]}), or a literal
+// ({"lit": <json>}) when P is nil, its JSON compact in Lit.
+type Operand struct {
+	P   Path
+	Lit json.RawMessage
+}
+
+// PathOf is the operand reading path p.
+func PathOf(p ...string) Operand { return Operand{P: Path(p)} }
+
+// Literal is the operand that is v, as JSON.
+func Literal(v any) Operand {
+	b, err := encode(v)
+	if err != nil {
+		panic(err)
+	}
+	return Operand{Lit: b}
+}
+
+func (o Operand) MarshalJSON() ([]byte, error) {
+	if o.P != nil {
+		return encode(struct {
+			P Path `json:"p"`
+		}{o.P})
+	}
+	lit := o.Lit
+	if lit == nil {
+		lit = json.RawMessage("null")
+	}
+	return encode(struct {
+		Lit json.RawMessage `json:"lit"`
+	}{lit})
+}
+
+func (o *Operand) UnmarshalJSON(b []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if p, ok := raw["p"]; ok {
+		*o = Operand{}
+		return json.Unmarshal(p, &o.P)
+	}
+	lit, ok := raw["lit"]
+	if !ok {
+		return fmt.Errorf("hostir: an operand is {\"p\": …} or {\"lit\": …}, not %s", b)
+	}
+	// the literal in the form the compiler writes: compact, markup as is
+	d := json.NewDecoder(bytes.NewReader(lit))
+	d.UseNumber()
+	var v any
+	if err := d.Decode(&v); err != nil {
+		return err
+	}
+	c, err := encode(v)
+	if err != nil {
+		return err
+	}
+	*o = Operand{Lit: c}
+	return nil
+}
+
+// Cond is an If's condition: a path, true unless its value is false,
+// null, 0, "", [] or {}; or, with Op "eq" or "ne", a comparison of L and R.
+type Cond struct {
+	P    Path
+	Op   string
+	L, R *Operand
+}
+
+func (c Cond) MarshalJSON() ([]byte, error) {
+	if c.Op == "" {
+		return encode(c.P)
+	}
+	return encode(struct {
+		Op string   `json:"op"`
+		L  *Operand `json:"l"`
+		R  *Operand `json:"r"`
+	}{c.Op, c.L, c.R})
+}
+
+func (c *Cond) UnmarshalJSON(b []byte) error {
+	if b = bytes.TrimSpace(b); len(b) > 0 && b[0] == '[' {
+		*c = Cond{}
+		return json.Unmarshal(b, &c.P)
+	}
+	var x struct {
+		Op string   `json:"op"`
+		L  *Operand `json:"l"`
+		R  *Operand `json:"r"`
+	}
+	if err := json.Unmarshal(b, &x); err != nil {
+		return err
+	}
+	if x.Op != "eq" && x.Op != "ne" {
+		return fmt.Errorf("hostir: a condition's op is eq or ne, not %q", x.Op)
+	}
+	*c = Cond{Op: x.Op, L: x.L, R: x.R}
+	return nil
+}
+
+// Marshal is t's JSON, indented by indent ("" for compact), with markup's
+// < > & left as they are: what a person reads, and the same document as
+// encoding/json's.
+func Marshal(t *Tree, indent string) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if indent != "" {
+		e.SetIndent("", indent)
+	}
+	if err := e.Encode(t); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
+// encode is v's JSON, markup's < > & as they are: an encoder escaping them
+// escapes them in what it is given.
+func encode(v any) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
+}
+
+// marshalTagged is v's JSON with "t": t first.
+func marshalTagged(t string, v any) ([]byte, error) {
+	b, err := encode(v)
+	if err != nil {
+		return nil, err
+	}
+	head := `{"t":` + fmt.Sprintf("%q", t)
+	if len(b) > 2 {
+		head += ","
+	}
+	return append([]byte(head), b[1:]...), nil
+}
+
+type (
+	value  Value
+	cat    Cat
+	ifNode If
+	forN   For
+	send   Send
+	submit Submit
+)
+
+func (n *Value) MarshalJSON() ([]byte, error)  { return marshalTagged("v", (*value)(n)) }
+func (n *Cat) MarshalJSON() ([]byte, error)    { return marshalTagged("cat", (*cat)(n)) }
+func (n *If) MarshalJSON() ([]byte, error)     { return marshalTagged("if", (*ifNode)(n)) }
+func (n *For) MarshalJSON() ([]byte, error)    { return marshalTagged("for", (*forN)(n)) }
+func (n *Send) MarshalJSON() ([]byte, error)   { return marshalTagged("send", (*send)(n)) }
+func (n *Submit) MarshalJSON() ([]byte, error) { return marshalTagged("submit", (*submit)(n)) }
+
+// UnmarshalJSON reads a tree, each dynamic by its "t".
+func (t *Tree) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		S []string          `json:"s"`
+		D []json.RawMessage `json:"d"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if len(raw.S) != len(raw.D)+1 {
+		return fmt.Errorf("hostir: a tree has one static more than dynamics: %d statics, %d dynamics", len(raw.S), len(raw.D))
+	}
+	out := Tree{S: raw.S, D: make([]Node, 0, len(raw.D))}
+	for _, d := range raw.D {
+		n, err := decodeNode(d)
+		if err != nil {
+			return err
+		}
+		out.D = append(out.D, n)
+	}
+	*t = out
+	return nil
+}
+
+func decodeNode(b json.RawMessage) (Node, error) {
+	var tag struct {
+		T string `json:"t"`
+	}
+	if err := json.Unmarshal(b, &tag); err != nil {
+		return nil, err
+	}
+	var n Node
+	var into any
+	switch tag.T {
+	case "v":
+		x := &Value{}
+		n, into = x, (*value)(x)
+	case "cat":
+		x := &Cat{}
+		n, into = x, (*cat)(x)
+	case "if":
+		x := &If{}
+		n, into = x, (*ifNode)(x)
+	case "for":
+		x := &For{}
+		n, into = x, (*forN)(x)
+	case "send":
+		x := &Send{}
+		n, into = x, (*send)(x)
+	case "submit":
+		x := &Submit{}
+		n, into = x, (*submit)(x)
+	default:
+		return nil, fmt.Errorf("hostir: unknown dynamic %q", tag.T)
+	}
+	if err := json.Unmarshal(b, into); err != nil {
+		return nil, err
+	}
+	return n, nil
+}

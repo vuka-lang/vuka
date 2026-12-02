@@ -1,0 +1,21 @@
+<div>
+  for _, room := range rooms {
+    <section key={room.id}>
+      <h2>{room.title}</h2>
+      for _, card := range room.cards {
+        <article key={card.meta.id}>{card.title} in {room.title}</article>
+      }
+      for _, room := range room.children {
+        <p>{room.title}</p>
+      }
+    </section>
+  }
+  for _, tag := range tags {
+    <span>{tag}</span>
+  }
+  <ol>
+    for _, n := range counters {
+      <li key={n}>{n}</li>
+    }
+  </ol>
+</div>

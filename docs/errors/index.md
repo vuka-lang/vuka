@@ -172,6 +172,8 @@ same page in the terminal.
 | [E0310](./E0310) | Island component not found |
 | [E0311](./E0311) | Island component is ambiguous |
 | [E0312](./E0312) | Two islands share a name |
+| [E0317](./E0317) | A template construct a host build cannot compile |
+| [E0318](./E0318) | A template expression a host build cannot compile |
 | [E0320](./E0320) | Bad @ui.Island arguments |
 | [E0321](./E0321) | Bad ui.Layout |
 | [E0322](./E0322) | Bad bind: tag |

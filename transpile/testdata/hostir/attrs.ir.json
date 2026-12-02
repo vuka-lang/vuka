@@ -1,0 +1,64 @@
+{
+  "s": [
+    "<!DOCTYPE html><html><a href=\"",
+    "\" title=\"a &#34;quoted&#34; &amp; title\">x</a><a href=\"",
+    "\">y</a><img src=\"",
+    "\"><input disabled maxlength=\"20\" name=\"q\" required><label for=\"q\" className=\"raw\">z</label><div data-state=\"",
+    "\">w</div></html>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "link"
+      ],
+      "esc": "attr"
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "/users/"
+        },
+        {
+          "p": [
+            "user",
+            "id"
+          ]
+        },
+        {
+          "lit": "/posts/"
+        },
+        {
+          "p": [
+            "post",
+            "id"
+          ]
+        },
+        {
+          "lit": "?tab=all"
+        }
+      ]
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "/static/"
+        },
+        {
+          "p": [
+            "file"
+          ]
+        }
+      ]
+    },
+    {
+      "t": "v",
+      "p": [
+        "state"
+      ],
+      "esc": "attr"
+    }
+  ]
+}

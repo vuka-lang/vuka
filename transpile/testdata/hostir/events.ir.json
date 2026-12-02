@@ -1,0 +1,76 @@
+{
+  "s": [
+    "<div><button onClick=\"",
+    "\">+1</button><button onClick=\"",
+    "\">literals</button><button onClick=\"",
+    "\">paths</button><button onClick=\"",
+    "\">bare</button><button onclick=\"history.back()\">inline</button><form onSubmit=\"",
+    "\"><input name=\"title\"></form><form onSubmit=\"",
+    "\"><input name=\"q\"></form></div>"
+  ],
+  "d": [
+    {
+      "t": "send",
+      "event": "Add",
+      "args": [
+        {
+          "lit": 1
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Add",
+      "args": [
+        {
+          "lit": -2.5
+        },
+        {
+          "lit": "two"
+        },
+        {
+          "lit": true
+        },
+        {
+          "lit": null
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Move",
+      "args": [
+        {
+          "p": [
+            "card",
+            "id"
+          ]
+        },
+        {
+          "p": [
+            "room",
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Reset",
+      "args": []
+    },
+    {
+      "t": "submit",
+      "event": "Save"
+    },
+    {
+      "t": "send",
+      "event": "Search",
+      "args": [
+        {
+          "lit": "all"
+        }
+      ]
+    }
+  ]
+}

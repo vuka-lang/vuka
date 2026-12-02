@@ -1,0 +1,937 @@
+package transpile
+
+import (
+	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"html"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/vuka-lang/vuka/v2/diag"
+	"github.com/vuka-lang/vuka/v2/transpile/hostir"
+)
+
+// A host build (docs/design/host-engine.md) compiles a template to the
+// template IR instead of Go: an engine renders it against state a host in
+// another language returns. The markup is read by the parser the Go backend
+// reads it with, vuka:if lowered the same way first; this is a second
+// lowering of what it reads. A construct the IR has no node for is an error
+// naming it (E0317), as is an expression that is no state path or literal
+// (E0318) — never a silent miscompilation.
+//
+// A host template is markup alone: its state is declared in the host's
+// language, so the markup reads it by bare paths, {user.name}.
+
+// EmitIR compiles the template file name, src, to the template IR of a host
+// build. Its errors are an ErrorList, positioned in the file as written.
+func EmitIR(name string, src []byte) (*hostir.Tree, error) {
+	var errs ErrorList
+	if bad := hostHeader(name, src); bad != nil {
+		return nil, ErrorList{bad}
+	}
+	f, start, ok := hostMarkup(name, src, &errs)
+	if !ok {
+		return nil, errs
+	}
+	root := f.parseHost(start, &errs)
+	if root == nil {
+		return nil, errs
+	}
+	w := &irWriter{f: f, errs: &errs, keys: map[*jsxAttr]bool{}}
+	b := &irBuilder{}
+	w.nodes(b, root.kids, false)
+	if len(errs) > 0 {
+		sortErrors(errs)
+		return nil, errs
+	}
+	t := b.tree()
+	return &t, nil
+}
+
+// hostHeader reports a template with a Go header: a host template's state
+// is the host's.
+func hostHeader(name string, src []byte) *Error {
+	head := ParseTemplateHead(src)
+	lines := strings.SplitAfter(string(src), "\n")
+	if head.Package == "" && !isShape(lines, head.Top) {
+		return nil
+	}
+	line := max(head.Line+1, 1)
+	if head.Package == "" {
+		line = head.Top + 1
+	}
+	return (&Error{Code: "E0317", Pos: token.Position{Filename: name, Line: line, Column: 1},
+		Msg: "a Go header (a package clause, a struct) can't be compiled for a host build: a host template is markup alone, its state declared in the host's language (template IR v0)"}).
+		help("delete the header and read the state by bare paths: {count}, {user.name}")
+}
+
+// hostMarkup is the template as the text the parser reads: its vuka:if
+// lowered, in a fragment, mapped back to the file as written; and where the
+// fragment starts.
+func hostMarkup(name string, src []byte, errs *ErrorList) (*fileState, int, bool) {
+	lines := strings.SplitAfter(string(src), "\n")
+	off := make([]int, len(lines)+1)
+	for i, l := range lines {
+		off[i+1] = off[i] + len(l)
+	}
+	pos := func(o int) token.Position {
+		i := sort.Search(len(off), func(i int) bool { return off[i] > o }) - 1
+		return token.Position{Filename: name, Line: i + 1, Column: o - off[max(i, 0)] + 1}
+	}
+	dirs, err := planDirectives(string(src), 0, pos)
+	if err != nil {
+		err.Pos.Filename = name
+		*errs = append(*errs, err)
+		return nil, 0, false
+	}
+	for _, b := range dirs.blanks {
+		blankSpan(lines, off, b.start, b.end)
+	}
+	const open = "package vukahost; func View() any { return <>\n"
+	ins := append([]insertion{{at: 0, text: open, rank: -2}}, dirs.ins...)
+	ins = append(ins, insertion{at: len(src), text: "\n</> }\n", rank: 2})
+	sort.SliceStable(ins, func(i, j int) bool {
+		return ins[i].at < ins[j].at || ins[i].at == ins[j].at && ins[i].rank < ins[j].rank
+	})
+	var b strings.Builder
+	blanked := strings.Join(lines, "")
+	last := 0
+	for _, in := range ins {
+		b.WriteString(blanked[last:in.at])
+		b.WriteString(in.text)
+		last = in.at
+	}
+	b.WriteString(blanked[last:])
+	synth := []byte(b.String())
+	h := &htmlFile{recv: "vukaHost", src: src, ins: ins, lines: newLineIndex(src), directives: dirs.uses}
+	f := &fileState{name: name, path: name, src: synth, html: h, lines: newLineIndex(synth),
+		target: &jsxTarget{q: "ui.", self: true, names: hostTargetNames}}
+	return f, len(open) - len("<>\n"), true
+}
+
+// hostTargetNames are what the parser asks the target for, answered as the
+// default target does: it classifies the markup as the Go backend would,
+// and what it finds outside the IR is reported as such.
+var hostTargetNames = setOf("On VukaState FormElement FieldsetAttrs Model ModelID ModelLabel OmitZero")
+
+// parseHost reads the fragment at off as parseJSX does, without lowering it.
+func (f *fileState) parseHost(off int, errs *ErrorList) (root *jsxElem) {
+	p := &jsxParser{f: f, src: f.src, errs: errs}
+	defer func() {
+		if r := recover(); r != nil {
+			je, isJSX := r.(jsxError)
+			if !isJSX {
+				panic(r)
+			}
+			code := je.code
+			if code == "" {
+				code = "E0101"
+			}
+			if e := errs.add(code, f.at(je.off), "%s", je.msg); e != nil && je.err != nil {
+				e.Help, e.Suggest, e.Len = je.err.Help, je.err.Suggest, je.err.Len
+			}
+			root = nil
+		}
+	}()
+	p.tree(off)
+	return p.trees[len(p.trees)-1].root
+}
+
+// irBuilder builds a tree: statics written as they come, a dynamic closing
+// the static before it.
+type irBuilder struct {
+	s   []string
+	cur strings.Builder
+	d   []hostir.Node
+}
+
+func (b *irBuilder) static(s string) { b.cur.WriteString(s) }
+
+func (b *irBuilder) dyn(n hostir.Node) {
+	b.s = append(b.s, b.cur.String())
+	b.cur.Reset()
+	b.d = append(b.d, n)
+}
+
+func (b *irBuilder) tree() hostir.Tree {
+	d := b.d
+	if d == nil {
+		d = []hostir.Node{}
+	}
+	return hostir.Tree{S: append(b.s, b.cur.String()), D: d}
+}
+
+type irWriter struct {
+	f     *fileState
+	errs  *ErrorList
+	loops []string          // the as names of the loops being written, innermost last
+	keys  map[*jsxAttr]bool // the key attributes loops took
+}
+
+// unsupported reports a construct outside the IR: E0317.
+func (w *irWriter) unsupported(off int, what, help string) {
+	e := w.errs.add("E0317", w.f.at(off), "%s can't be compiled for a host build: it is outside template IR v0", what)
+	e.Help = help
+}
+
+// unfit reports an expression outside the IR: E0318.
+func (w *irWriter) unfit(off int, code diag.Code, format string, args ...any) *Error {
+	return w.errs.add(code, w.f.at(off), format, args...)
+}
+
+func (w *irWriter) text(s span) string { return string(w.f.src[s.start:s.end]) }
+
+// nodes writes children; raw is inside script or style.
+func (w *irWriter) nodes(b *irBuilder, ns []jsxNode, raw bool) {
+	for _, n := range ns {
+		switch n := n.(type) {
+		case *jsxText:
+			if raw {
+				b.static(n.val)
+			} else {
+				b.static(html.EscapeString(n.val))
+			}
+		case *jsxHole:
+			w.hole(b, n)
+		case *jsxElem:
+			w.element(b, n)
+		case *jsxBlock:
+			w.block(b, n)
+		}
+	}
+}
+
+// hole writes a {…} between tags: its value as text, a literal folded into
+// the static.
+func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
+	switch {
+	case n.inner != nil:
+		w.unsupported(n.inner.off, "innerHTML={…}", "render the content as markup, or as text: <div>{body}</div>")
+		return
+	case n.json:
+		w.unsupported(n.expr.start, "a {json(…)} in a script", "")
+		return
+	}
+	op, ok := w.operand(n.expr, "a hole")
+	if !ok {
+		return
+	}
+	if op.P != nil {
+		b.dyn(&hostir.Value{P: op.P, Esc: hostir.Text})
+		return
+	}
+	s, ok := w.litText(n.expr, op, "text")
+	if ok {
+		b.static(html.EscapeString(s))
+	}
+}
+
+// litText is a literal as the text it renders: a string or a number; null
+// is nothing.
+func (w *irWriter) litText(at span, op hostir.Operand, where string) (string, bool) {
+	var v any
+	json.Unmarshal(op.Lit, &v)
+	switch v := v.(type) {
+	case nil:
+		return "", true
+	case string:
+		return v, true
+	case bool:
+		w.unfit(at.start, "E0318", "{%s} can't be compiled for a host build: a bool where %s goes; template IR v0 writes a string or a number there", w.text(at), where)
+		return "", false
+	}
+	return string(op.Lit), true
+}
+
+// element writes an element, its attributes and its children.
+func (w *irWriter) element(b *irBuilder, el *jsxElem) {
+	switch {
+	case el.frag:
+		w.nodes(b, el.kids, false)
+		return
+	case el.fallback || strings.HasPrefix(el.tag, "slot:"):
+		w.unsupported(el.start, "a slot, <"+el.tag+">,", "a host template is one component's markup: write the content in place")
+		return
+	case el.formFor:
+		w.unsupported(el.start, "a form bound to a form type, <form for={…}>,", "name the fields and take them with onSubmit={Save} on the <form>")
+		return
+	case el.comp != nil:
+		what := "a component tag, <" + el.tag + ">,"
+		if lastName(el.tag) == "Island" {
+			what = "an island, <" + el.tag + ">,"
+		}
+		w.unsupported(el.start, what, "write its markup in the template")
+		return
+	case el.asset:
+		w.unsupported(el.start, "a component's <"+el.tag+"> asset", "")
+		return
+	}
+	if el.tag == "html" {
+		b.static("<!DOCTYPE html>")
+	}
+	b.static("<" + el.tag)
+	w.attrs(b, el)
+	if isVoid(el.tag) {
+		b.static(">")
+		return
+	}
+	b.static(">")
+	switch el.tag {
+	case "script", "style":
+		for _, k := range el.kids {
+			if _, ok := k.(*jsxText); !ok {
+				w.unsupported(el.start, "a value in a <"+el.tag+">", "")
+				return
+			}
+		}
+		w.nodes(b, el.kids, true)
+	case "pre", "textarea":
+		w.nodes(b, w.asWritten(el.kids), false)
+	default:
+		w.nodes(b, el.kids, false)
+	}
+	b.static("</" + el.tag + ">")
+}
+
+// asWritten is the children of an element whose text keeps its spaces, pre
+// and textarea, their text as written.
+func (w *irWriter) asWritten(kids []jsxNode) []jsxNode {
+	out := make([]jsxNode, len(kids))
+	for i, k := range kids {
+		t, ok := k.(*jsxText)
+		if !ok || strings.HasPrefix(string(w.f.src[t.start:]), "{{") || strings.HasPrefix(string(w.f.src[t.start:]), "}") {
+			out[i] = k
+			continue
+		}
+		j := t.start
+		for j < len(w.f.src) && strings.IndexByte("<{}", w.f.src[j]) < 0 {
+			j++
+		}
+		out[i] = &jsxText{start: t.start, val: html.UnescapeString(string(w.f.src[t.start:j]))}
+	}
+	return out
+}
+
+// attrs writes an element's attributes: each with a hole one dynamic, its
+// class attributes merged into one.
+func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
+	classDone := false
+	isForm := el.tag == "form"
+	for _, a := range el.attrs {
+		name := htmlName(a.name)
+		switch {
+		case a.name == "is:inline":
+			continue
+		case w.keys[a]:
+			continue
+		case a.kind == 'r':
+			w.unsupported(a.off, "an attribute set, {…...},", "")
+			continue
+		case a.name == "bind:value" || a.model || a.ref || a.of || a.idStr || a.scope != nil:
+			w.unsupported(a.off, "a form binding, "+a.name+",", "name the fields and take them with onSubmit={Save} on the <form>")
+			continue
+		case a.omit:
+			w.unsupported(a.off, "an attribute left out when zero, "+a.name+"?={…},", "")
+			continue
+		case !a.pass && strings.HasPrefix(a.name, "style:"):
+			w.unsupported(a.off, "a CSS property attribute, "+a.name+",", `write the style in the style attribute: style="--x: {x}"`)
+			continue
+		case !a.pass && (a.name == "ref" || a.name == "show" || a.name == "transition"):
+			w.unsupported(a.off, "the "+a.name+" attribute", "")
+			continue
+		case !a.pass && a.name == "key":
+			w.unsupported(a.off, "a key outside a loop's item", "key goes on the element a for's body renders for each item: for _, it := range items { <li key={it.id}>…</li> }")
+			continue
+		case !a.pass && isClassAttr(a):
+			if !classDone {
+				classDone = true
+				w.class(b, el)
+			}
+			continue
+		case !a.pass && isEvent(a.name):
+			w.event(b, a, name, isForm)
+			continue
+		}
+		switch a.kind {
+		case 'b':
+			b.static(" " + name)
+		case 's':
+			b.static(" " + name + `="` + html.EscapeString(a.val) + `"`)
+		case 'e':
+			op, ok := w.operand(a.expr, "an attribute")
+			if !ok {
+				continue
+			}
+			if op.P != nil {
+				b.static(" " + name + `="`)
+				b.dyn(&hostir.Value{P: op.P, Esc: hostir.Attr})
+				b.static(`"`)
+				continue
+			}
+			var v any
+			json.Unmarshal(op.Lit, &v)
+			switch v := v.(type) {
+			case nil:
+			case bool:
+				if v {
+					b.static(" " + name)
+				}
+			case string:
+				b.static(" " + name + `="` + html.EscapeString(v) + `"`)
+			default:
+				b.static(" " + name + `="` + string(op.Lit) + `"`)
+			}
+		case 'p':
+			var parts []hostir.Operand
+			for _, pt := range a.parts {
+				if pt.expr.end == 0 {
+					parts = append(parts, hostir.Literal(pt.text))
+					continue
+				}
+				op, ok := w.operand(pt.expr, "an attribute")
+				if !ok {
+					return
+				}
+				parts = append(parts, op)
+			}
+			w.attrValue(b, name, parts)
+		}
+	}
+}
+
+func isClassAttr(a *jsxAttr) bool {
+	return a.name == "class" || a.name == "className" || strings.HasPrefix(a.name, "class:")
+}
+
+// attrValue writes an attribute whose value is parts: a static when they
+// are all literals, a Value when one path alone, else a Cat.
+func (w *irWriter) attrValue(b *irBuilder, name string, parts []hostir.Operand) {
+	parts = joinLits(parts)
+	switch {
+	case len(parts) == 0:
+		b.static(" " + name + `=""`)
+	case len(parts) == 1 && parts[0].P == nil:
+		var s string
+		json.Unmarshal(parts[0].Lit, &s)
+		b.static(" " + name + `="` + html.EscapeString(s) + `"`)
+	case len(parts) == 1:
+		b.static(" " + name + `="`)
+		b.dyn(&hostir.Value{P: parts[0].P, Esc: hostir.Attr})
+		b.static(`"`)
+	default:
+		b.static(" " + name + `="`)
+		b.dyn(&hostir.Cat{Parts: parts})
+		b.static(`"`)
+	}
+}
+
+// joinLits joins adjacent literals, every one a string, and drops empty
+// ones.
+func joinLits(parts []hostir.Operand) []hostir.Operand {
+	var out []hostir.Operand
+	for _, p := range parts {
+		if p.P != nil {
+			out = append(out, p)
+			continue
+		}
+		s := litString(p.Lit)
+		if s == "" {
+			continue
+		}
+		if n := len(out); n > 0 && out[n-1].P == nil {
+			out[n-1] = hostir.Literal(litString(out[n-1].Lit) + s)
+			continue
+		}
+		out = append(out, hostir.Literal(s))
+	}
+	return out
+}
+
+// litString is a literal as the text it is in a string: null is "".
+func litString(lit json.RawMessage) string {
+	var v any
+	json.Unmarshal(lit, &v)
+	switch v := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	}
+	return string(lit)
+}
+
+// class writes an element's class attributes as the one the Go backend's
+// target merges them into, in written order and space-separated: class,
+// className, class:"more", class={a, "b"}, then each bare class:name.
+func (w *irWriter) class(b *irBuilder, el *jsxElem) {
+	var groups [][]hostir.Operand
+	var toggles []string
+	for _, a := range el.attrs {
+		if a.pass || !isClassAttr(a) {
+			continue
+		}
+		if a.name != "class" && a.name != "className" && a.name != "class:" {
+			if a.kind != 'b' {
+				w.unsupported(a.off, "a class toggled by a value, "+a.name+"={…},", "keep the class in the state and read it: class={item.tone}, or branch: if on { … } else { … }")
+				return
+			}
+			toggles = append(toggles, strings.TrimPrefix(a.name, "class:"))
+			continue
+		}
+		var g []hostir.Operand
+		switch a.kind {
+		case 's':
+			g = append(g, hostir.Literal(a.val))
+		case 'p':
+			for _, pt := range a.parts {
+				if pt.expr.end == 0 {
+					g = append(g, hostir.Literal(pt.text))
+					continue
+				}
+				op, ok := w.operand(pt.expr, "a class")
+				if !ok {
+					return
+				}
+				g = append(g, op)
+			}
+		case 'e':
+			items := []span{a.expr}
+			if a.classList {
+				items = w.listItems(a.expr)
+			}
+			for i, it := range items {
+				op, ok := w.operand(it, "a class")
+				if !ok {
+					return
+				}
+				if i > 0 {
+					g = append(g, hostir.Literal(" "))
+				}
+				g = append(g, op)
+			}
+		}
+		if len(joinLits(g)) > 0 {
+			groups = append(groups, g)
+		}
+	}
+	if len(toggles) > 0 {
+		groups = append(groups, []hostir.Operand{hostir.Literal(strings.Join(toggles, " "))})
+	}
+	var parts []hostir.Operand
+	for i, g := range groups {
+		if i > 0 {
+			parts = append(parts, hostir.Literal(" "))
+		}
+		parts = append(parts, g...)
+	}
+	w.attrValue(b, "class", parts)
+}
+
+// listItems are the top-level comma-separated expressions of a class list,
+// class={a, "b"}.
+func (w *irWriter) listItems(s span) []span {
+	const pre = "[]any{"
+	x, err := parser.ParseExpr(pre + w.text(s) + "}")
+	cl, ok := x.(*ast.CompositeLit)
+	if err != nil || !ok {
+		return []span{s}
+	}
+	var out []span
+	for _, e := range cl.Elts {
+		out = append(out, span{s.start + int(e.Pos()) - 1 - len(pre), s.start + int(e.End()) - 1 - len(pre)})
+	}
+	return out
+}
+
+// event writes an on… attribute: a call of an event, a send; a bare event
+// name on a form's onSubmit, a submit.
+func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
+	switch {
+	case a.kind == 's':
+		b.static(" " + name + `="` + html.EscapeString(a.val) + `"`)
+		return
+	case a.kind != 'e':
+		w.unsupported(a.off, "an event attribute without a handler, "+a.name+",", "")
+		return
+	case a.stmts:
+		w.unsupported(a.off, "statements in "+a.name+"={…}", "send an event and change the state in its handler: "+a.name+"={Toggle()}")
+		return
+	case a.emods != nil:
+		w.unsupported(a.off, "an event modifier, "+w.writtenName(a)+",", "drop the modifier: "+a.name+"={…}")
+		return
+	}
+	text := w.text(a.expr)
+	x, err := parser.ParseExpr(text)
+	if err != nil {
+		w.unfit(a.expr.start, "E0318", "%s={%s} can't be compiled for a host build: it takes an event, Save or Add(…)", a.name, text)
+		return
+	}
+	x = ast.Unparen(x)
+	switch x := x.(type) {
+	case *ast.Ident:
+		b.static(" " + name + `="`)
+		if isForm && strings.EqualFold(a.name, "onSubmit") {
+			b.dyn(&hostir.Submit{Event: x.Name})
+		} else {
+			b.dyn(&hostir.Send{Event: x.Name, Args: []hostir.Operand{}})
+		}
+		b.static(`"`)
+		return
+	case *ast.CallExpr:
+		fn, ok := x.Fun.(*ast.Ident)
+		if !ok {
+			w.unsupported(a.expr.start, "a JS command chain or a call of "+w.exprText(a.expr, x.Fun), "send an event by its name: "+a.name+"={Save()}")
+			return
+		}
+		args := []hostir.Operand{}
+		for i, arg := range x.Args {
+			if id, ok := arg.(*ast.Ident); ok && i == 0 && id.Name == "ctx" {
+				continue // the event's context: the host's
+			}
+			sp := span{a.expr.start + int(arg.Pos()) - 1, a.expr.start + int(arg.End()) - 1}
+			op, ok := w.operand(sp, "an event's argument")
+			if !ok {
+				return
+			}
+			args = append(args, op)
+		}
+		if x.Ellipsis.IsValid() {
+			w.unfit(a.expr.start, "E0318", "%s={%s} can't be compiled for a host build: an event's arguments are state paths and literals", a.name, text)
+			return
+		}
+		b.static(" " + name + `="`)
+		b.dyn(&hostir.Send{Event: fn.Name, Args: args})
+		b.static(`"`)
+		return
+	}
+	w.unsupported(a.expr.start, "a handler that is no event call, "+a.name+"={"+text+"},", "send an event by its name: "+a.name+"={Save()}")
+}
+
+// writtenName is an attribute's name as written, its modifiers included.
+func (w *irWriter) writtenName(a *jsxAttr) string {
+	j := a.off
+	for j < len(w.f.src) && isNameByte(w.f.src[j]) {
+		j++
+	}
+	return string(w.f.src[a.off:j])
+}
+
+func (w *irWriter) exprText(base span, x ast.Expr) string {
+	return string(w.f.src[base.start+int(x.Pos())-1 : base.start+int(x.End())-1])
+}
+
+// operand is the expression at s as a path or a literal, or reports it.
+func (w *irWriter) operand(s span, where string) (hostir.Operand, bool) {
+	text := w.text(s)
+	x, err := parser.ParseExpr(text)
+	if err != nil {
+		w.unfit(s.start, "E0318", "{%s} can't be compiled for a host build: %s is a state path (user.name) or a literal in template IR v0", strings.TrimSpace(text), where)
+		return hostir.Operand{}, false
+	}
+	op, why := irOperand(x)
+	if why != "" {
+		e := w.unfit(s.start, "E0318", "{%s} can't be compiled for a host build: %s is a state path (user.name) or a literal in template IR v0, and this is %s", strings.TrimSpace(text), where, why)
+		e.Help = "compute the value in the host and keep it in the state: the template reads it by its path"
+		if strings.HasPrefix(why, "a read of the element") {
+			e.Help = "an event's arguments are resolved when the page renders: collect what the visitor typed with a form, <form onSubmit={Save}>"
+		}
+		return hostir.Operand{}, false
+	}
+	return op, true
+}
+
+// irOperand is x as a path or a literal, or what it is instead.
+func irOperand(x ast.Expr) (hostir.Operand, string) {
+	x = ast.Unparen(x)
+	if lit, ok := irLiteral(x); ok {
+		return hostir.Operand{Lit: lit}, ""
+	}
+	if p, why := irPath(x); why == "" {
+		return hostir.Operand{P: p}, ""
+	} else {
+		return hostir.Operand{}, why
+	}
+}
+
+// irLiteral is x's JSON when it is a literal: a string, a number, true,
+// false or nil.
+func irLiteral(x ast.Expr) (json.RawMessage, bool) {
+	neg := ""
+	if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.SUB {
+		if l, ok := ast.Unparen(u.X).(*ast.BasicLit); ok && (l.Kind == token.INT || l.Kind == token.FLOAT) {
+			neg, x = "-", l
+		}
+	}
+	switch x := x.(type) {
+	case *ast.Ident:
+		switch x.Name {
+		case "true", "false":
+			return json.RawMessage(x.Name), true
+		case "nil":
+			return json.RawMessage("null"), true
+		}
+	case *ast.BasicLit:
+		switch x.Kind {
+		case token.STRING:
+			s, err := strconv.Unquote(x.Value)
+			if err != nil {
+				return nil, false
+			}
+			return hostir.Literal(s).Lit, true
+		case token.INT:
+			n, err := strconv.ParseInt(strings.ReplaceAll(x.Value, "_", ""), 0, 64)
+			if err != nil {
+				return nil, false
+			}
+			return json.RawMessage(neg + strconv.FormatInt(n, 10)), true
+		case token.FLOAT:
+			n, err := strconv.ParseFloat(strings.ReplaceAll(x.Value, "_", ""), 64)
+			if err != nil {
+				return nil, false
+			}
+			b, _ := json.Marshal(n)
+			return json.RawMessage(neg + string(b)), true
+		}
+	}
+	return nil, false
+}
+
+// irPath is x as a state path, a.b.c, or what x is instead.
+func irPath(x ast.Expr) (hostir.Path, string) {
+	var segs []string
+	for {
+		switch e := ast.Unparen(x).(type) {
+		case *ast.Ident:
+			if e.Name == "this" {
+				return nil, "a read of the element (this…), made in the browser"
+			}
+			if e.Name == "_" {
+				return nil, "the blank identifier"
+			}
+			segs = append(segs, e.Name)
+			for i, j := 0, len(segs)-1; i < j; i, j = i+1, j-1 {
+				segs[i], segs[j] = segs[j], segs[i]
+			}
+			return segs, ""
+		case *ast.SelectorExpr:
+			segs = append(segs, e.Sel.Name)
+			x = e.X
+		case *ast.CallExpr:
+			return nil, "a call"
+		case *ast.IndexExpr, *ast.IndexListExpr, *ast.SliceExpr:
+			return nil, "an index"
+		case *ast.BinaryExpr, *ast.UnaryExpr:
+			return nil, "an operation (" + exprOp(e) + ")"
+		case *ast.BasicLit:
+			return nil, "a " + strings.ToLower(e.Kind.String()) + " literal of no JSON kind"
+		case *ast.CompositeLit:
+			return nil, "a composite literal"
+		case *ast.FuncLit:
+			return nil, "a func literal"
+		default:
+			return nil, "an expression of another kind"
+		}
+	}
+}
+
+func exprOp(x ast.Expr) string {
+	switch x := x.(type) {
+	case *ast.BinaryExpr:
+		return x.Op.String()
+	case *ast.UnaryExpr:
+		return x.Op.String()
+	}
+	return ""
+}
+
+// block writes a {for} or {if}; any other block is reported.
+func (w *irWriter) block(b *irBuilder, n *jsxBlock) {
+	switch {
+	case n.stmt:
+		w.unsupported(n.heads[0].start, "a template statement, "+strings.TrimSpace(w.text(n.heads[0]))+",", "compute the value in the host and read it from the state")
+		return
+	case n.m != nil:
+		w.unsupported(n.m.start, "a match", "write it as if and else: if kind == \"a\" { … } else { … }")
+		return
+	case n.sw:
+		w.unsupported(n.heads[0].start, "a switch", "write it as if and else: if kind == \"a\" { … } else { … }")
+		return
+	}
+	head := strings.TrimSpace(w.text(n.heads[0]))
+	if strings.HasPrefix(head, "for") {
+		w.loop(b, n)
+		return
+	}
+	w.branch(b, n, 0)
+}
+
+// branch writes an if chain from its arm i: an if, its else the rest.
+func (w *irWriter) branch(b *irBuilder, n *jsxBlock, i int) {
+	head := n.heads[i]
+	text := strings.TrimSpace(w.text(head))
+	text = strings.TrimSpace(strings.TrimPrefix(text, "else"))
+	cond := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, "if"), "{"))
+	at := head.start + strings.Index(w.text(head), cond)
+	c, ok := w.cond(span{at, at + len(cond)})
+	if !ok {
+		return
+	}
+	then := &irBuilder{}
+	w.nodes(then, n.bodies[i], false)
+	node := &hostir.If{C: c, Then: then.tree()}
+	if i+1 < len(n.heads) {
+		els := &irBuilder{}
+		next := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(w.text(n.heads[i+1])), "else"))
+		if strings.HasPrefix(next, "if") {
+			w.branch(els, n, i+1)
+		} else {
+			w.nodes(els, n.bodies[i+1], false)
+		}
+		t := els.tree()
+		node.Else = &t
+	}
+	b.dyn(node)
+}
+
+// cond is an if's condition: a path, or a path or literal compared with ==
+// or != to another.
+func (w *irWriter) cond(s span) (hostir.Cond, bool) {
+	text := w.text(s)
+	x, err := parser.ParseExpr(text)
+	if err != nil {
+		w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or two values compared with == or !=", text)
+		return hostir.Cond{}, false
+	}
+	x = ast.Unparen(x)
+	if be, ok := x.(*ast.BinaryExpr); ok && (be.Op == token.EQL || be.Op == token.NEQ) {
+		l, why := irOperand(be.X)
+		if why == "" {
+			var r hostir.Operand
+			if r, why = irOperand(be.Y); why == "" {
+				op := "eq"
+				if be.Op == token.NEQ {
+					op = "ne"
+				}
+				return hostir.Cond{Op: op, L: &l, R: &r}, true
+			}
+		}
+		w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: what == and != compare are state paths or literals, and this compares %s", text, why).
+			Help = "compute the value in the host and keep it in the state"
+		return hostir.Cond{}, false
+	}
+	p, why := irPath(x)
+	if why != "" {
+		if _, lit := irLiteral(x); lit {
+			why = "a literal"
+		}
+		e := w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or two values compared with == or !=, and this is %s", text, why)
+		e.Help = "compute the condition in the host and keep it in the state: if ready { … }"
+		if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.NOT {
+			e.Help = "branch the other way: if x { } else { … }, or keep the negation in the state"
+		}
+		return hostir.Cond{}, false
+	}
+	return hostir.Cond{P: p}, true
+}
+
+// loop writes a for _, it := range items: its body once per item, keyed by
+// the key of the element it renders for each.
+func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
+	head := n.heads[0]
+	text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(w.text(head)), "{"))
+	bad := func(why string) {
+		w.unfit(head.start, "E0318", "%s can't be compiled for a host build: a loop is for _, it := range items, %s", text, why).
+			Help = "range over a state path with the item named: for _, it := range items { … }"
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), "", "package p\nfunc _() {\n"+text+" {}\n}\n", 0)
+	if err != nil {
+		bad("over a state path")
+		return
+	}
+	body := file.Decls[0].(*ast.FuncDecl).Body.List
+	rs, ok := body[0].(*ast.RangeStmt)
+	if !ok || len(body) != 1 {
+		bad("and this is a loop of another kind")
+		return
+	}
+	key, _ := rs.Key.(*ast.Ident)
+	val, _ := rs.Value.(*ast.Ident)
+	switch {
+	case key == nil || val == nil || rs.Tok != token.DEFINE:
+		bad("its index blank and its item named")
+		return
+	case key.Name != "_":
+		bad("its index blank: template IR v0 has no index")
+		return
+	case val.Name == "_":
+		bad("its item named")
+		return
+	}
+	over, why := irPath(rs.X)
+	if why != "" {
+		bad("over a state path, and this ranges over " + why)
+		return
+	}
+	node := &hostir.For{Over: over, As: val.Name}
+	w.loops = append(w.loops, val.Name)
+	defer func() { w.loops = w.loops[:len(w.loops)-1] }()
+	if k := w.itemKey(n.bodies[0], val.Name); k != nil {
+		node.Key = k
+	}
+	body2 := &irBuilder{}
+	w.nodes(body2, n.bodies[0], false)
+	node.Tree = body2.tree()
+	b.dyn(node)
+}
+
+// itemKey is the key path, into the item, of the key attribute on the
+// element a loop's body renders for each item, which it takes; nil without
+// one.
+func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
+	var found *jsxAttr
+	for _, k := range flatten(body) {
+		el, ok := k.(*jsxElem)
+		if !ok || el.comp != nil {
+			continue
+		}
+		for _, a := range el.attrs {
+			if a.name == "key" && !a.pass && found == nil {
+				found = a
+			}
+		}
+	}
+	if found == nil {
+		return nil
+	}
+	w.keys[found] = true
+	if found.kind != 'e' {
+		w.unfit(found.off, "E0318", "key on a loop's item can't be compiled for a host build: it is a path in the item, key={%s.id}", as)
+		return nil
+	}
+	x, err := parser.ParseExpr(w.text(found.expr))
+	var p hostir.Path
+	why := "no path"
+	if err == nil {
+		p, why = irPath(x)
+	}
+	if why == "" && p[0] != as {
+		why = "a path outside the item, " + strings.Join(p, ".")
+	}
+	if why != "" {
+		w.unfit(found.expr.start, "E0318", "key={%s} can't be compiled for a host build: a loop item's key is a path in the item %s, and this is %s", w.text(found.expr), as, why).
+			Help = "key={" + as + ".id}"
+		return nil
+	}
+	return append(hostir.Path{}, p[1:]...)
+}
+
+// sortErrors orders errors by their place in the file.
+func sortErrors(l ErrorList) {
+	sort.SliceStable(l, func(i, j int) bool {
+		a, b := l[i].Pos, l[j].Pos
+		return a.Line < b.Line || a.Line == b.Line && a.Column < b.Column
+	})
+}
