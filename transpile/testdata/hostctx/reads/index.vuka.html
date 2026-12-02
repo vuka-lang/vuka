@@ -1,0 +1,11 @@
+<main>
+  <h1>{site.title}</h1>
+  <p>{count} items, {cart.count} in the cart</p>
+  <a href={request.path} data-q={request.query.tab}>{request.params.id}</a>
+  <input type="hidden" name="csrf" value={csrfToken}/>
+  <p>page {page.number}</p>
+  <p>{prefs.anything.goes}</p>
+  if cart.count != 0 { <b>checkout</b> }
+  for _, site := range sites { <li>{site.url}</li> }
+  for _, it := range items { <components.Card label={it.name}/> }
+</main>

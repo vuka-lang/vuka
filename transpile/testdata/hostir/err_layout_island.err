@@ -1,0 +1,2 @@
+E0317 err_layout_island.vuka.html:2:3: an island in a layout, <Counter>, can't be compiled for a host build: it is outside template IR v0; a host layout is stateless in template IR v0: place the island in the page
+E0317 err_layout_island.vuka.html:3:3: an island in a layout, <ui.Island>, can't be compiled for a host build: it is outside template IR v0; a host layout is stateless in template IR v0: place the island in the page

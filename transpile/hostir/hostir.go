@@ -25,8 +25,9 @@ type Tree struct {
 	D []Node   `json:"d"`
 }
 
-// Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *Call,
-// *Children or, in a layout's tree, *Slot.
+// Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *JS,
+// *Bind, *BindAttr, *Call, *Children, *Upload, *Stream, *Rows, *Island,
+// *Kit or, in a layout's tree, *Slot.
 type Node interface{ irNode() }
 
 // Path is a state path: its first segment a field of the component's state,
@@ -92,7 +93,41 @@ type Submit struct {
 // in its tree, between tags and outside any if or for.
 type Slot struct{}
 
+// Upload is an upload field's control, between tags: the engine renders
+// the file input the browser runtime sends a chosen file from, as a Go
+// form's ui.File field renders it (<input type="file" upload={avatar}>).
+// Field is the component's state field of kind upload; Class, the classes
+// its box adds ("" for none).
+type Upload struct {
+	Field string `json:"field"`
+	Class string `json:"class,omitempty"`
+}
+
+func (*Upload) irNode() {}
+
+// Stream is a stream's container attributes, between its start tag's
+// attributes, last: the batch of operations the host queued on the stream
+// P names, which the engine renders as data-vk-stream and its kin. A
+// template's loop over a stream's Rows() compiles to it and a Rows, the
+// container's only content.
+type Stream struct {
+	P Path `json:"p"`
+}
+
+// Rows is a stream's rows: Tree rendered for each row the stream's batch
+// inserts, which paths starting with As read. Key is the path, relative to
+// the row, of its key, which the row's one element renders in
+// data-vk-row.
+type Rows struct {
+	Over Path   `json:"over"`
+	As   string `json:"as"`
+	Key  Path   `json:"key"`
+	Tree Tree   `json:"tree"`
+}
+
 func (*Value) irNode()  {}
+func (*Stream) irNode() {}
+func (*Rows) irNode()   {}
 func (*Cat) irNode()    {}
 func (*If) irNode()     {}
 func (*For) irNode()    {}
@@ -101,10 +136,12 @@ func (*Submit) irNode() {}
 func (*Slot) irNode()   {}
 
 // Operand is a value-or-literal: a path ({"p": […]}), or a literal
-// ({"lit": <json>}) when P is nil, its JSON compact in Lit.
+// ({"lit": <json>}) when P is nil, its JSON compact in Lit. An event's
+// argument may instead be an element read ({"el": …}, El; bind.go).
 type Operand struct {
 	P   Path
 	Lit json.RawMessage
+	El  *ElRead
 }
 
 // PathOf is the operand reading path p.
@@ -120,6 +157,11 @@ func Literal(v any) Operand {
 }
 
 func (o Operand) MarshalJSON() ([]byte, error) {
+	if o.El != nil {
+		return encode(struct {
+			El *ElRead `json:"el"`
+		}{o.El})
+	}
 	if o.P != nil {
 		return encode(struct {
 			P Path `json:"p"`
@@ -143,9 +185,13 @@ func (o *Operand) UnmarshalJSON(b []byte) error {
 		*o = Operand{}
 		return json.Unmarshal(p, &o.P)
 	}
+	if el, ok := raw["el"]; ok {
+		*o = Operand{El: &ElRead{}}
+		return json.Unmarshal(el, o.El)
+	}
 	lit, ok := raw["lit"]
 	if !ok {
-		return fmt.Errorf("hostir: an operand is {\"p\": …} or {\"lit\": …}, not %s", b)
+		return fmt.Errorf("hostir: an operand is {\"p\": …}, {\"lit\": …} or {\"el\": …}, not %s", b)
 	}
 	// the literal in the form the compiler writes: compact, markup as is
 	d := json.NewDecoder(bytes.NewReader(lit))
@@ -252,6 +298,9 @@ type (
 	send   Send
 	submit Submit
 	slot   Slot
+	upload Upload
+	stream Stream
+	rows   Rows
 )
 
 func (n *Value) MarshalJSON() ([]byte, error)  { return marshalTagged("v", (*value)(n)) }
@@ -261,6 +310,9 @@ func (n *For) MarshalJSON() ([]byte, error)    { return marshalTagged("for", (*f
 func (n *Send) MarshalJSON() ([]byte, error)   { return marshalTagged("send", (*send)(n)) }
 func (n *Submit) MarshalJSON() ([]byte, error) { return marshalTagged("submit", (*submit)(n)) }
 func (n *Slot) MarshalJSON() ([]byte, error)   { return marshalTagged("slot", (*slot)(n)) }
+func (n *Upload) MarshalJSON() ([]byte, error) { return marshalTagged("upload", (*upload)(n)) }
+func (n *Stream) MarshalJSON() ([]byte, error) { return marshalTagged("stream", (*stream)(n)) }
+func (n *Rows) MarshalJSON() ([]byte, error)   { return marshalTagged("rows", (*rows)(n)) }
 
 // UnmarshalJSON reads a tree, each dynamic by its "t".
 func (t *Tree) UnmarshalJSON(b []byte) error {
@@ -293,6 +345,9 @@ func decodeNode(b json.RawMessage) (Node, error) {
 	if err := json.Unmarshal(b, &tag); err != nil {
 		return nil, err
 	}
+	if n, ok, err := decodeBindNode(tag.T, b); ok {
+		return n, err
+	}
 	var n Node
 	var into any
 	switch tag.T {
@@ -316,11 +371,33 @@ func decodeNode(b json.RawMessage) (Node, error) {
 		n, into = x, (*submit)(x)
 	case "call":
 		return decodeCall(b)
+	case "island":
+		return decodeIsland(b)
 	case "children":
 		return &Children{}, nil
+	case "kit":
+		return decodeKit(b)
 	case "slot":
 		x := &Slot{}
 		n, into = x, (*slot)(x)
+	case "upload":
+		x := &Upload{}
+		n, into = x, (*upload)(x)
+	case "stream":
+		x := &Stream{}
+		n, into = x, (*stream)(x)
+	case "rows":
+		x := &Rows{}
+		n, into = x, (*rows)(x)
+	case "js":
+		x := &JS{}
+		n, into = x, (*jsN)(x)
+	case "bind":
+		x := &Bind{}
+		n, into = x, (*bindN)(x)
+	case "battr":
+		x := &BindAttr{}
+		n, into = x, (*battr)(x)
 	default:
 		return nil, fmt.Errorf("hostir: unknown dynamic %q", tag.T)
 	}

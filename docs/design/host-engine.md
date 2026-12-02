@@ -30,9 +30,11 @@ protocol).
 One routed live component per page, written in the host language, rendered
 from IR, updated over the live socket, with broadcasts and shared broadcast
 renders (`key`). Engine-held state. Explicitly out of v0: embedded live
-components, islands, streams, uploads, presence, forms machinery beyond field
-collection, JS command chains, SSR, memo for host components, the compiled
-host dialect. The engine's existing resume works unchanged (state is
+components, islands, uploads, forms machinery beyond field collection,
+SSR, memo for host components, the compiled host dialect. (Streams and
+presence have since joined it as caps: see Caps: streams and presence;
+JS command chains and browser signals too: see "Chains and signals"
+below.) The engine's existing resume works unchanged (state is
 engine-held, so a parked session carries it).
 
 ---
@@ -63,8 +65,16 @@ A **dynamic** is one of:
 | send | `{"t":"send", "event":"Add", "on":"click", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; `on` names the DOM event (default `click`; the compiler derives it from the attribute, `onInput` → `input`); args are resolved at render time |
 | submit | `{"t":"submit", "event":"Save", "on":"submit"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
 | slot | `{"t":"slot"}` | a layout's alone: where the page it wraps (or the next layout of the route's chain) renders — see the layouts clarification below |
+| upload | `{"t":"upload", "field":"avatar", "class":"photo"}` | an upload field's control, between tags: the engine renders the file input a Go form's `ui.File` field renders — see "Uploads" below; `class` optional |
+| stream | `{"t":"stream", "p":["messages"]}` | a stream's container attributes, last among its start tag's: the batch of the stream's queued operations (see Caps: streams and presence) |
+| rows | `{"t":"rows", "over":["messages"], "as":"m", "key":["id"], "tree":<tree>}` | a stream's rows, its container's only content right after the stream node: `tree` once per row the batch inserts, one element rendering the row's key in `data-vk-row` |
+| js | `{"t":"js", "on":"click", "ops":[[<name>, {<args>}]…]}` | a JS command chain, between a start tag's attributes: the browser runtime's op list, rendered as its `data-vk-js-<on>` attribute — see "Chains and signals" |
+| bind | `{"t":"bind", "x":<expr>}` | a binding of the page's signals between tags: the runtime's `<vk-t data-vk-b>`, kept up to date in the browser |
+| battr | `{"t":"battr", "name":"hidden", "x":<expr>}` | an attribute binding the page's signals, between a start tag's attributes: its value at render, then `data-vk-b-<name>` |
+| bindvalue | `{"t":"bindvalue", "field":"q", "pace":null}` | `bind:value={q}`: the field's value as the element's and the binding writing it back — see "Element reads and bound fields" below |
 
-A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`. A
+A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`; a
+`send`'s args may also hold an element read, `{"el": …}` (below). A
 **cond** is a path (JSON truthiness: `false`, `null`, `0`, `""`, `[]`, `{}`
 are false) or `{"op":"eq"|"ne", "l":<value-or-literal>, "r":<value-or-literal>}`.
 
@@ -115,8 +125,8 @@ SDKs must match):
   `ready_failed`, `unknown_method`, `internal`.
 - v0 SDK limits that follow from the protocol: a computed `key(self)` method
   is not supported yet (the manifest carries `const` or a state `path`; the
-  decorator's constant covers the common case); `vuka.State[T]` signals
-  await the manifest's "signal" kind. `subscribe` field templates are
+  decorator's constant covers the common case); `vuka.State[T]` fields are
+  the manifest's "signal" kind (see "Chains and signals"). `subscribe` field templates are
   re-expanded after every call once the engine takes `resubscribe` (below);
   against an engine without it they are expanded once at mount.
 - Layouts (vuka-lang/web#164): a host app's layouts are templates
@@ -157,7 +167,8 @@ SDKs must match):
   parameter is still the 404 and a bad query parameter the 422, with no
   guard asked. `guard` carries no `session`: it runs before an instance
   exists; `state` is what the URL binds, as `mount` would get it. A guard
-  sees no request headers or cookies in v1.
+  sees no request headers or cookies in v1. With the `session` cap it
+  sees the visitor, read-only (see "Sessions and the visitor").
 - Caps: `"guards"` (the host answers `guard`; a manifest whose routes
   name guards from a host without it fails `ready`) and `"layouts"` (the
   engine knows the manifest's layouts and chains; it takes them whatever
@@ -172,6 +183,63 @@ SDKs must match):
   bare `onSubmit={Save}` on a form is a `submit`; with arguments it is a
   `send`. A loop's `key={it}` is the empty path (the item itself); `over`
   resolves in the enclosing scope, so an inner `as` may shadow an outer.
+
+### Chains and signals
+
+An on… attribute holding a chain of `ui.JS` commands — or statements
+writing the page's signals and calling its events — compiles to a **js**
+node: `{"t":"js", "on":"click", "ops":[…]}`. Each op is `[name, {args}]`,
+the command exactly as the Go backend encodes the same chain (ui's
+`EncodeJS`; the args in its order), which the engine renders as the
+browser runtime's `data-vk-js-<on>` attribute — the runtime is unchanged.
+The engine resolves only what a render knows:
+
+- `["push", {"event":"Save", "args":[<arg>…], "before"|"on_ok"|"on_error"|"after":[<op>…], "timeout":ms, "keep":true}]`
+  becomes `{"h":"<instance>:Save", "args":[…], …}`, the event checked
+  against the component's `events` (a template's pushes, through every
+  page rendering it; a layout pushes none). Outside a live session a push
+  renders as a Go chain's does there, `["push",{}]`.
+- An **arg** (a push's or a `call`'s, a `set_value`'s value, a
+  `set_text`'s text) is a value-or-literal resolved at render, or an
+  element read `{"$read":<cond>}` the browser makes when the event fires.
+- `patch`/`navigate` hrefs and `set_attr`/`toggle_attr` values of URL
+  attributes are sanitized as Go's commands sanitize them; a command
+  naming an `on…` attribute or `srcdoc` is a manifest error.
+- Every other op passes through as written; an op name outside the
+  runtime's is a manifest error.
+
+Targets, texts and durations are literals at compile time; `ui.Ref("x")`
+needs an element with `ref="x"` in the same template, which renders as
+`data-vk-ref`. A step needing a Go value — `Into`, `Options`,
+`Optimistic`, a component's `Call` — is E0376.
+
+A **signal** is a component state field of kind `"signal"`,
+`{"kind":"signal", "initial":<json>}` (null when absent; no `url`, never a
+`key` path). The engine keeps it out of the host state object — mount,
+event, info and update never carry it, and a host returning one is an
+error. Its key is `<instance>:<field>:1`, as a Go component's state keys
+are. Markup reads a signal through an **expr**: `{"lit":…}`, `{"p":[…]}` (a
+state path, its value at render), `{"sig":["draft","title"]}` (a signal,
+then a path in its value) or `{"op":…, "args":[…]}` with the runtime's
+`!`, `neg`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `len`.
+A **bind** node renders `<vk-t data-vk-b="<expr>">value</vk-t>`; a **battr**
+node renders the attribute with its value at render (a bool its presence,
+an `aria-*` attribute's `"true"`/`"false"`) and `data-vk-b-<name>`. Every
+other node reading a signal's path (`v`, `cat`, `if`, `for`, `send`, `call`
+args, a layout) is a manifest error: the server never sees a signal.
+
+Writes are the chain's **state ops**, resolved to the runtime's own:
+
+- `["state_set", {"sig":[…], "v":<value-or-literal>}]` → `{"s", "i"[, "p"], "v"}`
+- `["state_toggle", {"sig":[…]}]` → `{"s", "i"[, "p"]}` (a bool signal)
+- `["state_inc", {"sig":[…], "by":n}]` → `{"s", "i"[, "p"], "by"}` (a number signal)
+
+The compiler learns the page's signals from its host (`vuka ir -signals
+open,tab`). A signal read where the server renders — an `if`, a loop, a
+key, a class, an event's or a component's argument — is E0377; a write
+that isn't a signal's, or sets one to a value reading another, is E0378.
+A server patch renders a signal's initial value again; the runtime puts
+the browser's value back, so the browser's value wins.
 
 ### Template components
 
@@ -237,6 +305,87 @@ them at startup — the component exists, the args are exactly its params,
 that a template's `send`/`submit` events, through the templates it calls,
 are among the `events` of every live component rendering it.
 
+### Islands
+
+A host build's islands are the browser components of its `islands`
+directory — `.ts`/`.js` modules exporting `mount(el, props, ctx)`, React
+`.tsx`/`.jsx`, Vue `.vue`, Svelte `.svelte` — each named by its file's
+name without the extension, wherever it sits in the directory
+(`islands/Counter.ts` and `islands/charts/Sales.vue` are `Counter` and
+`Sales`; two of one name are E0381). The vuka CLI builds them as it
+builds a Go app's (`vuka islands`, below); a tag naming one places it,
+written as a Go page writes an imported component's tag, and compiles to
+an **island** node, a dynamic in text:
+
+| node | shape | meaning |
+|---|---|---|
+| island | `{"t":"island", "name":"Counter", "client":"load", "arg":"…", "props":{"count":<value-or-literal>…}, "events":{"onPick":"Pick"}, "once":false, "fallback":<tree-or-null>, "children":<tree-or-null>}` | renders the host element the browser runtime mounts the island in |
+
+- `client` is the hydration strategy — `load`, `idle`, `visible` (the
+  default the compiler writes), `media` or `only` — and `arg` the
+  visible strategy's root margin or the media strategy's query (required
+  for `media`, refused for the others); `client:visible={"200px"}`,
+  `client:media={"(max-width: 600px)"}` on the tag.
+- `props` are the island's props by name, each a path the engine reads
+  at render (in the scope the tag stands in: the state, an enclosing
+  loop's item, a template's params) or a literal. `events` are its
+  function props by name, each an event of the live component rendering
+  it (in a template, of every component rendering the template, as a
+  `send` is): a call of the function in the browser sends the event with
+  the call's first argument as the event's one argument (the runtime
+  carries it as the event's `data`; the engine passes it as the host's
+  `args`). A prop and an event of one name is a manifest error.
+- `once` keeps the first render's props. `fallback` shows until the
+  component mounts; `children` is the component's own content (its
+  slot). Both are trees in the tag's scope.
+
+The engine renders the node as `ui.MountIsland` renders a Go page's
+island of the same props, attribute for attribute: `<vk-island
+data-vk-s data-vk-island data-vk-client [data-vk-media |
+data-vk-rootmargin] data-vk-props [data-vk-once] [data-vk-on-<prop>]…>`,
+the fallback, then the content in `<template data-vk-slot>`.
+`data-vk-s` is the placement, `host:<owner>#i<n>` — the component or
+template owning the tree and the island's place among its islands, the
+same on every render (a loop's items share it, as a Go template hole's
+do). `data-vk-props` is the props as JSON, each function prop as
+`{"$vk":"fn","e":"<prop>"}` (`<prop>` lower-cased, letters and digits)
+beside its `data-vk-on-<prop>` handler, the live component's event. The
+host element's statics are the node's, fingerprinted once, so a
+re-render changing the props patches the props alone: the runtime hands
+the mounted component its new props (`update`) and never remounts it, as
+for a Go page.
+
+The tag: `<Counter count={count} label="Clicks" onPick={Pick} client:load
+once>…</Counter>`, or `<ui.Island><ui.Template fallback>…</ui.Template><Chart …/></ui.Island>`
+for a fallback. An undotted tag naming an island is the island, before
+any template component of the name. Its attributes are checked against
+the props the component declares, read from its own types as a Go page's
+imported component's are (Vue `defineProps`/`defineEmits`, React's props
+type, Svelte `$props()`, a vanilla `mount`'s props parameter; a component
+whose types can't be read isn't checked): a prop it doesn't declare, a
+literal of the wrong type, a function prop given anything but an event's
+name is E0389, with the nearest name; a tag naming no island (and any
+tag with `client:*` or `once` in a build without islands), a strategy
+that isn't one, a second strategy, a wrapper holding anything but
+`<ui.Template fallback>` and one island is E0388. Not in this IR: server
+rendering (`server:defer`, E0317), state props (`vuka.State` given to an
+island, which waits for browser signals), an island in a layout (E0317:
+layouts are stateless).
+
+`vuka ir -islands dir` places the islands of `dir` (default: the nearest
+`islands` directory up from the file). `vuka islands [-o dir] [-dev |
+-watch] [-frontend dir] [islands-dir]` builds them as `vuka build` and
+`vuka run` build a Go app's — the CLI's own esbuild for `.ts`/`.js` and
+`.tsx`/`.jsx` (React's packages from the frontend directory's
+`node_modules`), Node or the project's Vite for `.vue` and `.svelte` — no
+toolchain of the host's: into `.vuka/islands` (git-ignored) by default,
+`manifest.json` and the chunks under `i/` (with `.br`/`.gz` encodings
+outside `-dev`), a Go app's built islands' layout, and prints the build
+as JSON — each island's name, chunk, adapter, framework, file and props.
+`-dev` builds unminified with source maps; `-watch` keeps the directory
+built as `vuka run` does a Go app's, islands added or removed found
+again, until stdin closes.
+
 ### The ui kit
 
 A `<ui.X …>` tag in a host template renders a component of the ui kit
@@ -286,7 +435,7 @@ their instantiation over `any`: a host's rows are JSON values.
 **Compile-time checks.** The compiler checks a tag as a Go page's is
 checked against the structs: a tag naming no kit component, an attribute
 naming no prop, a `<slot:x>` naming no slot (each with the nearest name)
-is E0381, as is a component that doesn't render on a host page
+is E0393, as is a component that doesn't render on a host page
 (`<ui.ModalOf>`, which follows a Go state); a literal its prop's kind
 doesn't take — a string for a bool, a variant no constant has the value
 of (`variant="primay"`, did you mean `"primary"`), `{ui.Primay}` — a prop
@@ -361,16 +510,24 @@ The host declares its app to the engine once, at startup:
   }],
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
   "templates": [<component declaration>…],  // optional: the build's template components
-  "css": "/srv/app/.vuka/css/app.css"       // optional: the app's stylesheet
+  "css": "/srv/app/.vuka/css/app.css",      // optional: the app's stylesheet
+  "config": [{"section": "pay", "fields": {"retries": "int", "timeout": "duration"},
+              "defaults": {"retries": 3, "timeout": "30s"}, "from": "app.py:12"}],  // optional
+  "config_file": "/srv/app/vuka.toml",      // optional: the project's settings file
+  "context": [{"name": "site", "fields": ["title", "year"]}],  // optional: template variables
+  "islands": {"dir": "/srv/app/.vuka/islands"}  // optional: the app's built islands
 }
 ```
 
 A route may also name its layout chain and its guards:
 `{"path": "/admin", "component": "Admin", "layouts": ["site"], "guards":
-["signed_in"]}` (see the layouts and guards clarifications above).
+["signed_in"]}` (see the layouts and guards clarifications above), and its
+page's title: `"title": "Admin"`, the document's `<title>` and the
+template variable `page.title` (absent: the manifest's `name`).
 
 `state` declares the fields and their kinds (`string`, `int`, `float`,
-`bool`, `any`); a field with `url` binds from the page URL (path or query
+`bool`, `any`, and the engine-held `stream` and `presence`, under Caps:
+streams and presence); a field with `url` binds from the page URL (path or query
 parameter) before `mount`, with kind conversion, and joins the page's URL
 state. `key` maps onto the engine's `BroadcastKeyer`: `const` is a fixed key
 (`""` = shared by URL and props, as in Go), `path` reads the key from state
@@ -393,6 +550,73 @@ Files the stylesheet references with `url()` aren't served by the engine
 in v0: that is the static assets clarification's ground (vuka-lang/web#166),
 which a later `css` can lean on without changing this key.
 
+`islands`, when present, names the directory the host keeps its islands
+built in (`vuka islands`), absolute or relative to the engine's working
+directory; `dir` is its one member, and an empty one is an error. Trees
+placing islands without it are a manifest error. The engine serves the
+directory as a Go app's built islands, under `/_vuka/i/`, and pages
+placing islands load the component loader that mounts them. Outside
+development it reads `manifest.json` once, at `ready` — a missing one,
+or one without an island a tree places, fails `ready` — and serves the
+chunks immutable by their content's name, their encodings taken. In
+development (`--dev`) it follows the directory as `vuka run`'s: a
+rebuilt manifest is re-read and open pages told over the development
+socket (the next mount loads the new chunk), chunks are revalidated, and
+an island not built yet says so on the page. A host rebuilding its
+islands sends no new manifest and restarts nothing.
+
+### The app's configuration
+
+Clarification (vuka-lang/python#34). A host app reads `vuka.toml` and the
+environment exactly as a Go app does (`web/config`, docs/web/configuration.md),
+and the precedence rules exist once: in the engine. The host declares what
+it reads; the engine resolves it and hands back values.
+
+- **`config`** declares the app's tables: a Go app's `config.Section`, its
+  struct spelled as `fields` (name → kind) with `defaults`. Kinds mirror
+  what web/config converts to: `string`, `int`, `float`, `bool`,
+  `duration`, `any`, a list of one (`[]int`) or a table of one
+  (`map[string]int`); a dotted field (`smtp.host`) is a sub-table's key.
+  Defaults are written as a file writes them (a duration as `"30s"`);
+  `from` is the declaration's place, which errors and the dump name. The
+  Python SDK declares its own `[server]` (`addr`, `workers`) beside the
+  app's tables.
+- **`config_file`** is the project's `vuka.toml` (beside the script): the
+  base layer, the one a Go module's file is under `vuka run` (the dump
+  calls it `embedded`). Nothing is read beside the engine's binary — it
+  is the engine's, not the app's.
+- **Resolution** happens at `ready`, before serving, when the manifest has
+  either key or the host declares the `config` cap: each key from its
+  environment variable (`pay.retries` is `PAY_RETRIES`), the env files a
+  top-level `dotenv` names, the `--config` file (`VUKA_CONFIG`; the host
+  passes its own `--config` to the engine), the project file, then the
+  default. A key of a declared table no field takes, a value or default
+  that doesn't convert, fail `ready` (`ready_failed`) with web/config's
+  messages, file:line and did-you-mean included. `[db]` in a host app's
+  files fails `ready`: it is the Go build's (the orm's dialects and
+  migrations), and a host app opens its database itself.
+- **Values**: with the `config` cap, `ready`'s reply carries
+  `"config": {section: {field: value}}` (a sub-table nested, a duration in
+  seconds), and the host may call `config` (`{"key", "kind"}` →
+  `{"value", "layer", "from"}`, `{}` when unset, `err` `bad_value` when it
+  doesn't convert) for keys no section declares.
+- **`--config-dump`** given to the engine prints web/config's dump at
+  `ready` and exits (status 1 with the errors when they don't resolve):
+  the host's own `--config-dump` drives it, and a dev loop can use it to
+  check settings before swapping engines.
+- `server.addr`, when set, is where the engine listens without `--addr`
+  (`$PORT` wins over a file's value, not over `SERVER_ADDR`).
+- **The CLI**: a `vuka.toml` with no `go.mod` in its directory or above is
+  a host project's. `vuka fmt` and the editor read `[fmt]` from it, as from
+  a Go module's; the tables vuka doesn't declare (the app's, `[server]`)
+  and top-level keys (`dotenv`) are skipped instead of refused. `[compile]`
+  and `[vet]` tune the Go compiler and have nothing to act on in IR v0;
+  `[ui]` belongs to `vuka ui`, which vendors Go components into a Go
+  module.
+- A development switch stays the real environment's (`--dev`,
+  `VUKA_DEV`), never a file's, as for Go (`VUKA_*` never come from env
+  files): a deployed `vuka.toml` can't turn development on.
+
 ## Host protocol v0
 
 Transport: a unix domain socket the host SDK owns. The SDK spawns the engine
@@ -408,11 +632,12 @@ Engine → host:
 | method | params | result |
 |---|---|---|
 | `mount` | `{"component", "session", "url", "state"}` — state pre-filled from URL bindings | `{"state", "subscribe": ["topic", …]}` |
-| `event` | `{"component", "session", "state", "event", "args": […]}` | `{"state"}` |
+| `event` | `{"component", "session", "state", "event", "args": […], "uploads"?}` — `uploads` only for a component with upload fields holding files (see "Uploads") | `{"state"}` |
 | `info` | `{"component", "session", "state", "topic", "data"}` | `{"state"}` |
 | `update` | `{"component", "session", "state", "url", "params"}` — only with the `update` cap | `{"state"}` |
 | `unmount` | `{"component", "session"}` | `{}` |
 | `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
+| `change` | `{"component", "session", "state", "changed": ["field", …]}` — after a bound field's write, for a component declaring `on_change` (cap `"bind"`) | `{"state"}` |
 
 Host → engine:
 
@@ -420,6 +645,8 @@ Host → engine:
 |---|---|---|
 | `ready` | `{"manifest": <manifest>, "caps": [...]}` — first frame after connecting; `caps` optional | `{"addr", "caps": [...]}` — where the engine is serving, and the caps it uses |
 | `publish` | `{"topic", "data"}` | `{}` |
+| `read_upload` | `{"ref", "offset", "max"?}` — during the event that was given `ref` (cap `"uploads"`) | `{"data": "<standard base64>", "eof"}` |
+| `config` | `{"key", "kind"}` — after `ready`, with the `config` cap | `{"value", "layer", "from"}`, `{}` when unset |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
 State is a JSON object. The engine stores it per session and passes the
@@ -482,6 +709,221 @@ Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
 (restart on crash, `stop` + wait on exit). The engine exits when its socket
 peer closes. `--dev` enables the engine's development behaviours (errors in
 responses, verbose logs).
+
+## Context processors
+
+A host app's template variables (vuka-lang/web#181) are Go's context
+processors (`web.ContextProcessors`, docs/web/context-processors.md) for
+templates whose values a host computes: names every page, layout and
+template component reads with no declaration, `{site.title}`, the value
+never part of a page's state.
+
+**Manifest.** `"context": [{"name", "fields", "personal"}]` declares the
+host's variables. `name` is an identifier, given once, never a built-in's;
+`fields` are the members a read may name after it (`site.title`) — absent
+when the host doesn't know them (any member reads), `[]` for none;
+`personal` says the value is one visitor's own.
+
+**Built-ins.** The engine gives, with no host call and no cap: `request`
+(`path`; `query`, each parameter's first value; `params`, the route's path
+parameters), `csrfToken` (personal: the visitor's browser's token),
+`messages` (personal: the visitor's flash messages, a list of `{level,
+text}`, its members unchecked; see Flash) and `page` (`title`,
+`component`, `route`). The table grows with the engine.
+
+**IR.** A read is a path like a state read; no node of its own. Its root
+resolves innermost first: an enclosing loop's `as`, then a field of the
+component's state (a template component's param), then a variable — a
+layout, which has no state of its own, reads a variable before the state
+of the page it wraps. A path rooted at none of them is a manifest error
+naming the nearest; a read naming a member a variable doesn't give
+(`site.titel`, `csrfToken.x`) is one too. The compiler resolves the same
+way when told the variables (`vuka ir -context <json> [-state a,b]`): a
+member a variable doesn't give is E0379, a page's name that is no field
+and no variable E0380 (with `-state`, the page's fields, which win a read
+named like a variable), and a template component reading a variable
+doesn't take it as a param. Without `-context` the compiler reads no
+variables, as before.
+
+**Protocol.** Engine → host, with the `"context"` cap (a manifest
+declaring variables from a host without it fails `ready`):
+
+| method | params | result |
+|---|---|---|
+| `context` | `{"name", "visitor", "url", "params"}` — the variable, who the render is for (the `session` cap's visitor; absent without it), the page's URL and its route's path parameters | `{"values": {…}}` — an object; with `fields` declared, only those members (a missing one is null) |
+
+The results of `event`, `info` and `update` may carry `"refresh":
+["cart", …]`: the processors of those variables run again on their next
+read, which is the render after the call, so the spots showing them
+change in that call's reply (Go's `web.RefreshVars`). A name the manifest
+doesn't declare fails the call.
+
+**Semantics** (Go's): a processor runs only when a render reads its
+variable, at most once per request or live event, every later read of the
+render sharing the value. A host's value records the page's URL as its
+input: on a live page it holds across events while the page stays on its
+URL, and runs again after a navigation to another URL or a `refresh`; a
+personal one records the visitor too, so a session's cycle runs it again. The
+values are never sent to `mount`, `event`, `info` or `update`. A render
+reading a personal variable makes its page's instance the session's own
+(`ui.ReadPersonal`): it never shares a broadcast render, nor takes another
+session's — excluded from the group, not hashed into its key.
+
+**Engine-side.** The engine lists one `web.VarFunc` per variable in its
+app's `web.ContextProcessors` — the built-ins' its own, each host
+variable's the `context` call — so web's store keeps them per request and
+per live connection; ui's host renderer reads them through the render's
+variable source (`ui.VarSourceOf(ctx)`) and records personal reads.
+
+**Python.** `@vuka.context_processor` (or `("name")`, `(personal=True)`)
+on a function returning a dataclass or `TypedDict` (fields declared and
+checked at startup) or a `dict` (fields absent); the variable is named
+after the function. It takes provided services and `vuka.Context`
+(`call == "context"`, no `session`) like a handler, and may be an `async
+def`. The SDK marks a processor personal when it takes `vuka.Context` and
+reads `visitor` or `user`. `vuka.refresh("name")` in an event, `info` or
+`update` handler is the result's `refresh` (a no-op in `mount`). Startup
+errors carry the template's file:line and the nearest name: a variable or
+field no processor gives, two processors of one name, a processor named
+like a built-in, a processor's parameter nothing provides. The SDK passes
+`-context` and `-state` to `vuka ir` when the app has processors, and
+declares the `context` cap then.
+
+### Caps: streams and presence
+
+Two caps name result fields and manifest kinds an engine takes; the
+engine lists them in `ready`'s reply when it knows them, so a host can
+tell an engine that predates them (which would ignore the fields) and
+fail its start instead of dropping a page's rows.
+
+- **`streams`** (vuka-lang/ui#151) — a state field of kind `"stream"` is a
+  list the engine sends once and forgets, as a Go page's `ui.Stream`
+  field is: its rows are never in the state, and the browser keeps them.
+  The manifest gives the path of a row's key and, optionally, the limit
+  the stream starts with at each mount and the end it trims:
+
+  ```json
+  "messages": {"kind": "stream", "key": ["id"], "limit": 200, "trim": "end"}
+  ```
+
+  A result of `mount`, `event`, `info` or `update` carries operations on
+  it, in the order they apply — `ui.Stream`'s methods, one each:
+
+  ```json
+  "streams": {"messages": [
+    {"op": "insert", "rows": [{"id": 7, "text": "hi"}]},
+    {"op": "prepend", "rows": […]},
+    {"op": "insert_at", "at": 2, "rows": […]},
+    {"op": "delete", "keys": [3]},
+    {"op": "reset", "rows": […]},
+    {"op": "limit", "limit": 50, "trim": "start"}
+  ]}
+  ```
+
+  The next reply carries them as the stream's batch — the rows inserted
+  and the keys deleted, never the list — and the engine drops them once
+  it is written. An insert of a key the browser holds morphs that row in
+  place; a reset replaces every row; a limit trims as `ui.Stream.Limit`
+  does. A row without a key at the manifest's path, an unknown op, or a
+  stream field in `state` fails the call, the instance keeping its state
+  and its rows. Each mount starts the stream afresh (its first batch
+  resets the browser's rows).
+
+  The template's container is the stream form of the IR (see the Template
+  IR section): the `stream` node last among the container's attributes,
+  the `rows` node its only content, a row one element rendering its key
+  in `data-vk-row`. A loop over `messages.Rows()` that is its element's
+  only content compiles to it; the Go backend's E0353, E0354 and E0355
+  hold. A row's `send` names the page's event, as a Go row's `ui.JS.Push`
+  names the owner's method, so a row rendered long ago still works.
+
+- **`presence`** (vuka-lang/ui#152) — a result tracks the instance on a
+  topic under a key, with any JSON meta, or stops:
+
+  ```json
+  "track":   [{"topic": "room:lobby", "key": "ada", "meta": {"name": "Ada"}}],
+  "untrack": ["room:lobby"]
+  ```
+
+  One membership per instance and topic (tracking again replaces it);
+  unmount ends them all. A state field of kind `"presence"` holds a
+  topic's members — `[{"key", "metas": […]}…]`, by key, a meta per
+  instance — which the engine puts in the state it renders, never in the
+  state it sends the host:
+
+  ```json
+  "online": {"kind": "presence", "topic": {"path": ["room"]}}   // or {"const": "lobby"}
+  ```
+
+  Each change is a diff, `{"joins": {key: {"metas": […]}}, "leaves": {…}}`,
+  which the engine publishes as a broadcast (and so through its relay):
+  an instance showing the topic's list, or tracking on it, renders again;
+  one whose topics include the topic also gets it as an `info` call
+  carrying `"presence": <diff>` and `"data": null`. The lists are the
+  engine process's: across replicas a list holds the members that
+  replica's instances track, while the diffs reach every replica.
+
+New IR nodes (the stream form):
+
+```text
+stream  {"t":"stream", "p":["messages"]}                      between the container's attributes, last
+rows    {"t":"rows", "over":["messages"], "as":"m", "key":["id"], "tree":<tree>}   the container's only content
+```
+
+### Element reads and bound fields
+
+What a Go page's `this.value` event arguments and `@ui.Bind` fields are
+(vuka-lang/vuka#639), with the engine doing the work.
+
+**Element reads.** A `send`'s arg may be `{"el": "value"}`, `{"el":
+"checked"}` or `{"el": {"attr": "data-id"}}` — the template's
+`this.value`, `this.checked` and `this.<attr>` (a dashed name written in
+camelCase, `this.dataId`), allowed only as an event call's arguments
+(E0386 elsewhere). The engine renders each as the browser runtime's read
+marker, so the browser reads the element when the event fires, and the
+host gets what it read among `event`'s `args`: a value's text, a
+checkbox's `true`/`false`, an attribute's text or null. No new call.
+
+**Bound fields.** A state field the page's inputs write is declared
+`"bind": {"debounce": ms}` in the manifest's `state` (`ms` ≥ 0, the
+browser's wait after the last keystroke). The template's `bind:value={q}`
+on an `<input>`, `<select>` or `<textarea>` compiles to `{"t":
+"bindvalue", "field": "q", "pace": null}`; `bind:value.debounce.500ms`
+and `.throttle.1s` give `"pace": {"kind": "debounce" | "throttle", "ms":
+n}` in place of the field's debounce. The field is a bound state field
+named bare (E0387 otherwise; a manifest error in the engine), never in a
+layout or a template. The engine renders the field's value as the
+element's `value` and the binding Go's `ui.BindValue` renders: the pace,
+then a push of the field's write, the element's value as the event's.
+
+A write is the engine's to apply: it converts the value to the field's
+kind (a string as typed; an int, a float or a bool parsed, an empty one
+null; `any` a JSON value when the text is one, else the text — one that
+doesn't convert fails the write), and a value equal to the field's calls
+nothing. Then:
+
+- a component without `"on_change": true` makes **no host call**: the
+  state changes in the engine, the page re-renders, and a URL-bound field
+  writes the address, as an event changing it does (the browser's patch
+  to that address is the page's own move, answered without `update`);
+- a component declaring `"on_change": true` makes **one `change` call per
+  write**, the state with the write applied and `changed` naming the
+  fields it changed; the result is `event`'s (`{"state"}`, and
+  `subscribe` under `resubscribe`). An `err` reply fails the write and
+  the instance keeps the state it had before it.
+
+`"bind"` is the cap of a host answering `change`: a manifest declaring
+`on_change` from a host without it fails `ready`. Bound fields without
+`on_change` need no cap. Python: `q: vuka.Bind[str] = vuka.Bind(debounce=300)`
+(`vuka.Bind[vuka.Url[str]]` for URL state too) and an optional
+`on_change(self, changed)` hook, injected and possibly `async` as any
+handler.
+
+```json
+← {"id": 12, "method": "change", "params": {"component": "Search", "session": "9f2c…",
+   "state": {"q": "ap", "shown": ["apple", "apricot", "banana"]}, "changed": ["q"]}}
+→ {"id": 12, "r": {"state": {"q": "ap", "shown": ["apple", "apricot"]}}}
+```
 
 ## Endpoints
 
@@ -551,6 +993,176 @@ must match):
   value is the response: `vuka.Response(status, body, headers)`, `None`
   (204), `bytes`, `str` or a JSON value.
 
+## Uploads
+
+A page takes files through **upload fields**, under the `uploads`
+capability in `ready`'s `caps`. The engine owns the upload endpoint and
+the files, exactly as it does for a Go form's `ui.File` field; the host
+declares the field and reads finished files in its events. The host
+never sees a refused file, never holds one between calls, and may run on
+another machine than the engine.
+
+The manifest declares a field of kind `upload` in a component's `state`:
+
+```json
+"state": {
+  "avatar": {"kind": "upload", "accept": "image/*", "max_size": 2097152},
+  "docs":   {"kind": "upload", "max_entries": 3}
+}
+```
+
+`accept` is the HTML attribute's list (`image/*`, `.pdf`,
+`application/pdf`), matched against the file's name, its declared type
+and the type its first 512 bytes sniff as — the `ui.File` rule; `max_size`
+is bytes (default 10 MiB, `ui.DefaultFileMax`); `max_entries` how many
+files the field holds at once (default 1: a new file replaces the one
+held once it is stored). An upload field has no `url`; the other kinds
+take none of the three keys.
+
+**The control.** The template writes `<input type="file"
+upload={avatar}/>` (a static `class` allowed, nothing else); the compiler
+emits `{"t":"upload","field":"avatar"}` between tags, outside any `for`,
+in a page's tree only (not a layout's or a template component's). The
+engine renders the markup of a `ui.File` field's control — the field's
+hidden reference, ticket and refusal inputs, the file input
+(`name="_vk_file.<field>"`, `accept`) and a `<progress>` bar — so the
+browser runtime sends a chosen file as it sends a Go form's: at once,
+over HTTP, to the app's upload route (`POST /_vuka/upload`), the body
+the file, `Vk-Upload` the field's ticket, `Vk-Upload-Name` its name. The
+route also takes `multipart/form-data`: a part `_vk_upload.<field>` (the
+ticket) before a part `_vk_file.<field>` (the file). The ticket is an
+HMAC of the instance's session, the field and an expiry (24 hours),
+under a key the engine makes at start. The answer is the runtime's:
+`200 {"ref","name","size"}`, or `{"error": rule}` with 413 `max`, 415
+`accept`, 409 `entries`, 400/410/500 `failed`.
+
+**Limits, engine-side.** A `Content-Length` over `max_size` is refused
+before a byte is read; otherwise the file is read through a limit of
+`max_size + 1` and refused when it passes it. A type the field doesn't
+accept is refused after the first 512 bytes. A field holding
+`max_entries` files refuses another (`entries`). A refused file is never
+stored and the host hears nothing of it.
+
+**What the page reads.** The field's value, the engine's alone, is
+merged over the host's state at each render: `{"entries": [{"name",
+"size", "type", "progress", "done"}…], "error", "busy"}` — every file,
+those going up included with their `progress` (0–100, by the request's
+length; 0 when unknown); the rule of the last refusal (`""` once a file
+is taken); whether a file is going up. The control's `<progress>` shows
+the engine's progress while one is. The engine tells the instance its
+uploads changed — a file started, each tenth of it (each MiB without a
+length), stored, refused — and it renders again; no host call is made.
+A host's state never carries an upload field: a returned state holding
+one is refused, as an undeclared field is. A component with upload fields
+shares no broadcast render (its controls carry its own tickets).
+
+**Handoff: engine-held files and a read call.** An `event` call carries
+`"uploads": {"<field>": [{"ref", "name", "size", "type"}…]}`, the
+field's stored files (absent when there are none); `type` is the sniffed
+type, else the declared one. The host reads a file with `read_upload
+{"ref", "offset", "max"}`, which answers `{"data", "eof"}` — at most `max`
+bytes, and never more than **1 MiB** per call (a 1 MiB chunk is a frame
+of about 1.4 MB, well under the 64 MiB frame cap), standard base64.
+A read is valid only while the event that was given `ref` runs: outside
+it the answer is the err code `not_in_event`; for a file consumed, of an
+instance gone or never given, `gone`; an offset outside the file,
+`bad_params`. Chosen over an inline handoff (the bytes in the `event`
+params) because a file may be as large as `max_size`, which a frame
+shouldn't carry whole; an event that doesn't touch its files moves none
+of their bytes; and a host on another machine reads them over the same
+socket with no shared filesystem.
+
+**Cleanup, mirroring `ui.File`.** A file is consumed once: when an event
+that read it (any `read_upload` of its `ref`) succeeds, its file is
+removed and it leaves the field. An event that fails keeps every file —
+as a Go form failing on another field keeps its file — and one that
+reads nothing keeps them too. Files an instance never consumed are
+removed when it unmounts; the store (a directory of the machine, as for
+`ui.File`) removes any left behind after `ui.FileTTL` (24 hours).
+
+A manifest with an upload field from a host that didn't declare the
+`uploads` cap fails `ready`, as guards without their cap do.
+
+- Python: `avatar: vuka.Upload` (any file, one at a time) or `avatar:
+  vuka.Upload = vuka.Upload(accept="image/*", max_size="2MB",
+  max_entries=1)`; in an event, `ctx.uploads("avatar")` is the field's
+  files, each `name`, `size`, `type`, `read()`, `open()` (a binary stream)
+  and `chunks()`, reading over `read_upload` 1 MiB at a time; the field is
+  left out of the state. `vuka.testing`'s `LivePage.upload(field, data)`
+  sends a file as multipart.
+
+## Sessions and the visitor
+
+(vuka-lang/web#167.) The engine owns the visitor's cookie and the
+server-side session it names, as a Go app's auth module owns its sign-in
+session. A host reads the session in the call's context and writes it
+through a declared result; it never sees a cookie, and no result sets one
+(an endpoint's response headers exclude `Set-Cookie` already).
+
+- **Cap `session`.** A host listing it gets the visitor on its calls and
+  may write the session; without it the engine sets no session cookie and
+  the frames are as before.
+- **The cookie.** `vk_visitor`: 32 random bytes (base64url), `HttpOnly`,
+  `SameSite=Lax`, `Path=/`, `Max-Age` 14 days (auth's session TTL),
+  `Secure` on HTTPS (`X-Forwarded-Proto: https` counts) or with the
+  engine's `--secure-cookie` (auth's `SecureCookie`). The engine sets it
+  on the first HTTP response a browser without a live one gets — a
+  page's first render, an endpoint's answer — because a live page's
+  socket has no response to set it on: the socket carries the cookie its
+  page's response set, so events write the session server-side. The CSRF
+  protection counts it as a session cookie, as auth's.
+- **`"visitor"` param.** `mount`, `event`, `info`, `update`, `guard` and
+  `request` carry `"visitor": {"id", "values", "user"}`. `id` is the
+  session's id: the SHA-256 (hex) of the cookie's value — never the value,
+  so a host's logs hold no working cookie — stable across the visitor's
+  pages, tabs and requests until the session is cycled or ends, and
+  distinct from the per-instance `session`. `values` is the session's
+  values object (`{}` for none), read at each call, so two tabs see each
+  other's writes on their next call. `user` is the signed-in identity
+  when the engine knows one — `null` in this version (below). Two
+  browsers are two visitors; a parked page is adopted only by its own
+  visitor's join.
+- **`"session"` result.** The results of `mount`, `event`, `update` and
+  `request` may carry `"session": {"set": {…}, "delete": […], "cycle":
+  true}`, applied once the call returns: `set` values (JSON) replaced,
+  `delete` names removed, `cycle` a new id and cookie with the values
+  kept — the sign-in rotation, so an id planted before it is worth
+  nothing after — and the old session's live pages closed (4001: they
+  reload under the new one). A cycle sets a cookie, so it needs an HTTP
+  response: a `request`'s or a first-render `mount`'s; from an `event`,
+  an `update` or a live join's `mount` it is that call's error
+  (`session_cycle_live`), as a Go app's `auth.SignIn` from a live event
+  is, and nothing of the write applies. `info` results write no session
+  (an error: a topic's message may reach many visitors, and a shared
+  broadcast group's one answer stands for all of them); `guard` results
+  have no `session` (a guard changes nothing).
+- **The store.** The engine's memory, as auth's default `MemorySessions`:
+  ended with the engine, not shared between engines; a session's entry is
+  made by its first write and lasts 14 days. A session that ended gets a
+  new cookie on the visitor's next HTTP request.
+- **Identity, deferred.** Go's auth module identifies users through the
+  app's `Users` (`FindLogin`, `Load`), Go code a host can't provide yet;
+  `SignIn` loads the user through it, and live pages re-check it. Until a
+  host-side `Users` exists in the protocol (a later auth milestone: a
+  `sign_in` / `sign_out` result, the engine loading and re-checking the
+  identity, perms for guards), `visitor.user` stays `null` and a host
+  keeps its signed-in user's id among the session's values, cycling the
+  session when it signs one in.
+
+```json
+← {"id": 10, "method": "event", "params": {"component": "Cart", "session": "4c…", "state": {"count": 0},
+   "event": "Add", "args": [], "visitor": {"id": "e3b0…", "values": {}, "user": null}}}
+→ {"id": 10, "r": {"state": {"count": 1}, "session": {"set": {"count": 1}}}}
+← {"id": 11, "method": "request", "params": {"endpoint": "/signin", "method": "POST", …,
+   "visitor": {"id": "e3b0…", "values": {"count": 1}, "user": null}}}
+→ {"id": 11, "r": {"status": 303, "headers": {"Location": "/"}, "session": {"set": {"user_id": 7}, "cycle": true}}}
+```
+
+The Python SDK: `ctx.visitor` (handlers and guards) and `req.visitor`
+(endpoints) are a mapping of the values with `id` and `user`;
+assignments and deletions are the result's `session`, `visitor.cycle()`
+its `cycle`; `ctx.user` is `ctx.visitor.user`.
+
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
 The ui module gains **host components**: a component implementation whose
@@ -606,9 +1218,11 @@ exported/unexported distinction: a plain annotated field is server state
 `vuka.Url[T]` is server state bound from the URL, joining the page's URL
 state; `vuka.State[T]` is a browser signal (`ui.State[T]`) — rendered once
 as its initial value, then browser-owned with no round trip, excluded from
-the host state object, and a handler reading it is a startup error, as in
-Go. Signals for host components land in milestone 2 (manifest state kind
-"signal", an IR declaration for the initial value); `vuka.Prop[T]` is
+the host state object; a handler reading or writing it raises (the SDK
+can't read a handler's body at startup, so the check is the field's
+descriptor, at the call). The manifest declares it as kind "signal" with
+its initial value, and the SDK compiles the page with `vuka ir -signals`
+(see "Chains and signals"); `vuka.Prop[T]` is
 reserved for the embedding milestone. `vuka.Url[str]` marks a URL-bound field, named by
 the attribute, default on the right (`Annotated[str, vuka.url]` underneath).
 `subscribe` declares the page's topics: a literal, a tuple, or a template
@@ -649,6 +1263,18 @@ where `vuka run` finds it for a Go app (`tailwindcss` on PATH, the
 standalone binary under its release name, or the project's
 `node_modules/.bin`), never downloaded or bundled — and copies a stylesheet
 without that import as it is, needing no Tailwind at all.
+
+Islands follow the Go convention, in the folder beside `pages/`:
+`islands/Counter.ts` is `<Counter/>`. The SDK builds them with the
+bundled CLI — `vuka islands -o .vuka/islands [-dev] islands` in the
+app's folder — once at startup (minified outside development; a failure
+is a startup error), compiles the pages with `vuka ir -islands islands`,
+and names the output in the manifest's `islands`. The dev loop watches
+every file of `islands/`: a change builds them again and recompiles
+every page against them (a tag may name a prop the island no longer
+has), the engine following the built folder without a restart; a failed
+build prints and keeps the last good one. A function prop names a method
+of the page, which gets the call's first argument.
 
 ## Milestones
 

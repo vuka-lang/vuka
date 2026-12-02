@@ -301,6 +301,68 @@ function provideMarkupCompletionItems(document, position) {
   });
 }
 
+// Formatting a host page: the block by the language's formatter, whichever
+// the user installed (formatting the shadow), the markup by the Vuka
+// server (next), as one set of edits. No formatter for the language, or
+// one that fails, leaves the block as it is; the markup is formatted
+// either way.
+
+const toOffsets = (doc, edits) =>
+  (edits || []).map((e) => ({ start: doc.offsetAt(e.range.start), end: doc.offsetAt(e.range.end), newText: e.newText }));
+
+// blockFormatted is the block's body formatted, null when no formatter
+// answers.
+async function blockFormatted(document, r, options) {
+  try {
+    const synced = await sync(document);
+    if (!synced) return null;
+    const edits = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider', synced.doc.uri, options);
+    if (!edits || !edits.length) return null;
+    const code = host.applyEdits(synced.doc.getText(), toOffsets(synced.doc, edits));
+    return host.formattedBody(r.text, r.block, r.sh, code);
+  } catch (_) {
+    return null;
+  }
+}
+
+// formatHostPage answers whole-document formatting for a host page, given
+// next, the Vuka server's; undefined for any other document, which next
+// alone answers.
+async function formatHostPage(document, options, next) {
+  const r = reading(document);
+  if (!r) return undefined;
+  const [body, markup] = await Promise.all([
+    blockFormatted(document, r, options),
+    Promise.resolve(next()).catch(() => null),
+  ]);
+  if (document.getText() !== r.text) return [];
+  const formatted = host.formattedPage(r.text, r.block, body, host.applyEdits(r.text, toOffsets(document, markup)));
+  return host.pageEdits(r.text, r.block, formatted).map((e) =>
+    new vscode.TextEdit(new vscode.Range(document.positionAt(e.start), document.positionAt(e.end)), e.newText));
+}
+
+// formatHostRange answers range formatting that starts in a host page's
+// block with the language's range formatter on the shadow; undefined
+// anywhere else.
+async function formatHostRange(document, range, options) {
+  const r = reading(document);
+  const start = r && host.toShadow(r.text, r.block, r.sh, range.start);
+  if (!start || !r.block.closed) return undefined;
+  const endOffset = Math.min(document.offsetAt(range.end), r.block.end);
+  const end = host.toShadow(r.text, r.block, r.sh, document.positionAt(endOffset)) || start;
+  try {
+    const synced = await sync(document);
+    if (!synced) return [];
+    const edits = await vscode.commands.executeCommand('vscode.executeFormatRangeProvider', synced.doc.uri, new vscode.Range(toPos(start), toPos(end)), options);
+    if (!edits || document.getText() !== r.text) return [];
+    return edits
+      .filter((e) => e.range.start.line >= r.sh.firstLine && e.range.end.line <= r.sh.lastLine)
+      .map((e) => mapEdit(document, r.sh, e));
+  } catch (_) {
+    return [];
+  }
+}
+
 // pageDiagnostics puts a shadow file's diagnostics on its page, when the
 // shadow is the page as it is now.
 function pageDiagnostics(key, s) {
@@ -368,4 +430,4 @@ function register(context) {
   vscode.workspace.textDocuments.forEach(schedule);
 }
 
-module.exports = { register, inHost, outsideHost, inMarkupSpot, markupMember, markupCallee };
+module.exports = { register, inHost, outsideHost, inMarkupSpot, markupMember, markupCallee, formatHostPage, formatHostRange };
