@@ -190,7 +190,18 @@ The surface is three nouns. `@vuka.live(path, key=…, subscribe=…)` on a
 `vuka.Live` class is the Python spelling of vuka's decorator idiom — the
 same visual grammar as Go's `@ui.` page decorators — validated when the
 decorator runs. The path may be omitted to take the folder route
-(`pages/index.vuka.html` → `/`). `vuka.Url[str]` marks a URL-bound field, named by
+(`pages/index.vuka.html` → `/`).
+
+Fields carry Go's role vocabulary by marker, since Python has no
+exported/unexported distinction: a plain annotated field is server state
+(the unmarked default — in the state object, mutated by handlers);
+`vuka.Url[T]` is server state bound from the URL, joining the page's URL
+state; `vuka.State[T]` is a browser signal (`ui.State[T]`) — rendered once
+as its initial value, then browser-owned with no round trip, excluded from
+the host state object, and a handler reading it is a startup error, as in
+Go. Signals for host components land in milestone 2 (manifest state kind
+"signal", an IR declaration for the initial value); `vuka.Prop[T]` is
+reserved for the embedding milestone. `vuka.Url[str]` marks a URL-bound field, named by
 the attribute, default on the right (`Annotated[str, vuka.url]` underneath).
 `subscribe` declares the page's topics: a literal, a tuple, or a template
 over the page's own fields (`subscribe="room:{room}"`), checked at startup
