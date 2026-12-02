@@ -16,12 +16,12 @@ capabilities = [
 
 [grammars.vuka]
 repository = "https://github.com/vuka-lang/vuka"
-rev = "da63d780781979088962931548651fd1bbd6f400"
+rev = "50336aed1dd6144422365f54bcb70b6b9ba29726"
 path = "grammars/tree-sitter-vuka/vuka"
 
 [grammars.vuka_html]
 repository = "https://github.com/vuka-lang/vuka"
-rev = "da63d780781979088962931548651fd1bbd6f400"
+rev = "50336aed1dd6144422365f54bcb70b6b9ba29726"
 path = "grammars/tree-sitter-vuka/vuka_html"
 
 [language_servers.vuka]
