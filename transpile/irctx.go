@@ -79,7 +79,7 @@ func EmitHostContext(pages, components []HostTemplate, ctx *HostContext) (*HostB
 	if err != nil {
 		return nil, err
 	}
-	return emitHost(pages, components, ctx, hc)
+	return emitHost(pages, components, ctx, hc, nil)
 }
 
 // EmitLayoutIRContext is EmitLayoutIR with the template variables ctx

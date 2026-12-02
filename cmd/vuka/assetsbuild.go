@@ -569,6 +569,7 @@ func hasWebFunc(dir, fn string) bool {
 // every 200ms; a rebuild hands it the module's new declarations (set).
 type devAssets struct {
 	root   string
+	out    string // the directory written, when not root's .vuka/assets (a host project's, vuka islands -watch)
 	stderr io.Writer
 
 	mu      sync.Mutex
@@ -594,8 +595,21 @@ func newDevAssets(root string, stderr io.Writer) *devAssets {
 	return d
 }
 
+// newDevAssetsAt is newDevAssets writing to out instead.
+func newDevAssetsAt(root, out string, stderr io.Writer) *devAssets {
+	d := &devAssets{root: root, out: out, stderr: stderr, stop: make(chan struct{})}
+	os.MkdirAll(filepath.Join(out, "i"), 0o755)
+	go d.watch()
+	return d
+}
+
 // dir is the directory the app reads (VUKA_ASSETS).
-func (d *devAssets) dir() string { return filepath.Join(d.root, filepath.FromSlash(assetsDir)) }
+func (d *devAssets) dir() string {
+	if d.out != "" {
+		return d.out
+	}
+	return filepath.Join(d.root, filepath.FromSlash(assetsDir))
+}
 
 // set compiles the assets pa declares.
 func (d *devAssets) set(pa *pageAssets) {

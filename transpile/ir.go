@@ -53,7 +53,7 @@ func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 // emitLayout is EmitLayoutIR, its reads of template variables hc's.
 func emitLayout(name string, src []byte, hc *hostContext) (*hostir.Tree, error) {
 	var errs ErrorList
-	w, t := emitTemplate(name, src, nil, false, true, &errs, hc)
+	w, t := emitTemplate(name, src, nil, false, true, &errs, hc, nil)
 	if w != nil {
 		for _, c := range w.calls {
 			w.resolve(c, nil)
@@ -69,7 +69,7 @@ func emitLayout(name string, src []byte, hc *hostContext) (*hostir.Tree, error) 
 // emitTemplate lowers one template: a page's, a layout's, or with comp a
 // component's, whose free reads are its params. Its errors go to errs; nil
 // when its markup didn't parse.
-func emitTemplate(name string, src []byte, signals []string, comp, layout bool, errs *ErrorList, hc *hostContext) (*irWriter, *hostir.Tree) {
+func emitTemplate(name string, src []byte, signals []string, comp, layout bool, errs *ErrorList, hc *hostContext, isl *islandSet) (*irWriter, *hostir.Tree) {
 	n0 := len(*errs)
 	src, bad := hostScript(name, src)
 	if bad != nil {
@@ -88,7 +88,7 @@ func emitTemplate(name string, src []byte, signals []string, comp, layout bool, 
 	if root == nil {
 		return nil, nil
 	}
-	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}},
+	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}},
 		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc}
 	b := &irBuilder{}
 	w.nodes(b, root.kids, false)
@@ -309,6 +309,7 @@ type irWriter struct {
 
 	irCalls // the component tags it wrote, and a component's params (ircall.go)
 
+	isl  *islandSet   // the islands its tags may place (irisland.go); nil: none
 	hctx *hostContext // the template variables it may read (irctx.go); nil: none
 
 	layout bool // a layout's template (EmitLayoutIR): {children} is its slot
@@ -443,8 +444,7 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 	case el.formFor:
 		w.unsupported(el.start, "a form bound to a form type, <form for={…}>,", "name the fields and take them with onSubmit={Save} on the <form>")
 		return
-	case el.comp != nil && lastName(el.tag) == "Island":
-		w.unsupported(el.start, "an island, <"+el.tag+">,", "write its markup in the template")
+	case el.comp != nil && w.islandTag(b, el):
 		return
 	case el.comp != nil:
 		w.call(b, el)

@@ -237,6 +237,9 @@ same page in the terminal.
 | [E0378](./E0378) | A write in an on… attribute the browser can't run |
 | [E0379](./E0379) | A template variable read by a member it does not give |
 | [E0380](./E0380) | A host page reads a name that is no field and no template variable |
+| [E0381](./E0381) | Two island files with one name |
+| [E0388](./E0388) | An island placement the host build can't place |
+| [E0389](./E0389) | An island prop its component doesn't take |
 | [E0390](./E0390) | A server function a form can't call |
 | [E0391](./E0391) | A server function called while the markup renders |
 | [E0392](./E0392) | An optimistic effect that can't be sound |

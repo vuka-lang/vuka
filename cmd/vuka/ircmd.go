@@ -26,13 +26,14 @@ func irCmd(args []string, stdout io.Writer) error {
 	compact := fs.Bool("compact", false, "print the IR on one line")
 	compDir := fs.String("components", "", "the build's components `dir` (default: the nearest components directory up from the file)")
 	layout := fs.Bool("layout", false, "compile a layout: {children} is where the page it wraps renders")
+	islandsDir := fs.String("islands", "", "the build's islands `dir`, whose component files its tags place (default: the nearest islands directory up from the file)")
 	ctxFlag := fs.String("context", "", "the app's template variables, as the manifest's \"context\" (JSON, or @file): reads of them, and of the built-ins, are checked")
 	stateFlag := fs.String("state", "", "the page's state fields, comma-separated (\"\" for none): with -context, a name that is neither is an error")
 	sigList := fs.String("signals", "", "the page's signals, comma-separated: `fields` the host keeps in the browser")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [-signals a,b] [-context json|@file [-state a,b]] [file.vuka.html]")
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-islands dir] [-layout] [-signals a,b] [-context json|@file [-state a,b]] [file.vuka.html]")
 	stateSet := false
 	fs.Visit(func(f *flag.Flag) { stateSet = stateSet || f.Name == "state" })
 	hctx, err := irContext(*ctxFlag, *stateFlag, stateSet, fs.Arg(0))
@@ -94,7 +95,11 @@ func irCmd(args []string, stdout io.Writer) error {
 	if inComps && len(signals) > 0 {
 		return errors.New("vuka ir: -signals names a page's signals: a layout or a component has none")
 	}
-	b, err := transpile.EmitHostContext(pages, comps, hctx)
+	islands, err := irIslands(*islandsDir, file)
+	if err != nil {
+		return err
+	}
+	b, err := transpile.EmitHostContextIslands(pages, comps, hctx, islands)
 	if err != nil {
 		return err
 	}
