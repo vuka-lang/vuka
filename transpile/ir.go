@@ -2,10 +2,12 @@ package transpile
 
 import (
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"html"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +46,10 @@ func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 
 func emitIR(name string, src []byte, layout bool) (*hostir.Tree, error) {
 	var errs ErrorList
+	src, bad := hostScript(name, src)
+	if bad != nil {
+		return nil, ErrorList{bad}
+	}
 	if bad := hostHeader(name, src); bad != nil {
 		return nil, ErrorList{bad}
 	}
@@ -68,6 +74,93 @@ func emitIR(name string, src []byte, layout bool) (*hostir.Tree, error) {
 	}
 	t := b.tree()
 	return &t, nil
+}
+
+// hostLangs are the languages a host's code is written in: a template's
+// first element, <script lang="python">, holds the host's code, and the
+// markup follows it, as a Go build's <script lang="go"> does.
+var hostLangs = setOf("python php")
+
+// browserLangs are the lang values of a script the browser runs; a script
+// without one is the browser's too.
+var browserLangs = setOf("js javascript ts typescript")
+
+var scriptLangAttr = regexp.MustCompile(`(?i)(?:^|\s)lang\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
+
+// hostScript is src with its host-language script, the file's first element,
+// written as spaces, its lines kept, so the markup after it is the template
+// and every position is the file's own; src as it is without one. A leading
+// script in a language that is neither a host's nor the browser's (go is
+// hostHeader's) is reported.
+func hostScript(name string, src []byte) ([]byte, *Error) {
+	start := leadingTrivia(src)
+	m := scriptOpen.FindSubmatchIndex(src[start:])
+	if m == nil {
+		return src, nil
+	}
+	lang := scriptLangOf(string(src[start+m[2] : start+m[3]]))
+	if lang == "" || lang == "go" || browserLangs[lang] {
+		return src, nil
+	}
+	at := func(off, n int) *Error {
+		e := posError(src, off, n, "E0317", "", "")
+		e.Pos.Filename = name
+		return e
+	}
+	openEnd := start + m[1]
+	if !hostLangs[lang] {
+		e := at(start, m[1])
+		e.Msg = fmt.Sprintf("a <script lang=%q> can't be compiled for a host build: a template's first script holds the host's code, in %s, or is one the browser runs, in js or ts", lang, hostLangList())
+		return nil, e.help("name the host's language, <script lang=\"python\">, or drop the lang of a script the browser runs")
+	}
+	end := scriptEnd(src, openEnd)
+	if end < 0 {
+		e := at(start, m[1])
+		e.Msg = fmt.Sprintf("this <script lang=%q> has no </script>: the host's code runs to the file's end", lang)
+		return nil, e.help("end the host's code with </script>, the markup below it")
+	}
+	out := []byte(string(src))
+	blankBytes(out, start, end)
+	return out, nil
+}
+
+// scriptLangOf is the lang attribute of a script's start tag, attrs its
+// attributes, lower-cased; "" without one.
+func scriptLangOf(attrs string) string {
+	m := scriptLangAttr.FindStringSubmatch(attrs)
+	if m == nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(m[1] + m[2] + m[3]))
+}
+
+// scriptEnd is the offset past the </script> ending the raw text from the
+// offset from, as HTML ends it: the first one; -1 when none does.
+func scriptEnd(src []byte, from int) int {
+	lower := strings.ToLower(string(src[from:]))
+	for i := 0; ; {
+		j := strings.Index(lower[i:], "</script")
+		if j < 0 {
+			return -1
+		}
+		k := i + j + len("</script")
+		for k < len(lower) && isSpaceByte(lower[k]) {
+			k++
+		}
+		if k < len(lower) && lower[k] == '>' {
+			return from + k + 1
+		}
+		i = k
+	}
+}
+
+func hostLangList() string {
+	langs := make([]string, 0, len(hostLangs))
+	for l := range hostLangs {
+		langs = append(langs, l)
+	}
+	sort.Strings(langs)
+	return strings.Join(langs, " or ")
 }
 
 // hostHeader reports a template with a Go header: a host template's state
@@ -138,7 +231,7 @@ var hostTargetNames = setOf("On VukaState FormElement FieldsetAttrs Model ModelI
 
 // parseHost reads the fragment at off as parseJSX does, without lowering it.
 func (f *fileState) parseHost(off int, errs *ErrorList) (root *jsxElem) {
-	p := &jsxParser{f: f, src: f.src, errs: errs}
+	p := &jsxParser{f: f, src: f.src, errs: errs, comments: true}
 	defer func() {
 		if r := recover(); r != nil {
 			je, isJSX := r.(jsxError)
@@ -316,6 +409,15 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 	case el.asset:
 		w.unsupported(el.start, "a component's <"+el.tag+"> asset", "")
 		return
+	case el.tag == "script":
+		if lang := w.scriptLang(el); lang != "" && !browserLangs[lang] {
+			if hostLangs[lang] || lang == "go" {
+				w.unsupported(el.start, "a <script lang=\""+lang+"\"> below markup", "the host's code is the file's first element: only blank lines and <!-- comments --> come before it, the markup below it")
+			} else {
+				w.unsupported(el.start, "a <script lang=\""+lang+"\">", "a script the browser runs is js or ts: drop its lang")
+			}
+			return
+		}
 	}
 	if el.tag == "html" {
 		b.static("<!DOCTYPE html>")
@@ -342,6 +444,16 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 		w.nodes(b, el.kids, false)
 	}
 	b.static("</" + el.tag + ">")
+}
+
+// scriptLang is a script's lang attribute, lower-cased; "" without one.
+func (w *irWriter) scriptLang(el *jsxElem) string {
+	for _, a := range el.attrs {
+		if a.name == "lang" && a.kind == 's' {
+			return strings.ToLower(strings.TrimSpace(a.val))
+		}
+	}
+	return ""
 }
 
 // asWritten is the children of an element whose text keeps its spaces, pre

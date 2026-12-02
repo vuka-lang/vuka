@@ -689,9 +689,11 @@ card.vuka.html: for @ui.Client, Card has 2 things to change:
 `vuka ir file.vuka.html` prints the template IR a host build compiles the
 template to: the JSON an engine renders against the state a host in another
 language returns, statics interleaved with dynamics (`-compact` puts it on
-one line). The template is markup alone, reading its state by bare paths;
-what template IR v0 can't hold is [E0317](/errors/E0317) or
-[E0318](/errors/E0318), at its place.
+one line). The template is markup alone, reading its state by bare paths; a
+file whose first element holds the host's code, `<script lang="python">` (or
+`php`), compiles the markup below it, and `<!-- comments -->` in the markup
+are left out of the IR. What template IR v0 can't hold is
+[E0317](/errors/E0317) or [E0318](/errors/E0318), at its place.
 
 ```text
 $ vuka ir -compact counter.vuka.html
