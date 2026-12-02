@@ -145,6 +145,74 @@ function offsetAt(text, pos) {
   return Math.min(offset + pos.character, lineEnd);
 }
 
+// formattedBody is the block's body (what lies between the opening tag and
+// </script>) holding code, the shadow as the language's formatter wrote
+// it: the code from the line after the opening tag, its lines indented by
+// the block's common indentation again, and </script> on its own line,
+// indented as it was. A formatter drops the shadow's empty lines around
+// the code, so the code is read whole, not by line. null when there is
+// nothing to put back: an unclosed block, or no code.
+function formattedBody(text, block, sh, code) {
+  if (!block.closed) return null;
+  let lines = code.replace(/\r\n/g, '\n').split('\n');
+  const opener = block.host.opener;
+  if (opener) {
+    const first = lines.findIndex((l) => l.trim() !== '');
+    if (first >= 0 && lines[first].trim() === opener) lines.splice(first, 1);
+  }
+  while (lines.length && lines[0].trim() === '') lines.shift();
+  while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+  if (!lines.length) return null;
+  const body = text.slice(block.start, block.end);
+  const last = body.slice(body.lastIndexOf('\n') + 1);
+  const closing = body.includes('\n') && /^[ \t]*$/.test(last) ? last : '';
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  lines = lines.map((l) => (l.trim() === '' ? '' : sh.prefix + l.replace(/[ \t]+$/, '')));
+  return eol + lines.join(eol) + eol + closing;
+}
+
+// formattedPage is the page with its block's body replaced by body (kept
+// when null) and the markup after the block taken from formatted, the
+// page as the Vuka server formats it (that leaves the block as written).
+function formattedPage(text, block, body, formatted) {
+  const head = text.slice(0, block.start) + (body === null ? text.slice(block.start, block.end) : body) + text.slice(block.end, block.close);
+  const fb = formatted === text ? block : hostBlock(formatted);
+  return head + (fb && fb.closed ? formatted.slice(fb.close) : text.slice(block.close));
+}
+
+// pageEdits are the offset edits turning text into the formatted page: at
+// most one inside the block and its tags and one in the markup after them,
+// each as small as the change, so the editor keeps the cursor where text
+// stayed.
+function pageEdits(text, block, formatted) {
+  const fb = hostBlock(formatted);
+  if (!fb) return text === formatted ? [] : [{ start: 0, end: text.length, newText: formatted }];
+  return [
+    smallest(text, 0, block.close, formatted.slice(0, fb.close)),
+    smallest(text, block.close, text.length, formatted.slice(fb.close)),
+  ].filter(Boolean);
+}
+
+// smallest is the edit replacing text[from:to] with s, its unchanged start
+// and end left out; null when nothing changes.
+function smallest(text, from, to, s) {
+  const old = text.slice(from, to);
+  if (old === s) return null;
+  let a = 0;
+  while (a < old.length && a < s.length && old[a] === s[a]) a++;
+  let b = 0;
+  while (b < old.length - a && b < s.length - a && old[old.length - 1 - b] === s[s.length - 1 - b]) b++;
+  return { start: from + a, end: to - b, newText: s.slice(a, s.length - b) };
+}
+
+// applyEdits is text with offset edits ({start, end, newText}, not
+// overlapping) applied.
+function applyEdits(text, edits) {
+  let out = text;
+  for (const e of [...edits].sort((x, y) => y.start - x.start)) out = out.slice(0, e.start) + e.newText + out.slice(e.end);
+  return out;
+}
+
 // shadowPath is the page's shadow file: under root's .vuka/<lang>/, at the
 // page's path there (a page outside root gets one beside it), so the
 // language's tooling resolves imports from the project.
@@ -154,4 +222,7 @@ function shadowPath(root, page, block) {
   return path.join(base, '.vuka', block.lang, path.relative(base, page) + block.host.extension);
 }
 
-module.exports = { hosts, hostBlock, shadow, toShadow, toPage, toPageText, shadowPath, position };
+module.exports = {
+  hosts, hostBlock, shadow, toShadow, toPage, toPageText, shadowPath, position,
+  formattedBody, formattedPage, pageEdits, applyEdits,
+};

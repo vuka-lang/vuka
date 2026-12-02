@@ -771,6 +771,16 @@ skipping hidden directories, `node_modules`, `vendor` and `build/` modules vuka
 made); no path means the current directory. A file that doesn't parse is
 reported and left alone.
 
+A host-language page (a `.vuka.html` whose first element is
+`<script lang="python">`) has its markup formatted as any other, and its
+block by the language's own formatter when one is on `PATH`: `ruff format`,
+else `black`, run in the page's directory so the project's `pyproject.toml`
+or `ruff.toml` applies. The code starts on the line after the opening tag,
+keeps the block's indentation, and `</script>` stays on its own line. With
+neither installed, or code the formatter can't read, the block stays as
+written. Other host languages' blocks always stay as written. The editor
+formats the block with the Python formatter it is set up with instead.
+
 ### Formatting Rules
 
 - **Go** comes out exactly as gofmt would print it, alignment included. Vuka's
