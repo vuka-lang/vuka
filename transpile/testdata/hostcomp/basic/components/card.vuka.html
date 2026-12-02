@@ -1,0 +1,14 @@
+<article class="card">
+  <h2>{title}</h2>
+  <p>by {post.author.name}, {count} comments</p>
+  <ul>
+    for _, tag := range tags {
+      <li>{tag}</li>
+    }
+  </ul>
+  if pinned {
+    <b>pinned</b>
+  }
+  <button onClick={Like(post.id)}>Like</button>
+  <div class="body">{children}</div>
+</article>

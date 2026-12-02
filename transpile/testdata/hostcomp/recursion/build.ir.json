@@ -1,0 +1,98 @@
+{
+"components": [
+  {
+    "name": "components.Tree",
+    "params": [
+      {
+        "name": "node",
+        "kind": "object"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<li>",
+        "",
+        "</li>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "node",
+            "label"
+          ],
+          "esc": "text"
+        },
+        {
+          "t": "if",
+          "c": [
+            "node",
+            "kids"
+          ],
+          "then": {
+            "s": [
+              "<ul>",
+              "</ul>"
+            ],
+            "d": [
+              {
+                "t": "for",
+                "over": [
+                  "node",
+                  "kids"
+                ],
+                "as": "k",
+                "key": null,
+                "tree": {
+                  "s": [
+                    "",
+                    ""
+                  ],
+                  "d": [
+                    {
+                      "t": "call",
+                      "component": "components.Tree",
+                      "args": {
+                        "node": {
+                          "p": [
+                            "k"
+                          ]
+                        }
+                      },
+                      "children": null
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "else": null
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<ul>",
+    "</ul>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Tree",
+      "args": {
+        "node": {
+          "p": [
+            "root"
+          ]
+        }
+      },
+      "children": null
+    }
+  ]
+}
+}
+}

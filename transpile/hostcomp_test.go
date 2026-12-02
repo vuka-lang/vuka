@@ -1,0 +1,154 @@
+package transpile_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/vuka-lang/vuka/v2/transpile"
+	"github.com/vuka-lang/vuka/v2/transpile/hostir"
+)
+
+// TestHostComponents compiles each testdata/hostcomp/<case>/ as a host
+// build — the templates under a components directory its components, the
+// others its pages — and compares its IR with build.ir.json, or, for an
+// err_ case, its errors with errors.err.
+func TestHostComponents(t *testing.T) {
+	cases, _ := filepath.Glob("testdata/hostcomp/*")
+	if len(cases) == 0 {
+		t.Fatal("no host component cases")
+	}
+	for _, dir := range cases {
+		name := filepath.Base(dir)
+		t.Run(name, func(t *testing.T) {
+			var pages, comps []transpile.HostTemplate
+			filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+				if err != nil || d.IsDir() || !strings.HasSuffix(path, ".vuka.html") {
+					return err
+				}
+				src, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				rel, _ := filepath.Rel(dir, path)
+				tpl := transpile.HostTemplate{Name: filepath.ToSlash(rel), Src: src}
+				if strings.Contains("/"+tpl.Name, "/components/") {
+					comps = append(comps, tpl)
+				} else {
+					pages = append(pages, tpl)
+				}
+				return nil
+			})
+			b, err := transpile.EmitHost(pages, comps)
+			if strings.HasPrefix(name, "err_") {
+				var list transpile.ErrorList
+				if !errors.As(err, &list) {
+					t.Fatalf("an err_ case compiled, or failed with no ErrorList: %v", err)
+				}
+				var out strings.Builder
+				for _, e := range list {
+					out.WriteString(string(e.Code) + " " + e.Error() + "\n")
+				}
+				compare(t, filepath.Join(dir, "errors.err"), []byte(out.String()))
+				return
+			}
+			if err != nil {
+				t.Fatalf("only err_ cases may fail:\n%v", err)
+			}
+			for _, c := range b.Components {
+				checkAligned(t, c.Name, c.IR)
+			}
+			for n, p := range b.Pages {
+				checkAligned(t, n, *p)
+			}
+			out := marshalBuild(t, b)
+			compare(t, filepath.Join(dir, "build.ir.json"), out)
+			var back struct {
+				Components []*hostir.Component     `json:"components"`
+				Pages      map[string]*hostir.Tree `json:"pages"`
+			}
+			if err := json.Unmarshal(out, &back); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(back.Components, b.Components) || !reflect.DeepEqual(back.Pages, b.Pages) {
+				t.Errorf("the IR changed through JSON")
+			}
+		})
+	}
+}
+
+// marshalBuild is a build as one document: its components, then its pages
+// by name.
+func marshalBuild(t *testing.T, b *transpile.HostBuild) []byte {
+	t.Helper()
+	cs, err := hostir.MarshalComponents(b.Components, "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	out.WriteString("{\n\"components\": ")
+	out.Write(bytes.TrimSpace(cs))
+	out.WriteString(",\n\"pages\": {")
+	names := make([]string, 0, len(b.Pages))
+	for n := range b.Pages {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for i, n := range names {
+		p, err := hostir.Marshal(b.Pages[n], "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i > 0 {
+			out.WriteString(",")
+		}
+		q, _ := json.Marshal(n)
+		out.WriteString("\n" + string(q) + ": ")
+		out.Write(bytes.TrimSpace(p))
+	}
+	out.WriteString("\n}\n}\n")
+	return out.Bytes()
+}
+
+// TestHostComponentRoundTrip: a call and a children node, and a component
+// declaration, decode to what was encoded.
+func TestHostComponentRoundTrip(t *testing.T) {
+	kids := hostir.Tree{S: []string{"<i>", "</i>"}, D: []hostir.Node{&hostir.Value{P: hostir.Path{"user", "name"}, Esc: hostir.Text}}}
+	c := &hostir.Component{
+		Name:     "components.Card",
+		Params:   []hostir.Param{{Name: "title", Kind: hostir.KindAny}, {Name: "tags", Kind: hostir.KindList}},
+		Children: true,
+		IR: hostir.Tree{S: []string{"<div>", "", "", "</div>"}, D: []hostir.Node{
+			&hostir.Value{P: hostir.Path{"title"}, Esc: hostir.Text},
+			&hostir.Children{},
+			&hostir.Call{Component: "components.Badge", Args: map[string]hostir.Operand{"n": hostir.Literal(2), "on": hostir.PathOf("title")}, Children: &kids},
+		}},
+	}
+	b, err := hostir.MarshalComponent(c, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back hostir.Component
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(&back, c) {
+		t.Errorf("decoded differs:\n%s", b)
+	}
+	for _, want := range []string{`{"t":"children"}`, `{"t":"call","component":"components.Badge","args":{"n":{"lit":2},"on":{"p":["title"]}},"children":{`, `"params":[{"name":"title","kind":"any"}`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the document lacks %s:\n%s", want, b)
+		}
+	}
+	var tr hostir.Tree
+	if err := json.Unmarshal([]byte(`{"s":["",""],"d":[{"t":"call","args":{}}]}`), &tr); err == nil {
+		t.Error("a call without its component decoded")
+	}
+}

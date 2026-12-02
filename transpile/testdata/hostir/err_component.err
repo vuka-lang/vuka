@@ -1,1 +1,1 @@
-E0317 err_component.vuka.html:2:3: a component tag, <Card>, can't be compiled for a host build: it is outside template IR v0; write its markup in the template
+E0365 err_component.vuka.html:2:3: <Card> names no component of the host build; a component is a template under the build's components directory: components/card.vuka.html is <components.Card/>

@@ -82,6 +82,10 @@ func checkAligned(t *testing.T, at string, tr hostir.Tree) {
 			}
 		case *hostir.For:
 			checkAligned(t, at+".for "+d.As, d.Tree)
+		case *hostir.Call:
+			if d.Children != nil {
+				checkAligned(t, at+".call "+d.Component, *d.Children)
+			}
 		}
 	}
 }

@@ -1,0 +1,6 @@
+E0366 pages/index.vuka.html:2:3: <components.Card> leaves out title: a component takes every param its template reads; pass each one, nil for none: title={nil}
+E0366 pages/index.vuka.html:2:20: <components.Card> has no param titel; did you mean title?
+E0366 pages/index.vuka.html:3:3: <components.Card> leaves out post, tags: a component takes every param its template reads; pass each one, nil for none: post={nil}
+E0366 pages/index.vuka.html:4:30: post on <components.Card> is a string, and components.Card's post is an object (a member read): it takes a state path or nil there; pass the object from the state: post={post}
+E0366 pages/index.vuka.html:4:42: tags on <components.Card> is a number, and components.Card's tags is a list (ranged over): it takes a state path or nil there; pass the list from the state: tags={tags}
+E0366 pages/index.vuka.html:5:21: <components.Empty> has no param size; components.Empty takes no params: its template reads nothing a loop doesn't bind

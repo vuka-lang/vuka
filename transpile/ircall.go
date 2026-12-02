@@ -1,0 +1,462 @@
+package transpile
+
+import (
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/vuka-lang/vuka/v2/transpile/hostir"
+)
+
+// A host build's stateless template components: the templates under its
+// components directory, each compiled to a tree whose free reads — paths
+// no loop around them binds — are its params, and which renders its
+// caller's content where it holds {children}. A component tag compiles to
+// a call: the component, each param's value read in the caller's scope,
+// and the content between the tags, a tree in the caller's scope too. The
+// engine renders the component's tree as a tree of its own, so its statics
+// are one fingerprint however many times it renders.
+//
+// A call is checked against the component it names once every template is
+// compiled: an unknown component is E0365, an argument the component has
+// no param for, a param left out, or a literal of the wrong kind E0366,
+// content for a component without {children} — or children used as a
+// value — E0367, and components rendering each other without end E0368.
+
+// HostTemplate is a template of a host build: its file name, as errors
+// name it, and its source.
+type HostTemplate struct {
+	Name string
+	Src  []byte
+}
+
+// HostBuild is a host build's template IR: each page's tree by its file
+// name, and its components by name.
+type HostBuild struct {
+	Pages      map[string]*hostir.Tree
+	Components []*hostir.Component
+}
+
+// HostComponentName is the name of the component the template file name
+// declares: its directory's name, the component's package, and the type
+// name the file's name gives (components/order-row.vuka.html is
+// components.OrderRow).
+func HostComponentName(name string) string {
+	return hostPackage(name) + "." + ShapeTypeName(name)
+}
+
+// hostPackage is a template's package: its directory's name.
+func hostPackage(name string) string {
+	return filepath.Base(filepath.Dir(filepath.FromSlash(name)))
+}
+
+// EmitHost compiles a host build: pages, and components, the templates
+// under its components directory, each named by HostComponentName. Its
+// errors are an ErrorList, positioned in the files as written.
+func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
+	var errs ErrorList
+	out := &HostBuild{Pages: map[string]*hostir.Tree{}}
+	decls := map[string]*hostir.Component{}
+	var units []*irWriter
+	for _, c := range components {
+		w, t := emitTemplate(c.Name, c.Src, true, false, &errs)
+		if w == nil {
+			continue
+		}
+		name := HostComponentName(c.Name)
+		if prev, ok := decls[name]; ok {
+			errs.add("E0369", w.f.at(0), "%s declares component %s, which %s declares too: a component's name is its directory's and its file's", c.Name, name, w.prevFile(prev, units)).
+				Help = "rename one of the files, or move it to a directory of another name"
+			continue
+		}
+		d := &hostir.Component{Name: name, Params: w.paramList(), Children: w.children, IR: *t}
+		decls[name] = d
+		out.Components = append(out.Components, d)
+		w.decl = d
+		units = append(units, w)
+	}
+	for _, p := range pages {
+		w, t := emitTemplate(p.Name, p.Src, false, false, &errs)
+		if w == nil {
+			continue
+		}
+		out.Pages[p.Name] = t
+		units = append(units, w)
+	}
+	for _, w := range units {
+		for _, c := range w.calls {
+			w.resolve(c, decls)
+		}
+	}
+	recursion(units, &errs)
+	if len(errs) > 0 {
+		sortErrors(errs)
+		return nil, errs
+	}
+	sort.Slice(out.Components, func(i, j int) bool { return out.Components[i].Name < out.Components[j].Name })
+	return out, nil
+}
+
+// irCalls is what an irWriter keeps of a template's components: the calls
+// it writes, and, for a component's own template, its params.
+type irCalls struct {
+	comp     bool              // a component's template
+	pkg      string            // its package: its directory's name
+	params   map[string]string // a component's params, by name: their kinds
+	children bool              // a component's {children} is in its markup
+	calls    []*irCall
+	guard    int               // the ifs, loops and call contents around what is written
+	decl     *hostir.Component // the component, once compiled
+}
+
+// irCall is a component tag written as a call.
+type irCall struct {
+	node     *hostir.Call
+	tag      string
+	off      int
+	attrs    map[string]*jsxAttr // the arguments' attributes
+	content  bool
+	guarded  bool // inside an if, a loop or another call's content: it may not render
+	resolved *hostir.Component
+}
+
+func (w *irWriter) prevFile(d *hostir.Component, units []*irWriter) string {
+	for _, u := range units {
+		if u.decl == d {
+			return u.f.name
+		}
+	}
+	return "another file"
+}
+
+// paramList is a component's params, by name.
+func (w *irWriter) paramList() []hostir.Param {
+	out := make([]hostir.Param, 0, len(w.params))
+	for n, k := range w.params {
+		out = append(out, hostir.Param{Name: n, Kind: k})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// kindRank orders kinds by how much a read says: a list is ranged over, an
+// object has a member read.
+var kindRank = map[string]int{hostir.KindAny: 0, hostir.KindObject: 1, hostir.KindList: 2}
+
+// read notes a read of p at off, kind KindList when it is ranged over: in
+// a component's template, a path no loop binds reads a param. children is
+// the slot, no value: false after reporting it.
+func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
+	if !w.comp || slices.Contains(w.loops, p[0]) {
+		return true
+	}
+	if p[0] == "children" {
+		w.errs.add("E0367", w.f.at(off), "children is the component's content, which renders where {children} stands between tags; it is no value to read").
+			Help = "write {children} where the content goes; a value the caller passes is a param of another name"
+		return false
+	}
+	switch {
+	case len(p) > 1:
+		kind = hostir.KindObject
+	case kind == "":
+		kind = hostir.KindAny
+	}
+	if prev, ok := w.params[p[0]]; !ok || kindRank[kind] > kindRank[prev] {
+		w.params[p[0]] = kind
+	}
+	return true
+}
+
+// bindable reports whether a loop may name its item name: in a component's
+// template, not children, its slot.
+func (w *irWriter) bindable(off int, name string) bool {
+	if w.comp && name == "children" {
+		w.errs.add("E0367", w.f.at(off), "a loop's item named children: in a component's template, children is its content").
+			Help = "name the item otherwise: for _, child := range items { … }"
+		return false
+	}
+	return true
+}
+
+// slot reports whether a hole is a component's {children}, and notes it.
+func (w *irWriter) slot(s span) bool {
+	if !w.comp || strings.TrimSpace(w.text(s)) != "children" || slices.Contains(w.loops, "children") {
+		return false
+	}
+	w.children = true
+	return true
+}
+
+// call writes a component tag: a call of the component it names, which
+// resolve checks once every template is compiled.
+func (w *irWriter) call(b *irBuilder, el *jsxElem) {
+	if el.tagEnd != el.start+1+len(el.tag) {
+		w.unsupported(el.start, "type arguments on a component tag, <"+string(w.f.src[el.start+1:el.tagEnd])+">,", "a host build's component takes JSON values: drop the type arguments")
+		return
+	}
+	c := &irCall{node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0}
+	ok := true
+	for _, a := range el.attrs {
+		if w.keys[a] {
+			continue
+		}
+		if !w.arg(c, a) {
+			ok = false
+		}
+	}
+	if hasContent(el.kids) {
+		cb := &irBuilder{}
+		w.guard++
+		w.nodes(cb, el.kids, false)
+		w.guard--
+		t := cb.tree()
+		c.node.Children = &t
+		c.content = true
+	}
+	if !ok {
+		return
+	}
+	b.dyn(c.node)
+	w.calls = append(w.calls, c)
+}
+
+// arg writes an attribute of a component tag as an argument: a literal, or
+// a path read in the caller's scope.
+func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
+	name := a.name
+	switch {
+	case a.name == "children":
+		w.errs.add("E0367", w.f.at(a.off), "children={…} on <%s>: a component's content goes between its tags", c.tag).
+			Help = "<" + c.tag + ">…</" + c.tag + ">"
+		return false
+	case a.name == "key":
+		w.unsupported(a.off, "a key outside a loop's item", "key goes on the element or component tag a for's body renders for each item: for _, it := range items { <"+c.tag+" key={it.id}/> }")
+		return false
+	case a.kind == 'r':
+		w.unsupported(a.off, "an attribute set, {…...}, on a component tag", "pass each param by its name")
+		return false
+	case isEvent(a.name) && !a.pass:
+		w.unsupported(a.off, "an event passed to a component, "+a.name+",", "bind the event in the component's markup: its sends reach the page rendering it")
+		return false
+	case a.pass || a.omit || a.emods != nil || a.model || a.ref || a.of || a.idStr || a.scope != nil || a.classList ||
+		strings.Contains(a.name, ":") || a.name == "ref" || a.name == "show" || a.name == "transition":
+		w.unsupported(a.off, "the attribute "+w.writtenName(a)+" on a component tag", "pass a param by its bare name: title={post.title}")
+		return false
+	case c.attrs[name] != nil:
+		w.errs.add("E0366", w.f.at(a.off), "<%s> takes %s twice", c.tag, name)
+		return false
+	}
+	var op hostir.Operand
+	switch a.kind {
+	case 'b':
+		op = hostir.Literal(true)
+	case 's':
+		op = hostir.Literal(a.val)
+	case 'e':
+		var ok bool
+		if op, ok = w.operand(a.expr, "a component's argument"); !ok {
+			return false
+		}
+	default:
+		w.unfit(a.off, "E0318", "%s on <%s> can't be compiled for a host build: a component's argument is a state path or a literal, not text with holes", name, c.tag).
+			Help = "keep the text in the state and pass its path: " + name + "={label}"
+		return false
+	}
+	c.attrs[name] = a
+	c.node.Args[name] = op
+	return true
+}
+
+// resolve checks a call against the component it names: E0365 when there
+// is none, E0366 for its arguments, E0367 for content it can't take.
+func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component) {
+	name := c.tag
+	if !strings.Contains(name, ".") {
+		name = w.pkg + "." + name
+	}
+	d, ok := decls[name]
+	if !ok {
+		w.unknownComponent(c, decls)
+		return
+	}
+	c.resolved = d
+	c.node.Component = d.Name
+	params := map[string]string{}
+	var names []string
+	for _, p := range d.Params {
+		params[p.Name] = p.Kind
+		names = append(names, p.Name)
+	}
+	argNames := make([]string, 0, len(c.attrs))
+	for n := range c.attrs {
+		argNames = append(argNames, n)
+	}
+	sort.Strings(argNames)
+	for _, n := range argNames {
+		a := c.attrs[n]
+		kind, ok := params[n]
+		if !ok {
+			e := w.errs.add("E0366", w.f.at(a.off), "<%s> has no param %s", c.tag, n)
+			if s := closestName(n, names); s != "" {
+				e.Suggest = s
+			} else if len(names) == 0 {
+				e.Help = d.Name + " takes no params: its template reads nothing a loop doesn't bind"
+			} else {
+				e.Help = d.Name + "'s params are " + strings.Join(names, ", ")
+			}
+			continue
+		}
+		if why := litFits(c.node.Args[n], kind); why != "" {
+			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s: it takes a state path or nil there", n, c.tag, why, d.Name, n, kindText(kind)).
+				Help = "pass the " + kind + " from the state: " + n + "={" + n + "}"
+		}
+	}
+	var missing []string
+	for _, n := range names {
+		if c.attrs[n] == nil {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) > 0 {
+		e := w.errs.add("E0366", w.f.at(c.off), "<%s> leaves out %s: a component takes every param its template reads", c.tag, strings.Join(missing, ", "))
+		e.Help = "pass each one, nil for none: " + missing[0] + "={nil}"
+	}
+	if c.content && !d.Children {
+		w.errs.add("E0367", w.f.at(c.off), "<%s> has content, and %s has no {children} to render it", c.tag, d.Name).
+			Help = "write {children} in " + d.Name + "'s template where the content goes, or close the tag: <" + c.tag + "/>"
+	}
+}
+
+func (w *irWriter) unknownComponent(c *irCall, decls map[string]*hostir.Component) {
+	var names []string
+	near := map[string]string{} // what a tag may have meant: the name to write
+	for n := range decls {
+		names = append(names, n)
+		near[n] = n
+		pkg, short, _ := strings.Cut(n, ".")
+		if _, taken := near[short]; !taken || pkg == w.pkg {
+			near[short] = n
+			if pkg == w.pkg {
+				near[short] = short
+			}
+		}
+	}
+	sort.Strings(names)
+	e := w.errs.add("E0365", w.f.at(c.off), "<%s> names no component of the host build", c.tag)
+	e.Len = len(c.tag) + 1
+	keys := make([]string, 0, len(near))
+	for k := range near {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	switch s := closestName(c.tag, keys); {
+	case s != "":
+		e.Suggest = near[s]
+	case len(names) == 0:
+		e.Help = "a component is a template under the build's components directory: components/card.vuka.html is <components.Card/>"
+	default:
+		if len(names) > 8 {
+			names = append(names[:8], "…")
+		}
+		e.Help = "its components are " + strings.Join(names, ", ")
+	}
+}
+
+// litFits is why a literal argument can't be a param of kind's value; ""
+// when it can (a path is the caller's to fit).
+func litFits(o hostir.Operand, kind string) string {
+	if o.P != nil || kind == hostir.KindAny {
+		return ""
+	}
+	var v any
+	json.Unmarshal(o.Lit, &v)
+	switch v.(type) {
+	case nil:
+		return ""
+	case string:
+		return "a string"
+	case bool:
+		return "a bool"
+	}
+	return "a number"
+}
+
+func kindText(kind string) string {
+	switch kind {
+	case hostir.KindList:
+		return "a list (ranged over)"
+	case hostir.KindObject:
+		return "an object (a member read)"
+	}
+	return kind
+}
+
+// recursion reports components rendering each other without end: a cycle
+// of calls none of which is inside an if, a loop or another call's
+// content (E0368), once per cycle, at its call in the cycle's first
+// component.
+func recursion(units []*irWriter, errs *ErrorList) {
+	by := map[*hostir.Component]*irWriter{}
+	for _, w := range units {
+		if w.decl != nil {
+			by[w.decl] = w
+		}
+	}
+	seen := map[string]bool{}
+	for _, w := range units {
+		if w.decl == nil {
+			continue
+		}
+		var walk func(at *hostir.Component, path []*hostir.Component, first *irCall) bool
+		walk = func(at *hostir.Component, path []*hostir.Component, first *irCall) bool {
+			for _, c := range by[at].calls {
+				if c.guarded || c.resolved == nil {
+					continue
+				}
+				f := first
+				if f == nil {
+					f = c
+				}
+				if c.resolved == w.decl {
+					cycle := append(slices.Clone(path), w.decl)
+					names := make([]string, len(cycle))
+					for i, d := range cycle {
+						names[i] = d.Name
+					}
+					key := canonCycle(names[:len(names)-1])
+					if !seen[key] && minName(names) == w.decl.Name {
+						seen[key] = true
+						errs.add("E0368", w.f.at(f.off), "%s renders itself without end: %s, each call rendered whatever the values", w.decl.Name, strings.Join(names, " → ")).
+							Help = "put the call that recurses inside an if or a for, so it stops: if node.replies { … }"
+					}
+					return true
+				}
+				if slices.Contains(path, c.resolved) {
+					continue
+				}
+				if walk(c.resolved, append(path, c.resolved), f) {
+					return true
+				}
+			}
+			return false
+		}
+		walk(w.decl, []*hostir.Component{w.decl}, nil)
+	}
+}
+
+func minName(names []string) string {
+	m := names[0]
+	for _, n := range names {
+		m = min(m, n)
+	}
+	return m
+}
+
+// canonCycle is a cycle's names from its least, as one string.
+func canonCycle(names []string) string {
+	i := slices.Index(names, minName(names))
+	return fmt.Sprint(append(slices.Clone(names[i:]), names[:i]...))
+}
