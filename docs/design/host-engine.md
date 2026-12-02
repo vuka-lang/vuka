@@ -60,8 +60,8 @@ A **dynamic** is one of:
 | concat | `{"t":"cat", "parts":[<value-or-literal>…]}` | string concatenation (class/style merges compile to this) |
 | if | `{"t":"if", "c":<cond>, "then":<tree>, "else":<tree-or-null>}` | branch, each arm a tree |
 | for | `{"t":"for", "over":["items"], "as":"it", "key":["id"], "tree":<tree>}` | list; renders the engine's tree-list with per-item keys (`key` null → index keys) |
-| send | `{"t":"send", "event":"Add", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; args are resolved at render time |
-| submit | `{"t":"submit", "event":"Save"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
+| send | `{"t":"send", "event":"Add", "on":"click", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; `on` names the DOM event (default `click`; the compiler derives it from the attribute, `onInput` → `input`); args are resolved at render time |
+| submit | `{"t":"submit", "event":"Save", "on":"submit"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
 
 A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`. A
 **cond** is a path (JSON truthiness: `false`, `null`, `0`, `""`, `[]`, `{}`
@@ -73,6 +73,33 @@ else resolves into the state as usual. Loops nest; inner `as` shadows outer.
 
 A template feature outside this table is a compile error for a host build,
 naming the construct and the v0 limitation — never silent miscompilation.
+
+Clarifications resolved during M1 (the engine implements these; emitters and
+SDKs must match):
+- A cond path may be written bare (`["open"]`) or as `{"p":["open"]}`; the
+  bare array is canonical.
+- `for.key` resolves relative to the item; without a key, or when an item
+  lacks one or keys repeat, items pair by position.
+- `send`/`submit` nodes sit between a start tag's attributes and render the
+  whole attribute; events must appear in the manifest's `events`; every path
+  must start with a declared state field or an enclosing loop's `as` name;
+  if/for bodies must be balanced markup; no dynamics inside script, style,
+  comments or unquoted attribute values; elements close in order.
+- Values render as: null → nothing; lists/objects → JSON text; attribute
+  values get the same URL/CSS sanitising Go components get for the
+  surrounding tag and attribute.
+- Manifest `"v"` is required; returned state may hold only declared fields
+  of the declared kinds (null allowed).
+- URL binding: a path parameter wins over a query parameter of the same
+  name; a missing parameter leaves the host's default; a bad path parameter
+  is a 404, a bad query parameter a 422 with field errors; navigating to
+  another URL of the same route remounts (v0 has no update call).
+- An absent `key` never shares (implemented as a unique per-instance key);
+  query-bound URL fields block shared renders, the engine's existing rule
+  for Go pages — path-bound fields don't.
+- The protocol `session` is a random id per mounted instance, kept across
+  resume; `unmount` is fire-and-forget and bridges must not modify the
+  state they are given.
 
 ## The component manifest
 
