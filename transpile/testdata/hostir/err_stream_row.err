@@ -1,0 +1,2 @@
+E0355 err_stream_row.vuka.html:3:5: a row of messages isn't one element; render each row as one element keyed by the record: <li key={m.id}>…</li>
+E0355 err_stream_row.vuka.html:10:7: a row of notes has no key; key the row's element by its record: <li key={m.id}>

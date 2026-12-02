@@ -64,8 +64,8 @@ once.
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
 | JS command chains | 🔧 vuka#617 | — | IR (free) |
 | Islands | 🔧 vuka#618 | — | IR + assets (free) |
-| Streams | 🔧 ui#151 | — | manifest/result ops |
-| Presence | 🔧 ui#152 | — | manifest/result ops |
+| Streams | 🔧 ui#151 | 🔧 ui#151 | manifest/result ops |
+| Presence | 🔧 ui#152 | 🔧 ui#152 | manifest/result ops |
 | Page test harness | — | 🔧 #18 | SDK mirror |
 | CSS/Tailwind pipeline | — | 🔧 #19 | SDK mirror |
 | State deltas | 🔧 web#157 | — | caps |
