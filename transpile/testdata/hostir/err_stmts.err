@@ -1,1 +1,1 @@
-E0317 err_stmts.vuka.html:1:9: statements in onClick={…} can't be compiled for a host build: it is outside template IR v0; send an event and change the state in its handler: onClick={Toggle()}
+E0378 err_stmts.vuka.html:1:18: open = !open can't be compiled for a host build: open isn't a signal, and an on… attribute writes signals alone; change server state in the host's handler and send its event: onClick={Toggle()}; or declare the field a signal (vuka.State in Python)

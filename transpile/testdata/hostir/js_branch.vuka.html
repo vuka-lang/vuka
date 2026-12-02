@@ -1,0 +1,12 @@
+<div>
+  <input ref="agree" type="checkbox"/>
+  <select ref="kind"><option>a</option></select>
+  <button onClick={ui.JS.If(ui.Ref("agree").Checked()).Hide(ui.Ref("kind")).ElseIf(ui.Ref("kind").Value().Eq("a")).Show(ui.Ref("kind")).Else().Toggle(ui.Ref("kind")).End()}>if</button>
+  <button onClick={ui.JS.If(ui.Ref("kind").Value()).If(ui.This.Is(".open")).End().ElseIf(ui.Sel("#x").Exists()).ElseIf(ui.Ref("kind").Attr("open")).End()}>nested</button>
+  <button onClick={ui.JS.If(ui.Ref("kind").Value().And(ui.Ref("agree").Checked(), ui.Ref("kind").Is(".x"))).End()}>and</button>
+  <button onClick={ui.JS.If(ui.Ref("agree").Checked().And(ui.Ref("kind").Value()).Or(ui.Ref("kind").Attr("open").Not())).End()}>or</button>
+  <button onClick={ui.JS.If(ui.All(ui.Ref("kind").Value().Some(), ui.Any(ui.Ref("agree").Checked().Some(), ui.Ref("kind").Value().Some().Eq("a")), ui.Any())).End()}>all</button>
+  <button onClick={ui.JS.When(ui.Ref("agree").Checked(), ui.JS.Show(ui.Ref("kind"))).Hide("#x")}>when</button>
+  <button onClick={ui.JS.When(ui.Ref("agree").Checked(), ui.JS.Show(ui.Ref("kind"))).Else(ui.JS.Hide(ui.Ref("kind"))).Focus(ui.Ref("kind"))}>when else</button>
+  <button onClick={ui.JS.Prevent().Then(ui.JS.Show("#m").Hide("#n"))}>then</button>
+</div>

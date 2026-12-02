@@ -639,6 +639,12 @@ It needs:
 Python's own entries for the block also appear in the Problems panel under its
 file in `.vuka/python/`, beside the same entries on the page.
 
+**Format Document** and format on save format the block with the Python
+formatter installed in VS Code (the Black, Ruff or autopep8 extension) and the
+markup with `vuka fmt`, in one set of edits; with no Python formatter
+installed the block stays as written. In the terminal, `vuka fmt` formats the
+block with `ruff` or `black` when one is on `PATH` ([Formatting Files](/tools/cli#fmt)).
+
 ## GoLand {#goland}
 
 The plugin lives in
