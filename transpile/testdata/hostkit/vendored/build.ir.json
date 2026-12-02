@@ -1,0 +1,76 @@
+{
+"components": [
+  {
+    "name": "ui.Button",
+    "params": [
+      {
+        "name": "label",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<button class=\"btn\">",
+        "</button>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "label"
+          ],
+          "esc": "text"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "ui.Button",
+      "args": {
+        "label": {
+          "p": [
+            "title"
+          ]
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "kit",
+      "component": "ui.Badge",
+      "props": {
+        "variant": {
+          "lit": "info"
+        }
+      },
+      "children": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "title"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    }
+  ]
+}
+}
+}

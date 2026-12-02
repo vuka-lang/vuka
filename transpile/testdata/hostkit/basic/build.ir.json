@@ -1,0 +1,476 @@
+{
+"components": [
+  {
+    "name": "components.Panel",
+    "params": [
+      {
+        "name": "heading",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "",
+        ""
+      ],
+      "d": [
+        {
+          "t": "kit",
+          "component": "ui.Card",
+          "props": {
+            "title": {
+              "tree": {
+                "s": [
+                  "",
+                  ""
+                ],
+                "d": [
+                  {
+                    "t": "v",
+                    "p": [
+                      "heading"
+                    ],
+                    "esc": "text"
+                  }
+                ]
+              }
+            }
+          },
+          "children": {
+            "s": [
+              "",
+              ""
+            ],
+            "d": [
+              {
+                "t": "children"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "kit",
+      "component": "ui.Button",
+      "props": {
+        "on": {
+          "event": "save"
+        },
+        "variant": {
+          "lit": "primary"
+        }
+      },
+      "children": {
+        "s": [
+          "Save"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Button",
+      "props": {
+        "iconOnly": {
+          "lit": true
+        },
+        "on": {
+          "event": "remove",
+          "args": [
+            {
+              "p": [
+                "item",
+                "id"
+              ]
+            },
+            {
+              "lit": "now"
+            }
+          ]
+        },
+        "size": {
+          "lit": "sm"
+        },
+        "title": {
+          "lit": "Remove"
+        },
+        "variant": {
+          "lit": "danger"
+        }
+      },
+      "children": {
+        "s": [
+          "x"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Badge",
+      "props": {
+        "soft": {
+          "lit": true
+        },
+        "variant": {
+          "lit": "success"
+        }
+      },
+      "attrs": [
+        {
+          "name": "data-id",
+          "value": {
+            "p": [
+              "item",
+              "id"
+            ]
+          }
+        }
+      ],
+      "children": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "status"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Card",
+      "props": {
+        "header": {
+          "tree": {
+            "s": [
+              "",
+              ""
+            ],
+            "d": [
+              {
+                "t": "kit",
+                "component": "ui.Badge",
+                "props": {},
+                "children": {
+                  "s": [
+                    "",
+                    ""
+                  ],
+                  "d": [
+                    {
+                      "t": "v",
+                      "p": [
+                        "count"
+                      ],
+                      "esc": "text"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "noPad": {
+          "lit": true
+        },
+        "title": {
+          "lit": "Members"
+        }
+      },
+      "children": {
+        "s": [
+          "<p>",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "note"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Input",
+      "props": {
+        "label": {
+          "lit": "Email"
+        },
+        "name": {
+          "lit": "email"
+        },
+        "required": {
+          "lit": true
+        },
+        "type": {
+          "lit": "email"
+        },
+        "value": {
+          "p": [
+            "email"
+          ]
+        }
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Modal",
+      "props": {
+        "footer": {
+          "tree": {
+            "s": [
+              "",
+              ""
+            ],
+            "d": [
+              {
+                "t": "kit",
+                "component": "ui.Button",
+                "props": {
+                  "on": {
+                    "event": "cancel"
+                  }
+                },
+                "children": {
+                  "s": [
+                    "Close"
+                  ],
+                  "d": []
+                }
+              }
+            ]
+          }
+        },
+        "onClose": {
+          "event": "cancel"
+        },
+        "open": {
+          "p": [
+            "editing"
+          ]
+        },
+        "ref": {
+          "lit": "edit"
+        },
+        "title": {
+          "tree": {
+            "s": [
+              "Edit ",
+              ""
+            ],
+            "d": [
+              {
+                "t": "v",
+                "p": [
+                  "item",
+                  "name"
+                ],
+                "esc": "text"
+              }
+            ]
+          }
+        }
+      },
+      "children": {
+        "s": [
+          "<p>Sure?</p>"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.DataTable",
+      "props": {
+        "actions": {
+          "tree": {
+            "s": [
+              "",
+              ""
+            ],
+            "d": [
+              {
+                "t": "kit",
+                "component": "ui.ActionMenu",
+                "props": {
+                  "on": {
+                    "event": "remove",
+                    "args": [
+                      {
+                        "p": [
+                          "r",
+                          "id"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "children": {
+                  "s": [
+                    "Delete"
+                  ],
+                  "d": []
+                }
+              }
+            ]
+          },
+          "let": "r"
+        },
+        "columns": {
+          "items": [
+            {
+              "props": {
+                "header": {
+                  "lit": "Name"
+                },
+                "sort": {
+                  "lit": "name"
+                }
+              },
+              "tree": {
+                "s": [
+                  "<b>",
+                  "</b>"
+                ],
+                "d": [
+                  {
+                    "t": "v",
+                    "p": [
+                      "r",
+                      "name"
+                    ],
+                    "esc": "text"
+                  }
+                ]
+              },
+              "let": "r"
+            },
+            {
+              "props": {
+                "align": {
+                  "lit": "right"
+                },
+                "header": {
+                  "tree": {
+                    "s": [
+                      "<i>Role</i>"
+                    ],
+                    "d": []
+                  }
+                }
+              },
+              "tree": {
+                "s": [
+                  "",
+                  ""
+                ],
+                "d": [
+                  {
+                    "t": "v",
+                    "p": [
+                      "r",
+                      "role"
+                    ],
+                    "esc": "text"
+                  }
+                ]
+              },
+              "let": "r"
+            }
+          ]
+        },
+        "onPage": {
+          "event": "goTo"
+        },
+        "page": {
+          "p": [
+            "page"
+          ]
+        },
+        "searchPlaceholder": {
+          "lit": "Find"
+        }
+      }
+    },
+    {
+      "t": "for",
+      "over": [
+        "tiles"
+      ],
+      "as": "t",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "kit",
+            "component": "ui.Tile",
+            "props": {
+              "label": {
+                "p": [
+                  "t",
+                  "label"
+                ]
+              },
+              "value": {
+                "p": [
+                  "t",
+                  "value"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Panel",
+      "args": {
+        "heading": {
+          "p": [
+            "note"
+          ]
+        }
+      },
+      "children": null
+    }
+  ]
+}
+}
+}

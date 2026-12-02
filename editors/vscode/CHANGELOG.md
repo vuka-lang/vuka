@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Python pages are formatted whole: **Format Document** and format on save format the `<script lang="python">` block with the Python formatter installed in VS Code (the Black, Ruff or autopep8 extension, whichever answers for Python files), through the block's file under `.vuka/python/`, and the markup after it with `vuka fmt` as before, in one set of edits. The block keeps its indentation, its code starts on the line after the opening tag and `</script>` stays on its own line. With no Python formatter installed the block stays as written and the markup is still formatted. **Format Selection** inside the block goes to the Python formatter's range formatting when it has one. Other pages are formatted as before.
+
 ## 0.14.0
 
 - Python pages: the markup names the class's members. In a `{…}` hole or an `on…={…}` value, `{count}` or `add` in `onClick={add(1)}` goes to the field or method in the `<script lang="python">` block, hovers with the Python extension's answer at its declaration (its declaration line when there is none), and shows a method's signature, with the active argument, inside its call. Completion there offers the class's fields and public methods (fields first in a hole, methods first in an event value), not the lifecycle methods (`mount`, `key`, `subscribe`, `update`, `info`, `unmount`) or names starting with `_`. Text, tag and attribute names, quoted values, comments and statement lines are untouched, as are pages without a host block. The members are read from the block again after each edit.

@@ -1,1 +1,0 @@
-E0317 err_innerhtml.vuka.html:1:6: innerHTML={…} can't be compiled for a host build: it is outside template IR v0; render the content as markup, or as text: <div>{body}</div>

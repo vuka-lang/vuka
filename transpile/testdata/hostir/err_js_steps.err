@@ -1,0 +1,13 @@
+E0376 err_js_steps.vuka.html:3:20: ui.JS.Push(Load).Into("#x") can't be compiled for a host build: Into has no host form: a push's result goes into a target, and a host's event returns its state, no result
+E0376 err_js_steps.vuka.html:4:31: ui.Ref("menus") can't be compiled for a host build: no element of the template has ref="menus"; did you mean menu?
+E0376 err_js_steps.vuka.html:5:38: name can't be compiled for a host build: a command's text is a string literal; write the text as a literal: "open"
+E0376 err_js_steps.vuka.html:6:35: delay can't be compiled for a host build: a duration is a constant; write a constant duration: 300 * time.Millisecond, time.Second
+E0376 err_js_steps.vuka.html:7:43: "onclick" can't be compiled for a host build: commands don't set event handler attributes or srcdoc; bind the event with an on… attribute of the element
+E0376 err_js_steps.vuka.html:8:20: ui.JS.Frobnicate(ui.This) can't be compiled for a host build: Frobnicate is no command of ui.JS a host build compiles; a host build's chains take the page's commands: Show, Hide, Toggle, AddClass, SetAttr, Focus, Push, Debounce, If…
+E0376 err_js_steps.vuka.html:9:20: ui.JS.Else() can't be compiled for a host build: Else has no If before it; open the branch with If(cond) first
+E0376 err_js_steps.vuka.html:10:37: ui.Read() can't be compiled for a host build: ui.Read calls a Go method over HTTP, and a host's events go over the page's socket; pass the value as an argument: ui.JS.Push(Pick, item.id)
+E0376 err_js_steps.vuka.html:11:20: ui.JS.Timeout(time.Second) can't be compiled for a host build: Timeout applies to a Push, and none comes before it; write it after the Push it applies to: ui.JS.Push(Save).Timeout(5*time.Second)
+E0376 err_js_steps.vuka.html:12:31: s.Save can't be compiled for a host build: a push names an event of the page; push an event of the page by its name: ui.JS.Push(Save), ui.JS.Push(Add, item.id)
+E0376 err_js_steps.vuka.html:13:31: "x y" can't be compiled for a host build: Call names a function, or a dotted path of them; name a function of the page's script: ui.JS.Call("confetti")
+E0376 err_js_steps.vuka.html:14:20: ui.JS.Hide(ui.Ref("menu")...) can't be compiled for a host build: a command's arguments are written out, not spread; list the arguments
+E0376 err_js_steps.vuka.html:15:20: fmt.Println("x") can't be compiled for a host build: a chain starts at ui.JS and calls its commands; start the chain at ui.JS, onClick={ui.JS.Toggle(ui.Ref("menu"))}, or send an event by its name: onClick={Save()}

@@ -1,0 +1,247 @@
+{
+  "s": [
+    "<div><button",
+    ">toggle</button><button",
+    ">env</button><button",
+    ">more</button><button",
+    ">less</button><button",
+    ">save</button><button",
+    ">reset</button><button",
+    ">home</button>",
+    "<p",
+    ">",
+    "</p></div>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_toggle",
+          {
+            "sig": [
+              "open"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_set",
+          {
+            "sig": [
+              "tab"
+            ],
+            "v": {
+              "lit": "env"
+            }
+          }
+        ],
+        [
+          "state_set",
+          {
+            "sig": [
+              "open"
+            ],
+            "v": {
+              "lit": false
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_inc",
+          {
+            "sig": [
+              "n"
+            ],
+            "by": 1
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_inc",
+          {
+            "sig": [
+              "n"
+            ],
+            "by": -1
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_set",
+          {
+            "sig": [
+              "open"
+            ],
+            "v": {
+              "lit": false
+            }
+          }
+        ],
+        [
+          "push",
+          {
+            "event": "Save"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_set",
+          {
+            "sig": [
+              "draft",
+              "title"
+            ],
+            "v": {
+              "lit": ""
+            }
+          }
+        ],
+        [
+          "push",
+          {
+            "event": "Add",
+            "args": [
+              {
+                "p": [
+                  "item"
+                ]
+              },
+              {
+                "lit": 2
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_set",
+          {
+            "sig": [
+              "tab"
+            ],
+            "v": {
+              "lit": "home"
+            }
+          }
+        ],
+        [
+          "state_set",
+          {
+            "sig": [
+              "open"
+            ],
+            "v": {
+              "lit": true
+            }
+          }
+        ],
+        [
+          "push",
+          {
+            "event": "Save"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "for",
+      "over": [
+        "items"
+      ],
+      "as": "it",
+      "key": null,
+      "tree": {
+        "s": [
+          "<button",
+          ">",
+          "</button>"
+        ],
+        "d": [
+          {
+            "t": "js",
+            "on": "click",
+            "ops": [
+              [
+                "state_set",
+                {
+                  "sig": [
+                    "tab"
+                  ],
+                  "v": {
+                    "p": [
+                      "it",
+                      "id"
+                    ]
+                  }
+                }
+              ]
+            ]
+          },
+          {
+            "t": "v",
+            "p": [
+              "it",
+              "label"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    },
+    {
+      "t": "battr",
+      "name": "hidden",
+      "x": {
+        "op": "!",
+        "args": [
+          {
+            "sig": [
+              "open"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "bind",
+      "x": {
+        "sig": [
+          "tab"
+        ]
+      }
+    }
+  ]
+}

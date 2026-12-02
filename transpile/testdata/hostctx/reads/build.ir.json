@@ -1,0 +1,288 @@
+{
+"components": [
+  {
+    "name": "components.Card",
+    "params": [
+      {
+        "name": "label",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<div class=\"card\">",
+        " · ",
+        " · ",
+        "</div>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "label"
+          ],
+          "esc": "text"
+        },
+        {
+          "t": "v",
+          "p": [
+            "site",
+            "title"
+          ],
+          "esc": "text"
+        },
+        {
+          "t": "v",
+          "p": [
+            "page",
+            "title"
+          ],
+          "esc": "text"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"index.vuka.html": {
+  "s": [
+    "<main><h1>",
+    "</h1><p>",
+    " items, ",
+    " in the cart</p><a",
+    "",
+    ">",
+    "</a><input type=\"hidden\" name=\"csrf\"",
+    "><p>page ",
+    "</p><p>",
+    "</p>",
+    "",
+    "",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "site",
+        "title"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "count"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "cart",
+        "count"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "attr",
+      "name": "href",
+      "x": {
+        "p": [
+          "request",
+          "path"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "data-q",
+      "x": {
+        "p": [
+          "request",
+          "query",
+          "tab"
+        ]
+      }
+    },
+    {
+      "t": "v",
+      "p": [
+        "request",
+        "params",
+        "id"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "attr",
+      "name": "value",
+      "x": {
+        "p": [
+          "csrfToken"
+        ]
+      }
+    },
+    {
+      "t": "v",
+      "p": [
+        "page",
+        "number"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "prefs",
+        "anything",
+        "goes"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "if",
+      "c": {
+        "op": "ne",
+        "l": {
+          "p": [
+            "cart",
+            "count"
+          ]
+        },
+        "r": {
+          "lit": 0
+        }
+      },
+      "then": {
+        "s": [
+          "<b>checkout</b>"
+        ],
+        "d": []
+      },
+      "else": null
+    },
+    {
+      "t": "for",
+      "over": [
+        "sites"
+      ],
+      "as": "site",
+      "key": null,
+      "tree": {
+        "s": [
+          "<li>",
+          "</li>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "site",
+              "url"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    },
+    {
+      "t": "for",
+      "over": [
+        "items"
+      ],
+      "as": "it",
+      "key": null,
+      "tree": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "call",
+            "component": "components.Card",
+            "args": {
+              "label": {
+                "p": [
+                  "it",
+                  "name"
+                ]
+              }
+            },
+            "children": null
+          }
+        ]
+      }
+    }
+  ]
+}
+}
+}
+
+// layouts/site.vuka.html
+{
+  "s": [
+    "<body><header>",
+    " ",
+    " ",
+    "</header><nav class=\"",
+    "\">",
+    "</nav>",
+    "<footer>",
+    "</footer></body>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "site",
+        "title"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "cart",
+        "count"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "count"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "request",
+        "path"
+      ],
+      "esc": "attr"
+    },
+    {
+      "t": "v",
+      "p": [
+        "page",
+        "title"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "slot"
+    },
+    {
+      "t": "v",
+      "p": [
+        "site",
+        "year"
+      ],
+      "esc": "text"
+    }
+  ]
+}

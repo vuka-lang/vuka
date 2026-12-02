@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -103,5 +104,36 @@ func TestFmtTemplate(t *testing.T) {
 	out.Reset()
 	if err := vukaFmt([]string{"-check", "."}, &out, &errs); err != nil || out.Len() != 0 {
 		t.Errorf("-check after -w: %v %q", err, out.String())
+	}
+}
+
+// TestFmtHostPage: vuka fmt formats a host page's block with the
+// language's formatter on PATH and its markup as always; the editor's
+// formatting (formatTemplateFile) leaves the block to the editor.
+func TestFmtHostPage(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a shell script stands in for ruff")
+	}
+	dir, bin := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/app\n"), 0o644)
+	os.WriteFile(filepath.Join(bin, "ruff"), []byte("#!/bin/sh\nexec /usr/bin/sed -e 's/ *= */ = /g'\n"), 0o755)
+	t.Setenv("PATH", bin)
+	page := filepath.Join(dir, "index.vuka.html")
+	src := "<script lang=\"python\">\nclass A:\n    x=1\n</script>\n<main><p/>\n</main>\n"
+	os.WriteFile(page, []byte(src), 0o644)
+	if out, err := formatTemplateFile(page, []byte(src), false); err != nil || !strings.Contains(string(out), "    x=1\n") {
+		t.Errorf("the editor's formatting changed the block (%v):\n%s", err, out)
+	}
+	chdir(t, dir)
+	var out, errs bytes.Buffer
+	if err := vukaFmt([]string{"-w", "."}, &out, &errs); err != nil {
+		t.Fatal(err, errs.String())
+	}
+	want := "<script lang=\"python\">\nclass A:\n    x = 1\n</script>\n<main><p />\n</main>\n"
+	if got, _ := os.ReadFile(page); string(got) != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if err := vukaFmt([]string{"-check", "."}, &out, &errs); err != nil || out.Len() != 0 || errs.Len() != 0 {
+		t.Errorf("-check after -w: %v %q %q", err, out.String(), errs.String())
 	}
 }

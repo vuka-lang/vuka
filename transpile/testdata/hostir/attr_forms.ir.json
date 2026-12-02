@@ -1,0 +1,84 @@
+{
+  "s": [
+    "<div><a",
+    " data-m=\"3\" id=\"x\">a</a><input",
+    " required maxlength=\"20\"><option",
+    "",
+    ">a</option><label",
+    "",
+    ">l</label></div>"
+  ],
+  "d": [
+    {
+      "t": "attr",
+      "name": "href",
+      "x": {
+        "p": [
+          "link"
+        ]
+      },
+      "omit": true
+    },
+    {
+      "t": "attr",
+      "name": "checked",
+      "x": {
+        "p": [
+          "done"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "selected",
+      "x": {
+        "op": "==",
+        "args": [
+          {
+            "p": [
+              "kind"
+            ]
+          },
+          {
+            "lit": "a"
+          }
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "value",
+      "x": {
+        "p": [
+          "kind"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "for",
+      "x": {
+        "p": [
+          "field"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "aria-current",
+      "x": {
+        "op": "==",
+        "args": [
+          {
+            "p": [
+              "page"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      }
+    }
+  ]
+}
