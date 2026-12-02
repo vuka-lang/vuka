@@ -161,10 +161,11 @@ only the header dialect is the project's language. The markup grammar below
 the header is identical in every language: same parser, same IR.
 
 ```python
-# pages/index.vuka.html — the route is the folder, as in every vuka app
+# pages/index.vuka.html
 import vuka
 
-class Index(vuka.Live, key="", subscribe="counts"):
+@vuka.live("/", key="", subscribe="counts")
+class Index(vuka.Live):
     count: int = 0
     category: vuka.Url[str] = "all"
 
@@ -177,11 +178,11 @@ class Index(vuka.Live, key="", subscribe="counts"):
 </div>
 ```
 
-The surface is three nouns. `class Index(vuka.Live, key="")` is the
-one-to-one translation of Go's `ui.Live{Key: ""}` — inheritance with class
-keywords is Python's spelling of a configured embed, validated at import
-time by `__init_subclass__`. Routes come from the folder layout; `path="/x"`
-is the explicit override. `vuka.Url[str]` marks a URL-bound field, named by
+The surface is three nouns. `@vuka.live(path, key=…, subscribe=…)` on a
+`vuka.Live` class is the Python spelling of vuka's decorator idiom — the
+same visual grammar as Go's `@ui.` page decorators — validated when the
+decorator runs. The path may be omitted to take the folder route
+(`pages/index.vuka.html` → `/`). `vuka.Url[str]` marks a URL-bound field, named by
 the attribute, default on the right (`Annotated[str, vuka.url]` underneath).
 `subscribe` declares the page's topics: a literal, a tuple, or a template
 over the page's own fields (`subscribe="room:{room}"`), checked at startup
@@ -189,8 +190,8 @@ and re-evaluated when the fields change, so a URL patch resubscribes;
 `self.subscribe(...)` in `mount` stays as the escape hatch for computed
 topics (the SDK expands both into the mount/event responses the protocol
 already carries — no protocol change). A computed broadcast key is a
-`key(self)` method — the same ladder as Go, with kwarg-plus-method a startup
-error, mirroring E0316. `Subscribe` is likewise a candidate word for the Go
+`key(self)` method — the same ladder as Go, with decorator-key-plus-method a
+startup error, mirroring E0316. `Subscribe` is likewise a candidate word for the Go
 embed literal's reserved vocabulary, keeping one vocabulary across hosts.
 Public methods are the events, resolved from the markup's `send` holes with
 startup did-you-mean; `vuka.publish(topic, data)` broadcasts from anywhere.
