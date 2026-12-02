@@ -58,8 +58,11 @@ A **dynamic** is one of:
 
 | node | shape | meaning |
 |---|---|---|
-| value | `{"t":"v", "p":["user","name"], "esc":"text"}` | state value by path; `esc` is `text` (HTML-escape), `attr` (attribute-escape) |
-| concat | `{"t":"cat", "parts":[<value-or-literal>…]}` | string concatenation (class/style merges compile to this) |
+| value | `{"t":"v", "p":["user","name"], "esc":"text"}` | state value by path; `esc` is `text` (HTML-escape), `attr` (attribute-escape) or `html` (written as is: a field of kind `html` only, see "Expressions and attributes") |
+| expr | `{"t":"expr", "x":<expr>, "esc":"text"}` | an expression's value where it stands; `esc` is `text` or `attr`, as a value's |
+| concat | `{"t":"cat", "parts":[<value-or-literal>…], "classes":true}` | string concatenation (class/style merges compile to this); with `classes`, a class list with toggles |
+| attr | `{"t":"attr", "name":"disabled", "x":<expr>, "omit":true}` | an attribute whose value decides whether it is written, between a start tag's attributes |
+| style | `{"t":"style", "style":<expr-or-null>, "props":[{"name":"--w", "x":<expr>}]}` | an element's style attribute with `style:prop={v}` properties set over it |
 | if | `{"t":"if", "c":<cond>, "then":<tree>, "else":<tree-or-null>}` | branch, each arm a tree |
 | for | `{"t":"for", "over":["items"], "as":"it", "key":["id"], "tree":<tree>}` | list; renders the engine's tree-list with per-item keys (`key` null → index keys) |
 | send | `{"t":"send", "event":"Add", "on":"click", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; `on` names the DOM event (default `click`; the compiler derives it from the attribute, `onInput` → `input`); args are resolved at render time |
@@ -73,10 +76,13 @@ A **dynamic** is one of:
 | battr | `{"t":"battr", "name":"hidden", "x":<expr>}` | an attribute binding the page's signals, between a start tag's attributes: its value at render, then `data-vk-b-<name>` |
 | bindvalue | `{"t":"bindvalue", "field":"q", "pace":null}` | `bind:value={q}`: the field's value as the element's and the binding writing it back — see "Element reads and bound fields" below |
 
-A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`; a
-`send`'s args may also hold an element read, `{"el": …}` (below). A
-**cond** is a path (JSON truthiness: `false`, `null`, `0`, `""`, `[]`, `{}`
-are false) or `{"op":"eq"|"ne", "l":<value-or-literal>, "r":<value-or-literal>}`.
+A **value-or-literal** is `{"p":[…]}` (a path), `{"lit": <json>}` or an
+expression's operation `{"op":…, "args":[…]}`; a `send`'s args may also
+hold an element read, `{"el": …}` (below). A **cond** is a path (JSON
+truthiness: `false`, `null`, `0`, `""`, `[]`, `{}` are false),
+`{"op":"eq"|"ne", "l":<value-or-literal>, "r":<value-or-literal>}`, or an
+expression's operation, true by the same truthiness. See "Expressions and
+attributes" below.
 
 Paths resolve into the component's state object. Inside a `for`, a path whose
 first segment equals the loop's `as` name resolves into the item; everything
@@ -240,6 +246,58 @@ key, a class, an event's or a component's argument — is E0377; a write
 that isn't a signal's, or sets one to a value reading another, is E0378.
 A server patch renders a signal's initial value again; the runtime puts
 the browser's value back, so the browser's value wins.
+
+### Expressions and attributes
+
+(vuka-lang/vuka#637, #638.) An **expr** is the form signal bindings take
+(vuka-lang/vuka#632): `{"lit":<json>}`, `{"p":[…]}` (a state path),
+`{"sig":[…]}` (a signal, where signals are allowed) or `{"op":…,
+"args":[<expr>…]}` with the runtime's operations `!`, `neg`, `len`, `&&`,
+`||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`. The compiler writes a
+plain path as it always has (a `v` node, a path cond, a path operand) and
+anything computed as an expr; the engine evaluates it where it renders:
+
+- Truthiness is the cond's: `false`, `null`, `0`, `""`, `[]`, `{}` are false.
+  `&&` and `||` return the operand that decides, as JavaScript's do.
+- `len` counts a string's bytes (as Go's), a list's items, an object's
+  members; `null` is 0. `==` and `!=` compare JSON values.
+- `+` adds two numbers, or joins strings and numbers as text; `-` and `neg`
+  take numbers; ordering compares two numbers or two strings. Any other mix
+  fails the render with an error naming the operation.
+
+Where expressions stand:
+
+- **Holes** between tags or in an attribute's value: an `expr` node.
+- **Conditions** of an `if`: the operation as the cond.
+- **Event arguments** (`send` args) and the parts of a concatenated
+  value: an operation as the operand.
+- **`name={v}`** on an element: an `attr` node, written as a Go
+  component writes an attribute set to a value — `null` or `false` leaves
+  it out, `true` writes the name alone, a string or number is its value (a
+  URL attribute's sanitized as Go sanitizes it). With `"omit":true`
+  (written `name?={v}`) it is also left out when the value is `""` or `0`.
+  `aria-*` attributes follow the same rule as Go today, so a true one is
+  written bare and a false one left out (vuka-lang/vuka#481 changes both
+  at once).
+- **`class:name={c}`**: the element's class list is a `cat` with
+  `"classes":true`; a toggle is the part `{"lit":"name", "if":<expr>}`.
+  Parts without `if` add their words, parts with one set their words on or
+  off, in order (so a toggle can switch off a base class), and the words
+  on are written once each, sorted — as Go's class map writes them.
+- **`style:--name={v}`**: a `style` node, the element's `style` value
+  (`null` without one) with each property set over it, sorted by property,
+  each value checked as a style value — as Go's `ui.CSSVars` writes it.
+- **`innerHTML={field}`**: a `v` node with `"esc":"html"`, its content
+  written as is. Only a page's top-level state field of kind `html` (the
+  host's mark of markup it trusts: Python's `vuka.Html`) may be; anything
+  else is E0385. A plain `{field}` hole on such a field writes it raw too,
+  as Go writes a `ui.RawHTML`.
+
+An operator outside the list (`*`, `/`, `%`, bitwise operators, shifts,
+unary `+` and `^`) is E0384; a call other than `len`, an index or a
+composite literal stays E0318. Engines render attributes and styles
+through the Go renderer's own code (`ui.AttrHTML`), so the bytes match a
+Go page's.
 
 ### Template components
 
@@ -526,8 +584,9 @@ page's title: `"title": "Admin"`, the document's `<title>` and the
 template variable `page.title` (absent: the manifest's `name`).
 
 `state` declares the fields and their kinds (`string`, `int`, `float`,
-`bool`, `any`, and the engine-held `stream` and `presence`, under Caps:
-streams and presence); a field with `url` binds from the page URL (path or query
+`bool`, `any`, `html` (a string of markup the host trusts, which
+`innerHTML` and plain holes write as is), and the engine-held `stream` and
+`presence`, under Caps: streams and presence); a field with `url` binds from the page URL (path or query
 parameter) before `mount`, with kind conversion, and joins the page's URL
 state. `key` maps onto the engine's `BroadcastKeyer`: `const` is a fixed key
 (`""` = shared by URL and props, as in Go), `path` reads the key from state
