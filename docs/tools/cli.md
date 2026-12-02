@@ -695,7 +695,7 @@ what template IR v0 can't hold is [E0317](/errors/E0317) or
 
 ```text
 $ vuka ir -compact counter.vuka.html
-{"s":["<p>","</p><button onClick=\"","\">+1</button>"],"d":[{"t":"v","p":["count"],"esc":"text"},{"t":"send","event":"Add","args":[{"lit":1}]}]}
+{"s":["<p>","</p><button",">+1</button>"],"d":[{"t":"v","p":["count"],"esc":"text"},{"t":"send","event":"Add","on":"click","args":[{"lit":1}]}]}
 ```
 
 ### Diagnostic Codes

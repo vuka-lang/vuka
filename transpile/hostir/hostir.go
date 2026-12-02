@@ -59,8 +59,8 @@ type If struct {
 }
 
 // For is a list: Tree rendered for each item of Over, which paths starting
-// with As read. Key is the path in the item its key is; nil (null) keys
-// items by their index.
+// with As read. Key is the path, relative to the item, its key is; nil
+// (null) pairs items by position.
 type For struct {
 	Over Path   `json:"over"`
 	As   string `json:"as"`
@@ -68,17 +68,22 @@ type For struct {
 	Tree Tree   `json:"tree"`
 }
 
-// Send is an event binding: the engine renders its call attribute's value,
-// the args resolved at render time.
+// Send is an event binding: the engine renders its whole call attribute
+// where it stands, between a start tag's attributes, listening to the DOM
+// event On (the template's onInput is "input"); the args are resolved at
+// render time.
 type Send struct {
 	Event string    `json:"event"`
+	On    string    `json:"on"`
 	Args  []Operand `json:"args"`
 }
 
-// Submit is a form-submit binding: the engine collects the form's fields
-// and delivers them as the event's one object argument.
+// Submit is a form-submit binding, rendered as a Send is: the engine
+// collects the form's fields and delivers them as the event's one object
+// argument. On is "submit".
 type Submit struct {
 	Event string `json:"event"`
+	On    string `json:"on"`
 }
 
 func (*Value) irNode()  {}
@@ -150,7 +155,7 @@ func (o *Operand) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Cond is an If's condition: a path, true unless its value is false,
+// Cond is an If's condition: a path, written as a bare array, true unless its value is false,
 // null, 0, "", [] or {}; or, with Op "eq" or "ne", a comparison of L and R.
 type Cond struct {
 	P    Path

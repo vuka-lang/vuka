@@ -4,6 +4,7 @@
   <button onClick={Move(ctx, card.id, room.id)}>paths</button>
   <button onClick={Reset}>bare</button>
   <button onclick="history.back()">inline</button>
+  <input name="q" onInput={Search(query)} onKeyDown={Key}/>
   <form onSubmit={Save}>
     <input name="title"/>
   </form>

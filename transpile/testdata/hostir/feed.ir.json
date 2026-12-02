@@ -25,8 +25,8 @@
       "tree": {
         "s": [
           "<article class=\"card\"><p>",
-          "</p><button onClick=\"",
-          "\">Like</button></article>"
+          "</p><button",
+          ">Like</button></article>"
         ],
         "d": [
           {
@@ -40,6 +40,7 @@
           {
             "t": "send",
             "event": "Like",
+            "on": "click",
             "args": [
               {
                 "p": [

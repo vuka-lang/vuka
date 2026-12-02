@@ -563,6 +563,13 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		w.unsupported(a.off, "an event modifier, "+w.writtenName(a)+",", "drop the modifier: "+a.name+"={…}")
 		return
 	}
+	// the binding is the whole attribute, the engine's own, which names
+	// the DOM event: onClick listens to click
+	on := strings.ToLower(a.name[2:])
+	if !isDOMEventName(on) {
+		w.unsupported(a.off, "an event attribute naming no DOM event the engine binds, "+a.name+",", "")
+		return
+	}
 	text := w.text(a.expr)
 	x, err := parser.ParseExpr(text)
 	if err != nil {
@@ -572,13 +579,11 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 	x = ast.Unparen(x)
 	switch x := x.(type) {
 	case *ast.Ident:
-		b.static(" " + name + `="`)
-		if isForm && strings.EqualFold(a.name, "onSubmit") {
-			b.dyn(&hostir.Submit{Event: x.Name})
+		if isForm && on == "submit" {
+			b.dyn(&hostir.Submit{Event: x.Name, On: on})
 		} else {
-			b.dyn(&hostir.Send{Event: x.Name, Args: []hostir.Operand{}})
+			b.dyn(&hostir.Send{Event: x.Name, On: on, Args: []hostir.Operand{}})
 		}
-		b.static(`"`)
 		return
 	case *ast.CallExpr:
 		fn, ok := x.Fun.(*ast.Ident)
@@ -602,12 +607,24 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 			w.unfit(a.expr.start, "E0318", "%s={%s} can't be compiled for a host build: an event's arguments are state paths and literals", a.name, text)
 			return
 		}
-		b.static(" " + name + `="`)
-		b.dyn(&hostir.Send{Event: fn.Name, Args: args})
-		b.static(`"`)
+		b.dyn(&hostir.Send{Event: fn.Name, On: on, Args: args})
 		return
 	}
 	w.unsupported(a.expr.start, "a handler that is no event call, "+a.name+"={"+text+"},", "send an event by its name: "+a.name+"={Save()}")
+}
+
+// isDOMEventName reports whether s may name the DOM event of an engine's
+// event binding: lower-case letters, digits, - and _, from a letter.
+func isDOMEventName(s string) bool {
+	if s == "" || s[0] < 'a' || s[0] > 'z' {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; !('a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 // writtenName is an attribute's name as written, its modifiers included.
@@ -917,8 +934,11 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 	if err == nil {
 		p, why = irPath(x)
 	}
-	if why == "" && p[0] != as {
+	switch {
+	case why == "" && p[0] != as:
 		why = "a path outside the item, " + strings.Join(p, ".")
+	case why == "" && len(p) == 1:
+		why = "the item itself: a key is a field of the item"
 	}
 	if why != "" {
 		w.unfit(found.expr.start, "E0318", "key={%s} can't be compiled for a host build: a loop item's key is a path in the item %s, and this is %s", w.text(found.expr), as, why).
