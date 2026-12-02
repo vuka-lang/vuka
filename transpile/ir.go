@@ -47,8 +47,13 @@ func EmitIR(name string, src []byte) (*hostir.Tree, error) {
 // the page it wraps by bare paths, as the page does, and binds no events
 // (E0317). A component tag in it names a component of no build.
 func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
+	return emitLayout(name, src, nil)
+}
+
+// emitLayout is EmitLayoutIR, its reads of template variables hc's.
+func emitLayout(name string, src []byte, hc *hostContext) (*hostir.Tree, error) {
 	var errs ErrorList
-	w, t := emitTemplate(name, src, false, true, &errs)
+	w, t := emitTemplate(name, src, false, true, &errs, hc)
 	if w != nil {
 		for _, c := range w.calls {
 			w.resolve(c, nil)
@@ -64,7 +69,7 @@ func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 // emitTemplate lowers one template: a page's, a layout's, or with comp a
 // component's, whose free reads are its params. Its errors go to errs; nil
 // when its markup didn't parse.
-func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (*irWriter, *hostir.Tree) {
+func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList, hc *hostContext) (*irWriter, *hostir.Tree) {
 	n0 := len(*errs)
 	src, bad := hostScript(name, src)
 	if bad != nil {
@@ -83,7 +88,7 @@ func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (
 	if root == nil {
 		return nil, nil
 	}
-	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}}}
+	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}}, hctx: hc}
 	b := &irBuilder{}
 	w.nodes(b, root.kids, false)
 	if layout && w.slots == 0 && len(*errs) == n0 {
@@ -301,6 +306,8 @@ type irWriter struct {
 	keys  map[*jsxAttr]bool // the key attributes loops took
 
 	irCalls // the component tags it wrote, and a component's params (ircall.go)
+
+	hctx *hostContext // the template variables it may read (irctx.go); nil: none
 
 	layout bool // a layout's template (EmitLayoutIR): {children} is its slot
 	slots  int  // the slots written

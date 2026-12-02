@@ -57,12 +57,18 @@ func hostPackage(name string) string {
 // under its components directory, each named by HostComponentName. Its
 // errors are an ErrorList, positioned in the files as written.
 func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
+	return emitHost(pages, components, nil, nil)
+}
+
+// emitHost is EmitHost, its templates' reads of template variables hc's
+// (ctx, which gives the pages' fields).
+func emitHost(pages, components []HostTemplate, ctx *HostContext, hc *hostContext) (*HostBuild, error) {
 	var errs ErrorList
 	out := &HostBuild{Pages: map[string]*hostir.Tree{}}
 	decls := map[string]*hostir.Component{}
 	var units []*irWriter
 	for _, c := range components {
-		w, t := emitTemplate(c.Name, c.Src, true, false, &errs)
+		w, t := emitTemplate(c.Name, c.Src, true, false, &errs, hc)
 		if w == nil {
 			continue
 		}
@@ -79,7 +85,7 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, false, false, &errs)
+		w, t := emitTemplate(p.Name, p.Src, false, false, &errs, hc.forPage(ctx, p.Name))
 		if w == nil {
 			continue
 		}
@@ -150,6 +156,9 @@ var kindRank = map[string]int{hostir.KindAny: 0, hostir.KindObject: 1, hostir.Ki
 // a component's template, a path no loop binds reads a param. children is
 // the slot, no value: false after reporting it.
 func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
+	if done, ok := w.contextRead(off, p); done {
+		return ok
+	}
 	if !w.comp || slices.Contains(w.loops, p[0]) {
 		return true
 	}

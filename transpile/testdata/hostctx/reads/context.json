@@ -1,0 +1,8 @@
+{
+  "vars": [
+    {"name": "site", "fields": ["title", "year"]},
+    {"name": "cart", "fields": ["count"], "personal": true},
+    {"name": "prefs"}
+  ],
+  "state": {"index.vuka.html": ["count", "items", "page", "sites"]}
+}
