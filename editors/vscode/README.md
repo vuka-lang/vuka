@@ -53,7 +53,10 @@ them, [Vuka](https://github.com/vuka-lang/vuka)'s additions to Go in `.vuka` fil
   that is one of the class's fields or public methods goes to its declaration in
   the block, hovers with its Python type or signature, shows the method's signature
   in a call's arguments, and completes from the class's fields and public methods
-  (lifecycle methods such as `mount` and names starting with `_` are left out)
+  (lifecycle methods such as `mount` and names starting with `_` are left out).
+  Formatting a Python page formats the block with your Python formatter (the Black,
+  Ruff or autopep8 extension) and the markup with `vuka fmt`; with no Python
+  formatter installed the block stays as written
 - Vuka HTML snippets: `livepage` / `live`, `component`, `layout` (save as
   `_layout.vuka.html`), `islandpage`, `mount`, `forrows`, and the scripts
   `pagescript`, `componentscript` and `listenscript`

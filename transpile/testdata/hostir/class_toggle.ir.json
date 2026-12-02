@@ -1,0 +1,25 @@
+{
+  "s": [
+    "<li class=\"",
+    "\">x</li>"
+  ],
+  "d": [
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "row "
+        },
+        {
+          "lit": "active",
+          "if": {
+            "p": [
+              "selected"
+            ]
+          }
+        }
+      ],
+      "classes": true
+    }
+  ]
+}

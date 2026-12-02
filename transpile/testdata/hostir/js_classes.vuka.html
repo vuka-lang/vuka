@@ -1,0 +1,11 @@
+<nav ref="menu" class="menu">
+  <ul ref="list"><li data-step="1">a</li></ul>
+  <button onClick={ui.JS.AddClass(ui.Ref("menu"), "open", "wide")}>add</button>
+  <button onClick={ui.JS.RemoveClass(ui.This, "on")}>remove</button>
+  <button onClick={ui.JS.ToggleClass("#x", "on")}>toggle</button>
+  <button onClick={ui.JS.ToggleClass(ui.Ref("menu", "list"), "dim")}>refs</button>
+  <button onClick={ui.JS.AddClass(ui.Sel("#a", ".b"), "on").AddClass(ui.Sel(".z"), "on")}>sels</button>
+  <button onClick={ui.JS.AddClass(ui.Closest(".card"), "on").RemoveClass(ui.Inner("li"), "on")}>closest</button>
+  <button onClick={ui.JS.AddClass(ui.GetAttr("data-step"), "on").AddClass(ui.GetAttr("role", "alert").Page(), "x")}>attr</button>
+  <button onClick={ui.JS.AddClass(ui.GetAttr("id", ui.Prefix("step-"), ui.Suffix("-x"), ui.Contains("y"), ui.Word("old"), "z"), "hit")}>match</button>
+</nav>

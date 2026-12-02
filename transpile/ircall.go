@@ -27,10 +27,13 @@ import (
 // value — E0367, and components rendering each other without end E0368.
 
 // HostTemplate is a template of a host build: its file name, as errors
-// name it, and its source.
+// name it, and its source; a page's Signals are its fields the host
+// declared browser-owned (irjs.go), which its markup reads in bindings and
+// writes in on… attributes.
 type HostTemplate struct {
-	Name string
-	Src  []byte
+	Name    string
+	Src     []byte
+	Signals []string
 }
 
 // HostBuild is a host build's template IR: each page's tree by its file
@@ -57,12 +60,23 @@ func hostPackage(name string) string {
 // under its components directory, each named by HostComponentName. Its
 // errors are an ErrorList, positioned in the files as written.
 func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
+	return emitHost(pages, components, nil, nil, nil)
+}
+
+// emitHost is EmitHost, its templates' reads of template variables hc's
+// (ctx, which gives the pages' fields), its tags placing the islands isl
+// (irisland.go): nil for a build without an islands directory.
+func emitHost(pages, components []HostTemplate, ctx *HostContext, hc *hostContext, isl *islandSet) (*HostBuild, error) {
 	var errs ErrorList
 	out := &HostBuild{Pages: map[string]*hostir.Tree{}}
 	decls := map[string]*hostir.Component{}
+	declared := map[string]bool{}
+	for _, c := range components {
+		declared[HostComponentName(c.Name)] = true
+	}
 	var units []*irWriter
 	for _, c := range components {
-		w, t := emitTemplate(c.Name, c.Src, true, false, &errs)
+		w, t := emitTemplate(c.Name, c.Src, nil, true, false, &errs, hc, isl, declared)
 		if w == nil {
 			continue
 		}
@@ -79,7 +93,7 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, false, false, &errs)
+		w, t := emitTemplate(p.Name, p.Src, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, declared)
 		if w == nil {
 			continue
 		}
@@ -110,6 +124,7 @@ type irCalls struct {
 	calls    []*irCall
 	guard    int               // the ifs, loops and call contents around what is written
 	decl     *hostir.Component // the component, once compiled
+	declared map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
 }
 
 // irCall is a component tag written as a call.
@@ -150,6 +165,17 @@ var kindRank = map[string]int{hostir.KindAny: 0, hostir.KindObject: 1, hostir.Ki
 // a component's template, a path no loop binds reads a param. children is
 // the slot, no value: false after reporting it.
 func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
+	if p[0] == hostir.PageRoot {
+		if w.comp {
+			w.errs.add("E0318", w.f.at(off), "the page's title and crumbs, ui.PageTitle(ctx) and ui.PageCrumbs(ctx), can't be read in a host build's component: a component reads its params").
+				Help = "pass them from the page or layout: <Header title={ui.PageTitle(ctx)} />"
+			return false
+		}
+		return true
+	}
+	if done, ok := w.contextRead(off, p); done {
+		return ok
+	}
 	if !w.comp || slices.Contains(w.loops, p[0]) {
 		return true
 	}

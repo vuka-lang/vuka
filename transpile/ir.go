@@ -47,8 +47,13 @@ func EmitIR(name string, src []byte) (*hostir.Tree, error) {
 // the page it wraps by bare paths, as the page does, and binds no events
 // (E0317). A component tag in it names a component of no build.
 func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
+	return emitLayout(name, src, nil)
+}
+
+// emitLayout is EmitLayoutIR, its reads of template variables hc's.
+func emitLayout(name string, src []byte, hc *hostContext) (*hostir.Tree, error) {
 	var errs ErrorList
-	w, t := emitTemplate(name, src, false, true, &errs)
+	w, t := emitTemplate(name, src, nil, false, true, &errs, hc, nil)
 	if w != nil {
 		for _, c := range w.calls {
 			w.resolve(c, nil)
@@ -64,7 +69,7 @@ func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 // emitTemplate lowers one template: a page's, a layout's, or with comp a
 // component's, whose free reads are its params. Its errors go to errs; nil
 // when its markup didn't parse.
-func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (*irWriter, *hostir.Tree) {
+func emitTemplate(name string, src []byte, signals []string, comp, layout bool, errs *ErrorList, hc *hostContext, isl *islandSet, declared ...map[string]bool) (*irWriter, *hostir.Tree) {
 	n0 := len(*errs)
 	src, bad := hostScript(name, src)
 	if bad != nil {
@@ -83,9 +88,18 @@ func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (
 	if root == nil {
 		return nil, nil
 	}
-	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}}}
+	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}},
+		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc}
+	if len(declared) > 0 {
+		w.declared = declared[0]
+	}
 	b := &irBuilder{}
-	w.nodes(b, root.kids, false)
+	kids := root.kids
+	if layout {
+		kids = w.documentBody(kids) // a root layout's <body> (irdoc.go)
+	}
+	w.nodes(b, kids, false)
+	w.checkRefs()
 	if layout && w.slots == 0 && len(*errs) == n0 {
 		e := errs.add("E0319", token.Position{Filename: name, Line: 1, Column: 1}, "a host layout renders the page it wraps where it writes {children}, and this one has none")
 		e.Help = "write {children} where the page goes: <main>{children}</main>"
@@ -302,11 +316,19 @@ type irWriter struct {
 
 	irCalls // the component tags it wrote, and a component's params (ircall.go)
 
+	isl  *islandSet   // the islands its tags may place (irisland.go); nil: none
+	hctx *hostContext // the template variables it may read (irctx.go); nil: none
+
 	layout bool // a layout's template (EmitLayoutIR): {children} is its slot
 	slots  int  // the slots written
 	arms   int  // the if arms being written
 
-	errLets []string // the error names of the await error slots being written (irawait.go)
+	streams map[string]bool          // the streams whose containers are written (irstream.go)
+	rowKeys map[*jsxAttr]hostir.Path // a stream row's key attribute: its data-vk-row's path
+	signals map[string]bool          // the page's signals, by name (irjs.go)
+	refs    map[string]bool          // the ref attributes its elements have
+	refUses []refUse                 // the refs its chains name
+	errLets []string                 // the error names of the await error slots being written (irawait.go)
 }
 
 // slotName is what a layout's markup writes where the page it wraps
@@ -352,7 +374,7 @@ func (w *irWriter) nodes(b *irBuilder, ns []jsxNode, raw bool) {
 func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 	switch {
 	case n.inner != nil:
-		w.unsupported(n.inner.off, "innerHTML={…}", "render the content as markup, or as text: <div>{body}</div>")
+		w.innerHTML(b, n)
 		return
 	case n.json:
 		w.unsupported(n.expr.start, "a {json(…)} in a script", "")
@@ -369,8 +391,18 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 		w.layoutSlot(b, n.expr.start)
 		return
 	}
-	op, ok := w.operand(n.expr, "a hole")
+	if x, err := parser.ParseExpr(w.text(n.expr)); err == nil && w.readsSignal(x) {
+		if bx, ok := w.bindExpr(n.expr, x); ok {
+			b.dyn(&hostir.Bind{X: bx})
+		}
+		return
+	}
+	op, ok := w.exprOperand(n.expr, "a hole")
 	if !ok {
+		return
+	}
+	if op.X != nil {
+		w.holeExpr(b, op)
 		return
 	}
 	if op.P != nil {
@@ -431,8 +463,10 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 	case el.hostBoundary() != "":
 		w.await(b, el, el.hostBoundary())
 		return
-	case el.comp != nil && lastName(el.tag) == "Island":
-		w.unsupported(el.start, "an island, <"+el.tag+">,", "write its markup in the template")
+	case el.comp != nil && w.islandTag(b, el):
+		return
+	case el.comp != nil && w.kitTag(el):
+		w.kit(b, el)
 		return
 	case el.comp != nil:
 		w.call(b, el)
@@ -449,6 +483,14 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 			}
 			return
 		}
+	}
+	if el.tag == "input" && w.uploadAttr(el) != nil {
+		w.upload(b, el)
+		return
+	}
+	if loop, name := w.streamContainer(el); loop != nil && !isVoid(el.tag) {
+		w.streamElement(b, el, loop, name)
+		return
 	}
 	if el.tag == "html" {
 		b.static("<!DOCTYPE html>")
@@ -516,19 +558,28 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 		switch {
 		case a.name == "is:inline":
 			continue
+		case w.rowKeys[a] != nil:
+			// a stream row's key: what the browser matches the row by
+			b.static(` data-vk-row="`)
+			b.dyn(&hostir.Value{P: w.rowKeys[a], Esc: hostir.Attr})
+			b.static(`"`)
+			continue
 		case w.keys[a]:
 			continue
 		case a.kind == 'r':
 			w.unsupported(a.off, "an attribute set, {…...},", "")
 			continue
-		case a.name == "bind:value" || a.model || a.ref || a.of || a.idStr || a.scope != nil:
+		case a.name == "bind:value":
+			w.bindValue(b, el, a) // irbind.go
+			continue
+		case a.model || a.ref || a.of || a.idStr || a.scope != nil:
 			w.unsupported(a.off, "a form binding, "+a.name+",", "name the fields and take them with onSubmit={Save} on the <form>")
 			continue
-		case a.omit:
-			w.unsupported(a.off, "an attribute left out when zero, "+a.name+"?={…},", "")
+		case w.styleGroup(b, el, a):
 			continue
-		case !a.pass && strings.HasPrefix(a.name, "style:"):
-			w.unsupported(a.off, "a CSS property attribute, "+a.name+",", `write the style in the style attribute: style="--x: {x}"`)
+		case !a.pass && a.name == "ref" && a.kind == 's' && a.val != "":
+			w.refs[a.val] = true
+			b.static(` data-vk-ref="` + html.EscapeString(a.val) + `"`)
 			continue
 		case !a.pass && (a.name == "ref" || a.name == "show" || a.name == "transition"):
 			w.unsupported(a.off, "the "+a.name+" attribute", "")
@@ -552,37 +603,24 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 		case 's':
 			b.static(" " + name + `="` + html.EscapeString(a.val) + `"`)
 		case 'e':
-			op, ok := w.operand(a.expr, "an attribute")
-			if !ok {
-				continue
-			}
-			if op.P != nil {
-				b.static(" " + name + `="`)
-				b.dyn(&hostir.Value{P: op.P, Esc: hostir.Attr})
-				b.static(`"`)
-				continue
-			}
-			var v any
-			json.Unmarshal(op.Lit, &v)
-			switch v := v.(type) {
-			case nil:
-			case bool:
-				if v {
-					b.static(" " + name)
+			if x, err := parser.ParseExpr(w.text(a.expr)); err == nil && w.readsSignal(x) {
+				if bx, ok := w.bindExpr(a.expr, x); ok {
+					b.dyn(&hostir.BindAttr{Name: name, X: bx})
 				}
-			case string:
-				b.static(" " + name + `="` + html.EscapeString(v) + `"`)
-			default:
-				b.static(" " + name + `="` + string(op.Lit) + `"`)
+				continue
 			}
+			w.attrExpr(b, a, name)
 		case 'p':
+			if w.signalAttr(b, name, a) {
+				continue
+			}
 			var parts []hostir.Operand
 			for _, pt := range a.parts {
 				if pt.expr.end == 0 {
 					parts = append(parts, hostir.Literal(pt.text))
 					continue
 				}
-				op, ok := w.operand(pt.expr, "an attribute")
+				op, ok := w.exprOperand(pt.expr, "an attribute")
 				if !ok {
 					return
 				}
@@ -604,11 +642,15 @@ func (w *irWriter) attrValue(b *irBuilder, name string, parts []hostir.Operand) 
 	switch {
 	case len(parts) == 0:
 		b.static(" " + name + `=""`)
-	case len(parts) == 1 && parts[0].P == nil:
+	case len(parts) == 1 && isLitOperand(parts[0]):
 		var s string
 		json.Unmarshal(parts[0].Lit, &s)
 		b.static(" " + name + `="` + html.EscapeString(s) + `"`)
-	case len(parts) == 1:
+	case len(parts) == 1 && parts[0].X != nil:
+		b.static(" " + name + `="`)
+		b.dyn(&hostir.ExprValue{X: *parts[0].X, Esc: hostir.Attr})
+		b.static(`"`)
+	case len(parts) == 1 && parts[0].P != nil:
 		b.static(" " + name + `="`)
 		b.dyn(&hostir.Value{P: parts[0].P, Esc: hostir.Attr})
 		b.static(`"`)
@@ -624,7 +666,7 @@ func (w *irWriter) attrValue(b *irBuilder, name string, parts []hostir.Operand) 
 func joinLits(parts []hostir.Operand) []hostir.Operand {
 	var out []hostir.Operand
 	for _, p := range parts {
-		if p.P != nil {
+		if !isLitOperand(p) {
 			out = append(out, p)
 			continue
 		}
@@ -632,7 +674,7 @@ func joinLits(parts []hostir.Operand) []hostir.Operand {
 		if s == "" {
 			continue
 		}
-		if n := len(out); n > 0 && out[n-1].P == nil {
+		if n := len(out); n > 0 && isLitOperand(out[n-1]) {
 			out[n-1] = hostir.Literal(litString(out[n-1].Lit) + s)
 			continue
 		}
@@ -659,17 +701,17 @@ func litString(lit json.RawMessage) string {
 // className, class:"more", class={a, "b"}, then each bare class:name.
 func (w *irWriter) class(b *irBuilder, el *jsxElem) {
 	var groups [][]hostir.Operand
-	var toggles []string
+	var toggles []classToggle
 	for _, a := range el.attrs {
 		if a.pass || !isClassAttr(a) {
 			continue
 		}
 		if a.name != "class" && a.name != "className" && a.name != "class:" {
-			if a.kind != 'b' {
-				w.unsupported(a.off, "a class toggled by a value, "+a.name+"={…},", "keep the class in the state and read it: class={item.tone}, or branch: if on { … } else { … }")
+			t, ok := w.classToggle(a)
+			if !ok {
 				return
 			}
-			toggles = append(toggles, strings.TrimPrefix(a.name, "class:"))
+			toggles = append(toggles, t)
 			continue
 		}
 		var g []hostir.Operand
@@ -682,7 +724,7 @@ func (w *irWriter) class(b *irBuilder, el *jsxElem) {
 					g = append(g, hostir.Literal(pt.text))
 					continue
 				}
-				op, ok := w.operand(pt.expr, "a class")
+				op, ok := w.exprOperand(pt.expr, "a class")
 				if !ok {
 					return
 				}
@@ -694,7 +736,7 @@ func (w *irWriter) class(b *irBuilder, el *jsxElem) {
 				items = w.listItems(a.expr)
 			}
 			for i, it := range items {
-				op, ok := w.operand(it, "a class")
+				op, ok := w.exprOperand(it, "a class")
 				if !ok {
 					return
 				}
@@ -708,15 +750,16 @@ func (w *irWriter) class(b *irBuilder, el *jsxElem) {
 			groups = append(groups, g)
 		}
 	}
-	if len(toggles) > 0 {
-		groups = append(groups, []hostir.Operand{hostir.Literal(strings.Join(toggles, " "))})
-	}
 	var parts []hostir.Operand
 	for i, g := range groups {
 		if i > 0 {
 			parts = append(parts, hostir.Literal(" "))
 		}
 		parts = append(parts, g...)
+	}
+	if len(toggles) > 0 {
+		w.classList(b, parts, toggles)
+		return
 	}
 	w.attrValue(b, "class", parts)
 }
@@ -738,7 +781,8 @@ func (w *irWriter) listItems(s span) []span {
 }
 
 // event writes an on… attribute: a call of an event, a send; a bare event
-// name on a form's onSubmit, a submit.
+// name on a form's onSubmit, a submit; a chain of JS commands, or
+// statements writing signals and calling events, a js node (irjs.go).
 func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 	switch {
 	case a.kind == 's':
@@ -747,15 +791,8 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 	case a.kind != 'e':
 		w.unsupported(a.off, "an event attribute without a handler, "+a.name+",", "")
 		return
-	case a.stmts:
-		w.unsupported(a.off, "statements in "+a.name+"={…}", "send an event and change the state in its handler: "+a.name+"={Toggle()}")
-		return
 	case a.emods != nil:
 		w.unsupported(a.off, "an event modifier, "+w.writtenName(a)+",", "drop the modifier: "+a.name+"={…}")
-		return
-	}
-	if w.layout {
-		w.unsupported(a.off, "an event binding in a layout, "+a.name+"={…},", "a host layout is stateless in template IR v0: bind the event in the page")
 		return
 	}
 	// the binding is the whole attribute, the engine's own, which names
@@ -765,6 +802,12 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		w.unsupported(a.off, "an event attribute naming no DOM event the engine binds, "+a.name+",", "")
 		return
 	}
+	if a.stmts {
+		if js := w.jsWrites(a, on); js != nil {
+			b.dyn(js)
+		}
+		return
+	}
 	text := w.text(a.expr)
 	x, err := parser.ParseExpr(text)
 	if err != nil {
@@ -772,8 +815,30 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		return
 	}
 	x = ast.Unparen(x)
+	if c, ok := x.(*ast.CallExpr); ok {
+		if _, ident := c.Fun.(*ast.Ident); !ident {
+			if js := w.jsChain(a, on, x); js != nil {
+				b.dyn(js)
+			}
+			return
+		}
+	}
+	if isUI(x, "JS") {
+		if js := w.jsChain(a, on, x); js != nil {
+			b.dyn(js)
+		}
+		return
+	}
+	if w.layout {
+		w.unsupported(a.off, "an event binding in a layout, "+a.name+"={…},", "a host layout is stateless in template IR v0: bind the event in the page")
+		return
+	}
 	switch x := x.(type) {
 	case *ast.Ident:
+		if w.signals[x.Name] {
+			w.signalRead(a.expr.start, x.Name, a.name+"={…}", "write the signal in the attribute's statements: "+a.name+"={"+x.Name+" = !"+x.Name+"}")
+			return
+		}
 		if isForm && on == "submit" {
 			b.dyn(&hostir.Submit{Event: x.Name, On: on})
 		} else {
@@ -781,18 +846,21 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		}
 		return
 	case *ast.CallExpr:
-		fn, ok := x.Fun.(*ast.Ident)
-		if !ok {
-			w.unsupported(a.expr.start, "a JS command chain or a call of "+w.exprText(a.expr, x.Fun), "send an event by its name: "+a.name+"={Save()}")
-			return
-		}
+		fn := x.Fun.(*ast.Ident)
 		args := []hostir.Operand{}
 		for i, arg := range x.Args {
 			if id, ok := arg.(*ast.Ident); ok && i == 0 && id.Name == "ctx" {
 				continue // the event's context: the host's
 			}
+			if r, ok := w.elRead(a.expr, arg); ok { // this.value, this.checked, this.dataId (irbind.go)
+				if r == nil {
+					return
+				}
+				args = append(args, hostir.ElOf(r))
+				continue
+			}
 			sp := span{a.expr.start + int(arg.Pos()) - 1, a.expr.start + int(arg.End()) - 1}
-			op, ok := w.operand(sp, "an event's argument")
+			op, ok := w.exprOperand(sp, "an event's argument")
 			if !ok {
 				return
 			}
@@ -838,18 +906,27 @@ func (w *irWriter) exprText(base span, x ast.Expr) string {
 // operand is the expression at s as a path or a literal, or reports it.
 func (w *irWriter) operand(s span, where string) (hostir.Operand, bool) {
 	text := w.text(s)
+	if m := streamRead.FindStringSubmatch(strings.TrimSpace(text)); m != nil {
+		w.errs.add("E0354", w.f.at(s.start), "%s.Rows() is read outside its container's loop: it is what is queued, not what the browser shows", m[1]).
+			Help = "keep counts in fields beside the stream, changed where the records change; Rows() is only a container's loop"
+		return hostir.Operand{}, false
+	}
 	x, err := parser.ParseExpr(text)
 	if err != nil {
 		w.unfit(s.start, "E0318", "{%s} can't be compiled for a host build: %s is a state path (user.name) or a literal in template IR v0", strings.TrimSpace(text), where)
 		return hostir.Operand{}, false
 	}
 	op, why := irOperand(x)
+	if strings.HasPrefix(why, "a read of the element") {
+		w.misplacedRead(s.start, strings.TrimSpace(text)) // irbind.go
+		return hostir.Operand{}, false
+	}
 	if why != "" {
 		e := w.unfit(s.start, "E0318", "{%s} can't be compiled for a host build: %s is a state path (user.name) or a literal in template IR v0, and this is %s", strings.TrimSpace(text), where, why)
 		e.Help = "compute the value in the host and keep it in the state: the template reads it by its path"
-		if strings.HasPrefix(why, "a read of the element") {
-			e.Help = "an event's arguments are resolved when the page renders: collect what the visitor typed with a form, <form onSubmit={Save}>"
-		}
+		return hostir.Operand{}, false
+	}
+	if op.P != nil && !w.serverPath(s.start, op.P, where) {
 		return hostir.Operand{}, false
 	}
 	if op.P != nil && !w.read(s.start, op.P, "") {
@@ -935,6 +1012,9 @@ func irPath(x ast.Expr) (hostir.Path, string) {
 			segs = append(segs, e.Sel.Name)
 			x = e.X
 		case *ast.CallExpr:
+			if p, ok := pageCall(e); ok && len(segs) == 0 {
+				return p, "" // ui.PageTitle(ctx), ui.PageCrumbs(ctx) (irdoc.go)
+			}
 			return nil, "a call"
 		case *ast.IndexExpr, *ast.IndexListExpr, *ast.SliceExpr:
 			return nil, "an index"
@@ -1021,7 +1101,7 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 	text := w.text(s)
 	x, err := parser.ParseExpr(text)
 	if err != nil {
-		w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or two values compared with == or !=", text)
+		w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or state paths and literals combined by %s", text, exprSet)
 		return hostir.Cond{}, false
 	}
 	x = ast.Unparen(x)
@@ -1035,30 +1115,31 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 					op = "ne"
 				}
 				for _, o := range []hostir.Operand{l, r} {
-					if o.P != nil && !w.read(s.start, o.P, "") {
+					if o.P != nil && (!w.serverPath(s.start, o.P, "an if's condition") || !w.read(s.start, o.P, "")) {
 						return hostir.Cond{}, false
 					}
 				}
 				return hostir.Cond{Op: op, L: &l, R: &r}, true
 			}
 		}
-		w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: what == and != compare are state paths or literals, and this compares %s", text, why).
-			Help = "compute the value in the host and keep it in the state"
-		return hostir.Cond{}, false
+	}
+	if isOperation(x) {
+		return w.exprCond(s, x)
 	}
 	p, why := irPath(x)
+	if strings.HasPrefix(why, "a read of the element") {
+		w.misplacedRead(s.start, strings.TrimSpace(text)) // irbind.go
+		return hostir.Cond{}, false
+	}
 	if why != "" {
 		if _, lit := irLiteral(x); lit {
 			why = "a literal"
 		}
-		e := w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or two values compared with == or !=, and this is %s", text, why)
+		e := w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or state paths and literals combined by %s, and this is %s", text, exprSet, why)
 		e.Help = "compute the condition in the host and keep it in the state: if ready { … }"
-		if u, ok := x.(*ast.UnaryExpr); ok && u.Op == token.NOT {
-			e.Help = "branch the other way: if x { } else { … }, or keep the negation in the state"
-		}
 		return hostir.Cond{}, false
 	}
-	if !w.read(s.start, p, "") {
+	if !w.serverPath(s.start, p, "an if's condition") || !w.read(s.start, p, "") {
 		return hostir.Cond{}, false
 	}
 	return hostir.Cond{P: p}, true
@@ -1068,6 +1149,11 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 // the key of the element it renders for each.
 func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 	head := n.heads[0]
+	if name, ok := w.streamHead(n); ok {
+		w.errs.add("E0353", w.f.at(head.start), "the loop over %s.Rows() isn't the only content of an element", name).
+			Help = "the browser owns a stream's container's children: make the loop all its element holds, <ul>for _, m := range " + name + ".Rows() { … }</ul>"
+		return
+	}
 	text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(w.text(head)), "{"))
 	bad := func(why string) {
 		w.unfit(head.start, "E0318", "%s can't be compiled for a host build: a loop is for _, it := range items, %s", text, why).
@@ -1102,7 +1188,7 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 		bad("over a state path, and this ranges over " + why)
 		return
 	}
-	if !w.read(head.start, over, hostir.KindList) || !w.bindable(head.start, val.Name) {
+	if !w.serverPath(head.start, over, "a loop") || !w.read(head.start, over, hostir.KindList) || !w.bindable(head.start, val.Name) {
 		return
 	}
 	node := &hostir.For{Over: over, As: val.Name}
@@ -1161,6 +1247,9 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 	}
 	return append(hostir.Path{}, p[1:]...)
 }
+
+// streamRead is a read of a stream's Rows(), outside its container's loop.
+var streamRead = regexp.MustCompile(`\b([A-Za-z_]\w*)\.Rows\(\)`)
 
 // sortErrors orders errors by their file and their place in it.
 func sortErrors(l ErrorList) {

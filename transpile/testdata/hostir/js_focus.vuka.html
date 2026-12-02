@@ -1,0 +1,11 @@
+<form>
+  <input ref="q" name="q"/>
+  <input ref="token" value="abc" readonly/>
+  <span ref="likes">7</span>
+  <button onClick={ui.JS.Focus(ui.Ref("q")).FocusFirst(ui.Ref("q")).PushFocus().PushFocus(ui.Ref("q")).PopFocus()}>focus</button>
+  <button onClick={ui.JS.Copy(ui.Ref("token")).CopyText("hi").ScrollTo(ui.Ref("q"))}>copy</button>
+  <button onClick={ui.JS.SetValue(ui.Ref("q"), "").SetValue(ui.Ref("q"), true).SetValue(ui.Ref("q"), draft).SetValue(ui.Ref("q"), ui.Ref("token").Value())}>set value</button>
+  <button onClick={ui.JS.SetText(ui.Ref("likes"), "8").SetText(ui.Ref("likes"), likes).SetText("#err", ui.LoadError)}>set text</button>
+  <button onClick={ui.JS.Exec(ui.Ref("q"), "data-cancel")}>exec</button>
+  <button onClick={ui.JS.Busy().Busy(ui.Ref("q"), ui.Timeout(5*time.Second)).Busy(ui.Sel("#a"), ui.GetAttr("name", "q"))}>busy</button>
+</form>

@@ -1,16 +1,18 @@
 {
   "s": [
-    "<p title=\"",
-    "\" data-x=\"&lt;&amp;&gt;\" class=\"a&amp;b\">",
+    "<p",
+    " data-x=\"&lt;&amp;&gt;\" class=\"a&amp;b\">",
     " &lt;tag&gt; &#34;quoted&#34; &#39;single&#39; &lt;b&gt;literal&lt;/b&gt;<script>if (a < b && c > d) { go(\"{x}\") }</script><style>p > b { color: red }</style></p>"
   ],
   "d": [
     {
-      "t": "v",
-      "p": [
-        "note"
-      ],
-      "esc": "attr"
+      "t": "attr",
+      "name": "title",
+      "x": {
+        "p": [
+          "note"
+        ]
+      }
     },
     {
       "t": "v",
