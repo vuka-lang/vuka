@@ -1,0 +1,56 @@
+{
+  "s": [
+    "<div><p>ab ",
+    "</p><ul>",
+    "</ul>",
+    "<pre>keptas written</pre><script>if (a <!--b) {}</script></div>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "count"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "for",
+      "over": [
+        "items"
+      ],
+      "as": "it",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<li>",
+          "</li>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "it",
+              "title"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    },
+    {
+      "t": "if",
+      "c": [
+        "ready"
+      ],
+      "then": {
+        "s": [
+          "<span>ready</span>"
+        ],
+        "d": []
+      },
+      "else": null
+    }
+  ]
+}

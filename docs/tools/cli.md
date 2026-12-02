@@ -39,7 +39,7 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
-vuka ir [-compact] file.vuka.html
+vuka ir [-compact] [-layout] file.vuka.html
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
 vuka fmt [-l] [-w] [-d] [-check] [-rewrite] [-imports] [paths…]
@@ -689,13 +689,25 @@ card.vuka.html: for @ui.Client, Card has 2 things to change:
 `vuka ir file.vuka.html` prints the template IR a host build compiles the
 template to: the JSON an engine renders against the state a host in another
 language returns, statics interleaved with dynamics (`-compact` puts it on
-one line). The template is markup alone, reading its state by bare paths;
-what template IR v0 can't hold is [E0317](/errors/E0317) or
-[E0318](/errors/E0318), at its place.
+one line). The template is markup alone, reading its state by bare paths; a
+file whose first element holds the host's code, `<script lang="python">` (or
+`php`), compiles the markup below it, and `<!-- comments -->` in the markup
+are left out of the IR. What template IR v0 can't hold is
+[E0317](/errors/E0317) or [E0318](/errors/E0318), at its place.
 
 ```text
 $ vuka ir -compact counter.vuka.html
 {"s":["<p>","</p><button",">+1</button>"],"d":[{"t":"v","p":["count"],"esc":"text"},{"t":"send","event":"Add","on":"click","args":[{"lit":1}]}]}
+```
+
+`-layout` compiles a layout: markup around the page, which renders where
+the layout writes `{children}` — a slot node, once, outside any `if` or
+`for` ([E0319](/errors/E0319)). A layout reads the page's state and binds
+no events.
+
+```text
+$ vuka ir -compact -layout shell.vuka.html
+{"s":["<div class=\"shell\"><header>","</header><main>","</main></div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"slot"}]}
 ```
 
 ### Diagnostic Codes
