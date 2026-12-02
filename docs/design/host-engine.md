@@ -254,7 +254,8 @@ The host declares its app to the engine once, at startup:
     "key": {"const": ""}            // or {"path": ["room"]}, or absent: never shared
   }],
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
-  "templates": [<component declaration>…]   // optional: the build's template components
+  "templates": [<component declaration>…],  // optional: the build's template components
+  "css": "/srv/app/.vuka/css/app.css"       // optional: the app's stylesheet
 }
 ```
 
@@ -268,6 +269,23 @@ parameter) before `mount`, with kind conversion, and joins the page's URL
 state. `key` maps onto the engine's `BroadcastKeyer`: `const` is a fixed key
 (`""` = shared by URL and props, as in Go), `path` reads the key from state
 after each batch's updates.
+
+`css`, when present, is the path of the app's stylesheet: a file the host
+keeps built, absolute or relative to the engine's working directory (an
+empty string is an error; no key, no stylesheet). Every page links it as a
+Go app's pages link the stylesheet `vuka run` and `vuka build` give them,
+under the same rules. Outside development the engine reads it once, at
+`ready` (a missing file fails `ready`), and pages link
+`/_vuka/app.css?v=<content tag>`, served immutable by that tag and
+revalidated by its ETag without it. In development (`--dev`) the engine
+re-reads the file when it changes: pages inline it and open pages swap a
+new one in without a reload, so a host rebuilding it sends no new
+manifest and restarts nothing. The host builds the file with the vuka
+CLI's `vuka css` (below), the Tailwind build `vuka run` and `vuka build`
+do for a Go app, made callable on its own; the engine never compiles CSS.
+Files the stylesheet references with `url()` aren't served by the engine
+in v0: that is the static assets clarification's ground (vuka-lang/web#166),
+which a later `css` can lean on without changing this key.
 
 ## Host protocol v0
 
@@ -511,6 +529,20 @@ bundled vuka binary and cross-checks them against the classes — an event
 with no method, a non-string `key`, an unbindable `Url` kind are boot
 errors with the template's file:line and did-you-mean. `python app.py` is
 the whole developer story.
+
+Styles follow the Go convention: `app.css` beside the script, else
+`styles/app.css`. The SDK builds it with the bundled CLI —
+`vuka css -o .vuka/css/app.css [-minify] -source <pages>/**/*.vuka.html
+-source <layouts>/**/*.vuka.html -source '**/*.py' -not <hidden folders and
+virtualenvs> app.css` in the app's folder — once at startup (minified
+outside development; a failure is a startup error), and the dev loop
+again whenever the stylesheet, a `.css` beside it, a page, a layout or a
+module changes; the manifest's `css` names the output. `vuka css` compiles
+with the Tailwind CLI when the stylesheet imports `tailwindcss` — found
+where `vuka run` finds it for a Go app (`tailwindcss` on PATH, the
+standalone binary under its release name, or the project's
+`node_modules/.bin`), never downloaded or bundled — and copies a stylesheet
+without that import as it is, needing no Tailwind at all.
 
 ## Milestones
 
