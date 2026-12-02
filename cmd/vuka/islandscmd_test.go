@@ -216,7 +216,7 @@ func TestIRCmdIslands(t *testing.T) {
 	if err := irCmd([]string{"-compact", "-islands", filepath.Join(dir, "islands"), page}, &out); err != nil || out.String() != want {
 		t.Errorf("-islands: %v %s", err, out.String())
 	}
-	if err := irCmd([]string{"-compact", page}, &out); err == nil || !strings.Contains(err.Error(), "E0379") && !strings.Contains(err.Error(), "names no island") {
+	if err := irCmd([]string{"-compact", page}, &out); err == nil || !strings.Contains(err.Error(), "E0388") && !strings.Contains(err.Error(), "names no island") {
 		t.Errorf("no islands directory: %v", err)
 	}
 	err := irCmd([]string{filepath.Join("pages", "bad.vuka.html")}, &out)

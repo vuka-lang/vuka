@@ -1,6 +1,6 @@
-E0379 pages/index.vuka.html:2:22: client:lod on <Counter> isn't a strategy: an island hydrates on client:load, client:idle, client:visible, client:media or client:only; did you mean client:load?
-E0379 pages/index.vuka.html:3:34: <Counter> has a second strategy, client:idle: it hydrates on one
-E0379 pages/index.vuka.html:4:22: client:media on <Counter> takes its query; client:media={"(max-width: 600px)"}
-E0379 pages/index.vuka.html:5:22: client:load on <Counter> takes no value: only client:visible (a root margin) and client:media (a query) do; client:load
-E0379 pages/index.vuka.html:6:22: client:visible on <Counter> takes a string literal: the engine renders it as written; client:visible={"200px"}
+E0388 pages/index.vuka.html:2:22: client:lod on <Counter> isn't a strategy: an island hydrates on client:load, client:idle, client:visible, client:media or client:only; did you mean client:load?
+E0388 pages/index.vuka.html:3:34: <Counter> has a second strategy, client:idle: it hydrates on one
+E0388 pages/index.vuka.html:4:22: client:media on <Counter> takes its query; client:media={"(max-width: 600px)"}
+E0388 pages/index.vuka.html:5:22: client:load on <Counter> takes no value: only client:visible (a root margin) and client:media (a query) do; client:load
+E0388 pages/index.vuka.html:6:22: client:visible on <Counter> takes a string literal: the engine renders it as written; client:visible={"200px"}
 E0317 pages/index.vuka.html:7:22: server rendering of an island, server:defer, can't be compiled for a host build: it is outside template IR v0; the island mounts in the browser over its fallback: <ui.Island><ui.Template fallback>…</ui.Template>…</ui.Island>

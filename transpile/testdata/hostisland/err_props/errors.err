@@ -1,11 +1,11 @@
-E0380 pages/index.vuka.html:2:12: <Counter> has no prop cont: islands/Counter.ts declares it nowhere; did you mean count?
-E0380 pages/index.vuka.html:3:12: count on <Counter> is the string "three", and Counter's count is number; pass a value of its type, or one from the state: count={count}
-E0380 pages/index.vuka.html:4:22: label on <Counter> is a number, and Counter's label is string; pass a value of its type, or one from the state: label={label}
-E0380 pages/index.vuka.html:5:22: onPick on <Counter> is a function prop: it names the event a call of it sends, which gets the call's first argument; onPick={Save}
-E0380 pages/index.vuka.html:6:22: <Counter> takes count twice
-E0380 pages/index.vuka.html:7:22: once on <Counter> is bare: the island keeps its first props; <Counter once/>
-E0380 pages/index.vuka.html:8:22: children={…} on <Counter>: an island's content goes between its tags; <Counter>…</Counter>
-E0380 pages/index.vuka.html:9:39: mode on <Chart> is the string "pie", and Chart's mode is 'line' | 'bar'; pass a value of its type, or one from the state: mode={mode}
-E0380 pages/index.vuka.html:10:39: onPick on <Chart> is a function prop: it names the event a call of it sends, which gets the call's first argument; onPick={Save}
+E0389 pages/index.vuka.html:2:12: <Counter> has no prop cont: islands/Counter.ts declares it nowhere; did you mean count?
+E0389 pages/index.vuka.html:3:12: count on <Counter> is the string "three", and Counter's count is number; pass a value of its type, or one from the state: count={count}
+E0389 pages/index.vuka.html:4:22: label on <Counter> is a number, and Counter's label is string; pass a value of its type, or one from the state: label={label}
+E0389 pages/index.vuka.html:5:22: onPick on <Counter> is a function prop: it names the event a call of it sends, which gets the call's first argument; onPick={Save}
+E0389 pages/index.vuka.html:6:22: <Counter> takes count twice
+E0389 pages/index.vuka.html:7:22: once on <Counter> is bare: the island keeps its first props; <Counter once/>
+E0389 pages/index.vuka.html:8:22: children={…} on <Counter>: an island's content goes between its tags; <Counter>…</Counter>
+E0389 pages/index.vuka.html:9:39: mode on <Chart> is the string "pie", and Chart's mode is 'line' | 'bar'; pass a value of its type, or one from the state: mode={mode}
+E0389 pages/index.vuka.html:10:39: onPick on <Chart> is a function prop: it names the event a call of it sends, which gets the call's first argument; onPick={Save}
 E0318 pages/index.vuka.html:11:19: {a + b} can't be compiled for a host build: an island's prop is a state path (user.name) or a literal in template IR v0, and this is an operation (+); compute the value in the host and keep it in the state: the template reads it by its path
 E0318 pages/index.vuka.html:12:18: {[1, 2]} can't be compiled for a host build: an island's prop is a state path (user.name) or a literal in template IR v0

@@ -1,0 +1,369 @@
+{
+  "s": [
+    "<div><input data-vk-ref=\"agree\" type=\"checkbox\"><select data-vk-ref=\"kind\"><option>a</option></select><button",
+    ">if</button><button",
+    ">nested</button><button",
+    ">and</button><button",
+    ">or</button><button",
+    ">all</button><button",
+    ">when</button><button",
+    ">when else</button><button",
+    ">then</button></div>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "if",
+          {
+            "cond": {
+              "to": {
+                "ref": "agree"
+              },
+              "checked": true
+            }
+          }
+        ],
+        [
+          "hide",
+          {
+            "to": {
+              "ref": "kind"
+            }
+          }
+        ],
+        [
+          "else_if",
+          {
+            "cond": {
+              "to": {
+                "ref": "kind"
+              },
+              "value_eq": "a"
+            }
+          }
+        ],
+        [
+          "show",
+          {
+            "to": {
+              "ref": "kind"
+            }
+          }
+        ],
+        [
+          "else",
+          {}
+        ],
+        [
+          "toggle",
+          {
+            "to": {
+              "ref": "kind"
+            }
+          }
+        ],
+        [
+          "end",
+          {}
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "if",
+          {
+            "cond": {
+              "to": {
+                "ref": "kind"
+              },
+              "value": true
+            }
+          }
+        ],
+        [
+          "if",
+          {
+            "cond": {
+              "is": ".open"
+            }
+          }
+        ],
+        [
+          "end",
+          {}
+        ],
+        [
+          "else_if",
+          {
+            "cond": {
+              "to": {
+                "sel": "#x"
+              },
+              "exists": true
+            }
+          }
+        ],
+        [
+          "else_if",
+          {
+            "cond": {
+              "to": {
+                "ref": "kind"
+              },
+              "attr": "open"
+            }
+          }
+        ],
+        [
+          "end",
+          {}
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "if",
+          {
+            "cond": {
+              "and": [
+                {
+                  "to": {
+                    "ref": "kind"
+                  },
+                  "value": true
+                },
+                {
+                  "to": {
+                    "ref": "agree"
+                  },
+                  "checked": true
+                },
+                {
+                  "to": {
+                    "ref": "kind"
+                  },
+                  "is": ".x"
+                }
+              ]
+            }
+          }
+        ],
+        [
+          "end",
+          {}
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "if",
+          {
+            "cond": {
+              "or": [
+                {
+                  "and": [
+                    {
+                      "to": {
+                        "ref": "agree"
+                      },
+                      "checked": true
+                    },
+                    {
+                      "to": {
+                        "ref": "kind"
+                      },
+                      "value": true
+                    }
+                  ]
+                },
+                {
+                  "not": {
+                    "to": {
+                      "ref": "kind"
+                    },
+                    "attr": "open"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        [
+          "end",
+          {}
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "if",
+          {
+            "cond": {
+              "and": [
+                {
+                  "to": {
+                    "ref": "kind"
+                  },
+                  "value": true,
+                  "some": true
+                },
+                {
+                  "or": [
+                    {
+                      "to": {
+                        "ref": "agree"
+                      },
+                      "checked": true,
+                      "some": true
+                    },
+                    {
+                      "to": {
+                        "ref": "kind"
+                      },
+                      "value_eq": "a",
+                      "some": true
+                    }
+                  ]
+                },
+                {
+                  "or": []
+                }
+              ]
+            }
+          }
+        ],
+        [
+          "end",
+          {}
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "if",
+          {
+            "cond": {
+              "to": {
+                "ref": "agree"
+              },
+              "checked": true
+            }
+          }
+        ],
+        [
+          "show",
+          {
+            "to": {
+              "ref": "kind"
+            }
+          }
+        ],
+        [
+          "end",
+          {}
+        ],
+        [
+          "hide",
+          {
+            "to": {
+              "sel": "#x"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "if",
+          {
+            "cond": {
+              "to": {
+                "ref": "agree"
+              },
+              "checked": true
+            }
+          }
+        ],
+        [
+          "show",
+          {
+            "to": {
+              "ref": "kind"
+            }
+          }
+        ],
+        [
+          "else",
+          {}
+        ],
+        [
+          "hide",
+          {
+            "to": {
+              "ref": "kind"
+            }
+          }
+        ],
+        [
+          "end",
+          {}
+        ],
+        [
+          "focus",
+          {
+            "to": {
+              "ref": "kind"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "prevent",
+          {}
+        ],
+        [
+          "show",
+          {
+            "to": {
+              "sel": "#m"
+            }
+          }
+        ],
+        [
+          "hide",
+          {
+            "to": {
+              "sel": "#n"
+            }
+          }
+        ]
+      ]
+    }
+  ]
+}

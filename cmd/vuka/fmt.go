@@ -23,7 +23,9 @@ import (
 // .vuka.html file in the Go-header form in the <script lang="go"> one
 // first. -imports organizes each file's imports first, as goimports does
 // (organize.go). A .vuka.html file is laid out by the [fmt] table of the
-// project's vuka.toml (width, tailwind).
+// project's vuka.toml (width, tailwind). A host page's block is formatted
+// by its language's formatter when one is on PATH (python: ruff, else
+// black), else left as written.
 func vukaFmt(args []string, stdout, stderr io.Writer) error {
 	fl := flag.NewFlagSet("fmt", flag.ContinueOnError)
 	fl.SetOutput(stderr)
@@ -128,7 +130,7 @@ func fmtFile(path string, mode fmtMode, stdout io.Writer) (bool, error) {
 		}
 	}
 	if strings.HasSuffix(path, ".vuka.html") {
-		out, err = formatTemplateFile(path, in, mode.rewrite)
+		out, err = formatTemplate(path, in, mode.rewrite, format.ExternalHost(filepath.Dir(path)))
 	} else {
 		out, err = format.Source(in)
 	}
@@ -201,12 +203,21 @@ func moduleVars(path string) map[string]bool {
 }
 
 // formatTemplateFile formats a .vuka.html file by its project's options,
-// rewritten in the script form first when rewrite is set.
+// rewritten in the script form first when rewrite is set. A host page's
+// block stays as written: the editor formats it with the language's own
+// tooling.
 func formatTemplateFile(path string, src []byte, rewrite bool) ([]byte, error) {
+	return formatTemplate(path, src, rewrite, nil)
+}
+
+// formatTemplate is formatTemplateFile with a host page's block formatted
+// by host (nil: as written).
+func formatTemplate(path string, src []byte, rewrite bool, host format.HostFormatter) ([]byte, error) {
 	o, err := format.LoadOptions(filepath.Dir(path))
 	if err != nil {
 		return nil, err
 	}
+	o.Host = host
 	pkg := templatePackage(path, src)
 	if rewrite {
 		src, _ = transpile.ToScriptForm(format.TemplatePackage(src, pkg))

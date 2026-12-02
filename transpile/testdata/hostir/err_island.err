@@ -1,1 +1,1 @@
-E0379 err_island.vuka.html:2:3: <ui.Island> places an island, and the host build has no islands directory; an island is a component file of the build's islands directory: islands/Chart.ts is <Chart client:load/>
+E0388 err_island.vuka.html:2:3: <ui.Island> places an island, and the host build has no islands directory; an island is a component file of the build's islands directory: islands/Chart.ts is <Chart client:load/>

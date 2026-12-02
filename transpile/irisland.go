@@ -30,9 +30,9 @@ import (
 // function props (each an event of the live component rendering it), and
 // the trees of its fallback and its content. The props are checked
 // against the ones the component declares, read from its own types as a
-// Go page's imported component's are: an unknown prop is E0380, as is a
+// Go page's imported component's are: an unknown prop is E0389, as is a
 // literal of the wrong type; a tag naming no island, a strategy that
-// isn't one, or a wrapper holding something else is E0379.
+// isn't one, or a wrapper holding something else is E0388.
 //
 // An undotted tag naming an island is the island, before any template
 // component of the name; a layout places none (it is stateless).
@@ -50,6 +50,23 @@ type HostIsland struct {
 // components placing the islands given: those of the build's islands
 // directory. nil is a build without one.
 func EmitHostIslands(pages, components []HostTemplate, islands []HostIsland) (*HostBuild, error) {
+	return emitHost(pages, components, nil, nil, newIslandSet(islands))
+}
+
+// EmitHostContextIslands is EmitHostIslands with the template variables
+// ctx gives, as EmitHostContext reads them: a build reading variables and
+// placing islands. A nil ctx reads none, nil islands place none.
+func EmitHostContextIslands(pages, components []HostTemplate, ctx *HostContext, islands []HostIsland) (*HostBuild, error) {
+	hc, err := newHostContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return emitHost(pages, components, ctx, hc, newIslandSet(islands))
+}
+
+// newIslandSet is the islands a build's tags may place, by name; nil for
+// a build without an islands directory.
+func newIslandSet(islands []HostIsland) *islandSet {
 	set := &islandSet{byName: map[string]*HostIsland{}}
 	for i := range islands {
 		set.byName[islands[i].Name] = &islands[i]
@@ -57,9 +74,9 @@ func EmitHostIslands(pages, components []HostTemplate, islands []HostIsland) (*H
 	}
 	sort.Strings(set.names)
 	if islands == nil {
-		set = nil
+		return nil
 	}
-	return emitHost(pages, components, set)
+	return set
 }
 
 // islandSet is the islands a build's tags may place.
@@ -82,7 +99,7 @@ func (w *irWriter) islandTag(b *irBuilder, el *jsxElem) bool {
 		w.islandWrapper(b, el)
 		return true
 	case dotted && lastName(el.tag) == "Template":
-		w.errs.add("E0379", w.f.at(el.start), "<%s> outside an <ui.Island>: a template labels an island's fallback inside its wrapper", el.tag).
+		w.errs.add("E0388", w.f.at(el.start), "<%s> outside an <ui.Island>: a template labels an island's fallback inside its wrapper", el.tag).
 			Help = "<ui.Island><ui.Template fallback>…</ui.Template><Chart client:load/></ui.Island>"
 		return true
 	case dotted:
@@ -114,7 +131,7 @@ func islandAttrs(el *jsxElem) bool {
 
 // unknownIsland reports a tag placing an island the build doesn't have.
 func (w *irWriter) unknownIsland(el *jsxElem) {
-	e := w.errs.add("E0379", w.f.at(el.start), "<%s> names no island of the host build", el.tag)
+	e := w.errs.add("E0388", w.f.at(el.start), "<%s> names no island of the host build", el.tag)
 	e.Len = len(el.tag) + 1
 	switch {
 	case w.isl == nil:
@@ -136,11 +153,11 @@ func (w *irWriter) unknownIsland(el *jsxElem) {
 // island's fallback, around the one island tag it places.
 func (w *irWriter) islandWrapper(b *irBuilder, el *jsxElem) {
 	bad := func(off int, format string, args ...any) {
-		w.errs.add("E0379", w.f.at(off), format, args...).
+		w.errs.add("E0388", w.f.at(off), format, args...).
 			Help = "<" + el.tag + "><ui.Template fallback>…</ui.Template><Chart client:load/></" + el.tag + ">"
 	}
 	if w.isl == nil {
-		w.errs.add("E0379", w.f.at(el.start), "<%s> places an island, and the host build has no islands directory", el.tag).
+		w.errs.add("E0388", w.f.at(el.start), "<%s> places an island, and the host build has no islands directory", el.tag).
 			Help = "an island is a component file of the build's islands directory: islands/Chart.ts is <Chart client:load/>"
 		return
 	}
@@ -200,12 +217,12 @@ func (w *irWriter) fallbackTemplate(el *jsxElem) bool {
 			ok = true
 			continue
 		}
-		w.errs.add("E0379", w.f.at(a.off), "<%s %s>: an island's template is its fallback, <%s fallback>", el.tag, w.writtenName(a), el.tag).
+		w.errs.add("E0388", w.f.at(a.off), "<%s %s>: an island's template is its fallback, <%s fallback>", el.tag, w.writtenName(a), el.tag).
 			Help = "what shows until the island mounts goes in <" + el.tag + " fallback>; its own content between its tag's"
 		return false
 	}
 	if !ok {
-		w.errs.add("E0379", w.f.at(el.start), "<%s> labels nothing: an island's template is its fallback, <%s fallback>", el.tag, el.tag)
+		w.errs.add("E0388", w.f.at(el.start), "<%s> labels nothing: an island's template is its fallback, <%s fallback>", el.tag, el.tag)
 	}
 	return ok
 }
@@ -266,7 +283,7 @@ func (w *irWriter) islandAttr(el *jsxElem, is *HostIsland, n *hostir.Island, a *
 		return false
 	case a.name == "once":
 		if a.kind != 'b' {
-			w.errs.add("E0380", w.f.at(a.off), "once on <%s> is bare: the island keeps its first props", tag).Help = "<" + tag + " once/>"
+			w.errs.add("E0389", w.f.at(a.off), "once on <%s> is bare: the island keeps its first props", tag).Help = "<" + tag + " once/>"
 			return false
 		}
 		n.Once = true
@@ -275,7 +292,7 @@ func (w *irWriter) islandAttr(el *jsxElem, is *HostIsland, n *hostir.Island, a *
 		w.unsupported(a.off, "a key outside a loop's item", "key goes on the tag a for's body renders for each item: for _, it := range items { <"+tag+" key={it.id}/> }")
 		return false
 	case a.name == "children":
-		w.errs.add("E0380", w.f.at(a.off), "children={…} on <%s>: an island's content goes between its tags", tag).
+		w.errs.add("E0389", w.f.at(a.off), "children={…} on <%s>: an island's content goes between its tags", tag).
 			Help = "<" + tag + ">…</" + tag + ">"
 		return false
 	case strings.Contains(a.name, ":"):
@@ -283,7 +300,7 @@ func (w *irWriter) islandAttr(el *jsxElem, is *HostIsland, n *hostir.Island, a *
 		return false
 	}
 	if seen[a.name] {
-		w.errs.add("E0380", w.f.at(a.off), "<%s> takes %s twice", tag, a.name)
+		w.errs.add("E0389", w.f.at(a.off), "<%s> takes %s twice", tag, a.name)
 		return false
 	}
 	seen[a.name] = true
@@ -296,7 +313,7 @@ func (w *irWriter) islandAttr(el *jsxElem, is *HostIsland, n *hostir.Island, a *
 		return w.islandEvent(tag, n, a)
 	}
 	if prop != nil && (prop.Event || prop.Type != nil && prop.Type.Kind == tsprops.Func) {
-		w.errs.add("E0380", w.f.at(a.off), "%s on <%s> is a function prop: it takes an event of the page, which a call of it in the browser sends", a.name, tag).
+		w.errs.add("E0389", w.f.at(a.off), "%s on <%s> is a function prop: it takes an event of the page, which a call of it in the browser sends", a.name, tag).
 			Help = a.name + "={Save}"
 		return false
 	}
@@ -318,7 +335,7 @@ func (w *irWriter) islandAttr(el *jsxElem, is *HostIsland, n *hostir.Island, a *
 	}
 	if prop != nil && op.P == nil {
 		if why := litFitsTS(op.Lit, prop.Type); why != "" {
-			w.errs.add("E0380", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, tag, why, is.Name, a.name, prop.Type.String()).
+			w.errs.add("E0389", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, tag, why, is.Name, a.name, prop.Type.String()).
 				Help = "pass a value of its type, or one from the state: " + a.name + "={" + a.name + "}"
 			return false
 		}
@@ -332,14 +349,14 @@ func (w *irWriter) islandAttr(el *jsxElem, is *HostIsland, n *hostir.Island, a *
 func (w *irWriter) islandStrategy(tag string, n *hostir.Island, a *jsxAttr) bool {
 	s := strings.TrimPrefix(a.name, "client:")
 	if !slices.Contains(hostir.Strategies, s) {
-		e := w.errs.add("E0379", w.f.at(a.off), "%s on <%s> isn't a strategy: an island hydrates on client:load, client:idle, client:visible, client:media or client:only", a.name, tag)
+		e := w.errs.add("E0388", w.f.at(a.off), "%s on <%s> isn't a strategy: an island hydrates on client:load, client:idle, client:visible, client:media or client:only", a.name, tag)
 		if c := closestName(s, hostir.Strategies); c != "" {
 			e.Suggest = "client:" + c
 		}
 		return false
 	}
 	if n.Client != "" {
-		w.errs.add("E0379", w.f.at(a.off), "<%s> has a second strategy, %s: it hydrates on one", tag, a.name)
+		w.errs.add("E0388", w.f.at(a.off), "<%s> has a second strategy, %s: it hydrates on one", tag, a.name)
 		return false
 	}
 	n.Client = s
@@ -360,7 +377,7 @@ func (w *irWriter) islandStrategy(tag string, n *hostir.Island, a *jsxAttr) bool
 			if s == "media" {
 				example = `={"(max-width: 600px)"}`
 			}
-			w.errs.add("E0379", w.f.at(a.off), "%s on <%s> takes a string literal: the engine renders it as written", a.name, tag).
+			w.errs.add("E0388", w.f.at(a.off), "%s on <%s> takes a string literal: the engine renders it as written", a.name, tag).
 				Help = a.name + example
 			return false
 		}
@@ -368,10 +385,10 @@ func (w *irWriter) islandStrategy(tag string, n *hostir.Island, a *jsxAttr) bool
 	}
 	switch {
 	case s == "media" && (!has || arg == ""):
-		w.errs.add("E0379", w.f.at(a.off), "client:media on <%s> takes its query", tag).Help = `client:media={"(max-width: 600px)"}`
+		w.errs.add("E0388", w.f.at(a.off), "client:media on <%s> takes its query", tag).Help = `client:media={"(max-width: 600px)"}`
 		return false
 	case has && s != "media" && s != "visible":
-		w.errs.add("E0379", w.f.at(a.off), "%s on <%s> takes no value: only client:visible (a root margin) and client:media (a query) do", a.name, tag).
+		w.errs.add("E0388", w.f.at(a.off), "%s on <%s> takes no value: only client:visible (a root margin) and client:media (a query) do", a.name, tag).
 			Help = a.name
 		return false
 	}
@@ -383,7 +400,7 @@ func (w *irWriter) islandStrategy(tag string, n *hostir.Island, a *jsxAttr) bool
 // function in the browser sends, by its bare name.
 func (w *irWriter) islandEvent(tag string, n *hostir.Island, a *jsxAttr) bool {
 	bad := func() bool {
-		w.errs.add("E0380", w.f.at(a.off), "%s on <%s> is a function prop: it names the event a call of it sends, which gets the call's first argument", a.name, tag).
+		w.errs.add("E0389", w.f.at(a.off), "%s on <%s> is a function prop: it names the event a call of it sends, which gets the call's first argument", a.name, tag).
 			Help = a.name + "={Save}"
 		return false
 	}
@@ -408,7 +425,7 @@ func (w *irWriter) unknownProp(tag string, is *HostIsland, a *jsxAttr) {
 	for _, p := range is.Comp.Props {
 		names = append(names, p.Name)
 	}
-	e := w.errs.add("E0380", w.f.at(a.off), "<%s> has no prop %s: %s declares it nowhere", tag, a.name, is.File)
+	e := w.errs.add("E0389", w.f.at(a.off), "<%s> has no prop %s: %s declares it nowhere", tag, a.name, is.File)
 	switch s := closestName(a.name, names); {
 	case s != "":
 		e.Suggest = s

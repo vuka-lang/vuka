@@ -127,7 +127,7 @@ Usage:
 	        no file, prints the components directory's declarations;
 	        -layout compiles a layout, its {children} the slot the page
 	        renders in (E0319); its tags place the islands of -islands's
-	        directory, default the nearest islands/ (E0379, E0380)
+	        directory, default the nearest islands/ (E0388, E0389)
 	vuka css [-o file] [-watch | -minify] [-source glob]… [-not glob]… [stylesheet]
 	        build a stylesheet as vuka run and build do a Go app's, for a
 	        project the go command doesn't build (a host SDK's): app.css or

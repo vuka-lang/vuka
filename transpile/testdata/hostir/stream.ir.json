@@ -1,0 +1,72 @@
+{
+  "s": [
+    "<section><ul class=\"log\" id=\"log\"",
+    ">",
+    "</ul><p>",
+    " messages</p></section>"
+  ],
+  "d": [
+    {
+      "t": "stream",
+      "p": [
+        "messages"
+      ]
+    },
+    {
+      "t": "rows",
+      "over": [
+        "messages"
+      ],
+      "as": "m",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<li data-vk-row=\"",
+          "\" class=\"msg\"><span>",
+          "</span><button",
+          ">x</button></li>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "m",
+              "id"
+            ],
+            "esc": "attr"
+          },
+          {
+            "t": "v",
+            "p": [
+              "m",
+              "text"
+            ],
+            "esc": "text"
+          },
+          {
+            "t": "send",
+            "event": "Remove",
+            "on": "click",
+            "args": [
+              {
+                "p": [
+                  "m",
+                  "id"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "v",
+      "p": [
+        "count"
+      ],
+      "esc": "text"
+    }
+  ]
+}
