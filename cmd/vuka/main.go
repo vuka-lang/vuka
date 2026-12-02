@@ -127,6 +127,13 @@ Usage:
 	        no file, prints the components directory's declarations;
 	        -layout compiles a layout, its {children} the slot the page
 	        renders in (E0319)
+	vuka css [-o file] [-watch | -minify] [-source glob]… [-not glob]… [stylesheet]
+	        build a stylesheet as vuka run and build do a Go app's, for a
+	        project the go command doesn't build (a host SDK's): app.css or
+	        styles/app.css by default, compiled by the Tailwind CLI when it
+	        imports tailwindcss (-source and -not name the files it scans for
+	        class names), else copied as it is, into .vuka/tailwind/app.css
+	        or -o's file; -watch keeps it rebuilt until interrupted
 	vuka fix [-n] [fixer…]
 	        apply the fixers (all by default); -n only says what would change
 	vuka fmt [-l] [-w] [-d] [-imports] [paths…]
@@ -236,6 +243,8 @@ func main() {
 		err = explain(os.Args[2:], os.Stdout)
 	case "ir":
 		err = irCmd(os.Args[2:], os.Stdout)
+	case "css":
+		err = cssCmd(os.Args[2:], os.Stderr)
 	case "doctor":
 		err = doctor(os.Args[2:], os.Stdout)
 	case "fix":
