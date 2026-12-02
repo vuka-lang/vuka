@@ -1,0 +1,111 @@
+{
+  "s": [
+    "<main><h1>",
+    "</h1>",
+    "",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "title"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "await",
+      "groups": [
+        "orders"
+      ],
+      "then": {
+        "s": [
+          "<ul>",
+          "</ul><p>",
+          " orders</p>"
+        ],
+        "d": [
+          {
+            "t": "for",
+            "over": [
+              "orders"
+            ],
+            "as": "o",
+            "key": [
+              "id"
+            ],
+            "tree": {
+              "s": [
+                "<li>",
+                "</li>"
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "o",
+                    "number"
+                  ],
+                  "esc": "text"
+                }
+              ]
+            }
+          },
+          {
+            "t": "v",
+            "p": [
+              "total"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "fallback": {
+        "s": [
+          "<p class=\"wait\">Loading orders…</p>"
+        ],
+        "d": []
+      },
+      "error": {
+        "s": [
+          "<p role=\"alert\">Orders are unavailable: ",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "err"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "let": "err",
+      "delay": 0
+    },
+    {
+      "t": "await",
+      "groups": [
+        "comments"
+      ],
+      "then": {
+        "s": [
+          "<p>",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "comments"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "fallback": null,
+      "error": null
+    }
+  ]
+}

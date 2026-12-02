@@ -1,0 +1,105 @@
+{
+  "s": [
+    "<section>",
+    "",
+    "</section>"
+  ],
+  "d": [
+    {
+      "t": "await",
+      "fields": [
+        "tiles",
+        "tabs"
+      ],
+      "then": {
+        "s": [
+          "",
+          "<p>",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "for",
+            "over": [
+              "tiles"
+            ],
+            "as": "t",
+            "key": null,
+            "tree": {
+              "s": [
+                "<p>",
+                "</p>"
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "t"
+                  ],
+                  "esc": "text"
+                }
+              ]
+            }
+          },
+          {
+            "t": "v",
+            "p": [
+              "tabs"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "fallback": {
+        "s": [
+          "<div class=\"skeleton\"></div>"
+        ],
+        "d": []
+      },
+      "error": {
+        "s": [
+          "<b role=\"alert\">",
+          "</b>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "e"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "let": "e",
+      "wait": 200,
+      "delay": 150,
+      "minShow": 400
+    },
+    {
+      "t": "await",
+      "then": {
+        "s": [
+          "<p>",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "notes"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "fallback": {
+        "s": [
+          "<i>loading notes</i>"
+        ],
+        "d": []
+      },
+      "error": null
+    }
+  ]
+}

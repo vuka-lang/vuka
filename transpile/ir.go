@@ -305,6 +305,8 @@ type irWriter struct {
 	layout bool // a layout's template (EmitLayoutIR): {children} is its slot
 	slots  int  // the slots written
 	arms   int  // the if arms being written
+
+	errLets []string // the error names of the await error slots being written (irawait.go)
 }
 
 // slotName is what a layout's markup writes where the page it wraps
@@ -357,6 +359,10 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 		return
 	case w.slot(n.expr):
 		b.dyn(&hostir.Children{})
+		return
+	}
+	if p, ok := w.letErrorCall(n.expr); ok {
+		b.dyn(&hostir.Value{P: p, Esc: hostir.Text})
 		return
 	}
 	if w.layout && strings.TrimSpace(w.text(n.expr)) == slotName {
@@ -421,6 +427,9 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 		return
 	case el.formFor:
 		w.unsupported(el.start, "a form bound to a form type, <form for={…}>,", "name the fields and take them with onSubmit={Save} on the <form>")
+		return
+	case el.hostBoundary() != "":
+		w.await(b, el, el.hostBoundary())
 		return
 	case el.comp != nil && lastName(el.tag) == "Island":
 		w.unsupported(el.start, "an island, <"+el.tag+">,", "write its markup in the template")

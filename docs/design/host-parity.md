@@ -57,6 +57,7 @@ once.
 | Computed broadcast keys (templates) | 🔧 web#158 | — | manifest |
 | Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call |
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
+| Deferred fields, Suspense, load when seen | 🔧 web#185 | 🔧 web#185 | manifest/IR + one call |
 | Static assets | 🔧 web#166 | — | manifest |
 | Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |
 | Flash, error pages | 🔧 web#168 | — | manifest/state |

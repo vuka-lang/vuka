@@ -86,6 +86,13 @@ func checkAligned(t *testing.T, at string, tr hostir.Tree) {
 			if d.Children != nil {
 				checkAligned(t, at+".call "+d.Component, *d.Children)
 			}
+		case *hostir.Await:
+			checkAligned(t, at+".await", d.Then)
+			for _, arm := range []*hostir.Tree{d.Fallback, d.Error} {
+				if arm != nil {
+					checkAligned(t, at+".await arm", *arm)
+				}
+			}
 		}
 	}
 }
@@ -97,7 +104,7 @@ func TestHostIRRoundTrip(t *testing.T) {
 	leaf := func(s string) hostir.Tree { return hostir.Tree{S: []string{s}, D: []hostir.Node{}} }
 	els := leaf("<i>none</i>")
 	tree := &hostir.Tree{
-		S: []string{`<main class="`, `"><h1>`, `</h1>`, ``, ``, `<button`, `>+</button><form`, `></form>`, `</main>`},
+		S: []string{`<main class="`, `"><h1>`, `</h1>`, ``, ``, `<button`, `>+</button><form`, `></form>`, ``, `</main>`},
 		D: []hostir.Node{
 			&hostir.Cat{Parts: []hostir.Operand{hostir.Literal("page "), hostir.PathOf("theme")}},
 			&hostir.Value{P: hostir.Path{"user", "name"}, Esc: hostir.Text},
@@ -113,6 +120,7 @@ func TestHostIRRoundTrip(t *testing.T) {
 			&hostir.Send{Event: "Add", On: "input", Args: []hostir.Operand{hostir.Literal(1), hostir.Literal("<&>"), hostir.Literal(true), hostir.Literal(nil), hostir.Literal(-2.5), hostir.PathOf("count")}},
 			&hostir.Submit{Event: "Save", On: "submit"},
 			&hostir.Slot{},
+			&hostir.Await{Groups: []string{"orders"}, Then: leaf("<p>done</p>"), Fallback: &els, Error: &hostir.Tree{S: []string{"<b>", "</b>"}, D: []hostir.Node{&hostir.Value{P: hostir.Path{"err"}, Esc: hostir.Text}}}, Let: "err", Wait: ptr(int64(200)), Delay: ptr(int64(0))},
 		},
 	}
 	for name, enc := range map[string]func(*hostir.Tree) ([]byte, error){
@@ -133,7 +141,7 @@ func TestHostIRRoundTrip(t *testing.T) {
 		}
 	}
 	b, _ := hostir.Marshal(tree, "")
-	for _, want := range []string{`{"t":"v","p":["user","name"],"esc":"text"}`, `"else":null`, `"key":null`, `{"lit":null}`, `{"op":"ne","l":{"p":["count"]},"r":{"lit":0}}`, `"c":["ready"]`, `{"t":"submit","event":"Save","on":"submit"}`, `{"lit":"<&>"}`, `{"t":"slot"}`} {
+	for _, want := range []string{`{"t":"v","p":["user","name"],"esc":"text"}`, `"else":null`, `"key":null`, `{"lit":null}`, `{"op":"ne","l":{"p":["count"]},"r":{"lit":0}}`, `"c":["ready"]`, `{"t":"submit","event":"Save","on":"submit"}`, `{"lit":"<&>"}`, `{"t":"slot"}`, `{"t":"await","groups":["orders"],"then":{"s":["<p>done</p>"],"d":[]},"fallback":{"s":["<i>none</i>"],"d":[]},"error":{"s":["<b>","</b>"],"d":[{"t":"v","p":["err"],"esc":"text"}]},"let":"err","wait":200,"delay":0}`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the document lacks %s:\n%s", want, b)
 		}
