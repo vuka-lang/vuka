@@ -22,10 +22,11 @@ func irCmd(args []string, stdout io.Writer) error {
 	compact := fs.Bool("compact", false, "print the IR on one line")
 	compDir := fs.String("components", "", "the build's components `dir` (default: the nearest components directory up from the file)")
 	layout := fs.Bool("layout", false, "compile a layout: {children} is where the page it wraps renders")
+	islandsDir := fs.String("islands", "", "the build's islands `dir`, whose component files its tags place (default: the nearest islands directory up from the file)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]")
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-islands dir] [-layout] [file.vuka.html]")
 	if fs.NArg() > 1 || fs.NArg() == 1 && !strings.HasSuffix(fs.Arg(0), ".vuka.html") {
 		return usage
 	}
@@ -71,7 +72,11 @@ func irCmd(args []string, stdout io.Writer) error {
 			pages = append(pages, transpile.HostTemplate{Name: file, Src: src})
 		}
 	}
-	b, err := transpile.EmitHost(pages, comps)
+	islands, err := irIslands(*islandsDir, file)
+	if err != nil {
+		return err
+	}
+	b, err := transpile.EmitHostIslands(pages, comps, islands)
 	if err != nil {
 		return err
 	}
