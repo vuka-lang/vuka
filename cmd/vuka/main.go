@@ -120,7 +120,7 @@ Usage:
 	vuka explain client file.vuka.html
 	        list everything that keeps the component from @ui.Client, each
 	        read or construct at its place with what to do, at once
-	vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]
+	vuka ir [-compact] [-components dir] [-layout] [file.vuka.html] | -kit
 	        print the template IR a host build compiles a template to: the
 	        JSON an engine renders against a host's state (E0317 and E0318
 	        name what template IR v0 can't hold); a component's file, or

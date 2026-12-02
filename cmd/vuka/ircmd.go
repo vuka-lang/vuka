@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/vuka-lang/ui/v2/live/host"
 	"github.com/vuka-lang/vuka/v2/transpile"
 	"github.com/vuka-lang/vuka/v2/transpile/hostir"
 )
@@ -22,10 +23,15 @@ func irCmd(args []string, stdout io.Writer) error {
 	compact := fs.Bool("compact", false, "print the IR on one line")
 	compDir := fs.String("components", "", "the build's components `dir` (default: the nearest components directory up from the file)")
 	layout := fs.Bool("layout", false, "compile a layout: {children} is where the page it wraps renders")
+	kit := fs.Bool("kit", false, "print the ui kit's schema: the components <ui.…> tags render and their props")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]")
+	if *kit {
+		_, err := stdout.Write(host.KitSchema())
+		return err
+	}
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [file.vuka.html] | vuka ir -kit")
 	if fs.NArg() > 1 || fs.NArg() == 1 && !strings.HasSuffix(fs.Arg(0), ".vuka.html") {
 		return usage
 	}
