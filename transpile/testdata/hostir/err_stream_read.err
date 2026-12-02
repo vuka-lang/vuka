@@ -1,0 +1,1 @@
+E0354 err_stream_read.vuka.html:2:7: messages.Rows() is read outside its container's loop: it is what is queued, not what the browser shows; keep counts in fields beside the stream, changed where the records change; Rows() is only a container's loop
