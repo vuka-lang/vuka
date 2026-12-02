@@ -1,3 +1,3 @@
 E0365 err_many.vuka.html:2:3: <Card> names no component of the host build; a component is a template under the build's components directory: components/card.vuka.html is <components.Card/>
 E0318 err_many.vuka.html:3:7: {len(x)} can't be compiled for a host build: a hole is a state path (user.name) or a literal in template IR v0, and this is a call; compute the value in the host and keep it in the state: the template reads it by its path
-E0317 err_many.vuka.html:4:15: a JS command chain or a call of a.b can't be compiled for a host build: it is outside template IR v0; send an event by its name: onClick={Save()}
+E0376 err_many.vuka.html:4:15: a.b() can't be compiled for a host build: a chain starts at ui.JS and calls its commands; start the chain at ui.JS, onClick={ui.JS.Toggle(ui.Ref("menu"))}, or send an event by its name: onClick={Save()}

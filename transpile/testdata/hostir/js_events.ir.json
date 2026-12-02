@@ -1,0 +1,150 @@
+{
+  "s": [
+    "<div><input name=\"q\"",
+    "><input name=\"k\"",
+    "><button",
+    ">confirm</button><button",
+    ">dispatch</button><button",
+    ">call</button><button",
+    ">nothing</button></div>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "input",
+      "ops": [
+        [
+          "debounce",
+          {
+            "ms": 150
+          }
+        ],
+        [
+          "throttle",
+          {
+            "ms": 1000
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "keydown",
+      "ops": [
+        [
+          "key",
+          {
+            "keys": [
+              "Escape",
+              "Enter"
+            ]
+          }
+        ],
+        [
+          "prevent",
+          {}
+        ],
+        [
+          "stop",
+          {}
+        ],
+        [
+          "once",
+          {}
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "confirm",
+          {
+            "msg": "Delete \"x\"?"
+          }
+        ],
+        [
+          "confirm",
+          {
+            "msg": "Sure?",
+            "native": true
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "dispatch",
+          {
+            "event": "opened",
+            "bubbles": true
+          }
+        ],
+        [
+          "dispatch",
+          {
+            "to": {
+              "sel": "#m"
+            },
+            "event": "x",
+            "bubbles": false,
+            "detail": "saved"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "call",
+          {
+            "fn": "confetti"
+          }
+        ],
+        [
+          "call",
+          {
+            "fn": "Picker.refresh",
+            "args": [
+              {
+                "lit": 3
+              },
+              {
+                "lit": "a"
+              },
+              {
+                "lit": null
+              },
+              {
+                "p": [
+                  "label"
+                ]
+              },
+              {
+                "$read": {
+                  "value": true
+                }
+              },
+              {
+                "$read": {
+                  "checked": true
+                }
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": []
+    }
+  ]
+}

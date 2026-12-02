@@ -1,0 +1,10 @@
+<div class="panel">
+  <p>{count}</p>
+  <p>{count + 1} {!open} {len(name)} {-count} {open && ready}</p>
+  <p>{draft.title}</p>
+  <section hidden={!open} aria-expanded={open} data-n={count}>body</section>
+  <input value={name} title="Hi {name}, {count} new" disabled={count >= limit || !open}/>
+  for _, it := range items {
+    <i title={it.label + name}>{it.label}</i>
+  }
+</div>
