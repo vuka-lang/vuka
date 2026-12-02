@@ -157,13 +157,39 @@ func lineOf(text string, off int) int { return 1 + strings.Count(text[:min(off, 
 
 var packageLine = regexp.MustCompile(`^package\s+\w+`)
 
+var (
+	leadScriptTag = regexp.MustCompile(`(?is)^(?:\s|<!--.*?-->)*<script\b([^>]*)>`)
+	scriptLang    = regexp.MustCompile(`(?i)(?:^|\s)lang\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))`)
+)
+
+// hostPage reports whether src is a host-language page: its first element
+// is a <script> whose lang names a language that is not Go and not a
+// browser script's. Such a page has no Go header, so no package clause
+// belongs in it.
+func hostPage(src []byte) bool {
+	m := leadScriptTag.FindSubmatch(src)
+	if m == nil {
+		return false
+	}
+	l := scriptLang.FindSubmatch(m[1])
+	if l == nil {
+		return false // a browser script
+	}
+	lang := string(l[1]) + string(l[2]) + string(l[3])
+	switch strings.ToLower(lang) {
+	case "go", "js", "javascript", "ts", "typescript", "":
+		return false
+	}
+	return true
+}
+
 // TemplatePackage is a template file starting with the package clause of
 // pkg when it has none: above its leading comment, unless a blank line ends
 // that comment (a file comment rather than a template's doc comment). A
 // file of markup alone whose script is a file beside it has none: pass ""
 // for pkg.
 func TemplatePackage(src []byte, pkg string) []byte {
-	if transpile.ParseTemplateHead(src).Package != "" || pkg == "" {
+	if transpile.ParseTemplateHead(src).Package != "" || pkg == "" || hostPage(src) {
 		return src
 	}
 	if p, err := transpile.SplitTemplate(src); err == nil && p.IsScript() {

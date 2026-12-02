@@ -1,0 +1,15 @@
+<div class="shell">
+  <header>
+    <h1>{title}</h1>
+    if user {
+      <span class="who">{user.name}</span>
+    }
+    <a href="/" onclick="return true">Home</a>
+  </header>
+  <main>{children}</main>
+  <footer>
+    for _, l := range links {
+      <a href={l.href} key={l.href}>{l.label}</a>
+    }
+  </footer>
+</div>

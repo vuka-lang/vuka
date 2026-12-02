@@ -39,7 +39,7 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
-vuka ir [-compact] file.vuka.html
+vuka ir [-compact] [-layout] file.vuka.html
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
 vuka fmt [-l] [-w] [-d] [-check] [-rewrite] [-imports] [paths…]
@@ -698,6 +698,16 @@ are left out of the IR. What template IR v0 can't hold is
 ```text
 $ vuka ir -compact counter.vuka.html
 {"s":["<p>","</p><button",">+1</button>"],"d":[{"t":"v","p":["count"],"esc":"text"},{"t":"send","event":"Add","on":"click","args":[{"lit":1}]}]}
+```
+
+`-layout` compiles a layout: markup around the page, which renders where
+the layout writes `{children}` — a slot node, once, outside any `if` or
+`for` ([E0319](/errors/E0319)). A layout reads the page's state and binds
+no events.
+
+```text
+$ vuka ir -compact -layout shell.vuka.html
+{"s":["<div class=\"shell\"><header>","</header><main>","</main></div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"slot"}]}
 ```
 
 ### Diagnostic Codes

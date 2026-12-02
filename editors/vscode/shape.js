@@ -1,3 +1,5 @@
+const { hostBlock } = require('./host');
+
 // Locate the Go/markup boundary for editing features, as the compiler finds
 // it (transpile.SplitTemplate): in the script form, past the </script> that
 // ends the <script lang="go"> — read as Go, so one in a string or a comment
@@ -5,7 +7,16 @@
 // Keep lexical state for strings, comments and balanced Go delimiters; a
 // tag-looking raw-string line or a receive expression in a method must never
 // start tag completion.
+// A host page's markup is past its <script lang="python"> block, which is
+// the host language's, never markup.
 function markupStart(text) {
+  const host = hostBlock(text);
+  if (host) {
+    if (!host.closed) return -1;
+    let i = host.close;
+    while (i < text.length && /\s/.test(text[i])) i++;
+    return i < text.length ? i : -1;
+  }
   const script = scriptEnd(text);
   if (script !== null) {
     if (script < 0) return -1;

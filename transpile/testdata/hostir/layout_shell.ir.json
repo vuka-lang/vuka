@@ -1,0 +1,79 @@
+{
+  "s": [
+    "<div class=\"shell\"><header><h1>",
+    "</h1>",
+    "<a href=\"/\" onclick=\"return true\">Home</a></header><main>",
+    "</main><footer>",
+    "</footer></div>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "title"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "if",
+      "c": [
+        "user"
+      ],
+      "then": {
+        "s": [
+          "<span class=\"who\">",
+          "</span>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "user",
+              "name"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "else": null
+    },
+    {
+      "t": "slot"
+    },
+    {
+      "t": "for",
+      "over": [
+        "links"
+      ],
+      "as": "l",
+      "key": [
+        "href"
+      ],
+      "tree": {
+        "s": [
+          "<a href=\"",
+          "\">",
+          "</a>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "l",
+              "href"
+            ],
+            "esc": "attr"
+          },
+          {
+            "t": "v",
+            "p": [
+              "l",
+              "label"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    }
+  ]
+}
