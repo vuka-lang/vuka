@@ -232,6 +232,9 @@ same page in the terminal.
 | [E0373](./E0373) | Markup a client component can't render yet |
 | [E0374](./E0374) | Markup the HTML parser would rewrite in a client component |
 | [E0375](./E0375) | A helper's body that doesn't derive a twin |
+| [E0381](./E0381) | A <ui.…> tag naming nothing of the ui kit |
+| [E0382](./E0382) | A ui kit prop given a value it does not take |
+| [E0383](./E0383) | A ui kit prop a host page cannot set that way |
 | [E0390](./E0390) | A server function a form can't call |
 | [E0391](./E0391) | A server function called while the markup renders |
 | [E0392](./E0392) | An optimistic effect that can't be sound |

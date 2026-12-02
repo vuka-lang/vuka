@@ -1,0 +1,16 @@
+E0381 pages/index.vuka.html:2:3: <ui.Buton> is no component of the ui kit; did you mean ui.Button?
+E0381 pages/index.vuka.html:3:3: <ui.ModalOf> doesn't render on a host page: it follows a ui.State, a Go value a host page has none of: use <ui.Modal open={…} onClose={…}>
+E0381 pages/index.vuka.html:4:14: <ui.Button> has no prop varient; did you mean variant?
+E0382 pages/index.vuka.html:5:14: variant on <ui.Button> is "primay", and variant is a ui.Variant, which has no constant of that value; ui.Variant takes one of its constants' values: "", "primary", "success", "danger", "warning", "info", "ghost"; did you mean "primary"?
+E0382 pages/index.vuka.html:6:14: variant on <ui.Button> is "Danger", and variant is a ui.Variant, which has no constant of that value; ui.Variant takes one of its constants' values: "", "primary", "success", "danger", "warning", "info", "ghost"; did you mean "danger"?
+E0382 pages/index.vuka.html:7:23: {ui.Primay} on variant is no constant of ui.Variant; ui.Variant's constants are ui.Default, ui.Primary, ui.Success, ui.Danger, ui.Warning, ui.Info, ui.Ghost
+E0382 pages/index.vuka.html:8:14: disabled on <ui.Button> is a string, and disabled is a bool: write it bare, disabled, or disabled={false}
+E0382 pages/index.vuka.html:9:14: size on <ui.Button> is a number, and size is a ui.Size, one of "", "sm", "lg", "xl", "full"
+E0383 pages/index.vuka.html:10:14: attrs on <ui.Button> takes a Go value ([]ui.Attr), which a host page has none of; a host page sets a prop from its state or a literal; set this one in a Go page
+E0383 pages/index.vuka.html:11:14: on on <ui.Button> is an event of the page's, and this is no event; on={close}, or with arguments on={remove(row.id)}
+E0383 pages/index.vuka.html:12:14: on on <ui.Button> is an event of the page's, and this is a call of x.y; on={close}, or with arguments on={remove(row.id)}
+E0383 pages/index.vuka.html:13:17: columns on <ui.DataTable> is markup, filled by <slot:column>…</slot:column> inside the tag; <ui.DataTable><slot:column let={row}>…</slot:column></ui.DataTable>
+E0383 pages/index.vuka.html:14:3: <ui.Input> has content, and ui.Input takes none; close the tag: <ui.Input/>
+E0381 pages/index.vuka.html:15:12: ui.Card has no slot titel; did you mean <slot:title>?
+E0383 pages/index.vuka.html:16:29: <slot:title> takes no let: ui.Card's title is markup given no value
+E0381 pages/index.vuka.html:18:12: <ui.Card> has no prop made-up; ui.Card's props are title, header, noPad, class; it forwards data-*, aria-* and the global HTML attributes (id, title, style, role, …)

@@ -60,9 +60,13 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 	var errs ErrorList
 	out := &HostBuild{Pages: map[string]*hostir.Tree{}}
 	decls := map[string]*hostir.Component{}
+	declared := map[string]bool{}
+	for _, c := range components {
+		declared[HostComponentName(c.Name)] = true
+	}
 	var units []*irWriter
 	for _, c := range components {
-		w, t := emitTemplate(c.Name, c.Src, true, false, &errs)
+		w, t := emitTemplate(c.Name, c.Src, true, false, &errs, declared)
 		if w == nil {
 			continue
 		}
@@ -79,7 +83,7 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, false, false, &errs)
+		w, t := emitTemplate(p.Name, p.Src, false, false, &errs, declared)
 		if w == nil {
 			continue
 		}
@@ -110,6 +114,7 @@ type irCalls struct {
 	calls    []*irCall
 	guard    int               // the ifs, loops and call contents around what is written
 	decl     *hostir.Component // the component, once compiled
+	declared map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
 }
 
 // irCall is a component tag written as a call.

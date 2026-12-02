@@ -64,7 +64,7 @@ func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 // emitTemplate lowers one template: a page's, a layout's, or with comp a
 // component's, whose free reads are its params. Its errors go to errs; nil
 // when its markup didn't parse.
-func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (*irWriter, *hostir.Tree) {
+func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList, declared ...map[string]bool) (*irWriter, *hostir.Tree) {
 	n0 := len(*errs)
 	src, bad := hostScript(name, src)
 	if bad != nil {
@@ -84,6 +84,9 @@ func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (
 		return nil, nil
 	}
 	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}}}
+	if len(declared) > 0 {
+		w.declared = declared[0]
+	}
 	b := &irBuilder{}
 	w.nodes(b, root.kids, false)
 	if layout && w.slots == 0 && len(*errs) == n0 {
@@ -424,6 +427,9 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 		return
 	case el.comp != nil && lastName(el.tag) == "Island":
 		w.unsupported(el.start, "an island, <"+el.tag+">,", "write its markup in the template")
+		return
+	case el.comp != nil && w.kitTag(el):
+		w.kit(b, el)
 		return
 	case el.comp != nil:
 		w.call(b, el)
