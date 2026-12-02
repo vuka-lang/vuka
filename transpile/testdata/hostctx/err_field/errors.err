@@ -1,0 +1,6 @@
+E0379 components/badge.vuka.html:1:5: site.yaer: the template variable site has no field yaer (its fields: title, year); did you mean site.year?
+E0379 index.vuka.html:2:8: site.titel: the template variable site has no field titel (its fields: title, year); did you mean site.title?
+E0379 index.vuka.html:3:7: csrfToken.value: the template variable csrfToken is a value with no members; read the variable itself: {csrfToken}
+E0379 index.vuka.html:4:7: request.pth: the template variable request has no field pth (its fields: params, path, query); did you mean request.path?
+E0379 index.vuka.html:5:7: site.owner: the template variable site has no field owner (its fields: title, year); read one of its fields, or have the processor giving site return the field owner
+E0379 layouts/main.vuka.html:1:7: page.titl: the template variable page has no field titl (its fields: component, route, title); did you mean page.title?

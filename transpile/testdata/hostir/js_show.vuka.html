@@ -1,0 +1,9 @@
+<div>
+  <ul ref="menu" style="display: none"><li>a</li></ul>
+  <button onClick={ui.JS.Show(ui.Ref("menu"))}>show</button>
+  <button onClick={ui.JS.Show(ui.Ref("menu"), ui.Display("flex"), ui.Transition("ease-out duration-200", "opacity-0", "opacity-100"), ui.Time(300*time.Millisecond))}>show with</button>
+  <button onClick={ui.JS.Hide(ui.Ref("menu")).Toggle(ui.This)}>hide</button>
+  <button onClick={ui.JS.Toggle(ui.Ref("menu"), ui.Display("grid"))}>toggle</button>
+  <button onClick={ui.JS.Transition(ui.Ref("menu"), "a", "b", "c", ui.Time(time.Second))}>transition</button>
+  <button onClick={ui.JS.Remove(ui.Closest("li")).Remove(ui.This)}>remove</button>
+</div>

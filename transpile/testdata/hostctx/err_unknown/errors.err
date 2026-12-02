@@ -1,0 +1,4 @@
+E0380 index.vuka.html:2:8: sit.title: sit is no field of the page's state and no template variable; did you mean site?
+E0380 index.vuka.html:3:7: cuont: cuont is no field of the page's state and no template variable; did you mean count?
+E0380 index.vuka.html:4:7: weather.today: weather is no field of the page's state and no template variable; declare the field on the page, or a context processor giving weather
+E0380 index.vuka.html:5:6: requset.path: requset is no field of the page's state and no template variable; did you mean request?

@@ -1,0 +1,30 @@
+{
+"components": [],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "island",
+      "name": "Ticker",
+      "client": "load",
+      "props": {
+        "anything": {
+          "lit": "goes"
+        },
+        "symbol": {
+          "p": [
+            "symbol"
+          ]
+        }
+      },
+      "fallback": null,
+      "children": null
+    }
+  ]
+}
+}
+}

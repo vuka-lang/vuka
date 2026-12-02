@@ -1,1 +1,5 @@
-E0317 err_bind.vuka.html:1:8: a form binding, bind:value, can't be compiled for a host build: it is outside template IR v0; name the fields and take them with onSubmit={Save} on the <form>
+E0387 err_bind.vuka.html:2:22: bind:value={p.Q} can't be compiled for a host build: it binds a field of the page's state, by its name; name the field bare: bind:value={q}
+E0387 err_bind.vuka.html:3:8: bind:value can't be compiled for a host build on a <div>: it binds an input's, a select's or a textarea's value; put bind:value on an <input>, a <select> or a <textarea>
+E0387 err_bind.vuka.html:4:10: <input> has both value and bind:value: the bound field is the element's value; drop value: bind:value renders the field's value
+E0387 err_bind.vuka.html:5:25: <input> has both onInput and bind:value: bind:value takes the element's input event; drop onInput and react to the field in the component's change hook, or bind no field and send the event: onInput={Search(this.value)}
+E0387 err_bind.vuka.html:7:24: bind:value={it} can't be compiled for a host build: it is a loop's item, not a field of the page's state; bind a field of the page's state; a list's items change through events: onInput={Rename(it.id, this.value)}

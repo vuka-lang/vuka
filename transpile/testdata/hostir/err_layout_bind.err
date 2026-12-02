@@ -1,0 +1,1 @@
+E0387 err_layout_bind.vuka.html:1:14: bind:value={q} can't be compiled for a host build: a layout is stateless, so it has no field to bind; bind the field in the page the layout wraps

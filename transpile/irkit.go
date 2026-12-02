@@ -15,7 +15,7 @@ import (
 // which the engine renders with the kit's own Go component. The kit's
 // schema (HostKit) says what each component takes, so a tag is checked
 // here as a Go page's is against the kit's structs: a tag naming no kit
-// component, or a prop or slot its component doesn't have, is E0381 (with
+// component, or a prop or slot its component doesn't have, is E0393 (with
 // the nearest name); a value its prop's kind doesn't take — a string for a
 // bool, a variant that is no constant of its type — or a required prop
 // left out is E0382; a prop a host page can't set so — a Go value, an
@@ -89,11 +89,11 @@ func (w *irWriter) kit(b *irBuilder, el *jsxElem) {
 	}
 }
 
-// unknownKit reports a <ui.X> naming no kit component: E0381, with the
+// unknownKit reports a <ui.X> naming no kit component: E0393, with the
 // nearest one, or why one of the kit's doesn't render on a host page.
 func (w *irWriter) unknownKit(el *jsxElem) {
 	if why, ok := HostKit.Unavailable[el.tag]; ok {
-		e := w.errs.add("E0381", w.f.at(el.start), "<%s> doesn't render on a host page: %s", el.tag, why)
+		e := w.errs.add("E0393", w.f.at(el.start), "<%s> doesn't render on a host page: %s", el.tag, why)
 		e.Len = len(el.tag) + 1
 		return
 	}
@@ -102,7 +102,7 @@ func (w *irWriter) unknownKit(el *jsxElem) {
 		names = append(names, c.Name)
 	}
 	sort.Strings(names)
-	e := w.errs.add("E0381", w.f.at(el.start), "<%s> is no component of the ui kit", el.tag)
+	e := w.errs.add("E0393", w.f.at(el.start), "<%s> is no component of the ui kit", el.tag)
 	e.Len = len(el.tag) + 1
 	if s := closestName(el.tag, names); s != "" {
 		e.Suggest = s
@@ -177,7 +177,7 @@ func (w *irWriter) kitAttrs(el *jsxElem, comp string, props []*hostir.KitProp, f
 				}
 				continue
 			}
-			e := w.errs.add("E0381", w.f.at(a.off), "<%s> has no prop %s", el.tag, a.name)
+			e := w.errs.add("E0393", w.f.at(a.off), "<%s> has no prop %s", el.tag, a.name)
 			e.Len = len(a.name)
 			names := propNames(props, func(p *hostir.KitProp) bool { return p.Kind != hostir.KitGo })
 			if s := closestName(a.name, names); s != "" {
@@ -363,7 +363,7 @@ func (w *irWriter) kitSlot(comp string, props []*hostir.KitProp, name string, el
 				slots = append(slots, q.Slot)
 			}
 		}
-		e := w.errs.add("E0381", w.f.at(sl.start), "%s has no slot %s", comp, name)
+		e := w.errs.add("E0393", w.f.at(sl.start), "%s has no slot %s", comp, name)
 		if s := closestName(name, slots); s != "" {
 			e.Suggest = "<slot:" + s + ">"
 		} else if len(slots) == 0 {
