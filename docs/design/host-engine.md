@@ -62,6 +62,7 @@ A **dynamic** is one of:
 | for | `{"t":"for", "over":["items"], "as":"it", "key":["id"], "tree":<tree>}` | list; renders the engine's tree-list with per-item keys (`key` null → index keys) |
 | send | `{"t":"send", "event":"Add", "on":"click", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; `on` names the DOM event (default `click`; the compiler derives it from the attribute, `onInput` → `input`); args are resolved at render time |
 | submit | `{"t":"submit", "event":"Save", "on":"submit"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
+| slot | `{"t":"slot"}` | a layout's alone: where the page it wraps (or the next layout of the route's chain) renders — see the layouts clarification below |
 
 A **value-or-literal** is `{"p":[…]}` (a path) or `{"lit": <json>}`. A
 **cond** is a path (JSON truthiness: `false`, `null`, `0`, `""`, `[]`, `{}`
@@ -118,6 +119,51 @@ SDKs must match):
   await the manifest's "signal" kind. `subscribe` field templates are
   re-expanded after every call once the engine takes `resubscribe` (below);
   against an engine without it they are expanded once at mount.
+- Layouts (vuka-lang/web#164): a host app's layouts are templates
+  compiled like pages (`vuka ir -layout`, `transpile.EmitLayoutIR`), where
+  `{children}` compiles to the slot node `{"t":"slot"}` — the one node a
+  layout adds to the IR. The slot renders between tags, exactly once,
+  outside any `if` or `for` (E0319 in the compiler; a manifest error in
+  the engine), and only in a layout's tree. The manifest's top-level
+  `"layouts": [{"name", "ir"}]` declares them (names: letters, digits,
+  `_`, `-`, `/`); a route's `"layouts": ["site", "admin"]` is its chain,
+  outermost first, each declared, none twice.
+- Layouts are stateless in v1: no state, events (a `send` or `submit` in
+  a layout is E0317 / a manifest error) or host calls of their own. A
+  layout reads the state of the page it wraps by bare paths, so every
+  field it reads must be one each component it wraps declares (a manifest
+  error naming the route, the layout and the field). The page's instance
+  renders the whole chain as nested trees — the slot's dynamic is the
+  next tree in — against its state, again on every render of the page
+  (an event, an info, an update), so the layouts' statics are
+  fingerprinted and sent once as a page's are and a patch carries only
+  what changed, the layouts' values included. Layout persistence across
+  navigations (Go's kept layouts) and layouts with state, a load step or
+  events come later. A layout renders inside the engine's document (the
+  `<body>`), not as the document.
+- Guards (vuka-lang/web#164): a route's `"guards": ["signed_in", …]` are
+  host guards, asked in order before its page mounts — on its request, its
+  live join and every navigation to it, as a Go page's `GuardOf` runs —
+  with the engine → host `guard` call (table below). The first that
+  doesn't pass answers: `{"redirect": url}` is a 302 over HTTP and a
+  redirect reply to a live navigation or join; `{"error": {"code",
+  "message"}}` is the engine's error page — `not_found` 404,
+  `unauthorized` 401, `bad_request` 400, any other code 403 — and a live
+  navigation to it is the browser's to load (it gets that page). An `err`
+  frame is the page's error, as a failed `mount`'s is. A result that is
+  none or more than one of `ok`, `redirect`, `error`, or a redirect to a
+  URL a script mustn't load (`javascript:`, `data:`, …), is an engine
+  error. URL parameters are converted before any guard runs: a bad path
+  parameter is still the 404 and a bad query parameter the 422, with no
+  guard asked. `guard` carries no `session`: it runs before an instance
+  exists; `state` is what the URL binds, as `mount` would get it. A guard
+  sees no request headers or cookies in v1.
+- Caps: `"guards"` (the host answers `guard`; a manifest whose routes
+  name guards from a host without it fails `ready`) and `"layouts"` (the
+  engine knows the manifest's layouts and chains; it takes them whatever
+  the caps, and the cap in its reply tells the host so). The Python SDK
+  declares each only when the app uses it, so an app with neither sends
+  the manifest an older engine knows.
 - Compiler-side: `cat` carries no `esc` — it appears only in attribute
   values and is attribute-escaped by position. Class lists compile to a
   plain `cat` (no Tailwind-aware utility merging in host builds, v0). An
@@ -142,9 +188,14 @@ The host declares its app to the engine once, at startup:
     "state": {"count": {"kind": "int"}, "category": {"kind": "string", "url": "category"}},
     "events": ["Add", "Save"],
     "key": {"const": ""}            // or {"path": ["room"]}, or absent: never shared
-  }]
+  }],
+  "layouts": [{"name": "site", "ir": <tree with one slot>}]   // optional
 }
 ```
+
+A route may also name its layout chain and its guards:
+`{"path": "/admin", "component": "Admin", "layouts": ["site"], "guards":
+["signed_in"]}` (see the layouts and guards clarifications above).
 
 `state` declares the fields and their kinds (`string`, `int`, `float`,
 `bool`, `any`); a field with `url` binds from the page URL (path or query
@@ -172,6 +223,7 @@ Engine → host:
 | `info` | `{"component", "session", "state", "topic", "data"}` | `{"state"}` |
 | `update` | `{"component", "session", "state", "url", "params"}` — only with the `update` cap | `{"state"}` |
 | `unmount` | `{"component", "session"}` | `{}` |
+| `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
 
 Host → engine:
 
