@@ -27,10 +27,13 @@ import (
 // value — E0367, and components rendering each other without end E0368.
 
 // HostTemplate is a template of a host build: its file name, as errors
-// name it, and its source.
+// name it, and its source; a page's Signals are its fields the host
+// declared browser-owned (irjs.go), which its markup reads in bindings and
+// writes in on… attributes.
 type HostTemplate struct {
-	Name string
-	Src  []byte
+	Name    string
+	Src     []byte
+	Signals []string
 }
 
 // HostBuild is a host build's template IR: each page's tree by its file
@@ -62,7 +65,7 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 	decls := map[string]*hostir.Component{}
 	var units []*irWriter
 	for _, c := range components {
-		w, t := emitTemplate(c.Name, c.Src, true, false, &errs)
+		w, t := emitTemplate(c.Name, c.Src, nil, true, false, &errs)
 		if w == nil {
 			continue
 		}
@@ -79,7 +82,7 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, false, false, &errs)
+		w, t := emitTemplate(p.Name, p.Src, p.Signals, false, false, &errs)
 		if w == nil {
 			continue
 		}

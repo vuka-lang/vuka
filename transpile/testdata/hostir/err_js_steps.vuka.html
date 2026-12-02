@@ -1,0 +1,16 @@
+<div>
+  <ul ref="menu"></ul>
+  <button onClick={ui.JS.Push(Load).Into("#x")}>into</button>
+  <button onClick={ui.JS.Hide(ui.Ref("menus"))}>typo</button>
+  <button onClick={ui.JS.Hide(ui.Ref(name))}>dynamic</button>
+  <button onClick={ui.JS.Debounce(delay)}>duration</button>
+  <button onClick={ui.JS.SetAttr(ui.This, "onclick", "x")}>handler</button>
+  <button onClick={ui.JS.Frobnicate(ui.This)}>unknown</button>
+  <button onClick={ui.JS.Else()}>else</button>
+  <button onClick={ui.JS.Push(Pick, ui.Read())}>read</button>
+  <button onClick={ui.JS.Timeout(time.Second)}>timeout</button>
+  <button onClick={ui.JS.Push(s.Save)}>method</button>
+  <button onClick={ui.JS.Call("x y")}>call</button>
+  <button onClick={ui.JS.Hide(ui.Ref("menu")...)}>spread</button>
+  <button onClick={fmt.Println("x")}>not a chain</button>
+</div>

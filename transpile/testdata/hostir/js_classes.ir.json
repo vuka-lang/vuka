@@ -1,0 +1,213 @@
+{
+  "s": [
+    "<nav data-vk-ref=\"menu\" class=\"menu\"><ul data-vk-ref=\"list\"><li data-step=\"1\">a</li></ul><button",
+    ">add</button><button",
+    ">remove</button><button",
+    ">toggle</button><button",
+    ">refs</button><button",
+    ">sels</button><button",
+    ">closest</button><button",
+    ">attr</button><button",
+    ">match</button></nav>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "add_class",
+          {
+            "to": {
+              "ref": "menu"
+            },
+            "names": [
+              "open",
+              "wide"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "remove_class",
+          {
+            "names": [
+              "on"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "toggle_class",
+          {
+            "to": {
+              "sel": "#x"
+            },
+            "names": [
+              "on"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "toggle_class",
+          {
+            "to": {
+              "ref": [
+                "menu",
+                "list"
+              ]
+            },
+            "names": [
+              "dim"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "add_class",
+          {
+            "to": {
+              "sel": [
+                "#a",
+                ".b"
+              ]
+            },
+            "names": [
+              "on"
+            ]
+          }
+        ],
+        [
+          "add_class",
+          {
+            "to": {
+              "sel": ".z"
+            },
+            "names": [
+              "on"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "add_class",
+          {
+            "to": {
+              "closest": ".card"
+            },
+            "names": [
+              "on"
+            ]
+          }
+        ],
+        [
+          "remove_class",
+          {
+            "to": {
+              "inner": "li"
+            },
+            "names": [
+              "on"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "add_class",
+          {
+            "to": {
+              "attr": {
+                "name": "data-step"
+              }
+            },
+            "names": [
+              "on"
+            ]
+          }
+        ],
+        [
+          "add_class",
+          {
+            "to": {
+              "attr": {
+                "name": "role",
+                "is": [
+                  "alert"
+                ],
+                "page": true
+              }
+            },
+            "names": [
+              "x"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "add_class",
+          {
+            "to": {
+              "attr": {
+                "name": "id",
+                "is": [
+                  {
+                    "prefix": "step-"
+                  },
+                  {
+                    "suffix": "-x"
+                  },
+                  {
+                    "contains": "y"
+                  },
+                  {
+                    "word": "old"
+                  },
+                  "z"
+                ]
+              }
+            },
+            "names": [
+              "hit"
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

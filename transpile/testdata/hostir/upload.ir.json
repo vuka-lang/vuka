@@ -1,0 +1,84 @@
+{
+  "s": [
+    "<form",
+    ">",
+    "",
+    "",
+    "<ul>",
+    "</ul><button>Save</button></form>"
+  ],
+  "d": [
+    {
+      "t": "submit",
+      "event": "Save",
+      "on": "submit"
+    },
+    {
+      "t": "upload",
+      "field": "avatar",
+      "class": "photo"
+    },
+    {
+      "t": "upload",
+      "field": "docs"
+    },
+    {
+      "t": "if",
+      "c": [
+        "avatar",
+        "error"
+      ],
+      "then": {
+        "s": [
+          "<p class=\"err\">",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "avatar",
+              "error"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "else": null
+    },
+    {
+      "t": "for",
+      "over": [
+        "avatar",
+        "entries"
+      ],
+      "as": "e",
+      "key": null,
+      "tree": {
+        "s": [
+          "<li>",
+          " ",
+          "%</li>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "e",
+              "name"
+            ],
+            "esc": "text"
+          },
+          {
+            "t": "v",
+            "p": [
+              "e",
+              "progress"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    }
+  ]
+}
