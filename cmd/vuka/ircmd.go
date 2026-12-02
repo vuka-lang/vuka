@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/token"
 	"io"
 	"io/fs"
 	"os"
@@ -27,10 +28,11 @@ func irCmd(args []string, stdout io.Writer) error {
 	layout := fs.Bool("layout", false, "compile a layout: {children} is where the page it wraps renders")
 	ctxFlag := fs.String("context", "", "the app's template variables, as the manifest's \"context\" (JSON, or @file): reads of them, and of the built-ins, are checked")
 	stateFlag := fs.String("state", "", "the page's state fields, comma-separated (\"\" for none): with -context, a name that is neither is an error")
+	sigList := fs.String("signals", "", "the page's signals, comma-separated: `fields` the host keeps in the browser")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [-context json|@file [-state a,b]] [file.vuka.html]")
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-layout] [-signals a,b] [-context json|@file [-state a,b]] [file.vuka.html]")
 	stateSet := false
 	fs.Visit(func(f *flag.Flag) { stateSet = stateSet || f.Name == "state" })
 	hctx, err := irContext(*ctxFlag, *stateFlag, stateSet, fs.Arg(0))
@@ -39,6 +41,13 @@ func irCmd(args []string, stdout io.Writer) error {
 	}
 	if fs.NArg() > 1 || fs.NArg() == 1 && !strings.HasSuffix(fs.Arg(0), ".vuka.html") {
 		return usage
+	}
+	signals, err := signalNames(*sigList)
+	if err != nil {
+		return err
+	}
+	if len(signals) > 0 && (*layout || fs.NArg() == 0) {
+		return errors.New("vuka ir: -signals names a page's signals: a layout or a component has none")
 	}
 	if *layout {
 		return layoutIR(fs, *compact, stdout, usage, hctx)
@@ -79,8 +88,11 @@ func irCmd(args []string, stdout io.Writer) error {
 			if err != nil {
 				return err
 			}
-			pages = append(pages, transpile.HostTemplate{Name: file, Src: src})
+			pages = append(pages, transpile.HostTemplate{Name: file, Src: src, Signals: signals})
 		}
+	}
+	if inComps && len(signals) > 0 {
+		return errors.New("vuka ir: -signals names a page's signals: a layout or a component has none")
 	}
 	b, err := transpile.EmitHostContext(pages, comps, hctx)
 	if err != nil {
@@ -219,4 +231,25 @@ func irContext(ctxFlag, stateFlag string, stateSet bool, file string) (*transpil
 		hc.State = map[string][]string{filepath.Clean(file): fields}
 	}
 	return hc, nil
+}
+
+// signalNames is -signals' names: comma-separated identifiers, each once.
+func signalNames(list string) ([]string, error) {
+	if strings.TrimSpace(list) == "" {
+		return nil, nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range strings.Split(list, ",") {
+		n = strings.TrimSpace(n)
+		if !token.IsIdentifier(n) {
+			return nil, fmt.Errorf("vuka ir: -signals: %q isn't a field's name", n)
+		}
+		if seen[n] {
+			return nil, fmt.Errorf("vuka ir: -signals: %s twice", n)
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	return out, nil
 }

@@ -1,0 +1,13 @@
+<form onSubmit={Save}>
+  <input type="file" upload={avatar} class="photo"/>
+  <input type="file" upload={docs}/>
+  if avatar.error {
+    <p class="err">{avatar.error}</p>
+  }
+  <ul>
+    for _, e := range avatar.entries {
+      <li>{e.name} {e.progress}%</li>
+    }
+  </ul>
+  <button>Save</button>
+</form>

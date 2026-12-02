@@ -15,6 +15,9 @@ import (
 type Options struct {
 	Width    int  // 0 is 100
 	Tailwind bool // order static class lists' utilities
+	// Host formats a host page's block in its language; nil leaves the
+	// block as written. vuka fmt sets it (ExternalHost); vuka.toml doesn't.
+	Host HostFormatter
 }
 
 // DefaultWidth is the column a tag's attributes wrap at.

@@ -36,13 +36,14 @@ type ContextVar struct {
 
 // Builtins are the template variables an engine gives every host app
 // with no host call: request (the page's path, query and path
-// parameters), csrfToken, and page (its title, component and route). A
-// host app's own variable can't take one of their names.
+// parameters), csrfToken, messages (the visitor's flash messages, a list
+// of {level, text}, its members unchecked) and page (its title, component
+// and route). A host app's own variable can't take one of their names.
 //
-// The table grows with the engine: messages (flash messages) and the
-// visitor's variables join it as the engine gives them.
+// The table grows with the engine as it gives more variables.
 var Builtins = []ContextVar{
 	{Name: "csrfToken", Scalar: true},
+	{Name: "messages"},
 	{Name: "page", Fields: []string{"component", "route", "title"}},
 	{Name: "request", Fields: []string{"params", "path", "query"}},
 }

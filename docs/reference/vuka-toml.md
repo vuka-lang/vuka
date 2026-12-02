@@ -63,6 +63,14 @@ whole file at once ([E0611](/errors/E0611)).
 directory and the module's root, so a directory can carry its own; `vuka
 ui` reads the one at the module's root. The editor reads the same files.
 
+A `vuka.toml` with no `go.mod` in its directory or any above it is a host
+project's: a Python app's, beside its script and `pages/`. There `vuka fmt`
+and the editor read `[fmt]` as in a Go module, still strictly, and leave
+the tables vuka doesn't declare to the app: its own tables, `[server]` and
+a top-level `dotenv`, which the host engine resolves at run time as a Go
+app's are ([Configuration](/web/configuration)). `[db]` is the Go build's,
+and the engine refuses it in a host app.
+
 ## Editor Support {#schema}
 
 `vuka config schema` prints the file's JSON schema, made from the same

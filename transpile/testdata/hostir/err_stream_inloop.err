@@ -1,0 +1,1 @@
+E0353 err_stream_inloop.vuka.html:4:7: the loop over messages.Rows() is inside another loop; render the stream's container once, outside any loop: the browser keeps one container's rows

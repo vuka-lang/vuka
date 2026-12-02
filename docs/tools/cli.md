@@ -39,7 +39,7 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
-vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]
+vuka ir [-compact] [-components dir] [-layout] [-signals a,b] [file.vuka.html]
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
 vuka fmt [-l] [-w] [-d] [-check] [-rewrite] [-imports] [paths…]
@@ -716,17 +716,31 @@ $ vuka ir -compact components/card.vuka.html
 `-layout` compiles a layout: markup around the page, which renders where
 the layout writes `{children}` — a slot node, once, outside any `if` or
 `for` ([E0319](/errors/E0319)). A layout reads the page's state and binds
-no events.
+no events; its chains change the page alone.
 
 ```text
 $ vuka ir -compact -layout shell.vuka.html
 {"s":["<div class=\"shell\"><header>","</header><main>","</main></div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"slot"}]}
 ```
 
+An on… attribute holding a chain of `ui.JS` commands compiles to a js
+node, the command list the browser runs ([E0376](/errors/E0376) for a step
+the host build can't compile). `-signals` names the page's signals, fields
+the host declared browser-owned (`vuka.State` in Python): the markup reads
+them in text and attributes, which compile to bindings, and writes them in
+on… attributes (`open = !open`, `n++`), compiled to the chain's state ops
+([E0377](/errors/E0377) for a signal read where the server renders,
+[E0378](/errors/E0378) for a write the browser can't run).
+
+```text
+$ vuka ir -compact -signals open panel.vuka.html
+{"s":["<button",">menu</button><nav",">…</nav>"],"d":[{"t":"js","on":"click","ops":[["state_toggle",{"sig":["open"]}]]},{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}]}
+```
+
 `-context` gives the app's template variables — what the host's context
 processors compute, as the manifest's `context` lists them (JSON, or
 `@file`) — which every template reads by name with no declaration, beside
-the engine's built-ins `request`, `csrfToken` and `page`. A read naming a
+the engine's built-ins `request`, `csrfToken`, `messages` and `page`. A read naming a
 member a variable doesn't give is [E0379](/errors/E0379); a component
 reading a variable doesn't take it as a param. With `-state`, the page's
 fields, a field named like a variable wins, and a name that is neither is
@@ -771,6 +785,16 @@ Paths are files or directories (all `.vuka` and `.vuka.html` files below,
 skipping hidden directories, `node_modules`, `vendor` and `build/` modules vuka
 made); no path means the current directory. A file that doesn't parse is
 reported and left alone.
+
+A host-language page (a `.vuka.html` whose first element is
+`<script lang="python">`) has its markup formatted as any other, and its
+block by the language's own formatter when one is on `PATH`: `ruff format`,
+else `black`, run in the page's directory so the project's `pyproject.toml`
+or `ruff.toml` applies. The code starts on the line after the opening tag,
+keeps the block's indentation, and `</script>` stays on its own line. With
+neither installed, or code the formatter can't read, the block stays as
+written. Other host languages' blocks always stay as written. The editor
+formats the block with the Python formatter it is set up with instead.
 
 ### Formatting Rules
 

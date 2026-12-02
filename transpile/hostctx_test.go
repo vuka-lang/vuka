@@ -120,3 +120,17 @@ func TestHostContextPlain(t *testing.T) {
 		t.Errorf("a template variable became a param: %+v", b.Components[0].Params)
 	}
 }
+
+// TestHostContextMessages: messages, the engine's flash messages, is a
+// built-in every template reads with no declaration, members unchecked.
+func TestHostContextMessages(t *testing.T) {
+	src := []byte("for _, m := range messages { <p class={m.level}>{m.text}</p> }\n")
+	hc := &transpile.HostContext{State: map[string][]string{"index.vuka.html": {}}}
+	if _, err := transpile.EmitHostContext([]transpile.HostTemplate{{Name: "index.vuka.html", Src: src}}, nil, hc); err != nil {
+		t.Fatalf("a page reading messages: %v", err)
+	}
+	err := hostir.CheckContext([]hostir.ContextVar{{Name: "messages"}})
+	if err == nil {
+		t.Error("a host variable named messages: no error")
+	}
+}

@@ -117,3 +117,35 @@ func TestIRCmdContext(t *testing.T) {
 		}
 	}
 }
+
+// TestIRCmdSignals: -signals names the page's signals, which its markup
+// reads in bindings and writes in on… attributes; a layout or a component
+// has none, and a name is a field's, once.
+func TestIRCmdSignals(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "panel.vuka.html")
+	os.WriteFile(page, []byte("<button onClick={open = !open}>menu</button>\n<nav hidden={!open}>…</nav>\n"), 0o644)
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", "-signals", "open, tab", page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"s":["<button",">menu</button><nav",">…</nav>"],"d":[{"t":"js","on":"click","ops":[["state_toggle",{"sig":["open"]}]]},{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}]}` + "\n"
+	if out.String() != want {
+		t.Errorf("got %s want %s", out.String(), want)
+	}
+	if err := irCmd([]string{page}, &out); err == nil || !strings.Contains(err.Error(), "isn't a signal") {
+		t.Errorf("without -signals: got %v", err)
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-signals", "open", "-layout", page}, "a layout or a component has none"},
+		{[]string{"-signals", "open,open", page}, "open twice"},
+		{[]string{"-signals", "a-b", page}, `"a-b" isn't a field's name`},
+	} {
+		if err := irCmd(c.args, &out); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: got %v, want %q", c.args, err, c.want)
+		}
+	}
+}
