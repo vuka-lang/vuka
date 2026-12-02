@@ -232,11 +232,24 @@ same page in the terminal.
 | [E0373](./E0373) | Markup a client component can't render yet |
 | [E0374](./E0374) | Markup the HTML parser would rewrite in a client component |
 | [E0375](./E0375) | A helper's body that doesn't derive a twin |
+| [E0376](./E0376) | A JS command chain step a host build can't compile |
+| [E0377](./E0377) | A signal read where the server renders |
+| [E0378](./E0378) | A write in an on… attribute the browser can't run |
+| [E0379](./E0379) | A template variable read by a member it does not give |
+| [E0380](./E0380) | A host page reads a name that is no field and no template variable |
+| [E0381](./E0381) | Two island files with one name |
+| [E0382](./E0382) | A ui kit prop given a value it does not take |
+| [E0383](./E0383) | A ui kit prop a host page cannot set that way |
 | [E0384](./E0384) | An operator a host template's expressions don't have |
 | [E0385](./E0385) | Markup written as is from what isn't a field of kind html |
+| [E0386](./E0386) | A read of the element a host build can't compile |
+| [E0387](./E0387) | A bind:value a host build can't compile |
+| [E0388](./E0388) | An island placement the host build can't place |
+| [E0389](./E0389) | An island prop its component doesn't take |
 | [E0390](./E0390) | A server function a form can't call |
 | [E0391](./E0391) | A server function called while the markup renders |
 | [E0392](./E0392) | An optimistic effect that can't be sound |
+| [E0393](./E0393) | A <ui.…> tag naming nothing of the ui kit |
 | [W0301](./W0301) | A live page routed as one that isn't live |
 | [W0302](./W0302) | A live page configured by struct tags |
 | [W0306](./W0306) | A hand-written LiveSchema |

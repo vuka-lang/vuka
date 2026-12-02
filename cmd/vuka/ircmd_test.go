@@ -75,3 +75,77 @@ func TestIRCmdComponents(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// TestIRCmdContext: -context gives the template variables, -state the
+// page's fields: a page reads both by name, a layout and a component the
+// variables, and a member a variable doesn't give or a name that is
+// neither is an error.
+func TestIRCmdContext(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "index.vuka.html")
+	os.WriteFile(page, []byte("<h1>{site.title}</h1><p>{count} {request.path}</p>\n"), 0o644)
+	ctx := `[{"name":"site","fields":["title"]}]`
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", "-context", ctx, "-state", "count", page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"s":["<h1>","</h1><p>"," ","</p>"],"d":[{"t":"v","p":["site","title"],"esc":"text"},{"t":"v","p":["count"],"esc":"text"},{"t":"v","p":["request","path"],"esc":"text"}]}` + "\n"
+	if out.String() != want {
+		t.Errorf("got %s want %s", out.String(), want)
+	}
+	file := filepath.Join(dir, "context.json")
+	os.WriteFile(file, []byte(ctx), 0o644)
+	err := irCmd([]string{"-context", "@" + file, "-state", "site", page}, &out)
+	if err == nil || !strings.Contains(err.Error(), "count: count is no field of the page's state and no template variable") {
+		t.Errorf("an unknown name: %v", err)
+	}
+	if err := irCmd([]string{"-context", ctx, "-state", "", page}, &out); err == nil || !strings.Contains(err.Error(), "count: count is no field") {
+		t.Errorf("-state \"\", a page with no fields: %v", err)
+	}
+	os.WriteFile(page, []byte("<h1>{site.titel}</h1>\n"), 0o644)
+	if err := irCmd([]string{"-context", ctx, page}, &out); err == nil || !strings.Contains(err.Error(), "site.titel: the template variable site has no field titel") {
+		t.Errorf("a member: %v", err)
+	}
+	for _, bad := range [][]string{
+		{"-context", `[{"name":"page"}]`, page},
+		{"-context", `[{"name":"site"},{"name":"site"}]`, page},
+		{"-context", `{"name":"site"}`, page},
+		{"-state", "count", page},
+	} {
+		if err := irCmd(bad, &out); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+}
+
+// TestIRCmdSignals: -signals names the page's signals, which its markup
+// reads in bindings and writes in on… attributes; a layout or a component
+// has none, and a name is a field's, once.
+func TestIRCmdSignals(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "panel.vuka.html")
+	os.WriteFile(page, []byte("<button onClick={open = !open}>menu</button>\n<nav hidden={!open}>…</nav>\n"), 0o644)
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", "-signals", "open, tab", page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"s":["<button",">menu</button><nav",">…</nav>"],"d":[{"t":"js","on":"click","ops":[["state_toggle",{"sig":["open"]}]]},{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}]}` + "\n"
+	if out.String() != want {
+		t.Errorf("got %s want %s", out.String(), want)
+	}
+	if err := irCmd([]string{page}, &out); err == nil || !strings.Contains(err.Error(), "isn't a signal") {
+		t.Errorf("without -signals: got %v", err)
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-signals", "open", "-layout", page}, "a layout or a component has none"},
+		{[]string{"-signals", "open,open", page}, "open twice"},
+		{[]string{"-signals", "a-b", page}, `"a-b" isn't a field's name`},
+	} {
+		if err := irCmd(c.args, &out); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: got %v, want %q", c.args, err, c.want)
+		}
+	}
+}

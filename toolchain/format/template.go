@@ -35,7 +35,8 @@ func Template(src []byte, pkg string) ([]byte, error) { return TemplateWith(src,
 //     themselves (<input … />, <ui.Badge />), with no runs of blank lines;
 //   - a top-level <style>'s CSS formatted (CSS), a blank line before it
 //     and before a component's <script>;
-//   - with o.Tailwind, a static class list's utilities in Tailwind's order.
+//   - with o.Tailwind, a static class list's utilities in Tailwind's order;
+//   - with o.Host, a host page's block formatted in its language.
 //
 // It changes only whitespace that doesn't render: text stays on its lines,
 // and what <pre>, <textarea>, <script> and an inline <style> hold stays as
@@ -106,6 +107,9 @@ func TemplateWith(src []byte, pkg string, o Options) ([]byte, error) {
 		out.WriteString(m)
 	}
 	res := strings.TrimRight(out.String(), "\n") + "\n"
+	if o.Host != nil {
+		res = hostFormatted(res, o.Host)
+	}
 	return []byte(res), nil
 }
 

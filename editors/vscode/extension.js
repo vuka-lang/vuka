@@ -81,6 +81,12 @@ async function start() {
         provideSignatureHelp: (document, position, context, token, next) =>
           embedded.inHost(document, position) || embedded.markupCallee(document, position) ? null : next(document, position, context, token),
         handleDiagnostics: (uri, diagnostics, next) => next(uri, embedded.outsideHost(uri, diagnostics)),
+        // A host page's block is formatted by its language's formatter, the
+        // markup by the server, in one set of edits.
+        provideDocumentFormattingEdits: async (document, options, token, next) =>
+          (await embedded.formatHostPage(document, options, () => next(document, options, token))) ?? next(document, options, token),
+        provideDocumentRangeFormattingEdits: async (document, range, options, token, next) =>
+          (await embedded.formatHostRange(document, range, options)) ?? next(document, range, options, token),
         provideCodeActions: organizeMiddleware(() =>
           vscode.workspace.getConfiguration('vuka').get('organizeImportsOnSave', true),
         ),

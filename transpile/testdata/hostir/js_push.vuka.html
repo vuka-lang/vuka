@@ -1,0 +1,12 @@
+<ul ref="list">
+  for _, it := range items {
+    <li key={it.id}>
+      <button onClick={ui.JS.AddClass(ui.Closest("li"), "busy").Push(Remove, it.id)}>remove</button>
+      <button onClick={ui.JS.Push(Rename, it.id, "x", 2, true, nil, ui.Sel("#name").Value(), ui.Timeout(5*time.Second), ui.KeepOnError())}>rename</button>
+    </li>
+  }
+  <button onClick={ui.JS.Push(Save)}>save</button>
+  <button onClick={ui.JS.Push(Save).Timeout(time.Second).Before(ui.JS.AddClass(ui.This, "wait")).OnSuccess(ui.JS.Hide(ui.Ref("list"))).OnError(ui.JS.SetText("#err", ui.LoadError)).After(Done)}>hooks</button>
+  <button onClick={ui.JS.On(ui.Ref("list")).AddClass("dim").Hide().Push(Save).Commands().Show("#x")}>on</button>
+  <button onClick={ui.JS.On(ui.Ref("list")).Call("scrollIntoView").Busy(ui.Timeout(time.Second))}>on call</button>
+</ul>

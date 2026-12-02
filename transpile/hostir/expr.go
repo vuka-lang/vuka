@@ -3,7 +3,6 @@ package hostir
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 )
 
 // Expressions (docs/design/host-engine.md, "Expressions and attributes"):
@@ -12,90 +11,11 @@ import (
 // form is the one signal bindings take (Bind, BindAttr), so one expression
 // reads the same wherever it stands.
 
-// Expr is an expression: a literal ({"lit": …}), a state path ({"p":
-// […]}), a signal's read ({"sig": […]}, its first segment the signal, the
-// rest a path in its value), or an operation ({"op": …, "args": […]}) of
-// the runtime's: "!", "neg", "&&", "||", "==", "!=", "<", "<=", ">", ">=",
-// "+", "-", "len". The server evaluates one with no signal read.
-type Expr struct {
-	Lit  json.RawMessage
-	P    Path
-	Sig  Path
-	Op   string
-	Args []Expr
-}
+// Expr, ExprOps and their JSON are js.go's: the expression signal
+// bindings take, which these nodes compute with too.
 
-// ExprOps are the operations an Expr may hold, by their operand count.
-var ExprOps = map[string]int{"!": 1, "neg": 1, "len": 1, "&&": 2, "||": 2, "==": 2, "!=": 2, "<": 2, "<=": 2, ">": 2, ">=": 2, "+": 2, "-": 2}
-
-func (x Expr) MarshalJSON() ([]byte, error) {
-	switch {
-	case x.Op != "":
-		args := x.Args
-		if args == nil {
-			args = []Expr{}
-		}
-		return encode(struct {
-			Op   string `json:"op"`
-			Args []Expr `json:"args"`
-		}{x.Op, args})
-	case x.Sig != nil:
-		return encode(struct {
-			Sig Path `json:"sig"`
-		}{x.Sig})
-	case x.P != nil:
-		return encode(struct {
-			P Path `json:"p"`
-		}{x.P})
-	}
-	lit := x.Lit
-	if lit == nil {
-		lit = json.RawMessage("null")
-	}
-	return encode(struct {
-		Lit json.RawMessage `json:"lit"`
-	}{lit})
-}
-
-func (x *Expr) UnmarshalJSON(b []byte) error {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return err
-	}
-	*x = Expr{}
-	switch {
-	case raw["op"] != nil:
-		if err := json.Unmarshal(raw["op"], &x.Op); err != nil {
-			return err
-		}
-		n, ok := ExprOps[x.Op]
-		if !ok {
-			return fmt.Errorf("hostir: an expression's op is one of the runtime's, not %q", x.Op)
-		}
-		if err := json.Unmarshal(raw["args"], &x.Args); err != nil {
-			return err
-		}
-		if len(x.Args) != n {
-			return fmt.Errorf("hostir: %s takes %d operands, not %d", x.Op, n, len(x.Args))
-		}
-		return nil
-	case raw["sig"] != nil:
-		return json.Unmarshal(raw["sig"], &x.Sig)
-	case raw["p"] != nil:
-		return json.Unmarshal(raw["p"], &x.P)
-	case raw["lit"] != nil:
-		var o Operand
-		if err := o.UnmarshalJSON(b); err != nil {
-			return err
-		}
-		x.Lit = o.Lit
-		return nil
-	}
-	return fmt.Errorf("hostir: an expression is {\"lit\"}, {\"p\"}, {\"sig\"} or {\"op\", \"args\"}, not %s", b)
-}
-
-// Op is the operation x applies to args, an Expr.
-func Op(op string, args ...Expr) Expr { return Expr{Op: op, Args: args} }
+// Operation is the operation op applied to args, an Expr.
+func Operation(op string, args ...Expr) Expr { return Expr{Op: op, Args: args} }
 
 // Expression is the operand that is x, an operation: a value-or-literal
 // computed where it renders ({"op": …, "args": […]}).

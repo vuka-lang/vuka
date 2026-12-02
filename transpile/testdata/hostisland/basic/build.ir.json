@@ -1,0 +1,249 @@
+{
+"components": [
+  {
+    "name": "components.Panel",
+    "params": [
+      {
+        "name": "n",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<section>",
+        "",
+        "</section>"
+      ],
+      "d": [
+        {
+          "t": "island",
+          "name": "Counter",
+          "client": "load",
+          "props": {
+            "count": {
+              "p": [
+                "n"
+              ]
+            }
+          },
+          "fallback": null,
+          "children": null
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "<ul>",
+    "</ul>",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "island",
+      "name": "Counter",
+      "client": "load",
+      "props": {
+        "count": {
+          "p": [
+            "count"
+          ]
+        },
+        "label": {
+          "lit": "Clicks"
+        }
+      },
+      "events": {
+        "onPick": "Pick"
+      },
+      "fallback": null,
+      "children": null
+    },
+    {
+      "t": "island",
+      "name": "Counter",
+      "client": "idle",
+      "props": {
+        "count": {
+          "lit": 3
+        }
+      },
+      "once": true,
+      "fallback": null,
+      "children": {
+        "s": [
+          "<small>",
+          "</small>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "note"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    },
+    {
+      "t": "island",
+      "name": "Chart",
+      "client": "visible",
+      "arg": "200px",
+      "props": {
+        "mode": {
+          "lit": "bar"
+        },
+        "points": {
+          "p": [
+            "sales"
+          ]
+        },
+        "title": {
+          "p": [
+            "title"
+          ]
+        }
+      },
+      "events": {
+        "onPick": "Pick"
+      },
+      "fallback": {
+        "s": [
+          "<p style=\"min-height: 12rem\">Loading ",
+          "…</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "title"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "children": null
+    },
+    {
+      "t": "island",
+      "name": "Clock",
+      "client": "media",
+      "arg": "(max-width: 600px)",
+      "props": {
+        "zone": {
+          "lit": "UTC"
+        }
+      },
+      "fallback": null,
+      "children": null
+    },
+    {
+      "t": "island",
+      "name": "Clock",
+      "client": "only",
+      "props": {
+        "zone": {
+          "p": [
+            "user",
+            "zone"
+          ]
+        }
+      },
+      "fallback": null,
+      "children": null
+    },
+    {
+      "t": "island",
+      "name": "Counter",
+      "client": "visible",
+      "props": {
+        "count": {
+          "lit": 0
+        }
+      },
+      "fallback": null,
+      "children": null
+    },
+    {
+      "t": "for",
+      "over": [
+        "items"
+      ],
+      "as": "it",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<li>",
+          "</li>"
+        ],
+        "d": [
+          {
+            "t": "island",
+            "name": "Counter",
+            "client": "visible",
+            "props": {
+              "count": {
+                "p": [
+                  "it",
+                  "n"
+                ]
+              },
+              "label": {
+                "p": [
+                  "it",
+                  "label"
+                ]
+              }
+            },
+            "fallback": null,
+            "children": null
+          }
+        ]
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Panel",
+      "args": {
+        "n": {
+          "p": [
+            "count"
+          ]
+        }
+      },
+      "children": {
+        "s": [
+          "<b>",
+          "</b>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "note"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    }
+  ]
+}
+}
+}

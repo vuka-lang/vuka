@@ -110,7 +110,7 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		if !ok {
 			return hostir.Expr{}, false
 		}
-		return hostir.Op(op, l, r), true
+		return hostir.Operation(op, l, r), true
 	case *ast.UnaryExpr:
 		op, ok := exprUnary[e.Op]
 		if !ok {
@@ -121,14 +121,14 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		if !ok {
 			return hostir.Expr{}, false
 		}
-		return hostir.Op(op, a), true
+		return hostir.Operation(op, a), true
 	case *ast.CallExpr:
 		if isLen(e) && len(e.Args) == 1 && !e.Ellipsis.IsValid() {
 			a, ok := w.irExpr(base, e.Args[0], where)
 			if !ok {
 				return hostir.Expr{}, false
 			}
-			return hostir.Op("len", a), true
+			return hostir.Operation("len", a), true
 		}
 		fn := w.exprText(base, e.Fun)
 		err := w.unfit(at, "E0318", "%s can't be compiled for a host build: %s calls %s, code of the host's; an expression of the IR is state paths and literals combined by %s", whole, where, fn, exprSet)
