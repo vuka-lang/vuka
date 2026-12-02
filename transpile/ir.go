@@ -48,7 +48,7 @@ func EmitIR(name string, src []byte) (*hostir.Tree, error) {
 // (E0317). A component tag in it names a component of no build.
 func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 	var errs ErrorList
-	w, t := emitTemplate(name, src, false, true, &errs)
+	w, t := emitTemplate(name, src, false, true, &errs, nil)
 	if w != nil {
 		for _, c := range w.calls {
 			w.resolve(c, nil)
@@ -64,7 +64,7 @@ func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 // emitTemplate lowers one template: a page's, a layout's, or with comp a
 // component's, whose free reads are its params. Its errors go to errs; nil
 // when its markup didn't parse.
-func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (*irWriter, *hostir.Tree) {
+func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList, isl *islandSet) (*irWriter, *hostir.Tree) {
 	n0 := len(*errs)
 	src, bad := hostScript(name, src)
 	if bad != nil {
@@ -83,7 +83,7 @@ func emitTemplate(name string, src []byte, comp, layout bool, errs *ErrorList) (
 	if root == nil {
 		return nil, nil
 	}
-	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}}}
+	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}}}
 	b := &irBuilder{}
 	w.nodes(b, root.kids, false)
 	if layout && w.slots == 0 && len(*errs) == n0 {
@@ -302,9 +302,10 @@ type irWriter struct {
 
 	irCalls // the component tags it wrote, and a component's params (ircall.go)
 
-	layout bool // a layout's template (EmitLayoutIR): {children} is its slot
-	slots  int  // the slots written
-	arms   int  // the if arms being written
+	isl    *islandSet // the islands its tags may place (irisland.go); nil: none
+	layout bool       // a layout's template (EmitLayoutIR): {children} is its slot
+	slots  int        // the slots written
+	arms   int        // the if arms being written
 }
 
 // slotName is what a layout's markup writes where the page it wraps
@@ -422,8 +423,7 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 	case el.formFor:
 		w.unsupported(el.start, "a form bound to a form type, <form for={…}>,", "name the fields and take them with onSubmit={Save} on the <form>")
 		return
-	case el.comp != nil && lastName(el.tag) == "Island":
-		w.unsupported(el.start, "an island, <"+el.tag+">,", "write its markup in the template")
+	case el.comp != nil && w.islandTag(b, el):
 		return
 	case el.comp != nil:
 		w.call(b, el)

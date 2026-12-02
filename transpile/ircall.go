@@ -57,12 +57,18 @@ func hostPackage(name string) string {
 // under its components directory, each named by HostComponentName. Its
 // errors are an ErrorList, positioned in the files as written.
 func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
+	return emitHost(pages, components, nil)
+}
+
+// emitHost compiles a host build whose tags may place the islands isl
+// (irisland.go): nil for a build without an islands directory.
+func emitHost(pages, components []HostTemplate, isl *islandSet) (*HostBuild, error) {
 	var errs ErrorList
 	out := &HostBuild{Pages: map[string]*hostir.Tree{}}
 	decls := map[string]*hostir.Component{}
 	var units []*irWriter
 	for _, c := range components {
-		w, t := emitTemplate(c.Name, c.Src, true, false, &errs)
+		w, t := emitTemplate(c.Name, c.Src, true, false, &errs, isl)
 		if w == nil {
 			continue
 		}
@@ -79,7 +85,7 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, false, false, &errs)
+		w, t := emitTemplate(p.Name, p.Src, false, false, &errs, isl)
 		if w == nil {
 			continue
 		}

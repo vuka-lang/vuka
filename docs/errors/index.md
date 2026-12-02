@@ -232,6 +232,9 @@ same page in the terminal.
 | [E0373](./E0373) | Markup a client component can't render yet |
 | [E0374](./E0374) | Markup the HTML parser would rewrite in a client component |
 | [E0375](./E0375) | A helper's body that doesn't derive a twin |
+| [E0379](./E0379) | An island placement the host build can't place |
+| [E0380](./E0380) | An island prop its component doesn't take |
+| [E0381](./E0381) | Two island files with one name |
 | [E0390](./E0390) | A server function a form can't call |
 | [E0391](./E0391) | A server function called while the markup renders |
 | [E0392](./E0392) | An optimistic effect that can't be sound |

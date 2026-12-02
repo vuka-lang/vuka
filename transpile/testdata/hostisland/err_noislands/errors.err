@@ -1,0 +1,2 @@
+E0379 pages/index.vuka.html:2:3: <Counter> names no island of the host build; an island is a component file of the build's islands directory: islands/Counter.ts is <Counter client:load/>
+E0379 pages/index.vuka.html:3:3: <ui.Island> places an island, and the host build has no islands directory; an island is a component file of the build's islands directory: islands/Chart.ts is <Chart client:load/>

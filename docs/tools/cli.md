@@ -39,7 +39,8 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
-vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]
+vuka ir [-compact] [-components dir] [-islands dir] [-layout] [file.vuka.html]
+vuka islands [-o dir] [-dev | -watch] [-frontend dir] [islands-dir]
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
 vuka fmt [-l] [-w] [-d] [-check] [-rewrite] [-imports] [paths…]
@@ -722,6 +723,27 @@ no events.
 $ vuka ir -compact -layout shell.vuka.html
 {"s":["<div class=\"shell\"><header>","</header><main>","</main></div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"slot"}]}
 ```
+
+A host build's islands are the component files of its `islands` directory,
+each named by its file: `islands/Counter.ts` is `<Counter/>`. A tag naming
+one compiles to an island node — its strategy, its props (state paths or
+literals, checked against the props the component declares), its function
+props (events of the page) and its fallback
+([E0379](/errors/E0379), [E0380](/errors/E0380)); `-islands dir` names the
+directory when it isn't the nearest `islands`.
+
+```text
+$ vuka ir -compact counter.vuka.html
+{"s":["<main>","</main>"],"d":[{"t":"island","name":"Counter","client":"load","props":{"count":{"p":["count"]}},"fallback":null,"children":null}]}
+```
+
+`vuka islands` builds them as `vuka build` and `vuka run` build a Go app's
+islands, into `.vuka/islands` (`-o` names another directory): its
+`manifest.json` and the chunks under `i/`, the directory the engine serves.
+It prints what it built as JSON — each island's chunk, framework, file and
+props. `-dev` builds unminified with source maps, `-watch` keeps the
+directory built until stdin closes, and two islands of one name are
+[E0381](/errors/E0381).
 
 ### Diagnostic Codes
 
