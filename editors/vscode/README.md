@@ -49,7 +49,11 @@ them, [Vuka](https://github.com/vuka-lang/vuka)'s additions to Go in `.vuka` fil
   definition and diagnostics there from your Python extension (Pylance), with the
   workspace's interpreter; the block is kept in a git-ignored file under
   `.vuka/python/` for it. Needs the Python extension and the `vuka` package in the
-  selected environment
+  selected environment. In the markup, a name in a `{…}` hole or an `on…={…}` value
+  that is one of the class's fields or public methods goes to its declaration in
+  the block, hovers with its Python type or signature, shows the method's signature
+  in a call's arguments, and completes from the class's fields and public methods
+  (lifecycle methods such as `mount` and names starting with `_` are left out)
 - Vuka HTML snippets: `livepage` / `live`, `component`, `layout` (save as
   `_layout.vuka.html`), `islandpage`, `mount`, `forrows`, and the scripts
   `pagescript`, `componentscript` and `listenscript`
