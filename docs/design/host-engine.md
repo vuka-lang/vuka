@@ -100,6 +100,14 @@ SDKs must match):
 - The protocol `session` is a random id per mounted instance, kept across
   resume; `unmount` is fire-and-forget and bridges must not modify the
   state they are given.
+- Compiler-side: `cat` carries no `esc` — it appears only in attribute
+  values and is attribute-escaped by position. Class lists compile to a
+  plain `cat` (no Tailwind-aware utility merging in host builds, v0). An
+  attribute with a dynamic value is always written (v0 cannot omit an
+  attribute at runtime); literal true/false/nil resolve at compile time. A
+  bare `onSubmit={Save}` on a form is a `submit`; with arguments it is a
+  `send`. A loop's `key={it}` is the empty path (the item itself); `over`
+  resolves in the enclosing scope, so an inner `as` may shadow an outer.
 
 ## The component manifest
 
