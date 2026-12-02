@@ -120,6 +120,10 @@ Usage:
 	vuka explain client file.vuka.html
 	        list everything that keeps the component from @ui.Client, each
 	        read or construct at its place with what to do, at once
+	vuka ir [-compact] file.vuka.html
+	        print the template IR a host build compiles a template to: the
+	        JSON an engine renders against a host's state (E0317 and E0318
+	        name what template IR v0 can't hold)
 	vuka fix [-n] [fixer…]
 	        apply the fixers (all by default); -n only says what would change
 	vuka fmt [-l] [-w] [-d] [-imports] [paths…]
@@ -227,6 +231,8 @@ func main() {
 		err = mod(os.Args[2:])
 	case "explain":
 		err = explain(os.Args[2:], os.Stdout)
+	case "ir":
+		err = irCmd(os.Args[2:], os.Stdout)
 	case "doctor":
 		err = doctor(os.Args[2:], os.Stdout)
 	case "fix":
