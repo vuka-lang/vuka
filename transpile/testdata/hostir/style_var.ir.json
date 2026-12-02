@@ -1,0 +1,22 @@
+{
+  "s": [
+    "<div",
+    ">x</div>"
+  ],
+  "d": [
+    {
+      "t": "style",
+      "style": null,
+      "props": [
+        {
+          "name": "--accent",
+          "x": {
+            "p": [
+              "color"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -26,7 +26,7 @@ type Tree struct {
 }
 
 // Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *Call,
-// *Children or, in a layout's tree, *Slot.
+// *Children, *ExprValue, *Attribute, *Style or, in a layout's tree, *Slot.
 type Node interface{ irNode() }
 
 // Path is a state path: its first segment a field of the component's state,
@@ -47,9 +47,14 @@ type Value struct {
 }
 
 // Cat is string concatenation, in an attribute's value: a class merge, or a
-// value with text and holes (href="/o/{o.id}").
+// value with text and holes (href="/o/{o.id}"). With Classes it is a class
+// list as a Go component writes one with class:name toggles: each run of
+// parts without a condition adds its words, each part with one (If) sets its
+// words on or off by it, in order, and the words on are written once each,
+// sorted.
 type Cat struct {
-	Parts []Operand `json:"parts"`
+	Parts   []Operand `json:"parts"`
+	Classes bool      `json:"classes,omitempty"`
 }
 
 // If is a branch, each arm a tree; Else is nil (null) without one.
@@ -101,10 +106,14 @@ func (*Submit) irNode() {}
 func (*Slot) irNode()   {}
 
 // Operand is a value-or-literal: a path ({"p": […]}), or a literal
-// ({"lit": <json>}) when P is nil, its JSON compact in Lit.
+// ({"lit": <json>}) when P is nil, its JSON compact in Lit; or, with X, an
+// expression's operation ({"op": …, "args": […]}, expr.go). In a Cat, If
+// is a part's condition ({"lit": "on", "if": <expr>}).
 type Operand struct {
 	P   Path
 	Lit json.RawMessage
+	X   *Expr
+	If  *Expr
 }
 
 // PathOf is the operand reading path p.
@@ -120,6 +129,9 @@ func Literal(v any) Operand {
 }
 
 func (o Operand) MarshalJSON() ([]byte, error) {
+	if o.X != nil || o.If != nil {
+		return marshalOperandX(o)
+	}
 	if o.P != nil {
 		return encode(struct {
 			P Path `json:"p"`
@@ -137,6 +149,9 @@ func (o Operand) MarshalJSON() ([]byte, error) {
 func (o *Operand) UnmarshalJSON(b []byte) error {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	if ok, err := o.unmarshalOperandX(raw, b); ok {
 		return err
 	}
 	if p, ok := raw["p"]; ok {
@@ -163,14 +178,20 @@ func (o *Operand) UnmarshalJSON(b []byte) error {
 }
 
 // Cond is an If's condition: a path, written as a bare array, true unless its value is false,
-// null, 0, "", [] or {}; or, with Op "eq" or "ne", a comparison of L and R.
+// null, 0, "", [] or {}; with Op "eq" or "ne", a comparison of L and R; or,
+// with X, an expression's operation ({"op": …, "args": […]}, expr.go), true
+// as a path is.
 type Cond struct {
 	P    Path
 	Op   string
 	L, R *Operand
+	X    *Expr
 }
 
 func (c Cond) MarshalJSON() ([]byte, error) {
+	if c.X != nil {
+		return encode(c.X)
+	}
 	if c.Op == "" {
 		return encode(c.P)
 	}
@@ -185,6 +206,13 @@ func (c *Cond) UnmarshalJSON(b []byte) error {
 	if b = bytes.TrimSpace(b); len(b) > 0 && b[0] == '[' {
 		*c = Cond{}
 		return json.Unmarshal(b, &c.P)
+	}
+	if bytes.Contains(b, []byte(`"args"`)) {
+		var x Expr
+		if err := x.UnmarshalJSON(b); err == nil && x.Op != "" {
+			*c = Cond{X: &x}
+			return nil
+		}
 	}
 	var x struct {
 		Op string   `json:"op"`
@@ -322,6 +350,9 @@ func decodeNode(b json.RawMessage) (Node, error) {
 		x := &Slot{}
 		n, into = x, (*slot)(x)
 	default:
+		if n, ok, err := decodeExprNode(tag.T, b); ok {
+			return n, err
+		}
 		return nil, fmt.Errorf("hostir: unknown dynamic %q", tag.T)
 	}
 	if err := json.Unmarshal(b, into); err != nil {

@@ -1,1 +1,0 @@
-E0318 err_notcond.vuka.html:2:6: if !ready can't be compiled for a host build: a condition is a state path, or two values compared with == or !=, and this is an operation (!); branch the other way: if x { } else { … }, or keep the negation in the state
