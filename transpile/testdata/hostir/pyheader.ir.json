@@ -1,0 +1,22 @@
+{
+  "s": [
+    "<p>",
+    "</p><button",
+    ">+</button>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "count"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "send",
+      "event": "add",
+      "on": "click",
+      "args": []
+    }
+  ]
+}

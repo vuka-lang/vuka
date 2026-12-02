@@ -1,0 +1,15 @@
+{
+  "s": [
+    "<div><p>",
+    "</p><script>console.log(\"runs in the browser\")</script><script lang=\"js\">console.log(\"so does this\")</script></div>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "count"
+      ],
+      "esc": "text"
+    }
+  ]
+}

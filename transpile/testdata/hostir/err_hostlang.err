@@ -1,0 +1,1 @@
+E0317 err_hostlang.vuka.html:1:1: a <script lang="ruby"> can't be compiled for a host build: a template's first script holds the host's code, in php or python, or is one the browser runs, in js or ts; name the host's language, <script lang="python">, or drop the lang of a script the browser runs
