@@ -1,0 +1,1798 @@
+{
+  "v": 1,
+  "components": [
+    {
+      "name": "ui.ActionMenu",
+      "children": true,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "icon",
+          "field": "Icon",
+          "kind": "string"
+        },
+        {
+          "name": "on",
+          "field": "On",
+          "kind": "event"
+        },
+        {
+          "name": "href",
+          "field": "Href",
+          "kind": "string"
+        },
+        {
+          "name": "danger",
+          "field": "Danger",
+          "kind": "bool"
+        },
+        {
+          "name": "disabled",
+          "field": "Disabled",
+          "kind": "bool"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Alert",
+      "children": true,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "variant",
+          "field": "Variant",
+          "kind": "enum",
+          "type": "ui.AlertVariant",
+          "values": [
+            "info",
+            "success",
+            "warning",
+            "error"
+          ],
+          "consts": [
+            "AlertInfo",
+            "AlertSuccess",
+            "AlertWarning",
+            "AlertError"
+          ]
+        },
+        {
+          "name": "title",
+          "field": "Title",
+          "kind": "string"
+        },
+        {
+          "name": "dismissible",
+          "field": "Dismissible",
+          "kind": "bool"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Badge",
+      "children": true,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "variant",
+          "field": "Variant",
+          "kind": "enum",
+          "type": "ui.Variant",
+          "values": [
+            "",
+            "primary",
+            "success",
+            "danger",
+            "warning",
+            "info",
+            "ghost"
+          ],
+          "consts": [
+            "Default",
+            "Primary",
+            "Success",
+            "Danger",
+            "Warning",
+            "Info",
+            "Ghost"
+          ]
+        },
+        {
+          "name": "soft",
+          "field": "Soft",
+          "kind": "bool"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Button",
+      "children": true,
+      "props": [
+        {
+          "name": "id",
+          "field": "ID",
+          "kind": "string"
+        },
+        {
+          "name": "variant",
+          "field": "Variant",
+          "kind": "enum",
+          "type": "ui.Variant",
+          "values": [
+            "",
+            "primary",
+            "success",
+            "danger",
+            "warning",
+            "info",
+            "ghost"
+          ],
+          "consts": [
+            "Default",
+            "Primary",
+            "Success",
+            "Danger",
+            "Warning",
+            "Info",
+            "Ghost"
+          ]
+        },
+        {
+          "name": "size",
+          "field": "Size",
+          "kind": "enum",
+          "type": "ui.Size",
+          "values": [
+            "",
+            "sm",
+            "lg",
+            "xl",
+            "full"
+          ],
+          "consts": [
+            "SizeMd",
+            "SizeSm",
+            "SizeLg",
+            "SizeXl",
+            "SizeFull"
+          ]
+        },
+        {
+          "name": "icon",
+          "field": "Icon",
+          "kind": "node"
+        },
+        {
+          "name": "iconOnly",
+          "field": "IconOnly",
+          "kind": "bool"
+        },
+        {
+          "name": "loading",
+          "field": "Loading",
+          "kind": "bool"
+        },
+        {
+          "name": "disabled",
+          "field": "Disabled",
+          "kind": "bool"
+        },
+        {
+          "name": "type",
+          "field": "Type",
+          "kind": "string"
+        },
+        {
+          "name": "form",
+          "field": "Form",
+          "kind": "string"
+        },
+        {
+          "name": "on",
+          "field": "On",
+          "kind": "event"
+        },
+        {
+          "name": "href",
+          "field": "Href",
+          "kind": "string"
+        },
+        {
+          "name": "nav",
+          "field": "Nav",
+          "kind": "bool"
+        },
+        {
+          "name": "title",
+          "field": "Title",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.Card",
+      "children": true,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "title",
+          "field": "Title",
+          "kind": "node"
+        },
+        {
+          "name": "header",
+          "field": "Header",
+          "kind": "node"
+        },
+        {
+          "name": "noPad",
+          "field": "NoPad",
+          "kind": "bool"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Checkbox",
+      "children": false,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "go",
+          "type": "any"
+        },
+        {
+          "name": "name",
+          "field": "Name",
+          "kind": "string"
+        },
+        {
+          "name": "label",
+          "field": "Label",
+          "kind": "string"
+        },
+        {
+          "name": "type",
+          "field": "Type",
+          "kind": "string"
+        },
+        {
+          "name": "value",
+          "field": "Value",
+          "kind": "string"
+        },
+        {
+          "name": "options",
+          "field": "Options",
+          "kind": "list"
+        },
+        {
+          "name": "error",
+          "field": "Error",
+          "kind": "string"
+        },
+        {
+          "name": "help",
+          "field": "Help",
+          "kind": "string"
+        },
+        {
+          "name": "placeholder",
+          "field": "Placeholder",
+          "kind": "string"
+        },
+        {
+          "name": "required",
+          "field": "Required",
+          "kind": "bool"
+        },
+        {
+          "name": "disabled",
+          "field": "Disabled",
+          "kind": "bool"
+        },
+        {
+          "name": "ok",
+          "field": "OK",
+          "kind": "bool"
+        },
+        {
+          "name": "rows",
+          "field": "Rows",
+          "kind": "int"
+        },
+        {
+          "name": "min",
+          "field": "Min",
+          "kind": "string"
+        },
+        {
+          "name": "max",
+          "field": "Max",
+          "kind": "string"
+        },
+        {
+          "name": "step",
+          "field": "Step",
+          "kind": "string"
+        },
+        {
+          "name": "autocomplete",
+          "field": "Autocomplete",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.DataTable",
+      "children": false,
+      "props": [
+        {
+          "name": "columns",
+          "field": "Columns",
+          "kind": "slots",
+          "slot": "column",
+          "content": "cell",
+          "props": [
+            {
+              "name": "header",
+              "field": "Header",
+              "kind": "node"
+            },
+            {
+              "name": "cell",
+              "field": "Cell",
+              "kind": "slot"
+            },
+            {
+              "name": "align",
+              "field": "Align",
+              "kind": "string"
+            },
+            {
+              "name": "class",
+              "field": "Class",
+              "kind": "string"
+            },
+            {
+              "name": "sort",
+              "field": "Sort",
+              "kind": "string"
+            }
+          ]
+        },
+        {
+          "name": "page",
+          "field": "Page",
+          "kind": "object"
+        },
+        {
+          "name": "onPage",
+          "field": "OnPage",
+          "kind": "event"
+        },
+        {
+          "name": "onSize",
+          "field": "OnSize",
+          "kind": "event"
+        },
+        {
+          "name": "sizes",
+          "field": "Sizes",
+          "kind": "list"
+        },
+        {
+          "name": "onSearch",
+          "field": "OnSearch",
+          "kind": "event"
+        },
+        {
+          "name": "search",
+          "field": "Search",
+          "kind": "string"
+        },
+        {
+          "name": "searchPlaceholder",
+          "field": "SearchPlaceholder",
+          "kind": "string"
+        },
+        {
+          "name": "onSort",
+          "field": "OnSort",
+          "kind": "event"
+        },
+        {
+          "name": "sort",
+          "field": "Sort",
+          "kind": "string"
+        },
+        {
+          "name": "sortDir",
+          "field": "SortDir",
+          "kind": "string"
+        },
+        {
+          "name": "window",
+          "field": "Window",
+          "kind": "int"
+        },
+        {
+          "name": "rowKey",
+          "field": "RowKey",
+          "kind": "go",
+          "type": "func(any) any"
+        },
+        {
+          "name": "rowHref",
+          "field": "RowHref",
+          "kind": "go",
+          "type": "func(any) string"
+        },
+        {
+          "name": "rowActions",
+          "field": "RowActions",
+          "kind": "slot"
+        },
+        {
+          "name": "selectable",
+          "field": "Selectable",
+          "kind": "bool"
+        },
+        {
+          "name": "selectName",
+          "field": "SelectName",
+          "kind": "string"
+        },
+        {
+          "name": "rowSelected",
+          "field": "RowSelected",
+          "kind": "go",
+          "type": "func(any) bool"
+        },
+        {
+          "name": "onSelect",
+          "field": "OnSelect",
+          "kind": "go",
+          "type": "func(any) any"
+        },
+        {
+          "name": "onSelectAll",
+          "field": "OnSelectAll",
+          "kind": "event"
+        },
+        {
+          "name": "allSelected",
+          "field": "AllSelected",
+          "kind": "bool"
+        },
+        {
+          "name": "someSelected",
+          "field": "SomeSelected",
+          "kind": "bool"
+        },
+        {
+          "name": "index",
+          "field": "Index",
+          "kind": "bool"
+        },
+        {
+          "name": "empty",
+          "field": "Empty",
+          "kind": "node"
+        },
+        {
+          "name": "emptyIcon",
+          "field": "EmptyIcon",
+          "kind": "node"
+        },
+        {
+          "name": "flush",
+          "field": "Flush",
+          "kind": "bool"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "toolbar",
+          "field": "Toolbar",
+          "kind": "node"
+        },
+        {
+          "name": "tabs",
+          "field": "Tabs",
+          "kind": "node"
+        },
+        {
+          "name": "id",
+          "field": "ID",
+          "kind": "string"
+        },
+        {
+          "name": "key",
+          "field": "Key",
+          "kind": "string"
+        },
+        {
+          "name": "load",
+          "field": "Load",
+          "kind": "go",
+          "type": "func(context.Context, ui.TableQuery) (ui.Page[any], error)"
+        },
+        {
+          "name": "rows",
+          "field": "Rows",
+          "kind": "list"
+        },
+        {
+          "name": "client",
+          "field": "Client",
+          "kind": "bool"
+        },
+        {
+          "name": "searchBy",
+          "field": "SearchBy",
+          "kind": "go",
+          "type": "func(any) string"
+        },
+        {
+          "name": "sorts",
+          "field": "Sorts",
+          "kind": "go",
+          "type": "map[string]func(any) any"
+        },
+        {
+          "name": "noSearch",
+          "field": "NoSearch",
+          "kind": "bool"
+        },
+        {
+          "name": "actions",
+          "field": "Actions",
+          "kind": "slot"
+        },
+        {
+          "name": "loading",
+          "field": "Loading",
+          "kind": "bool"
+        }
+      ]
+    },
+    {
+      "name": "ui.Dialog",
+      "children": true,
+      "props": [
+        {
+          "name": "title",
+          "field": "Title",
+          "kind": "node"
+        },
+        {
+          "name": "footer",
+          "field": "Footer",
+          "kind": "node"
+        },
+        {
+          "name": "open",
+          "field": "Open",
+          "kind": "bool"
+        },
+        {
+          "name": "size",
+          "field": "Size",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Field",
+      "children": false,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "go",
+          "type": "any"
+        },
+        {
+          "name": "name",
+          "field": "Name",
+          "kind": "string"
+        },
+        {
+          "name": "label",
+          "field": "Label",
+          "kind": "string"
+        },
+        {
+          "name": "type",
+          "field": "Type",
+          "kind": "string"
+        },
+        {
+          "name": "value",
+          "field": "Value",
+          "kind": "string"
+        },
+        {
+          "name": "options",
+          "field": "Options",
+          "kind": "list"
+        },
+        {
+          "name": "error",
+          "field": "Error",
+          "kind": "string"
+        },
+        {
+          "name": "help",
+          "field": "Help",
+          "kind": "string"
+        },
+        {
+          "name": "placeholder",
+          "field": "Placeholder",
+          "kind": "string"
+        },
+        {
+          "name": "required",
+          "field": "Required",
+          "kind": "bool"
+        },
+        {
+          "name": "disabled",
+          "field": "Disabled",
+          "kind": "bool"
+        },
+        {
+          "name": "ok",
+          "field": "OK",
+          "kind": "bool"
+        },
+        {
+          "name": "rows",
+          "field": "Rows",
+          "kind": "int"
+        },
+        {
+          "name": "min",
+          "field": "Min",
+          "kind": "string"
+        },
+        {
+          "name": "max",
+          "field": "Max",
+          "kind": "string"
+        },
+        {
+          "name": "step",
+          "field": "Step",
+          "kind": "string"
+        },
+        {
+          "name": "autocomplete",
+          "field": "Autocomplete",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.Image",
+      "children": false,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "src",
+          "field": "Src",
+          "kind": "string"
+        },
+        {
+          "name": "srcset",
+          "field": "Srcset",
+          "kind": "string"
+        },
+        {
+          "name": "sizes",
+          "field": "Sizes",
+          "kind": "string"
+        },
+        {
+          "name": "alt",
+          "field": "Alt",
+          "kind": "string"
+        },
+        {
+          "name": "width",
+          "field": "Width",
+          "kind": "int"
+        },
+        {
+          "name": "height",
+          "field": "Height",
+          "kind": "int"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "priority",
+          "field": "Priority",
+          "kind": "bool"
+        },
+        {
+          "name": "eager",
+          "field": "Eager",
+          "kind": "bool"
+        },
+        {
+          "name": "plain",
+          "field": "Plain",
+          "kind": "bool"
+        },
+        {
+          "name": "overlay",
+          "field": "Overlay",
+          "kind": "node"
+        },
+        {
+          "name": "scrim",
+          "field": "Scrim",
+          "kind": "bool"
+        },
+        {
+          "name": "wrapClass",
+          "field": "WrapClass",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Input",
+      "children": false,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "go",
+          "type": "any"
+        },
+        {
+          "name": "name",
+          "field": "Name",
+          "kind": "string"
+        },
+        {
+          "name": "label",
+          "field": "Label",
+          "kind": "string"
+        },
+        {
+          "name": "type",
+          "field": "Type",
+          "kind": "string"
+        },
+        {
+          "name": "value",
+          "field": "Value",
+          "kind": "string"
+        },
+        {
+          "name": "options",
+          "field": "Options",
+          "kind": "list"
+        },
+        {
+          "name": "error",
+          "field": "Error",
+          "kind": "string"
+        },
+        {
+          "name": "help",
+          "field": "Help",
+          "kind": "string"
+        },
+        {
+          "name": "placeholder",
+          "field": "Placeholder",
+          "kind": "string"
+        },
+        {
+          "name": "required",
+          "field": "Required",
+          "kind": "bool"
+        },
+        {
+          "name": "disabled",
+          "field": "Disabled",
+          "kind": "bool"
+        },
+        {
+          "name": "ok",
+          "field": "OK",
+          "kind": "bool"
+        },
+        {
+          "name": "rows",
+          "field": "Rows",
+          "kind": "int"
+        },
+        {
+          "name": "min",
+          "field": "Min",
+          "kind": "string"
+        },
+        {
+          "name": "max",
+          "field": "Max",
+          "kind": "string"
+        },
+        {
+          "name": "step",
+          "field": "Step",
+          "kind": "string"
+        },
+        {
+          "name": "autocomplete",
+          "field": "Autocomplete",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.Link",
+      "children": true,
+      "props": [
+        {
+          "name": "href",
+          "field": "Href",
+          "kind": "string"
+        },
+        {
+          "name": "patch",
+          "field": "Patch",
+          "kind": "bool"
+        },
+        {
+          "name": "reload",
+          "field": "Reload",
+          "kind": "bool"
+        },
+        {
+          "name": "id",
+          "field": "ID",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "title",
+          "field": "Title",
+          "kind": "string"
+        },
+        {
+          "name": "target",
+          "field": "Target",
+          "kind": "string"
+        },
+        {
+          "name": "rel",
+          "field": "Rel",
+          "kind": "string"
+        },
+        {
+          "name": "active",
+          "field": "Active",
+          "kind": "enum",
+          "type": "ui.LinkActive",
+          "values": [
+            "exact",
+            "prefix"
+          ],
+          "consts": [
+            "ActiveExact",
+            "ActivePrefix"
+          ]
+        },
+        {
+          "name": "activeClass",
+          "field": "ActiveClass",
+          "kind": "string"
+        },
+        {
+          "name": "prefetch",
+          "field": "Prefetch",
+          "kind": "enum",
+          "type": "ui.LinkPrefetch",
+          "values": [
+            "off",
+            "viewport"
+          ],
+          "consts": [
+            "PrefetchOff",
+            "PrefetchViewport"
+          ]
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.Modal",
+      "children": true,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "ref",
+          "field": "Ref",
+          "kind": "string"
+        },
+        {
+          "name": "title",
+          "field": "Title",
+          "kind": "node"
+        },
+        {
+          "name": "icon",
+          "field": "Icon",
+          "kind": "node"
+        },
+        {
+          "name": "subtitle",
+          "field": "Subtitle",
+          "kind": "string"
+        },
+        {
+          "name": "footer",
+          "field": "Footer",
+          "kind": "node"
+        },
+        {
+          "name": "open",
+          "field": "Open",
+          "kind": "bool"
+        },
+        {
+          "name": "closed",
+          "field": "Closed",
+          "kind": "bool"
+        },
+        {
+          "name": "onClose",
+          "field": "OnClose",
+          "kind": "event"
+        },
+        {
+          "name": "size",
+          "field": "Size",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Password",
+      "children": false,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "go",
+          "type": "any"
+        },
+        {
+          "name": "name",
+          "field": "Name",
+          "kind": "string"
+        },
+        {
+          "name": "label",
+          "field": "Label",
+          "kind": "string"
+        },
+        {
+          "name": "type",
+          "field": "Type",
+          "kind": "string"
+        },
+        {
+          "name": "value",
+          "field": "Value",
+          "kind": "string"
+        },
+        {
+          "name": "options",
+          "field": "Options",
+          "kind": "list"
+        },
+        {
+          "name": "error",
+          "field": "Error",
+          "kind": "string"
+        },
+        {
+          "name": "help",
+          "field": "Help",
+          "kind": "string"
+        },
+        {
+          "name": "placeholder",
+          "field": "Placeholder",
+          "kind": "string"
+        },
+        {
+          "name": "required",
+          "field": "Required",
+          "kind": "bool"
+        },
+        {
+          "name": "disabled",
+          "field": "Disabled",
+          "kind": "bool"
+        },
+        {
+          "name": "ok",
+          "field": "OK",
+          "kind": "bool"
+        },
+        {
+          "name": "rows",
+          "field": "Rows",
+          "kind": "int"
+        },
+        {
+          "name": "min",
+          "field": "Min",
+          "kind": "string"
+        },
+        {
+          "name": "max",
+          "field": "Max",
+          "kind": "string"
+        },
+        {
+          "name": "step",
+          "field": "Step",
+          "kind": "string"
+        },
+        {
+          "name": "autocomplete",
+          "field": "Autocomplete",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.Select",
+      "children": false,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "go",
+          "type": "any"
+        },
+        {
+          "name": "name",
+          "field": "Name",
+          "kind": "string"
+        },
+        {
+          "name": "label",
+          "field": "Label",
+          "kind": "string"
+        },
+        {
+          "name": "type",
+          "field": "Type",
+          "kind": "string"
+        },
+        {
+          "name": "value",
+          "field": "Value",
+          "kind": "string"
+        },
+        {
+          "name": "options",
+          "field": "Options",
+          "kind": "list"
+        },
+        {
+          "name": "error",
+          "field": "Error",
+          "kind": "string"
+        },
+        {
+          "name": "help",
+          "field": "Help",
+          "kind": "string"
+        },
+        {
+          "name": "placeholder",
+          "field": "Placeholder",
+          "kind": "string"
+        },
+        {
+          "name": "required",
+          "field": "Required",
+          "kind": "bool"
+        },
+        {
+          "name": "disabled",
+          "field": "Disabled",
+          "kind": "bool"
+        },
+        {
+          "name": "ok",
+          "field": "OK",
+          "kind": "bool"
+        },
+        {
+          "name": "rows",
+          "field": "Rows",
+          "kind": "int"
+        },
+        {
+          "name": "min",
+          "field": "Min",
+          "kind": "string"
+        },
+        {
+          "name": "max",
+          "field": "Max",
+          "kind": "string"
+        },
+        {
+          "name": "step",
+          "field": "Step",
+          "kind": "string"
+        },
+        {
+          "name": "autocomplete",
+          "field": "Autocomplete",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.Skeleton",
+      "children": false,
+      "props": [
+        {
+          "name": "lines",
+          "field": "Lines",
+          "kind": "int"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "go",
+          "type": "string"
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.Submit",
+      "children": true,
+      "props": [
+        {
+          "name": "id",
+          "field": "ID",
+          "kind": "string"
+        },
+        {
+          "name": "variant",
+          "field": "Variant",
+          "kind": "enum",
+          "type": "ui.Variant",
+          "values": [
+            "",
+            "primary",
+            "success",
+            "danger",
+            "warning",
+            "info",
+            "ghost"
+          ],
+          "consts": [
+            "Default",
+            "Primary",
+            "Success",
+            "Danger",
+            "Warning",
+            "Info",
+            "Ghost"
+          ]
+        },
+        {
+          "name": "size",
+          "field": "Size",
+          "kind": "enum",
+          "type": "ui.Size",
+          "values": [
+            "",
+            "sm",
+            "lg",
+            "xl",
+            "full"
+          ],
+          "consts": [
+            "SizeMd",
+            "SizeSm",
+            "SizeLg",
+            "SizeXl",
+            "SizeFull"
+          ]
+        },
+        {
+          "name": "icon",
+          "field": "Icon",
+          "kind": "node"
+        },
+        {
+          "name": "iconOnly",
+          "field": "IconOnly",
+          "kind": "bool"
+        },
+        {
+          "name": "loading",
+          "field": "Loading",
+          "kind": "bool"
+        },
+        {
+          "name": "disabled",
+          "field": "Disabled",
+          "kind": "bool"
+        },
+        {
+          "name": "type",
+          "field": "Type",
+          "kind": "string"
+        },
+        {
+          "name": "form",
+          "field": "Form",
+          "kind": "string"
+        },
+        {
+          "name": "on",
+          "field": "On",
+          "kind": "event"
+        },
+        {
+          "name": "href",
+          "field": "Href",
+          "kind": "string"
+        },
+        {
+          "name": "nav",
+          "field": "Nav",
+          "kind": "bool"
+        },
+        {
+          "name": "title",
+          "field": "Title",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.Table",
+      "children": false,
+      "props": [
+        {
+          "name": "columns",
+          "field": "Columns",
+          "kind": "slots",
+          "slot": "column",
+          "content": "cell",
+          "props": [
+            {
+              "name": "header",
+              "field": "Header",
+              "kind": "node"
+            },
+            {
+              "name": "cell",
+              "field": "Cell",
+              "kind": "slot"
+            },
+            {
+              "name": "align",
+              "field": "Align",
+              "kind": "string"
+            },
+            {
+              "name": "class",
+              "field": "Class",
+              "kind": "string"
+            },
+            {
+              "name": "sort",
+              "field": "Sort",
+              "kind": "string"
+            }
+          ]
+        },
+        {
+          "name": "rows",
+          "field": "Rows",
+          "kind": "list"
+        },
+        {
+          "name": "rowKey",
+          "field": "RowKey",
+          "kind": "go",
+          "type": "func(any) any"
+        },
+        {
+          "name": "rowHref",
+          "field": "RowHref",
+          "kind": "go",
+          "type": "func(any) string"
+        },
+        {
+          "name": "rowActions",
+          "field": "RowActions",
+          "kind": "slot"
+        },
+        {
+          "name": "selectable",
+          "field": "Selectable",
+          "kind": "bool"
+        },
+        {
+          "name": "selectName",
+          "field": "SelectName",
+          "kind": "string"
+        },
+        {
+          "name": "rowSelected",
+          "field": "RowSelected",
+          "kind": "go",
+          "type": "func(any) bool"
+        },
+        {
+          "name": "onSelect",
+          "field": "OnSelect",
+          "kind": "go",
+          "type": "func(any) any"
+        },
+        {
+          "name": "onSelectAll",
+          "field": "OnSelectAll",
+          "kind": "event"
+        },
+        {
+          "name": "allSelected",
+          "field": "AllSelected",
+          "kind": "bool"
+        },
+        {
+          "name": "someSelected",
+          "field": "SomeSelected",
+          "kind": "bool"
+        },
+        {
+          "name": "index",
+          "field": "Index",
+          "kind": "bool"
+        },
+        {
+          "name": "indexFrom",
+          "field": "IndexFrom",
+          "kind": "int"
+        },
+        {
+          "name": "empty",
+          "field": "Empty",
+          "kind": "node"
+        },
+        {
+          "name": "emptyIcon",
+          "field": "EmptyIcon",
+          "kind": "node"
+        },
+        {
+          "name": "flush",
+          "field": "Flush",
+          "kind": "bool"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Tabs",
+      "children": false,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "tabs",
+          "field": "Tabs",
+          "kind": "list"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Textarea",
+      "children": false,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "go",
+          "type": "any"
+        },
+        {
+          "name": "name",
+          "field": "Name",
+          "kind": "string"
+        },
+        {
+          "name": "label",
+          "field": "Label",
+          "kind": "string"
+        },
+        {
+          "name": "type",
+          "field": "Type",
+          "kind": "string"
+        },
+        {
+          "name": "value",
+          "field": "Value",
+          "kind": "string"
+        },
+        {
+          "name": "options",
+          "field": "Options",
+          "kind": "list"
+        },
+        {
+          "name": "error",
+          "field": "Error",
+          "kind": "string"
+        },
+        {
+          "name": "help",
+          "field": "Help",
+          "kind": "string"
+        },
+        {
+          "name": "placeholder",
+          "field": "Placeholder",
+          "kind": "string"
+        },
+        {
+          "name": "required",
+          "field": "Required",
+          "kind": "bool"
+        },
+        {
+          "name": "disabled",
+          "field": "Disabled",
+          "kind": "bool"
+        },
+        {
+          "name": "ok",
+          "field": "OK",
+          "kind": "bool"
+        },
+        {
+          "name": "rows",
+          "field": "Rows",
+          "kind": "int"
+        },
+        {
+          "name": "min",
+          "field": "Min",
+          "kind": "string"
+        },
+        {
+          "name": "max",
+          "field": "Max",
+          "kind": "string"
+        },
+        {
+          "name": "step",
+          "field": "Step",
+          "kind": "string"
+        },
+        {
+          "name": "autocomplete",
+          "field": "Autocomplete",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        },
+        {
+          "name": "attrs",
+          "field": "Attrs",
+          "kind": "go",
+          "type": "[]ui.Attr"
+        }
+      ]
+    },
+    {
+      "name": "ui.Tile",
+      "children": false,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "label",
+          "field": "Label",
+          "kind": "string"
+        },
+        {
+          "name": "icon",
+          "field": "Icon",
+          "kind": "string"
+        },
+        {
+          "name": "value",
+          "field": "Value",
+          "kind": "any"
+        },
+        {
+          "name": "variant",
+          "field": "Variant",
+          "kind": "enum",
+          "type": "ui.Variant",
+          "values": [
+            "",
+            "primary",
+            "success",
+            "danger",
+            "warning",
+            "info",
+            "ghost"
+          ],
+          "consts": [
+            "Default",
+            "Primary",
+            "Success",
+            "Danger",
+            "Warning",
+            "Info",
+            "Ghost"
+          ]
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.Toast",
+      "children": true,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "variant",
+          "field": "Variant",
+          "kind": "enum",
+          "type": "ui.AlertVariant",
+          "values": [
+            "info",
+            "success",
+            "warning",
+            "error"
+          ],
+          "consts": [
+            "AlertInfo",
+            "AlertSuccess",
+            "AlertWarning",
+            "AlertError"
+          ]
+        },
+        {
+          "name": "title",
+          "field": "Title",
+          "kind": "string"
+        },
+        {
+          "name": "id",
+          "field": "ID",
+          "kind": "string"
+        },
+        {
+          "name": "closed",
+          "field": "Closed",
+          "kind": "bool"
+        },
+        {
+          "name": "timeout",
+          "field": "Timeout",
+          "kind": "go",
+          "type": "time.Duration"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.ToastContainer",
+      "children": true,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "ref",
+          "field": "Ref",
+          "kind": "string"
+        },
+        {
+          "name": "position",
+          "field": "Position",
+          "kind": "enum",
+          "type": "ui.ToastPosition",
+          "values": [
+            "top-right",
+            "top-left",
+            "bottom-right",
+            "bottom-left"
+          ],
+          "consts": [
+            "ToastTopRight",
+            "ToastTopLeft",
+            "ToastBottomRight",
+            "ToastBottomLeft"
+          ]
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    }
+  ],
+  "unavailable": {
+    "ui.Form": "a Go form binds a Go struct: use a <form onSubmit={…}> of the page's own",
+    "ui.FormFor": "a Go form binds a Go struct: use a <form onSubmit={…}> of the page's own",
+    "ui.ModalOf": "it follows a ui.State, a Go value a host page has none of: use <ui.Modal open={…} onClose={…}>"
+  }
+}

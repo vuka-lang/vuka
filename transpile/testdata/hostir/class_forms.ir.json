@@ -1,0 +1,119 @@
+{
+  "s": [
+    "<div><p class=\"",
+    "\">1</p><p class=\"a b\">2</p><p class=\"",
+    "\">3</p><p class=\"",
+    "\">4</p></div>"
+  ],
+  "d": [
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "b a "
+        },
+        {
+          "lit": "on",
+          "if": {
+            "p": [
+              "on"
+            ]
+          }
+        },
+        {
+          "lit": " "
+        },
+        {
+          "lit": "off",
+          "if": {
+            "op": "&&",
+            "args": [
+              {
+                "op": "!",
+                "args": [
+                  {
+                    "p": [
+                      "on"
+                    ]
+                  }
+                ]
+              },
+              {
+                "op": ">",
+                "args": [
+                  {
+                    "p": [
+                      "n"
+                    ]
+                  },
+                  {
+                    "lit": 2
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "lit": " x"
+        }
+      ],
+      "classes": true
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "p": [
+            "tone"
+          ]
+        },
+        {
+          "lit": " pinned"
+        }
+      ],
+      "classes": true
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "row "
+        },
+        {
+          "p": [
+            "tone"
+          ]
+        },
+        {
+          "lit": " "
+        },
+        {
+          "lit": "on",
+          "if": {
+            "p": [
+              "on"
+            ]
+          }
+        },
+        {
+          "lit": " "
+        },
+        {
+          "lit": "row",
+          "if": {
+            "op": "!",
+            "args": [
+              {
+                "p": [
+                  "flat"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "classes": true
+    }
+  ]
+}

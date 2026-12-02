@@ -1,0 +1,1 @@
+E0387 components/field.vuka.html:1:22: bind:value={value} can't be compiled for a host build: a template component has params, not fields, so it has nothing to bind; bind the field in the page, and pass its value to the component

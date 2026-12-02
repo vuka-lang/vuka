@@ -1,0 +1,70 @@
+{
+  "s": [
+    "<div><button",
+    ">go</button><button",
+    ">replace</button><button",
+    ">reload</button><button",
+    ">sanitized by the engine</button></div>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "patch",
+          {
+            "href": "/books?page=2"
+          }
+        ],
+        [
+          "navigate",
+          {
+            "href": "/books/7"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "patch",
+          {
+            "href": "/books?tab=env",
+            "replace": true
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "reload",
+          {}
+        ],
+        [
+          "reload",
+          {
+            "sel": "#orders"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "navigate",
+          {
+            "href": "javascript:alert(1)"
+          }
+        ]
+      ]
+    }
+  ]
+}

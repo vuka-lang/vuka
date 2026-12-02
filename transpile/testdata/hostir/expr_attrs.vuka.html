@@ -1,0 +1,5 @@
+<form>
+  <button disabled={busy || len(items) == 0} aria-busy={busy} title={"n: " + name} data-n={n + 1}>Save</button>
+  <a href="/orders/{id + 1}?page={page - 1}" class={tone + "-x"}>next</a>
+  <input value={n - 1} hidden={!open}/>
+</form>

@@ -1,0 +1,84 @@
+{
+  "s": [
+    "<div><p",
+    " title=\"t\">1</p><p",
+    ">2</p><p data-a=\"a\"",
+    ">3</p></div>"
+  ],
+  "d": [
+    {
+      "t": "style",
+      "style": {
+        "lit": "color: red"
+      },
+      "props": [
+        {
+          "name": "--w",
+          "x": {
+            "p": [
+              "w"
+            ]
+          }
+        },
+        {
+          "name": "width",
+          "x": {
+            "lit": "2em"
+          }
+        }
+      ]
+    },
+    {
+      "t": "style",
+      "style": null,
+      "props": [
+        {
+          "name": "--n",
+          "x": {
+            "op": "+",
+            "args": [
+              {
+                "p": [
+                  "n"
+                ]
+              },
+              {
+                "lit": 1
+              }
+            ]
+          }
+        },
+        {
+          "name": "--c",
+          "x": {
+            "p": [
+              "c"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "t": "style",
+      "style": null,
+      "props": [
+        {
+          "name": "--w",
+          "x": {
+            "op": "+",
+            "args": [
+              {
+                "p": [
+                  "w"
+                ]
+              },
+              {
+                "lit": "px"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
