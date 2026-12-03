@@ -84,9 +84,11 @@ def test_register_sign_in_and_out(app):
     page = app.get("/account")
     assert page.status == 200
     assert page.find("p.name").text == "Ann" and page.find("p.email").text == "ann@example.com"
+    assert page.find("a.account").text == "Ann"  # the header reads ctx.user
 
     assert post(app, "/logout", {}) == (303, "/")
     assert app.get("/account").find("form[action='/login']") is not None
+    assert app.get("/").find("a.signin") is not None and app.get("/").find("a.account") is None
 
 
 def test_register_refuses(app):
@@ -128,5 +130,6 @@ def test_as_user(app):
     user = accounts.table().create("Eve", "eve@example.com", "correct horse")
     page = app.as_user(user.id).get("/account")
     assert page.status == 200 and page.find("p.name").text == "Eve"
+    assert app.get("/").find("a.account").text == "Eve"
     app.sign_out()
     assert app.get("/account").find("form[action='/login']") is not None
