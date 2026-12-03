@@ -601,6 +601,7 @@ The host declares its app to the engine once, at startup:
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
   "templates": [<component declaration>…],  // optional: the build's template components
   "css": "/srv/app/.vuka/css/app.css",      // optional: the app's stylesheet
+  "assets": "/srv/app/public",              // optional: the app's static files
   "config": [{"section": "pay", "fields": {"retries": "int", "timeout": "duration"},
               "defaults": {"retries": 3, "timeout": "30s"}, "from": "app.py:12"}],  // optional
   "config_file": "/srv/app/vuka.toml",      // optional: the project's settings file
@@ -643,9 +644,36 @@ new one in without a reload, so a host rebuilding it sends no new
 manifest and restarts nothing. The host builds the file with the vuka
 CLI's `vuka css` (below), the Tailwind build `vuka run` and `vuka build`
 do for a Go app, made callable on its own; the engine never compiles CSS.
-Files the stylesheet references with `url()` aren't served by the engine
-in v0: that is the static assets clarification's ground (vuka-lang/web#166),
-which a later `css` can lean on without changing this key.
+Files the stylesheet references with `url()` are the static assets'
+(below): `url(/fonts/inter.woff2)` names `<assets>/fonts/inter.woff2`.
+
+`assets`, when present, is a directory of the app's static files —
+images, fonts, icons, `robots.txt`, what the stylesheet references —
+absolute or relative to the engine's working directory (an empty string
+is an error; a path that isn't a directory fails `ready`; no key, no
+files). The engine serves them as a Go app's `app.Static` mount serves its
+directory — the same handler, so the same rules:
+- URL layout: at the root, `<assets>/img/logo.svg` at `/img/logo.svg`; a
+  directory is its `index.html`, never a listing.
+- Caching: each file's ETag is a hash of its content (a conditional
+  request gets a 304); a name carrying a content hash (`logo.3f9a1c2b.png`,
+  `index-BkL2x9aQ.js`) is `Cache-Control: public, max-age=31536000,
+  immutable`, any other `public, max-age=0, must-revalidate`. A `.br` or
+  `.gz` beside a file goes to a browser taking that encoding. The engine
+  renames nothing: a host wanting immutable links names its files with
+  their hash.
+- 404: a path no file is at, a directory without `index.html`, a dotfile
+  or anything under a dot directory but `.well-known`. No path or symlink
+  leads out of the directory.
+- Precedence: page routes, endpoints and the engine's own paths
+  (`/_vuka/…`) win over a file at the same path. A GET to a path only
+  another method takes (a `POST` endpoint) is the mount's: a 404 when no
+  file is there, not a 405, as in a Go app with a static mount at the root.
+- Sessions: a file's response sets no session cookie (`vk_visitor`), so it
+  stays cacheable; pages and endpoints at a file's path still set one.
+- Freshness: every request opens the file, so a file the host changes or
+  adds is served as it now is, in development or not; the host restarts
+  and rebuilds nothing for it and sends no new manifest.
 
 `islands`, when present, names the directory the host keeps its islands
 built in (`vuka islands`), absolute or relative to the engine's working
@@ -1366,7 +1394,8 @@ through a declared result; it never sees a cookie, and no result sets one
   `Secure` on HTTPS (`X-Forwarded-Proto: https` counts) or with the
   engine's `--secure-cookie` (auth's `SecureCookie`). The engine sets it
   on the first HTTP response a browser without a live one gets — a
-  page's first render, an endpoint's answer — because a live page's
+  page's first render, an endpoint's answer, never a static file's (see
+  `assets`) — because a live page's
   socket has no response to set it on: the socket carries the cookie its
   page's response set, so events write the session server-side. The CSRF
   protection counts it as a session cookie, as auth's.
@@ -1833,6 +1862,11 @@ where `vuka run` finds it for a Go app (`tailwindcss` on PATH, the
 standalone binary under its release name, or the project's
 `node_modules/.bin`), never downloaded or bundled — and copies a stylesheet
 without that import as it is, needing no Tailwind at all.
+
+Static files follow the same folder convention: a `public/` folder beside
+`pages/` is the manifest's `assets`, declared by its absolute path when it
+exists. The dev loop doesn't watch it: the engine reads each file as it is
+asked for.
 
 Islands follow the Go convention, in the folder beside `pages/`:
 `islands/Counter.ts` is `<Counter/>`. The SDK builds them with the
