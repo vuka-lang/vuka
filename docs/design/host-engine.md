@@ -60,7 +60,7 @@ A **dynamic** is one of:
 |---|---|---|
 | value | `{"t":"v", "p":["user","name"], "esc":"text"}` | state value by path; `esc` is `text` (HTML-escape), `attr` (attribute-escape) or `html` (written as is: a field of kind `html` only, see "Expressions and attributes") |
 | expr | `{"t":"expr", "x":<expr>, "esc":"text"}` | an expression's value where it stands; `esc` is `text` or `attr`, as a value's |
-| concat | `{"t":"cat", "parts":[<value-or-literal>…], "classes":true}` | string concatenation (class/style merges compile to this); with `classes`, a class list with toggles |
+| concat | `{"t":"cat", "parts":[<value-or-literal>…], "classes":true}` | string concatenation (class/style merges compile to this); with `classes`, a class list with toggles; with `"merge":"tailwind"`, a class list `class={a, "b"}` merged as `ui.MergeClasses` (see "Class lists" below) |
 | attr | `{"t":"attr", "name":"disabled", "x":<expr>, "omit":true}` | an attribute whose value decides whether it is written, between a start tag's attributes |
 | style | `{"t":"style", "style":<expr-or-null>, "props":[{"name":"--w", "x":<expr>}]}` | an element's style attribute with `style:prop={v}` properties set over it |
 | if | `{"t":"if", "c":<cond>, "then":<tree>, "else":<tree-or-null>}` | branch, each arm a tree |
@@ -182,8 +182,8 @@ SDKs must match):
   declares each only when the app uses it, so an app with neither sends
   the manifest an older engine knows.
 - Compiler-side: `cat` carries no `esc` — it appears only in attribute
-  values and is attribute-escaped by position. Class lists compile to a
-  plain `cat` (no Tailwind-aware utility merging in host builds, v0). An
+  values and is attribute-escaped by position. A class list compiles to
+  a `cat` with `"merge":"tailwind"` (see "Class lists"). An
   attribute with a dynamic value is always written (v0 cannot omit an
   attribute at runtime); literal true/false/nil resolve at compile time. A
   bare `onSubmit={Save}` on a form is a `submit`; with arguments it is a
@@ -330,10 +330,17 @@ A component tag compiles to a **call**, a dynamic in text:
 
 A tag names a component by `<pkg.Name/>`, or by `<Name/>` from a template
 of the same package; anything else is E0365, with the nearest name. A tag
-passes every param by name — an attribute's string or `{literal}` is a
+passes params by name — an attribute's string or `{literal}` is a
 literal, a bare attribute `true`, `{path}` a path; `nil` passes none — and
-nothing else: a missing, unknown or repeated argument, or a non-null
-literal for a `list` or `object` param, is E0366. Content for a component
+nothing else: an unknown or repeated argument, or a non-null literal for
+a `list` or `object` param, is E0366. A param the tag leaves out is
+passed `{"lit": null}` by the compiler, as a Go component's field left
+out is its zero value, so a call node still carries every param and the
+engine's check (the args are exactly the params) is unchanged. A param
+named like a Go keyword is read as `name_` in the template (`type_`,
+`for_`, which a template couldn't read otherwise); the tag names it as
+written, `type="submit"`, and the call's `args` key is the param's,
+`type_`. Content for a component
 without `{children}`, or `children={…}` on its tag, is E0367. A
 component's own `send`/`submit` nodes bind events of the live component
 whose page renders it. Not in this IR: named slots, events passed to a
@@ -362,6 +369,31 @@ them at startup — the component exists, the args are exactly its params,
 `children` only for one with `{children}`, literals fit kinds — and checks
 that a template's `send`/`submit` events, through the templates it calls,
 are among the `events` of every live component rendering it.
+
+### Class lists
+
+(vuka-lang/vuka#636.) `class={a, "b", c}` — a class attribute whose hole
+lists values — compiles to `{"t":"cat", "merge":"tailwind", "parts":[…]}`,
+a part per value (a path, a literal or an expression). The engine renders
+`ui.MergeClasses` of the values' texts: the function the Go backend calls
+for the same attribute (and the kit for its `class`), so a later Tailwind
+utility wins over an earlier one it conflicts with and the HTML is a Go
+page's by construction. A value that is `null` or `false` adds nothing;
+any other is its text. So a value is chosen by a condition, the spelling
+host templates use for a component's variants:
+
+```html
+<button class={"inline-flex px-4", (!variant || variant == "default") && "bg-primary",
+               variant == "outline" && "border bg-background", class}>
+```
+
+A class list stands alone: beside another class attribute or a
+`class:name` toggle it is E0317 (Go merges the list and joins the rest to
+it; one list says it). Engine checks: `merge` is `"tailwind"`; a merging
+cat has no `classes` and no part with `if`. vuka ui add writes a host
+project's vendored components with these lists (docs/ui/vendored.md, "In
+a Host Project"), converted from the registry's Go components: `cn(…)`
+and a `ui.Variants`' `Class(…)` become class lists.
 
 ### Islands
 
