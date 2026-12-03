@@ -1,0 +1,138 @@
+{
+  "s": [
+    "<div><button class=\"",
+    "\">a</button><p class=\"",
+    "\">literals</p><p class=\"",
+    "\">",
+    "</p></div>"
+  ],
+  "d": [
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "px-4 py-2 bg-primary"
+        },
+        {
+          "op": "&&",
+          "args": [
+            {
+              "op": "==",
+              "args": [
+                {
+                  "p": [
+                    "tone"
+                  ]
+                },
+                {
+                  "lit": "outline"
+                }
+              ]
+            },
+            {
+              "lit": "border bg-background"
+            }
+          ]
+        },
+        {
+          "op": "&&",
+          "args": [
+            {
+              "op": "||",
+              "args": [
+                {
+                  "op": "!",
+                  "args": [
+                    {
+                      "p": [
+                        "tone"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "tone"
+                      ]
+                    },
+                    {
+                      "lit": "default"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "lit": "shadow-xs"
+            }
+          ]
+        },
+        {
+          "p": [
+            "extra"
+          ]
+        }
+      ],
+      "merge": "tailwind"
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "lit": "text-sm"
+        },
+        {
+          "lit": "text-muted-foreground"
+        }
+      ],
+      "merge": "tailwind"
+    },
+    {
+      "t": "cat",
+      "parts": [
+        {
+          "p": [
+            "base"
+          ]
+        },
+        {
+          "op": "&&",
+          "args": [
+            {
+              "op": ">",
+              "args": [
+                {
+                  "p": [
+                    "n"
+                  ]
+                },
+                {
+                  "lit": 2
+                }
+              ]
+            },
+            {
+              "lit": "font-bold"
+            }
+          ]
+        },
+        {
+          "p": [
+            "extra"
+          ]
+        }
+      ],
+      "merge": "tailwind"
+    },
+    {
+      "t": "v",
+      "p": [
+        "n"
+      ],
+      "esc": "text"
+    }
+  ]
+}

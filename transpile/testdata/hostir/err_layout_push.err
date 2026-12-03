@@ -1,0 +1,1 @@
+E0317 err_layout_push.vuka.html:2:11: an event binding in a layout, onClick={…}, can't be compiled for a host build: it is outside template IR v0; a host layout is stateless in template IR v0: bind the event in the page; a layout's chains change the page alone (ui.JS.Toggle(ui.Ref("menu")))

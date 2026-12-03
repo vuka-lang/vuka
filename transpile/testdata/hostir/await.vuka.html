@@ -1,0 +1,20 @@
+<script lang="python">
+import vuka
+</script>
+
+<main>
+  <h1>{title}</h1>
+  <ui.Await key="orders" delay="0s">
+    <slot:pending><p class="wait">Loading orders…</p></slot:pending>
+    <slot:error let={err}><p role="alert">Orders are unavailable: {err.Error()}</p></slot:error>
+    <ul>
+      for _, o := range orders {
+        <li key={o.id}>{o.number}</li>
+      }
+    </ul>
+    <p>{total} orders</p>
+  </ui.Await>
+  <ui.Await key="comments">
+    <p>{comments}</p>
+  </ui.Await>
+</main>

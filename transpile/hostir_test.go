@@ -16,7 +16,8 @@ import (
 // TestHostIR compiles each testdata/hostir/*.vuka.html for a host build and
 // compares its IR with name.ir.json, or, for an err_ case, its errors with
 // name.err. A case whose name has layout_ compiles as a layout
-// (EmitLayoutIR).
+// (EmitLayoutIR); one with a name.signals file is a page whose signals are
+// the names the file lists.
 func TestHostIR(t *testing.T) {
 	cases, _ := filepath.Glob("testdata/hostir/*.vuka.html")
 	if len(cases) == 0 {
@@ -32,6 +33,15 @@ func TestHostIR(t *testing.T) {
 			emit := transpile.EmitIR
 			if strings.Contains(name, "layout_") {
 				emit = transpile.EmitLayoutIR
+			}
+			if sig, err := os.ReadFile(strings.TrimSuffix(path, ".vuka.html") + ".signals"); err == nil {
+				emit = func(name string, src []byte) (*hostir.Tree, error) {
+					b, err := transpile.EmitHost([]transpile.HostTemplate{{Name: name, Src: src, Signals: strings.Fields(string(sig))}}, nil)
+					if err != nil {
+						return nil, err
+					}
+					return b.Pages[name], nil
+				}
 			}
 			tree, err := emit(filepath.Base(path), src)
 			if strings.HasPrefix(name, "err_") {
@@ -82,9 +92,18 @@ func checkAligned(t *testing.T, at string, tr hostir.Tree) {
 			}
 		case *hostir.For:
 			checkAligned(t, at+".for "+d.As, d.Tree)
+		case *hostir.Rows:
+			checkAligned(t, at+".rows "+d.As, d.Tree)
 		case *hostir.Call:
 			if d.Children != nil {
 				checkAligned(t, at+".call "+d.Component, *d.Children)
+			}
+		case *hostir.Await:
+			checkAligned(t, at+".await", d.Then)
+			for _, arm := range []*hostir.Tree{d.Fallback, d.Error} {
+				if arm != nil {
+					checkAligned(t, at+".await arm", *arm)
+				}
 			}
 		}
 	}
@@ -97,7 +116,7 @@ func TestHostIRRoundTrip(t *testing.T) {
 	leaf := func(s string) hostir.Tree { return hostir.Tree{S: []string{s}, D: []hostir.Node{}} }
 	els := leaf("<i>none</i>")
 	tree := &hostir.Tree{
-		S: []string{`<main class="`, `"><h1>`, `</h1>`, ``, ``, `<button`, `>+</button><form`, `></form>`, `</main>`},
+		S: []string{`<main class="`, `"><h1>`, `</h1>`, ``, ``, `<button`, `>+</button><form`, `></form>`, ``, `<ul`, `>`, `</ul>`, `</main>`},
 		D: []hostir.Node{
 			&hostir.Cat{Parts: []hostir.Operand{hostir.Literal("page "), hostir.PathOf("theme")}},
 			&hostir.Value{P: hostir.Path{"user", "name"}, Esc: hostir.Text},
@@ -113,6 +132,13 @@ func TestHostIRRoundTrip(t *testing.T) {
 			&hostir.Send{Event: "Add", On: "input", Args: []hostir.Operand{hostir.Literal(1), hostir.Literal("<&>"), hostir.Literal(true), hostir.Literal(nil), hostir.Literal(-2.5), hostir.PathOf("count")}},
 			&hostir.Submit{Event: "Save", On: "submit"},
 			&hostir.Slot{},
+			&hostir.Upload{Field: "avatar", Class: "photo wide"},
+			&hostir.Stream{P: hostir.Path{"messages"}},
+			&hostir.Rows{Over: hostir.Path{"messages"}, As: "m", Key: hostir.Path{"id"}, Tree: hostir.Tree{
+				S: []string{`<li data-vk-row="`, `"></li>`},
+				D: []hostir.Node{&hostir.Value{P: hostir.Path{"m", "id"}, Esc: hostir.Attr}},
+			}},
+			&hostir.Await{Groups: []string{"orders"}, Then: leaf("<p>done</p>"), Fallback: &els, Error: &hostir.Tree{S: []string{"<b>", "</b>"}, D: []hostir.Node{&hostir.Value{P: hostir.Path{"err"}, Esc: hostir.Text}}}, Let: "err", Wait: ptr(int64(200)), Delay: ptr(int64(0))},
 		},
 	}
 	for name, enc := range map[string]func(*hostir.Tree) ([]byte, error){
@@ -133,7 +159,7 @@ func TestHostIRRoundTrip(t *testing.T) {
 		}
 	}
 	b, _ := hostir.Marshal(tree, "")
-	for _, want := range []string{`{"t":"v","p":["user","name"],"esc":"text"}`, `"else":null`, `"key":null`, `{"lit":null}`, `{"op":"ne","l":{"p":["count"]},"r":{"lit":0}}`, `"c":["ready"]`, `{"t":"submit","event":"Save","on":"submit"}`, `{"lit":"<&>"}`, `{"t":"slot"}`} {
+	for _, want := range []string{`{"t":"v","p":["user","name"],"esc":"text"}`, `"else":null`, `"key":null`, `{"lit":null}`, `{"op":"ne","l":{"p":["count"]},"r":{"lit":0}}`, `"c":["ready"]`, `{"t":"submit","event":"Save","on":"submit"}`, `{"lit":"<&>"}`, `{"t":"slot"}`, `{"t":"upload","field":"avatar","class":"photo wide"}`, `{"t":"stream","p":["messages"]}`, `{"t":"rows","over":["messages"],"as":"m","key":["id"],"tree":`, `{"t":"await","groups":["orders"],"then":{"s":["<p>done</p>"],"d":[]},"fallback":{"s":["<i>none</i>"],"d":[]},"error":{"s":["<b>","</b>"],"d":[{"t":"v","p":["err"],"esc":"text"}]},"let":"err","wait":200,"delay":0}`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the document lacks %s:\n%s", want, b)
 		}
@@ -147,3 +173,55 @@ func TestHostIRRoundTrip(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// TestHostIRChainsRoundTrip: a js node's ops keep their arguments' order
+// and values through JSON, and the binding nodes' expressions every form.
+func TestHostIRChainsRoundTrip(t *testing.T) {
+	tree := &hostir.Tree{
+		S: []string{`<button`, `>`, `</button><p`, `>`, `</p>`},
+		D: []hostir.Node{
+			&hostir.JS{On: "click", Ops: []hostir.Op{
+				hostir.NewOp("toggle_class", "to", map[string]string{"ref": "menu"}, "names", []string{"open"}),
+				hostir.NewOp("state_set", "sig", hostir.Path{"tab"}, "v", hostir.Literal("<env>")),
+				hostir.NewOp("push", "event", "Save", "args", []any{hostir.PathOf("it", "id"), map[string]any{"$read": map[string]bool{"value": true}}}, "on_ok", []hostir.Op{hostir.NewOp("hide")}),
+			}},
+			&hostir.Bind{X: hostir.Expr{Op: "+", Args: []hostir.Expr{{Sig: hostir.Path{"n"}}, {Lit: json.RawMessage("1")}}}},
+			&hostir.BindAttr{Name: "hidden", X: hostir.Expr{Op: "!", Args: []hostir.Expr{{Sig: hostir.Path{"open"}}}}},
+			&hostir.Bind{X: hostir.Expr{Op: "&&", Args: []hostir.Expr{{P: hostir.Path{"ready"}}, {Lit: json.RawMessage("null")}}}},
+		},
+	}
+	b, err := hostir.Marshal(tree, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back hostir.Tree
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	if !reflect.DeepEqual(&back, tree) {
+		t.Errorf("decoded differs:\n%s\n%#v", b, back)
+	}
+	for _, want := range []string{
+		`["toggle_class",{"to":{"ref":"menu"},"names":["open"]}]`,
+		`["state_set",{"sig":["tab"],"v":{"lit":"<env>"}}]`,
+		`"on_ok":[["hide",{}]]`,
+		`{"t":"bind","x":{"op":"+","args":[{"sig":["n"]},{"lit":1}]}}`,
+		`{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}`,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the document lacks %s:\n%s", want, b)
+		}
+	}
+	for _, bad := range []string{
+		`{"s":["",""],"d":[{"t":"bind","x":{"op":"*","args":[]}}]}`,
+		`{"s":["",""],"d":[{"t":"bind","x":{"op":"!","args":[]}}]}`,
+		`{"s":["",""],"d":[{"t":"js","on":"click","ops":[["x"]]}]}`,
+		`{"s":["",""],"d":[{"t":"js","on":"click","ops":[["x",[]]]}]}`,
+		`{"s":["",""],"d":[{"t":"bind","x":{"q":1}}]}`,
+	} {
+		var tr hostir.Tree
+		if err := json.Unmarshal([]byte(bad), &tr); err == nil {
+			t.Errorf("%s decoded", bad)
+		}
+	}
+}

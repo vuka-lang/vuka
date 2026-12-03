@@ -1,0 +1,10 @@
+"""{%.Name%}: the pages are pages/, served by the vuka engine.
+
+python app.py --dev rebuilds the app as you save; python app.py build
+compiles it ahead of a deployment.
+"""
+
+import vuka
+
+if __name__ == "__main__":
+    vuka.run(name="{%.Name%}")

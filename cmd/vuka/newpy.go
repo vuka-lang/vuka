@@ -1,0 +1,304 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
+	"text/template"
+	"unicode"
+
+	"github.com/vuka-lang/vuka/v2/toolchain/load"
+)
+
+// vuka new --lang python: a host project, a Python app whose pages the vuka
+// engine serves (docs/design/host-engine.md). Its files are scaffold/python;
+// what follows from the flags is pyScaffold.
+
+// pyScaffold is what vuka new --lang python makes.
+type pyScaffold struct {
+	Dir     string
+	Name    string // the app's name as people read it
+	DB      string // sqlite, postgres, mysql; "" for none
+	Islands bool
+}
+
+// The questions vuka new --lang python asks; each choice's key is its flag's value.
+var (
+	pyDBChoices = []choice{
+		{"none", "None", ""},
+		{"sqlite", "SQLite", "a file, no server to run"},
+		{"postgres", "PostgreSQL", ""},
+		{"mysql", "MySQL", ""},
+	}
+	pyIslandsChoices = []choice{
+		{"no", "No", ""},
+		{"yes", "Yes, a sample island", "a browser component in the home page; no Node needed"},
+	}
+)
+
+// vukaPythonRepo is where pip installs vuka from until it is on PyPI.
+const vukaPythonRepo = "git+https://github.com/vuka-lang/python.git"
+
+// SchemaURL is vuka.toml's JSON schema, which its first line names.
+func (s *pyScaffold) SchemaURL() string { return load.ConfigSchemaURL }
+
+// Package is the app's name as pyproject.toml's [project] name.
+func (s *pyScaffold) Package() string {
+	n := strings.Map(func(r rune) rune {
+		if r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
+			return unicode.ToLower(r)
+		}
+		return '-'
+	}, filepath.Base(filepath.Clean(s.Dir)))
+	n = strings.Trim(n, "-")
+	for strings.Contains(n, "--") {
+		n = strings.ReplaceAll(n, "--", "-")
+	}
+	if n == "" {
+		return "app"
+	}
+	return n
+}
+
+// VukaRequirement is pyproject.toml's requirement of vuka: the extra that
+// installs the database's driver, from the repository.
+func (s *pyScaffold) VukaRequirement() string {
+	switch s.DB {
+	case "postgres", "mysql":
+		return "vuka[" + s.DB + "] @ " + vukaPythonRepo
+	}
+	return "vuka @ " + vukaPythonRepo
+}
+
+// DBURL is vuka.toml's [db] url for a local database.
+func (s *pyScaffold) DBURL() string {
+	slug := strings.ReplaceAll(s.Package(), "-", "_")
+	switch s.DB {
+	case "postgres":
+		return "postgresql://postgres@localhost:5432/" + slug
+	case "mysql":
+		return "mysql://root@localhost:3306/" + slug
+	}
+	return "sqlite:///app.db"
+}
+
+// DBName is the database as people read it.
+func (s *pyScaffold) DBName() string {
+	return map[string]string{"sqlite": "SQLite", "postgres": "PostgreSQL", "mysql": "MySQL"}[s.DB]
+}
+
+func (s *pyScaffold) tags() map[string]bool {
+	return map[string]bool{"db": s.DB != "", s.DB: s.DB != "", "islands": s.Islands}
+}
+
+// render is the app's files by slash-separated path.
+func (s *pyScaffold) render() (map[string][]byte, error) {
+	files, err := renderPython("scaffold/python", s.tags(), s)
+	if err != nil {
+		return nil, err
+	}
+	logo, err := scaffoldFS.ReadFile("scaffold/app/static@pages/logo.svg")
+	if err != nil {
+		return nil, err
+	}
+	files["public/logo.svg"] = logo
+	if s.Islands {
+		files["tsconfig.json"] = liveTSConfig()
+	}
+	return files, nil
+}
+
+// renderPython renders the files under root of scaffoldFS as renderTree
+// does, but keeps blank lines as the templates have them (PEP 8 puts two
+// before a top-level def) and formats only the .vuka.html files.
+func renderPython(root string, tags map[string]bool, data any) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	err := fs.WalkDir(scaffoldFS, root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel := strings.TrimPrefix(p, root+"/")
+		out, ok := tagged(strings.TrimSuffix(rel, ".tmpl"), tags)
+		if !ok {
+			return nil
+		}
+		b, err := scaffoldFS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if strings.HasSuffix(rel, ".tmpl") {
+			t, err := template.New(rel).Delims("{%", "%}").Parse(string(b))
+			if err != nil {
+				return err
+			}
+			var buf bytes.Buffer
+			if err := t.Execute(&buf, data); err != nil {
+				return err
+			}
+			if b = buf.Bytes(); len(bytes.TrimSpace(b)) == 0 {
+				return nil
+			}
+		}
+		if strings.HasSuffix(out, ".vuka.html") {
+			if b, err = formatShape(b); err != nil {
+				return fmt.Errorf("scaffold: %s: %v", out, err)
+			}
+		}
+		files[out] = b
+		return nil
+	})
+	return files, err
+}
+
+// newLang is --lang's language: go (the default) or python.
+func newLang(given map[string]string) (string, error) {
+	switch l := strings.ToLower(given["lang"]); l {
+	case "", "go", "golang":
+		return "go", nil
+	case "python", "py":
+		return "python", nil
+	default:
+		return "", fmt.Errorf("--lang=%s: one of go, python", given["lang"])
+	}
+}
+
+// newPython is vuka new --lang python: it asks what no flag says, then
+// writes the app.
+func newPython(a newArgs, stdin io.Reader, stdout io.Writer) error {
+	s := &pyScaffold{Dir: a.s.Dir, Name: a.s.Name}
+	for _, k := range []string{"ui", "mail", "frontend"} {
+		if a.given[k] != "" {
+			return fmt.Errorf("--%s is for Go apps: a Python app's pages are pages/*.vuka.html, styled by app.css", k)
+		}
+	}
+	if a.s.Module != filepath.Base(filepath.Clean(a.s.Dir)) {
+		return errors.New("vuka new --lang python takes a directory alone: a module path is a Go app's")
+	}
+	switch synonym(strings.ToLower(a.given["auth"])) {
+	case "", "no":
+	default:
+		return errors.New("--auth isn't there yet for Python apps: sign-in comes with vuka's auth for Python; start without it (--auth=no)")
+	}
+	if err := checkTarget(s.Dir, a.force); err != nil {
+		return err
+	}
+	var p *prompter
+	if !a.yes && interactive(stdin, stdout) {
+		restore, err := rawTerminal(stdin)
+		p = newPrompter(stdin, stdout, err == nil)
+		if err == nil {
+			defer restore()
+		}
+	}
+	err := s.answer(a.given, p)
+	if p != nil {
+		p.close()
+	}
+	if err != nil {
+		return err
+	}
+	files, err := s.render()
+	if err != nil {
+		return err
+	}
+	kept, err := writeFiles(s.Dir, files)
+	if err != nil {
+		return err
+	}
+	for _, k := range kept {
+		fmt.Fprintf(stdout, "kept your %s (the scaffold has its own)\n", k)
+	}
+	s.summary(stdout)
+	return nil
+}
+
+// answer fills in the choices: a flag's value, else the question's answer
+// (with no prompter, the default).
+func (s *pyScaffold) answer(given map[string]string, p *prompter) error {
+	ask := func(key, question string, choices []choice) (string, error) {
+		if v := given[key]; v != "" {
+			v = synonym(strings.ToLower(v))
+			var keys []string
+			for _, c := range choices {
+				if c.key == v {
+					return v, nil
+				}
+				keys = append(keys, c.key)
+			}
+			return "", fmt.Errorf("--%s=%s: one of %s", key, given[key], strings.Join(keys, ", "))
+		}
+		if p == nil {
+			return choices[0].key, nil
+		}
+		i, err := p.choose(question, choices, 0)
+		if err != nil {
+			return "", err
+		}
+		return choices[i].key, nil
+	}
+	db, err := ask("db", "Database", pyDBChoices)
+	if err != nil {
+		return err
+	}
+	if db != "none" {
+		s.DB = db
+	}
+	i, err := ask("islands", "Island sample", pyIslandsChoices)
+	if err != nil {
+		return err
+	}
+	s.Islands = i == "yes"
+	return nil
+}
+
+func (s *pyScaffold) summary(w io.Writer) {
+	what := "live pages"
+	if s.DB != "" {
+		what += ", " + s.DBName() + " with Alembic migrations"
+	}
+	if s.Islands {
+		what += ", an island in the home page"
+	}
+	fmt.Fprintf(w, "\nCreated %s (Python): %s.\n", s.Dir, what)
+	if s.DB == "postgres" || s.DB == "mysql" {
+		fmt.Fprintf(w, "\nCreate the database [db] url names in vuka.toml before the first run.\n")
+	}
+	fmt.Fprintf(w, "\nNext:\n\n\tcd %s\n\tpython -m venv .venv\n\t. .venv/bin/activate\n\tpip install -e '.[test]'\n", s.Dir)
+	if s.DB != "" {
+		fmt.Fprintf(w, "\talembic upgrade head\n")
+	}
+	fmt.Fprintf(w, "\tpython app.py --dev       # then open http://localhost:8080\n\tpytest\n")
+	fmt.Fprintf(w, "\nvuka from its repository runs the engine and the compiler from PATH or\nthe Go bin dirs; install the engine once:\n\n\tgo install github.com/vuka-lang/web/v2/cmd/vuka-engine@main\n")
+	fmt.Fprintf(w, "\nThe stylesheet needs the Tailwind CLI (brew install tailwindcss). vuka doctor\nchecks all of it.\n")
+}
+
+// bareBool is args with a bare --name of a yes/no flag (--islands, --auth)
+// read as --name=yes, unless the next argument is the flag's value.
+func bareBool(args []string, names ...string) []string {
+	out := make([]string, 0, len(args))
+	for i, a := range args {
+		name := strings.TrimLeft(a, "-")
+		if strings.HasPrefix(a, "-") && !strings.Contains(a, "=") && slices.Contains(names, name) {
+			if i+1 < len(args) && isYesNo(args[i+1]) {
+				out = append(out, a)
+				continue
+			}
+			a += "=yes"
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func isYesNo(v string) bool {
+	switch synonym(strings.ToLower(v)) {
+	case "yes", "no":
+		return true
+	}
+	return false
+}

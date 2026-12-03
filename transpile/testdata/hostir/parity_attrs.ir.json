@@ -1,0 +1,171 @@
+{
+  "s": [
+    "<form><button",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ">Save</button><input",
+    "",
+    "",
+    "",
+    "><a",
+    "",
+    ">go</a></form>"
+  ],
+  "d": [
+    {
+      "t": "attr",
+      "name": "disabled",
+      "x": {
+        "p": [
+          "busy"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "aria-busy",
+      "x": {
+        "p": [
+          "busy"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "aria-current",
+      "x": {
+        "op": "==",
+        "args": [
+          {
+            "p": [
+              "n"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "title",
+      "x": {
+        "p": [
+          "name"
+        ]
+      },
+      "omit": true
+    },
+    {
+      "t": "attr",
+      "name": "data-n",
+      "x": {
+        "op": "+",
+        "args": [
+          {
+            "p": [
+              "n"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "hidden",
+      "x": {
+        "op": "!",
+        "args": [
+          {
+            "p": [
+              "open"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "value",
+      "x": {
+        "p": [
+          "name"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "placeholder",
+      "x": {
+        "p": [
+          "note"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "maxlength",
+      "x": {
+        "p": [
+          "n"
+        ]
+      },
+      "omit": true
+    },
+    {
+      "t": "attr",
+      "name": "required",
+      "x": {
+        "op": ">",
+        "args": [
+          {
+            "op": "len",
+            "args": [
+              {
+                "p": [
+                  "items"
+                ]
+              }
+            ]
+          },
+          {
+            "lit": 0
+          }
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "href",
+      "x": {
+        "p": [
+          "link"
+        ]
+      }
+    },
+    {
+      "t": "attr",
+      "name": "data-x",
+      "x": {
+        "op": "-",
+        "args": [
+          {
+            "p": [
+              "n"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      }
+    }
+  ]
+}

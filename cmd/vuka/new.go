@@ -99,6 +99,7 @@ the defaults for the rest) and get a project that runs, its tests passing.
 Without a terminal, the defaults and flags are used.
 
 Flags:
+  --lang=go|python                  the app's language (default go); see Python apps below
   --ui=live|templ|api               live pages, templ views, or a JSON API (default live)
   --db=sqlite|postgres|mysql|none   the database (default sqlite)
   --mail=yes|no                     mail, logged in development, SMTP in production (default yes)
@@ -108,6 +109,11 @@ Flags:
   --name=NAME                       the app's name as people read it (default: the directory's)
   --yes, -y                         the defaults for every question no flag answers
   --force                           use a directory that isn't empty; none of its files is overwritten
+
+Python apps (--lang=python): pages/, layouts/, components/, public/, app.css,
+app.py, pyproject.toml, vuka.toml and tests/. Their flags are --db (default
+none: no database), --islands (a sample island in the home page), --name,
+--yes and --force; --auth is not there yet.
 `
 
 // newArgs is vuka new's command line: the app's directory and module,
@@ -122,8 +128,9 @@ type newArgs struct {
 func parseNewArgs(args []string) (newArgs, error) {
 	fs := flag.NewFlagSet("vuka new", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
+	args = bareBool(args, "islands", "auth")
 	given := map[string]*string{}
-	for _, k := range []string{"ui", "db", "mail", "auth", "frontend", "islands"} {
+	for _, k := range []string{"ui", "db", "mail", "auth", "frontend", "islands", "lang"} {
 		given[k] = fs.String(k, "", "")
 	}
 	name := fs.String("name", "", "")
@@ -160,6 +167,11 @@ func newProject(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	if err != nil {
 		return fmt.Errorf("%v\n\n%s", err, strings.TrimRight(newUsage, "\n"))
+	}
+	if lang, err := newLang(a.given); err != nil {
+		return err
+	} else if lang == "python" {
+		return newPython(a, stdin, stdout)
 	}
 	s := a.s
 	if err := checkTarget(s.Dir, a.force); err != nil {

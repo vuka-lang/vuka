@@ -1,0 +1,15 @@
+<main>
+  <ui.Await>
+    <p>{orders}</p>
+  </ui.Await>
+  <ui.Await key="orders" size="2">
+    <slot:loading>…</slot:loading>
+  </ui.Await>
+  <ui.Await key="not a name"><p>x</p></ui.Await>
+  <ui.Await key="orders" delay="soon">
+    <slot:pending let={x}>…</slot:pending>
+  </ui.Await>
+  <ui.Suspense for={a.b} from="x">
+    <slot:error let={a, b}>…</slot:error>
+  </ui.Suspense>
+</main>
