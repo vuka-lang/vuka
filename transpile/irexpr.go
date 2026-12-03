@@ -8,6 +8,7 @@ import (
 	"html"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/vuka-lang/vuka/v2/transpile/hostir"
@@ -73,9 +74,16 @@ func isOperation(x ast.Expr) bool {
 		_, lit := irLiteral(x)
 		return !lit
 	case *ast.CallExpr:
-		return isLen(x) || isCtxCan(x)
+		return isLen(x) || isRouteCall(x) || isCtxCan(x)
 	}
 	return false
+}
+
+// isRouteCall reports whether c is route(…) or routePath(…): a link to a
+// route by name.
+func isRouteCall(c *ast.CallExpr) bool {
+	id, ok := c.Fun.(*ast.Ident)
+	return ok && (id.Name == "route" || id.Name == "routePath")
 }
 
 // isCtxCan reports whether c calls ctx.can: the ctx built-in's perm test
@@ -140,6 +148,9 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 				return hostir.Expr{}, false
 			}
 			return hostir.Operation("len", a), true
+		}
+		if isRouteCall(e) {
+			return w.irLink(base, e, whole, where)
 		}
 		if isCtxCan(e) && !slices.Contains(w.loops, hostir.CtxName) {
 			if len(e.Args) != 1 || e.Ellipsis.IsValid() {
@@ -415,4 +426,64 @@ func (w *irWriter) styleGroup(b *irBuilder, el *jsxElem, a *jsxAttr) bool {
 		w.styleAttr(b, el)
 	}
 	return true
+}
+
+// irLink is route("name", args…, query{…}) or routePath(…) as the IR's
+// link (docs/design/host-engine.md, "Named routes"): the name a string
+// literal, each argument and query value an expression of the IR, the
+// query's keys string literals. The engine checks the name, the number
+// of path parameters and the query's keys against the manifest's routes
+// when the app starts, as a Go build checks them when it transpiles.
+func (w *irWriter) irLink(base span, c *ast.CallExpr, whole, where string) (hostir.Expr, bool) {
+	fn := c.Fun.(*ast.Ident).Name
+	fail := func(n ast.Node, why, help string) (hostir.Expr, bool) {
+		e := w.unfit(base.start+int(n.Pos())-1, "E0318", "%s can't be compiled for a host build: %s", whole, why)
+		e.Help = help
+		return hostir.Expr{}, false
+	}
+	if len(c.Args) == 0 || c.Ellipsis.IsValid() {
+		return fail(c, fn+" takes the route's name, then its path parameters and an optional query{…}", `link by name: route("orders.order", order.id, query{"tab": tab})`)
+	}
+	name, ok := c.Args[0].(*ast.BasicLit)
+	if !ok || name.Kind != token.STRING {
+		return fail(c.Args[0], fn+"'s first argument is the route's name, a string literal, which the engine checks when the app starts", `name the route in the markup: route("orders.order", id)`)
+	}
+	l := &hostir.Link{Path: fn == "routePath"}
+	l.Name, _ = strconv.Unquote(name.Value)
+	args := c.Args[1:]
+	if n := len(args); n > 0 {
+		if q, ok := args[n-1].(*ast.CompositeLit); ok {
+			if id, ok := q.Type.(*ast.Ident); ok && id.Name == "query" {
+				args = args[:n-1]
+				l.Query = map[string]hostir.Expr{}
+				for _, el := range q.Elts {
+					kv, ok := el.(*ast.KeyValueExpr)
+					var key *ast.BasicLit
+					if ok {
+						key, ok = kv.Key.(*ast.BasicLit)
+					}
+					if !ok || key.Kind != token.STRING {
+						return fail(el, "a query{…} is keys, string literals, and their values: query{\"page\": 2}", "write each query parameter as \"key\": value")
+					}
+					k, _ := strconv.Unquote(key.Value)
+					x, ok := w.irExpr(base, kv.Value, where)
+					if !ok {
+						return hostir.Expr{}, false
+					}
+					l.Query[k] = x
+				}
+			}
+		}
+	}
+	for _, a := range args {
+		if q, ok := a.(*ast.CompositeLit); ok {
+			return fail(q, "a query{…} is a link's last argument", `route("orders", query{"page": 2})`)
+		}
+		x, ok := w.irExpr(base, a, where)
+		if !ok {
+			return hostir.Expr{}, false
+		}
+		l.Args = append(l.Args, x)
+	}
+	return hostir.Expr{Link: l}, true
 }

@@ -76,6 +76,11 @@ A **dynamic** is one of:
 | battr | `{"t":"battr", "name":"hidden", "x":<expr>}` | an attribute binding the page's signals, between a start tag's attributes: its value at render, then `data-vk-b-<name>` |
 | bindvalue | `{"t":"bindvalue", "field":"q", "pace":null}` | `bind:value={q}`: the field's value as the element's and the binding writing it back — see "Element reads and bound fields" below |
 
+An expression (an `expr` node's `x`, an `attr`'s, an operand) may also be
+a **url**, a link to a route by name: `{"url": "orders.order", "args":
+[<expr>…], "query": {"tab": <expr>}, "path": true}` — Go's `route(…)` and
+`routePath(…)`; see "Named routes" below.
+
 A **value-or-literal** is `{"p":[…]}` (a path), `{"lit": <json>}` or an
 expression's operation `{"op":…, "args":[…]}`; a `send`'s args may also
 hold an element read, `{"el": …}` (below). A **cond** is a path (JSON
@@ -627,7 +632,7 @@ The host declares its app to the engine once, at startup:
 {
   "v": 0,
   "name": "app",
-  "routes": [{"path": "/", "component": "Index"}],
+  "routes": [{"path": "/", "component": "Index"}],   // a route's "name": see Named routes
   "components": [{
     "name": "Index",
     "ir": <tree>,
@@ -902,6 +907,82 @@ guards), and an event handler's return value is its `result`. The names
 `navigate`, `patch` and `push_event` are `vuka.Live`'s: an event method so
 named is a startup error. The SDK's test client follows a reply's moves
 and records its events (`LivePage.path`, `.title`, `.pushed`).
+
+## Named routes
+
+Clarification (vuka-lang/web#189). A host app links by route name as a Go
+app does (docs/web/folder-routes.md, "Linking by Name"): one table of
+names, the same spelling in markup, the same URLs. The names and the
+checks are the engine's; a host SDK adds only its reverse in handlers.
+
+**Names.** Every route and endpoint has one. A route may declare it,
+`{"path": "/", "component": "Home", "name": "home"}`, and an endpoint
+`"name"` likewise; without one its name is its path's, by the rule Go's
+folder routes name paths by — the segments with dots, parameters left
+out (`/orders/{order}/edit` is `orders.edit`), or, when two paths of the
+manifest have the same name that way (`/orders` and `/orders/{order}`),
+or none (`/{slug}`), with their parameters' names among them
+(`orders.order`, `slug`); `/` is `index`. The default is computed over
+all the manifest's paths, routes' and endpoints' together, whatever they
+declare. An endpoint at a page's path takes the page's name. A name is
+one path's: two paths named alike — both declared, or one declared as
+another's default — fail `ready`, naming both; a declared name holding
+spaces, `/`, `?`, `#` or braces does too. Hosts send the names they
+resolved (an SDK computes the defaults by the same rule, so its reverse
+and the engine agree); the engine's are authoritative.
+
+**In markup**, Go's builtins compile to a **url** expression:
+`route("orders.order", order.id, query{"tab": tab})` is
+
+```json
+{"url": "orders.order", "args": [{"p": ["order", "id"]}], "query": {"tab": {"p": ["tab"]}}}
+```
+
+and `routePath(…)` the same with `"path": true`. `args` are the path's
+parameters in its order and `query` the page's URL parameters, each an
+expression; the name is a string literal and the query's keys string
+literals (else E0318, as any call outside the IR). A url expression
+stands where an expression does — a hole, an attribute's value (`href`,
+`action`), a `cat` part, an operand, a binding's expression (the server
+writes it before the browser sees it) — and only the server evaluates it:
+its arguments read no signal. A JS command's URL stays a literal in this
+version: `ui.JS.Navigate(route(…))` is E0376 in a host build (navigate
+from the handler by name instead). `ready` checks every link of every tree
+(pages, layouts, templates, error pages): a name no route has fails,
+with the closest name (Go's E0725); a number of arguments other than the
+path's parameters fails, naming them in order (E0726); a query key the
+route's page binds no URL field from fails, naming those it binds
+(E0727). Arguments' types are not checked; a value that can't be written
+renders `#` and is logged, as a Go link that fails at render does.
+
+**Rendering** is `web.Route`'s: a path parameter is a string (escaped as
+`url.PathEscape` does) or a whole number (written as an integer, `7`, not
+`7.0`); any other value is `#`. The query is written sorted by key, a
+value left out at its zero value (`""`, `0`, `false`, null, an empty
+list), a number as the Go field holding it writes it, a bool `true`, a
+list as repeated parameters, as `url.Values` encodes them. `route` carries
+the request's mount prefix — `X-Forwarded-Prefix` from a trusted proxy,
+else what `http.StripPrefix` removed — and `routePath` doesn't: a host
+page under `/gateway` links `/gateway/orders/7`, as a Go page does.
+
+**In handlers**, a link is the SDK's reverse over the same table, with
+Go's `web.Route` behavior: `route(name, args…)` with the path's
+parameters (by name or in order) and any other arguments as the query.
+An unknown name or a missing parameter raises, naming the closest route,
+in development and in tests; in production it is logged and the link is
+`#`. The engine sends the call's mount prefix as `"base"` (absent at the
+root) in `mount`, `event`, `info`, `update`, `guard` and `request`, so a
+link a handler writes carries it as `web.Route`'s does in a Go handler;
+outside a call (a cron) it is the path alone. A move a handler pushes
+(`navigate`, `patch`) gets the prefix from the engine when it lacks it,
+so a path without it moves within the mount too.
+
+Python: `vuka.url("orders.order", order=7, tab="x")` (positional
+arguments fill the path's parameters in order; `vuka.url_path` leaves
+the prefix out); `@vuka.live(path, name=…)` and `@vuka.get(…, name=…)`
+declare a name; `self.navigate` and `self.patch` take a route's name and
+its arguments where they take a URL (`self.navigate("orders.order",
+order=7)`).
 
 ## Host protocol v0
 

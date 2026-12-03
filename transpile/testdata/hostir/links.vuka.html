@@ -1,0 +1,10 @@
+<main>
+  <a href={route("orders")}>orders</a>
+  <a href={route("orders.order", order.id, query{"tab": tab, "page": page + 1})}>{order.name}</a>
+  <p>{routePath("orders.order", order.id)}</p>
+  <ul>
+    for _, it := range items {
+      <li><a class={"row " + it.kind} href={route("orders.order", it.id)}>{it.name}</a></li>
+    }
+  </ul>
+</main>

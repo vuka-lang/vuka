@@ -1,0 +1,137 @@
+{
+  "s": [
+    "<main><a",
+    ">orders</a><a",
+    ">",
+    "</a><p>",
+    "</p><ul>",
+    "</ul></main>"
+  ],
+  "d": [
+    {
+      "t": "attr",
+      "name": "href",
+      "x": {
+        "url": "orders"
+      }
+    },
+    {
+      "t": "attr",
+      "name": "href",
+      "x": {
+        "url": "orders.order",
+        "args": [
+          {
+            "p": [
+              "order",
+              "id"
+            ]
+          }
+        ],
+        "query": {
+          "page": {
+            "op": "+",
+            "args": [
+              {
+                "p": [
+                  "page"
+                ]
+              },
+              {
+                "lit": 1
+              }
+            ]
+          },
+          "tab": {
+            "p": [
+              "tab"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "t": "v",
+      "p": [
+        "order",
+        "name"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "expr",
+      "x": {
+        "url": "orders.order",
+        "args": [
+          {
+            "p": [
+              "order",
+              "id"
+            ]
+          }
+        ],
+        "path": true
+      },
+      "esc": "text"
+    },
+    {
+      "t": "for",
+      "over": [
+        "items"
+      ],
+      "as": "it",
+      "key": null,
+      "tree": {
+        "s": [
+          "<li><a class=\"",
+          "\"",
+          ">",
+          "</a></li>"
+        ],
+        "d": [
+          {
+            "t": "expr",
+            "x": {
+              "op": "+",
+              "args": [
+                {
+                  "lit": "row "
+                },
+                {
+                  "p": [
+                    "it",
+                    "kind"
+                  ]
+                }
+              ]
+            },
+            "esc": "attr"
+          },
+          {
+            "t": "attr",
+            "name": "href",
+            "x": {
+              "url": "orders.order",
+              "args": [
+                {
+                  "p": [
+                    "it",
+                    "id"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "t": "v",
+            "p": [
+              "it",
+              "name"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    }
+  ]
+}

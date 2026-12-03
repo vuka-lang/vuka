@@ -189,13 +189,29 @@ func (n *BindAttr) MarshalJSON() ([]byte, error) { return marshalTagged("battr",
 // […]}, its value at render), a signal's read ({"sig": […]}, its first
 // segment the signal, the rest a path in its value), or an operation
 // ({"op": …, "args": […]}) of the runtime's: "!", "neg", "&&", "||", "==",
-// "!=", "<", "<=", ">", ">=", "+", "-", "len".
+// "!=", "<", "<=", ">", ">=", "+", "-", "len"; or a link to a route by
+// name ({"url": …}), which the server writes.
 type Expr struct {
 	Lit  json.RawMessage
 	P    Path
 	Sig  Path
 	Op   string
 	Args []Expr
+	// Link is a url expression: route("name", args…, query{…}) in markup.
+	Link *Link
+}
+
+// Link is a link to a route by name, Go's route("orders.order", id,
+// query{"tab": t}) — routePath when Path is set, the mount prefix left
+// out. Args are the path's parameters in its order, Query the page's URL
+// parameters; the engine checks both against the manifest's routes.
+//
+//	{"url": "orders.order", "args": [{"p": ["id"]}], "query": {"tab": {"lit": "x"}}, "path": true}
+type Link struct {
+	Name  string          `json:"url"`
+	Args  []Expr          `json:"args,omitempty"`
+	Query map[string]Expr `json:"query,omitempty"`
+	Path  bool            `json:"path,omitempty"`
 }
 
 // ExprOps are the operations an Expr may hold, by their operand count;
@@ -204,6 +220,8 @@ var ExprOps = map[string]int{CanOp: 1, "!": 1, "neg": 1, "len": 1, "&&": 2, "||"
 
 func (x Expr) MarshalJSON() ([]byte, error) {
 	switch {
+	case x.Link != nil:
+		return encode(x.Link)
 	case x.Op != "":
 		args := x.Args
 		if args == nil {
@@ -238,6 +256,9 @@ func (x *Expr) UnmarshalJSON(b []byte) error {
 	}
 	*x = Expr{}
 	switch {
+	case raw["url"] != nil:
+		x.Link = &Link{}
+		return json.Unmarshal(b, x.Link)
 	case raw["op"] != nil:
 		if err := json.Unmarshal(raw["op"], &x.Op); err != nil {
 			return err
@@ -265,5 +286,5 @@ func (x *Expr) UnmarshalJSON(b []byte) error {
 		x.Lit = o.Lit
 		return nil
 	}
-	return fmt.Errorf("hostir: an expression is {\"lit\"}, {\"p\"}, {\"sig\"} or {\"op\", \"args\"}, not %s", b)
+	return fmt.Errorf("hostir: an expression is {\"lit\"}, {\"p\"}, {\"sig\"}, {\"op\", \"args\"} or {\"url\"}, not %s", b)
 }
