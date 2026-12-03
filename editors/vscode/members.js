@@ -345,12 +345,79 @@ const builtins = {
   },
 };
 
+// scanProcessors reads the context processors a Python module declares
+// (docs/design/host-engine.md, "Context processors"): each function under
+// @vuka.context_processor (or a context_processor imported from vuka),
+// named after it or the decorator's name ("cart", name="cart"), with the
+// fields its return annotation gives when the module declares that type —
+// a dataclass's or a TypedDict's annotated names — and null when they
+// aren't known (a dict, no annotation, a type from elsewhere). Returns
+// [{ name, fields, line, returns }].
+function scanProcessors(text) {
+  if (!text.includes('context_processor')) return [];
+  const lines = text.split('\n').map((l) => l.replace(/\r$/, ''));
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const d = /^\s*@(?:vuka\.)?context_processor\b\s*(?:\((.*)\))?\s*(?:#.*)?$/.exec(lines[i]);
+    if (!d) continue;
+    let k = i + 1;
+    while (k < lines.length && /^\s*@/.test(lines[k])) k++;
+    const def = k < lines.length && /^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(/.exec(lines[k]);
+    if (!def) continue;
+    let sig = lines[k].slice(def[0].length);
+    for (let j = k + 1; j < Math.min(lines.length, k + 20) && !/\)\s*(?:->[^:]*)?:\s*(?:#.*)?$/.test(sig); j++) sig += ' ' + lines[j].trim();
+    const args = d[1] || '';
+    const named = /^\s*(?:name\s*=\s*)?(["'])([A-Za-z_]\w*)\1/.exec(args) || /\bname\s*=\s*(["'])([A-Za-z_]\w*)\1/.exec(args);
+    const ret = /\)\s*->\s*([^:]+?)\s*:\s*(?:#.*)?$/.exec(sig);
+    const returns = ret ? ret[1].replace(/^["']|["']$/g, '') : '';
+    out.push({ name: named ? named[2] : def[1], fields: returns ? typeFields(lines, returns) : null, line: k, returns });
+  }
+  return out;
+}
+
+// typeFields is the annotated names of the class the module declares as
+// type, when it is a dataclass or a TypedDict; null otherwise.
+function typeFields(lines, type) {
+  if (!/^[A-Za-z_]\w*$/.test(type)) return null;
+  const at = lines.findIndex((l) => new RegExp(`^class\\s+${type}\\b\\s*(\\([^)]*\\))?\\s*:`).test(l));
+  if (at < 0) return null;
+  let d = at - 1;
+  let dataclass = false;
+  for (; d >= 0 && /^\s*@/.test(lines[d]); d--) dataclass = dataclass || /^@(?:dataclasses\.)?dataclass\b/.test(lines[d].trim());
+  const bases = /\(([^)]*)\)/.exec(lines[at]);
+  if (!dataclass && !(bases && /\bTypedDict\b/.test(bases[1]))) return null;
+  const fields = [];
+  let body = -1;
+  for (let i = at + 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (blank(l)) continue;
+    const indent = indentOf(l);
+    if (body < 0) body = indent;
+    if (indent < body || indent === 0) break;
+    if (indent !== body) continue;
+    const f = /^([A-Za-z_]\w*)\s*:/.exec(l.slice(indent));
+    if (f && !/^ClassVar\b|^typing\.ClassVar\b/.test(l.slice(indent + f[0].length).trim())) fields.push(f[1]);
+  }
+  return fields;
+}
+
+// processorVars is a list of scanProcessors' as builtinWord and
+// builtinsOffered take them: by name, the first declaration of each.
+function processorVars(list) {
+  const out = {};
+  for (const p of list) {
+    if (!Object.prototype.hasOwnProperty.call(out, p.name) && !Object.prototype.hasOwnProperty.call(builtins, p.name)) out[p.name] = p;
+  }
+  return out;
+}
+
 // builtinWord is the identifier offset is on (or just after) where markup
 // computes — a hole, an event value, or an if/for statement's head — when
-// the identifier may name a built-in: { start, end, name, of } with of the
-// built-in a member follows (ctx. user), '' for a name of its own; null
-// elsewhere or after another dot.
-function builtinWord(text, offset) {
+// the identifier may name a built-in or a context processor (vars,
+// processorVars'): { start, end, name, of } with of the built-in or the
+// processor (its fields known) a member follows (ctx. user, site. title),
+// '' for a name of its own; null elsewhere or after another dot.
+function builtinWord(text, offset, vars = {}) {
   const from = markupStart(text);
   if (from < 0 || offset < from) return null;
   let spot = markupSpot(text, offset);
@@ -370,17 +437,31 @@ function builtinWord(text, offset) {
     let b = start - 1;
     while (b > spot.open + 1 && /\w/.test(text[b - 1])) b--;
     of = text.slice(b, start - 1);
-    if (!Object.prototype.hasOwnProperty.call(builtins, of) || text[b - 1] === '.') return null;
+    const known = Object.prototype.hasOwnProperty.call(builtins, of) || (Object.prototype.hasOwnProperty.call(vars, of) && Array.isArray(vars[of].fields));
+    if (!known || text[b - 1] === '.') return null;
   }
   return { start, end, name: text.slice(start, end), of };
 }
 
 // builtinsOffered is what completion offers for a builtinWord: the
-// built-ins themselves, or the members of the one it follows.
-function builtinsOffered(word) {
+// built-ins and the context processors (vars, processorVars'), or the
+// members of the one it follows — a processor's fields.
+function builtinsOffered(word, vars = {}) {
   if (!word) return [];
-  if (word.of) return builtins[word.of].members;
-  return Object.entries(builtins).map(([name, b]) => ({ name, kind: 'variable', detail: b.detail, doc: b.doc }));
+  if (word.of && Object.prototype.hasOwnProperty.call(builtins, word.of)) return builtins[word.of].members;
+  if (word.of) {
+    const p = vars[word.of];
+    return p.fields.map((f) => ({ name: f, kind: 'field', detail: `${p.returns}.${f}`, doc: `A field of the template variable \`${p.name}\`, which its context processor returns (\`${p.returns}\`).` }));
+  }
+  const own = Object.entries(builtins).map(([name, b]) => ({ name, kind: 'variable', detail: b.detail, doc: b.doc }));
+  return own.concat(Object.values(vars).map((p) => ({
+    name: p.name,
+    kind: 'variable',
+    detail: 'template variable (context processor)' + (p.returns ? ` -> ${p.returns}` : ''),
+    doc: `The app's template variable \`${p.name}\`, computed by its context processor: read by its own name, \`{${p.name}${p.fields && p.fields.length ? '.' + p.fields[0] : ''}}\`` +
+      (p.fields ? (p.fields.length ? `; its fields: ${p.fields.map((f) => '`' + f + '`').join(', ')}.` : '; a value with no fields.') : '; its members aren\'t known.') +
+      ' `ctx` is the signed-in visitor alone.',
+  })));
 }
 
-module.exports = { scanners, lifecycle, memberIndex, isPublic, offered, markupSpot, markupWord, calleeAt, builtins, builtinWord, builtinsOffered };
+module.exports = { scanners, lifecycle, memberIndex, isPublic, offered, markupSpot, markupWord, calleeAt, builtins, builtinWord, builtinsOffered, scanProcessors, processorVars };

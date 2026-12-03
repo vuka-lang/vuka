@@ -1,0 +1,121 @@
+{
+"components": [
+  {
+    "name": "components.Who",
+    "params": [],
+    "children": false,
+    "ir": {
+      "s": [
+        "<b>",
+        "</b>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "user",
+            "name"
+          ],
+          "esc": "text"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"index.vuka.html": {
+  "s": [
+    "<main><h1>",
+    "</h1><p>",
+    "</p>",
+    "",
+    "",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "site",
+        "title"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "v",
+      "p": [
+        "user",
+        "name"
+      ],
+      "esc": "text"
+    },
+    {
+      "t": "if",
+      "c": [
+        "ctx",
+        "user"
+      ],
+      "then": {
+        "s": [
+          "<span>",
+          "</span>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "ctx",
+              "user",
+              "name"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "else": null
+    },
+    {
+      "t": "if",
+      "c": {
+        "op": "can",
+        "args": [
+          {
+            "lit": "orders.read"
+          }
+        ]
+      },
+      "then": {
+        "s": [
+          "<a href=\"/orders\">orders</a>"
+        ],
+        "d": []
+      },
+      "else": null
+    },
+    {
+      "t": "for",
+      "over": [
+        "n"
+      ],
+      "as": "can",
+      "key": null,
+      "tree": {
+        "s": [
+          "<i>",
+          "</i>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "can"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    }
+  ]
+}
+}
+}
