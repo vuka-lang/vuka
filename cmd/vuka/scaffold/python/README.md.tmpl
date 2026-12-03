@@ -61,6 +61,12 @@ class Orders(vuka.Live): ...
 class Reports(vuka.Live): ...
 ```
 
+Markup reads the signed-in visitor with no code of yours: the layout's
+header shows `{ctx.user.name}` inside `if ctx.user { … }` (the user's
+record, or none for an anonymous visitor), and `if ctx.can("orders.read")
+{ … }` shows a part only to users holding a perm. The engine fills `ctx`
+from the user it already holds.
+
 In tests, `app.as_user(id)` signs the test's client in and `app.sign_out()`
 signs it out (`tests/test_accounts.py`).
 {%- end%}

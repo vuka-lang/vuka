@@ -200,7 +200,7 @@ func TestNewPythonAuth(t *testing.T) {
 	has(t, f("pages/login.vuka.html"), `then: vuka.Url("next")[str] = ""`, `if error == "invalid" {`, `} else if error == "throttled" {`,
 		`method="post"`, `action="/login"`, `value={then}`)
 	has(t, f("pages/account/index.vuka.html"), "guards=[vuka.require_user]", "ctx.user.name", `action="/logout"`)
-	has(t, f("layouts/default.vuka.html"), `href="/account"`)
+	has(t, f("layouts/default.vuka.html"), `href="/account"`, "if ctx.user {", "{ctx.user.name}", `action="/logout"`, `href="/login"`)
 	has(t, f("tests/test_accounts.py"), `command.upgrade(Config(str(APP / "alembic.ini")), "head")`, `env.setenv("DB_URL", "sqlite:///"`,
 		"app.as_user(user.id)", "app.sign_out()", `post(app, "/logout", {})`, "def test_register_sign_in_and_out(app):", `"Origin": app.url("")`)
 	lacks(t, f("tests/test_accounts.py"), "db_truncate")
@@ -234,7 +234,7 @@ func TestNewPythonAuth(t *testing.T) {
 			t.Errorf("--db alone wrote %s", rel)
 		}
 	}
-	lacks(t, f("layouts/default.vuka.html"), "/account")
+	lacks(t, f("layouts/default.vuka.html"), "/account", "ctx.user")
 	lacks(t, f("README.md"), "## Accounts")
 }
 

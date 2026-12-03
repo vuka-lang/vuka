@@ -6,8 +6,16 @@
         {%.Name%}
       </a>
 {%- if .Auth%}
-      <nav class="ml-auto text-sm">
-        <a href="/account" class="font-medium text-slate-700 hover:text-slate-900">Your account</a>
+      <nav class="ml-auto flex items-center gap-4 text-sm">
+        if ctx.user {
+          <a href="/account" class="account font-medium text-slate-700 hover:text-slate-900">{ctx.user.name}</a>
+          <form method="post" action="/logout">
+            <button class="font-medium text-slate-500 hover:text-slate-900">Sign out</button>
+          </form>
+        } else {
+          <a href="/login" class="signin font-medium text-slate-700 hover:text-slate-900">Sign in</a>
+          <a href="/register" class="font-medium text-slate-500 hover:text-slate-900">Register</a>
+        }
       </nav>
 {%- end%}
     </div>
