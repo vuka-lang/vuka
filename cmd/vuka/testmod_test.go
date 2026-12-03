@@ -132,8 +132,9 @@ func ormFamily(t *testing.T, ormVersion string) map[string]string {
 	return fam
 }
 
-// ormGoMod is the go.mod of the orm version in the module cache, empty when
-// it isn't there.
+// ormGoMod is the go.mod of the orm version, from the module cache —
+// downloaded there first when a fresh cache doesn't have it yet; empty when
+// it can't be had.
 func ormGoMod(t *testing.T, ormVersion string) string {
 	t.Helper()
 	if ormVersion == "" {
@@ -143,7 +144,20 @@ func ormGoMod(t *testing.T, ormVersion string) string {
 	if err != nil {
 		return ""
 	}
-	mod, _ := os.ReadFile(filepath.Join(strings.TrimSpace(string(out)), "cache", "download", "github.com", "vuka-lang", "orm", "v2", "@v", ormVersion+".mod"))
+	if mod, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(out)), "cache", "download", "github.com", "vuka-lang", "orm", "v2", "@v", ormVersion+".mod")); err == nil {
+		return string(mod)
+	}
+	cmd := exec.Command("go", "mod", "download", "-json", "github.com/vuka-lang/orm/v2@"+ormVersion)
+	cmd.Dir, cmd.Env = t.TempDir(), append(os.Environ(), "GOFLAGS=", "GOWORK=off")
+	out, err = cmd.Output()
+	if err != nil {
+		return ""
+	}
+	var dl struct{ GoMod string }
+	if json.Unmarshal(out, &dl) != nil || dl.GoMod == "" {
+		return ""
+	}
+	mod, _ := os.ReadFile(dl.GoMod)
 	return string(mod)
 }
 

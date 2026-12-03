@@ -1,0 +1,75 @@
+# {%.Name%}
+
+A web app built with [vuka](https://vuka-lang.github.io/) in Python: live
+pages styled with Tailwind{%if .DB%}, a {%.DBName%} database with Alembic migrations{%end%}{%if .Islands%}, and a browser island{%end%}.
+
+## Run it
+
+```sh
+python -m venv .venv && . .venv/bin/activate
+pip install -e '.[test]'
+python app.py --dev     # http://localhost:8080; rebuilt on every save
+pytest
+```
+
+The SDK runs two Go binaries, the engine (`vuka-engine`) and the compiler
+(`vuka`). A platform wheel of vuka bundles both; installed from its
+repository it finds them on `PATH` or in the Go bin dirs:
+
+```sh
+go install github.com/vuka-lang/web/v2/cmd/vuka-engine@main
+go install github.com/vuka-lang/vuka/cmd/vuka/v2@main
+```
+
+The Tailwind CLI builds `app.css` (`brew install tailwindcss`, or
+Tailwind's standalone binary). `vuka doctor` checks all of it.
+{%- if .DB%}
+
+## The database
+
+`[db] url` in `vuka.toml` names it; `DB_URL` wins over the file.{%if ne .DB "sqlite"%} Create
+the database it names before the first run.{%end%} Migrations are Alembic's:
+
+```sh
+alembic revision -m "create notes"   # a new file in migrations/versions/
+alembic upgrade head                 # apply the pending ones
+```
+{%- end%}
+
+## What's where
+
+```text
+app.py                 vuka.run(): every page under pages/ is served
+pages/                 the pages, each file's path its URL: index.vuka.html is /
+layouts/               default.vuka.html wraps every page
+components/            template components: <components.Card title="…">…</components.Card>
+public/                static files: the logo (also the favicon)
+app.css                Tailwind, with the theme's tokens
+{%- if .Islands%}
+islands/               browser components: islands/Counter.ts is <Counter/> in a page
+{%- end%}
+{%- if .DB%}
+migrations/            the database's schema history (Alembic)
+{%- end%}
+tests/                 the pages tested against the real engine (vuka.testing)
+vuka.toml              settings: [server]{%if .DB%}, [db]{%end%}, and the app's own tables
+```
+
+**A page.** A `.vuka.html` file under `pages/` is a page: a
+`<script lang="python">` class holding its state and events, then its
+markup. `pages/notes/index.vuka.html` is `/notes`.
+
+**A component.** A `components/*.vuka.html` file is markup every page can
+use; its params are the names it reads.
+{%- if .Islands%}
+
+**An island.** A file of `islands/` is a browser component placed in a
+page's markup; `vuka add island Chart` writes one.
+{%- end%}
+
+## Ship it
+
+```sh
+python app.py build     # compiles the pages and the stylesheet into .vuka/build
+VUKA_BUILD=required python app.py
+```

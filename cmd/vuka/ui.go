@@ -118,6 +118,9 @@ func uiCmd(args []string, stdout io.Writer) error {
 	}
 	root, modPath, err := load.ModuleRoot(".")
 	if err != nil && sub != "list" {
+		if hr, ok := hostProjectRoot("."); ok { // islandadd.go
+			return hostUICmd(sub, hr, f, stdout) // uihostcmd.go
+		}
 		return err
 	}
 	var cfg uiConfig
@@ -182,6 +185,7 @@ type uiFlags struct {
 	style, registry string
 	setDir, setPkg  bool
 	within          bool // init run by add, which says what to do next
+	host            bool // in a host project (uihostcmd.go)
 	addr, out       string
 	cssFiles        []string // gallery's --css, which repeats
 }
@@ -403,13 +407,18 @@ func uiInit(root, modPath string, f *uiFlags, w io.Writer) error {
 	if f.setPkg {
 		cfg.Package = f.pkg
 	}
+	if f.host {
+		if err := hostDir(&cfg, f, had); err != nil {
+			return err
+		}
+	}
 	if f.css != "" {
 		cfg.CSS = filepath.ToSlash(filepath.Clean(f.css))
 	}
 	if _, ok := reg.Styles[cfg.Style]; !ok {
 		return fmt.Errorf("vuka ui init: no style %q; the styles are %s", cfg.Style, strings.Join(slices.Sorted(mapKeys(reg.Styles)), ", "))
 	}
-	if !goPackageName.MatchString(cfg.Package) || cfg.Package == "ui" {
+	if !f.host && (!goPackageName.MatchString(cfg.Package) || cfg.Package == "ui") {
 		return fmt.Errorf("vuka ui init: --package %s: a package name in lower case, other than ui (the components use github.com/vuka-lang/ui/v2's ui)", cfg.Package)
 	}
 	if strings.HasPrefix(cfg.Dir, "../") || filepath.IsAbs(cfg.Dir) {
@@ -421,6 +430,9 @@ func uiInit(root, modPath string, f *uiFlags, w io.Writer) error {
 	cn, err := reg.resolve("add", []string{"cn"})
 	if err != nil {
 		return err
+	}
+	if f.host {
+		cn = nil // a host template's class list is the engine's merge
 	}
 	if _, err := reg.fetch(cn, cfg.Style); err != nil {
 		return err
@@ -470,8 +482,10 @@ func uiInit(root, modPath string, f *uiFlags, w io.Writer) error {
 	}
 
 	// cn.go.
-	if _, err := addItems(out, reg, cfg, []string{"cn"}, f.force, false); err != nil {
-		return err
+	if !f.host {
+		if _, err := addItems(out, reg, cfg, []string{"cn"}, f.force, false); err != nil {
+			return err
+		}
 	}
 
 	// vuka.toml.
@@ -496,6 +510,10 @@ func uiInit(root, modPath string, f *uiFlags, w io.Writer) error {
 	}
 	if err := out.commit(w); err != nil {
 		return err
+	}
+	if f.host && !f.dryRun && len(out.files) > 0 {
+		fmt.Fprintf(w, "\nAdd components with vuka ui add (vuka ui list lists them), then use them as tags on any page:\n\n\t<%s.Button>Save</%s.Button>\n", cfg.Package, cfg.Package)
+		return nil
 	}
 	if !f.dryRun && !f.within && len(out.files) > 0 {
 		fmt.Fprintf(w, "\nAdd components with vuka ui add (vuka ui list lists them), then use them as tags:\n\n\timport %s %q\n\n\t<%s.Button>Save</%s.Button>\n",
