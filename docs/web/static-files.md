@@ -96,7 +96,7 @@ type Layout struct { Children ui.Node }
 func (l Layout) View() ui.Node {
 	return ui.Ctx(func(ctx context.Context) ui.Node {
 		return ui.HTML(`
-<html lang="en">
+<html {l.Fallthrough.All()...} lang={l.Fallthrough.Or("lang", "en")}>
   <head>
     <link rel="icon" href={web.Asset(ctx, "/static/favicon.svg")}/>
     <link rel="stylesheet" media="print" href={web.Asset(ctx, "/static/print.css")}/>
@@ -105,7 +105,14 @@ func (l Layout) View() ui.Node {
     <img src={web.Asset(ctx, "/static/images/logo.png")} alt="Shop" width="96"/>
     {l.Children}
   </body>
-</html>`, web.Asset(ctx, "/static/favicon.svg"), web.Asset(ctx, "/static/print.css"), web.Asset(ctx, "/static/images/logo.png"), l.Children)
+</html>`,
+			l.Fallthrough.All(),
+			l.Fallthrough.Or("lang", "en"),
+			web.Asset(ctx, "/static/favicon.svg"),
+			web.Asset(ctx, "/static/print.css"),
+			web.Asset(ctx, "/static/images/logo.png"),
+			l.Children,
+		)
 	})
 }
 
