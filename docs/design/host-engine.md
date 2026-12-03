@@ -575,7 +575,8 @@ The host declares its app to the engine once, at startup:
   "context": [{"name": "site", "fields": ["title", "year"]}],  // optional: template variables
   "islands": {"dir": "/srv/app/.vuka/islands"},  // optional: the app's built islands
   "head": <tree without dynamics>,          // optional: every page's <head> markup
-  "lang": "sw"                              // optional: <html lang>
+  "lang": "sw",                             // optional: <html lang>
+  "crons": [{"name": "sweep", "spec": "*/10 * * * *", "where": "jobs.sweep at jobs.py:4"}]  // optional: see Crons
 }
 ```
 
@@ -803,6 +804,7 @@ Engine → host:
 | `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
 | `change` | `{"component", "session", "state", "changed": ["field", …]}` — after a bound field's write, for a component declaring `on_change` (cap `"bind"`) | `{"state"}` |
 | `load` | `{"component", "session", "state", "group"}` — a deferred group's loader (cap `"deferred"`, see Deferred loading) | `{"state"}` |
+| `cron` | `{"name", "tick", "manual"?}` — a run of one of the manifest's crons (cap `"crons"`, see Crons) | `{}` |
 
 Host → engine:
 
@@ -812,6 +814,7 @@ Host → engine:
 | `publish` | `{"topic", "data"}` | `{}` |
 | `read_upload` | `{"ref", "offset", "max"?}` — during the event that was given `ref` (cap `"uploads"`) | `{"data": "<standard base64>", "eof"}` |
 | `config` | `{"key", "kind"}` — after `ready`, with the `config` cap | `{"value", "layer", "from"}`, `{}` when unset |
+| `run_cron` | `{"name"}` — after `ready`: run one of the manifest's crons now (see Crons) | `{}` once the run is done |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
 State is a JSON object. The engine stores it per session and passes the
@@ -1466,6 +1469,61 @@ remount starts them again.
 A host runs a session's `load` calls concurrently with each other and
 with its `event`/`info`/`update` calls (which stay in order among
 themselves): a loader works on the copy it was given.
+
+## Crons
+
+A function a host app runs on a schedule is a cron as a Go app's
+`app.Cron` declares one — docs/web/crons.md — scheduled by the engine,
+not reimplemented by each host (vuka-lang/web#187). Under the `crons`
+capability in `ready`'s `caps`:
+
+The manifest declares them:
+
+```json
+"crons": [{"name": "sweep", "spec": "*/10 * * * *", "where": "jobs.sweep at jobs.py:4"},
+          {"name": "morning", "spec": "CRON_TZ=Africa/Dar_es_Salaam 0 7 * * 1-5"}]
+```
+
+- `name` names the cron in the `cron` call, the logs, the toolbar and
+  `run_cron`: a letter or `_`, then letters, digits and `_ . - : /`.
+  Crons are their own namespace: two crons can't share a name, and a
+  cron's name may be a component's, an event's or a guard's.
+- `spec` is exactly what a Go cron takes — five fields, the descriptors
+  (`@hourly`, `@daily`, `@every 30s`…) and a `CRON_TZ=` prefix — and is
+  parsed at `ready` by the engine's Go parser (package `cron`): a spec it
+  refuses fails `ready` with its message, naming the cron. The manifest
+  itself checks only that it isn't empty.
+- `where`, optional, is the function and where the host declared it,
+  `Func at file:line`, shown beside the cron as a Go cron's is (toolbar,
+  errors); absent, the app's name.
+
+A manifest declaring crons from a host without the cap fails `ready`.
+Each cron is a Go cron of the engine's app, so it behaves exactly as
+one: its runs never overlap (a tick finding the previous run still going
+is skipped and logged), a missed tick isn't run late, `@every` ticks are
+aligned to a fixed origin, and `--dev`'s toolbar lists it in its Crons
+panel — next run, last run, its record — whose *Run now* runs it. At
+each tick the engine makes one `cron` call: `tick` is the tick's time,
+RFC 3339 to the microsecond in the zone the spec reads its fields in
+(`2026-12-03T10:10:00Z`); a run by hand (the toolbar, `run_cron`) sends
+the time it started, with `"manual": true`. The host runs the cron and
+answers `{}`; an `err` frame is the run's failure, logged as a Go cron's
+failure (and shown in the toolbar) — the schedule goes on.
+
+A `cron` call carries no session: a host runs it beside every session's
+calls, ordered behind none, so a slow cron never holds a page.
+
+`run_cron`, from the host, runs a cron now through the engine's
+`RunCron` — the `cron` call made and waited for — and answers once the
+run is done: a host's test runner runs crons deterministically with it,
+as a Go test does with `crontest.Run`. Its errors: `unknown_cron` (a name
+the manifest doesn't declare), `cron_running` (its previous run hasn't
+finished), `cron_failed` (the run's `err` frame, its message).
+
+Which process runs a tick is the CronLock's to decide, as for a Go app.
+The engine is one process and uses the single-process lock, claiming
+every tick: replicas of a host app each run every tick until the
+replica backend (vuka-lang/web#186) gives the engine a shared lock.
 
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
