@@ -1,0 +1,209 @@
+{
+"components": [
+  {
+    "name": "ui.Button",
+    "params": [
+      {
+        "name": "class",
+        "kind": "any"
+      },
+      {
+        "name": "id",
+        "kind": "any"
+      },
+      {
+        "name": "type_",
+        "kind": "any"
+      },
+      {
+        "name": "variant",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<button",
+        "",
+        " class=\"",
+        "\">",
+        "</button>"
+      ],
+      "d": [
+        {
+          "t": "attr",
+          "name": "id",
+          "x": {
+            "p": [
+              "id"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "attr",
+          "name": "type",
+          "x": {
+            "op": "||",
+            "args": [
+              {
+                "p": [
+                  "type_"
+                ]
+              },
+              {
+                "lit": "button"
+              }
+            ]
+          }
+        },
+        {
+          "t": "cat",
+          "parts": [
+            {
+              "lit": "px-4"
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "outline"
+                    }
+                  ]
+                },
+                {
+                  "lit": "border"
+                }
+              ]
+            },
+            {
+              "p": [
+                "class"
+              ]
+            }
+          ],
+          "merge": "tailwind"
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ui.Label",
+    "params": [
+      {
+        "name": "for_",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<label",
+        ">",
+        "</label>"
+      ],
+      "d": [
+        {
+          "t": "attr",
+          "name": "for",
+          "x": {
+            "p": [
+              "for_"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<form>",
+    "",
+    "",
+    "</form>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "ui.Label",
+      "args": {
+        "for_": {
+          "lit": "q"
+        }
+      },
+      "children": {
+        "s": [
+          "Search"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "call",
+      "component": "ui.Button",
+      "args": {
+        "class": {
+          "lit": null
+        },
+        "id": {
+          "lit": null
+        },
+        "type_": {
+          "lit": null
+        },
+        "variant": {
+          "lit": null
+        }
+      },
+      "children": {
+        "s": [
+          "left out: null"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "call",
+      "component": "ui.Button",
+      "args": {
+        "class": {
+          "lit": "w-full"
+        },
+        "id": {
+          "lit": null
+        },
+        "type_": {
+          "lit": "submit"
+        },
+        "variant": {
+          "lit": "outline"
+        }
+      },
+      "children": {
+        "s": [
+          "a keyword&#39;s param, by its name"
+        ],
+        "d": []
+      }
+    }
+  ]
+}
+}
+}
