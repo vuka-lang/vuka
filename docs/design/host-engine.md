@@ -1151,9 +1151,9 @@ fail its start instead of dropping a page's rows.
   which the engine publishes as a broadcast (and so through its relay):
   an instance showing the topic's list, or tracking on it, renders again;
   one whose topics include the topic also gets it as an `info` call
-  carrying `"presence": <diff>` and `"data": null`. The lists are the
-  engine process's: across replicas a list holds the members that
-  replica's instances track, while the diffs reach every replica.
+  carrying `"presence": <diff>` and `"data": null`. Across replicas a
+  list holds every engine's members, and a change on one engine is a
+  diff on each (see Replicas).
 
 New IR nodes (the stream form):
 
@@ -1696,9 +1696,9 @@ the manifest doesn't declare), `cron_running` (its previous run hasn't
 finished), `cron_failed` (the run's `err` frame, its message).
 
 Which process runs a tick is the CronLock's to decide, as for a Go app.
-The engine is one process and uses the single-process lock, claiming
-every tick: replicas of a host app each run every tick until the
-replica backend (vuka-lang/web#186) gives the engine a shared lock.
+An engine alone uses the single-process lock, claiming every tick;
+replicas claim each tick on their relay, so one of them runs it (see
+Replicas).
 
 ## The page cache
 
@@ -1764,7 +1764,7 @@ the entry's tags.
   a topic stays fresh with no purge of its own.
 - **Memory**: in the engine's process alone, at most 10,000 entries (the
   oldest go first); a restart drops them and engines don't share them
-  (replicas sharing a store is vuka-lang/web#186). Development (`--dev`)
+  (replicas share their purges, not their entries: see Replicas). Development (`--dev`)
   keeps none, as a Go app's development serves its frontend's files
   uncached.
 
@@ -1816,8 +1816,8 @@ the capability answers them `unknown_method`.
 - **Memory**: in the engine's process alone, kept in development as in
   production. An engine's restart drops it; two engines don't share it —
   each app's engine has its own cache, so two apps never see each other's
-  keys, and replicas of one app share nothing until vuka-lang/web#186
-  gives them a shared store.
+  keys. Replicas of one app keep their own values and share their
+  invalidations (see Replicas).
 
 A host SDK's surface, Python's: `vuka.cache.get(key, default=None)`,
 `set(key, value, ttl=None, tags=())`, `delete(key)`, `remember(key, fn,
@@ -1825,6 +1825,76 @@ ttl=None)` (a fill), the decorator `@vuka.cache.memo(ttl=None, tags=())`
 keying a function's result on its JSON arguments, and their awaitable
 forms `aget`, `aset`, `adelete`, `aremember` for `async def` code; and the
 page cache's `vuka.cache.purge(*tags)`.
+
+## Replicas
+
+(vuka-lang/web#186.) Several engines, each with its host, may serve one
+app behind a load balancer. They share what a Go app's replicas share,
+through the same seams — `web.WithRelay` for broadcasts, `web.LiveKey`
+for join tokens, a `web.CronLock` for crons — on one backend compiled
+into the engine. The host is untouched: its publishes and purges already
+go through the engine, which carries them; nothing in the protocol
+changes.
+
+**Settings**: the app's `[server]` table (see The app's configuration),
+which the host declares beside `addr` and the engine alone reads:
+
+| key | environment | |
+|---|---|---|
+| `relay` | `SERVER_RELAY` | `redis://[user:password@]host[:port][/db]`, `rediss://` over TLS; the same on every replica |
+| `live_key` | `SERVER_LIVE_KEY` | the key signing join tokens, at least 32 bytes, the same on every replica |
+| `replicas` | `SERVER_REPLICAS` | how many engines serve the app (default 1) |
+
+`ready` fails (`ready_failed`) on `replicas` above 1 without a `relay`, a
+`relay` without a `live_key` (each engine would sign its pages' tokens
+with a key of its own, and a page reconnecting to another couldn't join),
+a `live_key` under 32 bytes, a URL of another scheme, and a relay that
+doesn't answer. A `live_key` alone is fine: one engine's tokens then
+outlive its restart. A host SDK makes the engine resolve `[server]` when
+any of the three variables is set, so a deployment can set only them.
+
+**What travels**, on the Redis channel `vuka:<app>` (messages are JSON
+envelopes naming the engine that sent them; an engine ignores its own):
+
+- **Broadcasts.** A `publish` is delivered to the publishing engine's
+  pages at once, as with one engine, and sent to the others, which drop
+  their caches' entries tagged with the topic — as the publishing engine
+  did — then deliver it. A message is JSON across engines, so a host
+  reads the same value on every engine. The engine's own topics (a
+  session's uploads) stay on it.
+- **Invalidations.** `cache_purge` drops the tagged entries of every
+  engine's page cache and shared cache, and the shared cache's
+  `cache_delete` its key on every engine. Values are never copied: each
+  engine keeps the entries it filled, so `cache_set` and a fill stay on
+  their engine. (Copying values would make every fill a network write
+  and leave a lease's waiters on another engine waiting; a shared value
+  store is a separate decision.) `cache_purge`'s `purged` counts the
+  calling engine's entries.
+- **Presence.** An engine sends its own members of a topic when they
+  change — the changes of a burst in one message — and all of its
+  members every 10 seconds, and answers a starting engine's hello with
+  them. Each list holds every engine's members, this engine's first; a
+  change on another engine reaches this engine's instances as a diff
+  (the re-render, the `info` call), as a change of its own does. An
+  engine that stops says so and its members leave at once; one not heard
+  from for 30 seconds leaves with its members.
+- **Crons.** Each tick is claimed with `SET vuka:<app>:cron:<name>:<tick>
+  1 NX PX 3600000`: every engine schedules the same ticks (`@every`
+  aligned to a fixed origin, the tick in UTC), so the one whose `SET`
+  succeeds runs it and the others skip it. A claim that fails (the relay
+  down) skips the tick on that engine and is logged, as a Go app's failing
+  lock. `run_cron` runs without asking, as `RunCron` does.
+
+**What stays an engine's own**: its live pages and their sockets — a
+connection is served by the engine that accepted it, which a load
+balancer does for a WebSocket by nature; the event-stream fallback's
+requests need affinity —, parked pages awaiting their rejoin (a page
+whose socket lands on another engine joins there and mounts afresh), the
+visitors' sessions and sign-ins and the login throttle (an engine's
+memory: a deployment routes a visitor to one engine by cookie or
+address, or the visitor signs in again elsewhere), uploads, both caches'
+values, and the host's workers and processes. A replica's host is a
+whole app: each runs its own handlers, crons claimed or not.
 
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
