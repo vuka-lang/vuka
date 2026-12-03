@@ -36,9 +36,10 @@
           ]
         },
         {
-          "lit": " mt-4"
+          "lit": "mt-4"
         }
-      ]
+      ],
+      "merge": "tailwind"
     },
     {
       "t": "cat",

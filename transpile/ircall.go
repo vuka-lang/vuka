@@ -3,6 +3,7 @@ package transpile
 import (
 	"encoding/json"
 	"fmt"
+	"go/token"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -22,7 +23,8 @@ import (
 //
 // A call is checked against the component it names once every template is
 // compiled: an unknown component is E0365, an argument the component has
-// no param for, a param left out, or a literal of the wrong kind E0366,
+// no param for, or a literal of the wrong kind E0366 (a param left out is
+// passed null, as a Go component's field left out is its zero value),
 // content for a component without {children} — or children used as a
 // value — E0367, and components rendering each other without end E0368.
 
@@ -316,6 +318,18 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component) {
 		params[p.Name] = p.Kind
 		names = append(names, p.Name)
 	}
+	for n, a := range c.attrs {
+		// a param named after a Go keyword is read as name_ (type_, for_):
+		// the tag names it as written, type="submit"
+		if _, ok := params[n]; !ok && token.IsKeyword(n) {
+			if _, ok := params[n+"_"]; ok && c.attrs[n+"_"] == nil {
+				delete(c.attrs, n)
+				c.attrs[n+"_"] = a
+				c.node.Args[n+"_"] = c.node.Args[n]
+				delete(c.node.Args, n)
+			}
+		}
+	}
 	argNames := make([]string, 0, len(c.attrs))
 	for n := range c.attrs {
 		argNames = append(argNames, n)
@@ -340,15 +354,12 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component) {
 				Help = "pass the " + kind + " from the state: " + n + "={" + n + "}"
 		}
 	}
-	var missing []string
 	for _, n := range names {
+		// a param left out is null, as a Go component's field left out
+		// is its zero value
 		if c.attrs[n] == nil {
-			missing = append(missing, n)
+			c.node.Args[n] = hostir.Literal(nil)
 		}
-	}
-	if len(missing) > 0 {
-		e := w.errs.add("E0366", w.f.at(c.off), "<%s> leaves out %s: a component takes every param its template reads", c.tag, strings.Join(missing, ", "))
-		e.Help = "pass each one, nil for none: " + missing[0] + "={nil}"
 	}
 	if c.content && !d.Children {
 		w.errs.add("E0367", w.f.at(c.off), "<%s> has content, and %s has no {children} to render it", c.tag, d.Name).
