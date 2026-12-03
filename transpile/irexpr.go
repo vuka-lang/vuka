@@ -97,6 +97,22 @@ func isCtxCan(c *ast.CallExpr) bool {
 	return ok && id.Name == hostir.CtxName
 }
 
+// bareCan gives err, an expression the host build can't compile, the hint
+// of the ctx built-in when x, parsed from src, calls a bare can: a perm is
+// tested with ctx.can("perm").
+func (w *irWriter) bareCan(err *Error, x ast.Expr, src string) {
+	c, ok := ast.Unparen(x).(*ast.CallExpr)
+	if !ok {
+		return
+	}
+	id, ok := c.Fun.(*ast.Ident)
+	if !ok || id.Name != hostir.CanOp || slices.Contains(w.loops, id.Name) || int(c.End())-1 > len(src) {
+		return
+	}
+	err.Help = "a perm is tested with the engine's built-in ctx, the signed-in visitor, read with no processor"
+	err.Suggest = hostir.CtxName + "." + src[c.Pos()-1:c.End()-1]
+}
+
 func isLen(c *ast.CallExpr) bool {
 	id, ok := c.Fun.(*ast.Ident)
 	return ok && id.Name == "len"
@@ -169,6 +185,8 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		err.Help = "compute the value in the host and keep it in the state: the template reads it by its path"
 		if isLen(e) {
 			err.Help = "len takes one value: len(items)"
+		} else {
+			w.bareCan(err, e, w.text(base))
 		}
 		return hostir.Expr{}, false
 	}

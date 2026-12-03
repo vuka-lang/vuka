@@ -21,6 +21,129 @@ Releases before v0.50.0 were tagged module by module; their headings name each
 module's version, and each states the **runtime** its generated code needs —
 the `github.com/vuka-lang/vuka` package your module requires.
 
+## v2.27.0 — 2026-12-04
+
+### Upgrading
+
+- **An element's class attributes merge.** `class="w-12" class={headCell}`
+  renders one `class` holding both, in written order; it used to render two
+  attributes, of which the browser kept the first. A page that wrote a
+  second `class` and relied on it being dropped now gets its classes too:
+  remove it.
+- **`vuka version` checks the engine.** It reports the `vuka-engine` it
+  finds and warns when it isn't from the command's set; `vuka upgrade
+  -self` installs the matching engine beside the command
+  ([Upgrading an App](/tools/cli#upgrade)). Apps that don't use the engine
+  can ignore the line.
+
+### Pages in Other Languages
+
+A page's state and handlers can now live in another language — Python
+first — while the vuka engine serves it. The engine, `vuka-engine` (from
+`github.com/vuka-lang/web/v2/cmd/vuka-engine`), renders the page from the
+template the compiler emits, keeps the live sockets and the sessions'
+state, diffs and fans out broadcasts, and calls the app's process only for
+what only the app can answer: `mount`, an event, a broadcast message. The
+Python package lives in [vuka-lang/python](https://github.com/vuka-lang/python);
+its first release, 0.1.0, bundles this release's engine and compiler. The
+design, the protocol and the parity rules are in the vuka repository's
+`docs/design/host-engine.md` and `docs/design/host-parity.md`.
+
+- **Pages.** Live pages with URL-bound state, update on a URL patch,
+  broadcasts with shared renders, layouts and guards, template components
+  with children, endpoints beside the pages, page titles, crumbs and the
+  document head, flash messages and error pages, pushes from handlers.
+- **The template language.** Expressions in holes and conditions,
+  conditional attributes, class toggles and class lists, style variables,
+  raw HTML, JS command chains and browser signals, element reads and
+  `bind:value`, `<ui.Await>` and `<ui.Suspense>`, islands, the ui kit and
+  vendored components, `route()` links and the `ctx` built-in
+  (`{ctx.user.name}`, `if ctx.user`, `ctx.can("perm")`) — each checked at
+  compile time, with a diagnostic for what a host build can't compile
+  ([E0317](/errors/E0317)–[E0319](/errors/E0319),
+  [E0365](/errors/E0365)–[E0369](/errors/E0369),
+  [E0376](/errors/E0376)–[E0389](/errors/E0389),
+  [E0393](/errors/E0393), [E0394](/errors/E0394)).
+- **Forms and data.** Forms the engine keeps, renders with the kit and
+  validates, with choices from the app; field errors from handlers; upload
+  fields; deferred loading; streams and presence.
+- **Sessions and users.** The visitor's session, users and sign-in, gates,
+  a login throttle; token-only API prefixes with bearer tokens or JWTs, and
+  CORS.
+- **Work without the app's process.** The page cache serves cached page
+  loads, joins and endpoint responses with no call to the app; the shared
+  cache keeps the app's own values in the engine; engine-run reads fill
+  list and detail pages from the database themselves.
+- **Running it.** Crons, template variables from the app's context
+  processors, the app's `vuka.toml` resolved by the engine, its stylesheet
+  built (Tailwind included), its `public/` files served as static files,
+  several worker processes scheduled by the engine with each session's
+  calls kept in order, and several replicas behind a load balancer
+  (`[server] relay`, `live_key`, `replicas`). Production settings —
+  `trusted_proxies`, `compression`, `max_body`, response `headers` — live
+  in `[server]` too.
+- **A conformance suite.** `vuka-lang/ui`'s corpus, played against a host
+  by `cmd/vuka-conformance`, checks that a host's SDK renders and behaves
+  as a Go page does.
+
+### Commands
+
+- **`vuka new --lang=python`** writes a Python app: a page, a layout, a
+  component, `public/`, Tailwind, a test, and with `--db`, `--auth` and
+  `--islands` a database with migrations, sign-in pages and an island
+  ([A Python App](/tools/cli#new-python)). `vuka add island`, `vuka ui
+  init` and `vuka ui add` work in a Python app, and `vuka doctor` checks
+  what running it takes.
+- **`vuka ir`** prints the template IR a page, layout or component compiles
+  to; **`vuka islands`** builds a host project's islands; **`vuka css`**
+  builds its stylesheet with the machinery `vuka run` and `vuka build`
+  use.
+- **`vuka upgrade` in a Python project** upgrades the `vuka` package with
+  the project's own tool (uv or pip), never the go command
+  ([In a Python project](/tools/cli#upgrade-python)).
+- **`vuka fmt`** formats a Python page's block with `ruff format` or
+  `black` when one is on `PATH`, and its markup as any page's.
+
+### Templates
+
+- **Class lists.** `class={design.TextareaClass, "resize-none"}` merges its
+  values, and works on component tags too, where `class` is a prop.
+  `class:"w-12 text-sm"` and a bare `class:w-12` add always-on classes to
+  an element's class ([Templates](/ui/templates)).
+- **Shared renders.** `ui.Live{Key: Room}` on a live component's embed says
+  which sessions see the same thing, and a broadcast reaching them renders
+  once for all of them instead of once per session
+  ([Sharing One Render Among Sessions](/ui/stateful#broadcast-key),
+  [E0313](/errors/E0313)–[E0316](/errors/E0316), [W0315](/errors/W0315)).
+  A key that promises the same render for sessions that differ falls back
+  to private renders, and `live.Verify` fails the test.
+
+### Apps
+
+- **`web.ErrorPages`** gives the app its own HTML error pages, for a
+  handler's or guard's error and for a GET of a path no route serves
+  ([Error Pages](/web/deployment#error-pages)).
+- **`web.VarFunc`** is a context processor giving one template variable
+  from a function, for variables no Go struct declares.
+
+### Faster
+
+- **Live renders.** A per-type placement plan, cheaper URL bookkeeping and
+  teleports rendered as trees of their own: a 1,000-row table's event went
+  from 2.3ms to 1.4ms, and reopening a modal sends a third less.
+- **Broadcasts render once per page state.** With a broadcast key, a
+  message to 100 connections takes 1.8ms instead of 26ms in ui's
+  benchmarks: 3 renders instead of 300.
+
+### Editors
+
+- **Python pages in VS Code** (extension 0.13.0 and 0.14.0): the block is
+  highlighted as Python, with completion, hover, signature help, go to
+  definition and diagnostics from the Python extension; the markup's holes
+  and event values go to the class's members; Format Document formats the
+  block with the installed Python formatter ([Python Pages](/tools/editors#python-pages)).
+  Zed highlights the block.
+
 ## v2.26.0 — 2026-11-30
 
 ### Upgrading
