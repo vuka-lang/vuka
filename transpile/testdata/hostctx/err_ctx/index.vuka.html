@@ -1,0 +1,11 @@
+<main>
+  <p>{ctx}</p>
+  <p>{ctx.usr.name}</p>
+  if ctx.can {
+    <b>x</b>
+  }
+  <p>{ctx.can("a", "b")}</p>
+  for _, ctx := range items {
+    <i>{ctx}</i>
+  }
+</main>

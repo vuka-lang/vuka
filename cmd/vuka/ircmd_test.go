@@ -149,3 +149,29 @@ func TestIRCmdSignals(t *testing.T) {
 		}
 	}
 }
+
+// TestIRCmdCtx: ctx, the signed-in visitor, compiles with or without
+// -context — ctx.can as the operation can — and is a name nothing else
+// takes: a variable or a page's field named ctx is E0394.
+func TestIRCmdCtx(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "index.vuka.html")
+	os.WriteFile(page, []byte("if ctx.can(\"orders.read\") {\n  <p>{ctx.user.name}</p>\n}\n"), 0o644)
+	want := `{"s":["",""],"d":[{"t":"if","c":{"op":"can","args":[{"lit":"orders.read"}]},"then":{"s":["<p>","</p>"],"d":[{"t":"v","p":["ctx","user","name"],"esc":"text"}]},"else":null}]}` + "\n"
+	for _, args := range [][]string{{"-compact", page}, {"-compact", "-context", `[{"name":"site"}]`, "-state", "", page}} {
+		var out strings.Builder
+		if err := irCmd(args, &out); err != nil {
+			t.Fatalf("%q: %v", args, err)
+		}
+		if out.String() != want {
+			t.Errorf("%q: got %s want %s", args, out.String(), want)
+		}
+	}
+	var out strings.Builder
+	if err := irCmd([]string{"-context", `[{"name":"ctx"}]`, page}, &out); err == nil || !strings.Contains(err.Error(), "ctx is the engine's template built-in") {
+		t.Errorf("a variable named ctx: %v", err)
+	}
+	if err := irCmd([]string{"-context", `[]`, "-state", "ctx", page}, &out); err == nil || !strings.Contains(err.Error(), "the page's state declares a field ctx") {
+		t.Errorf("a field named ctx: %v", err)
+	}
+}

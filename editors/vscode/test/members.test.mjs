@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { hostBlock, shadow, position } = require('../host');
-const { memberIndex, isPublic, offered, markupSpot, markupWord, calleeAt } = require('../members');
+const { memberIndex, isPublic, offered, markupSpot, markupWord, calleeAt, builtinWord, builtinsOffered } = require('../members');
 
 const page = readFileSync(new URL('./fixtures-html/python.vuka.html', import.meta.url), 'utf8');
 const read = (text) => {
@@ -166,5 +166,43 @@ assert.deepEqual(calleeAt(more, more.indexOf('pick(items, 2)') + 6), { name: 'pi
 assert.equal(calleeAt(more, more.indexOf('len(items)') + 5).name, 'len');
 assert.equal(call('reset}', 2), null);
 assert.equal(call('{count}', 2), null);
+
+// The engine's built-in ctx: offered where markup computes — holes, event
+// values, if and for heads — and its members after ctx.
+const ctxPage = `<script lang="python">
+class Nav(vuka.Live):
+    n: int = 0
+</script>
+<nav>
+  if ctx.us {
+    <span>{ctx.user.name} {ct}</span>
+  } else if ctx. {
+    <a href="/login">ctx.user</a>
+  }
+  <button disabled={!ctx.can("x")} onClick={go(ctx.)}>go</button>
+  <p>{user.ctx.}</p>
+</nav>
+`;
+const bw = (needle, delta) => {
+  const w = builtinWord(ctxPage, ctxPage.indexOf(needle) + delta);
+  return w && `${w.of}|${w.name}`;
+};
+assert.equal(bw('ctx.us {', 6), 'ctx|us');
+assert.equal(bw('ctx.us {', 2), '|ctx');
+assert.equal(bw('{ctx.user.name}', 7), 'ctx|user');
+assert.equal(bw('{ctx.user.name}', 12), null); // a member of the record: the host's to know
+assert.equal(bw('{ct}', 3), '|ct');
+assert.equal(bw('if ctx. {', 7), 'ctx|');
+assert.equal(bw('ctx.can("x")', 6), 'ctx|can');
+assert.equal(bw('go(ctx.)', 7), 'ctx|');
+assert.equal(bw('user.ctx.}', 9), null);
+assert.equal(bw('>ctx.user</a>', 5), null); // text
+assert.equal(bw('class Nav', 2), null); // the block
+assert.deepEqual(builtinsOffered(builtinWord(ctxPage, ctxPage.indexOf('{ct}') + 3)).map((b) => b.name), ['ctx']);
+const ms = builtinsOffered(builtinWord(ctxPage, ctxPage.indexOf('if ctx. {') + 7));
+assert.deepEqual(ms.map((b) => b.name), ['user', 'can']);
+assert.equal(ms[1].snippet, 'can("$1")');
+assert.ok(ms.every((m) => m.doc && m.detail));
+assert.deepEqual(builtinsOffered(null), []);
 
 console.log('members: ok');

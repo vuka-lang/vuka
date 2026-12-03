@@ -287,10 +287,23 @@ async function provideMarkupSignatureHelp(document, position) {
 
 function provideMarkupCompletionItems(document, position) {
   const r = reading(document);
-  const word = r && members.markupWord(r.text, document.offsetAt(position));
-  if (!word) return undefined;
+  const offset = document.offsetAt(position);
+  const bw = r && members.builtinWord(r.text, offset);
+  const builtins = members.builtinsOffered(bw).map((b) => {
+    const kind = { field: vscode.CompletionItemKind.Field, method: vscode.CompletionItemKind.Method }[b.kind] || vscode.CompletionItemKind.Variable;
+    const item = new vscode.CompletionItem(b.name, kind);
+    item.detail = b.detail;
+    item.documentation = new vscode.MarkdownString(b.doc);
+    item.range = new vscode.Range(document.positionAt(bw.start), document.positionAt(bw.end));
+    if (b.snippet) item.insertText = new vscode.SnippetString(b.snippet);
+    item.sortText = '2' + b.name;
+    return item;
+  });
+  if (bw && bw.of) return builtins;
+  const word = r && members.markupWord(r.text, offset);
+  if (!word) return builtins.length ? builtins : undefined;
   const range = new vscode.Range(document.positionAt(word.start), document.positionAt(word.end));
-  // Fields lead in a hole, methods in an event value.
+  // Fields lead in a hole, methods in an event value; the built-ins follow.
   const first = word.kind === 'event' ? 'method' : 'field';
   return members.offered(memberIndex(document, r)).map((m) => {
     const item = new vscode.CompletionItem(m.name, m.kind === 'method' ? vscode.CompletionItemKind.Method : vscode.CompletionItemKind.Field);
@@ -298,7 +311,7 @@ function provideMarkupCompletionItems(document, position) {
     item.range = range;
     item.sortText = (m.kind === first ? '0' : '1') + m.name;
     return item;
-  });
+  }).concat(builtins);
 }
 
 // Formatting a host page: the block by the language's formatter, whichever
@@ -417,7 +430,7 @@ function register(context) {
     vscode.languages.registerHoverProvider(selector, { provideHover }),
     vscode.languages.registerDefinitionProvider(selector, { provideDefinition }),
     vscode.languages.registerSignatureHelpProvider(selector, { provideSignatureHelp }, '(', ','),
-    vscode.languages.registerCompletionItemProvider(selector, { provideCompletionItems: provideMarkupCompletionItems }, '{'),
+    vscode.languages.registerCompletionItemProvider(selector, { provideCompletionItems: provideMarkupCompletionItems }, '{', '.'),
     vscode.languages.registerHoverProvider(selector, { provideHover: provideMarkupHover }),
     vscode.languages.registerDefinitionProvider(selector, { provideDefinition: provideMarkupDefinition }),
     vscode.languages.registerSignatureHelpProvider(selector, { provideSignatureHelp: provideMarkupSignatureHelp }, '(', ','),

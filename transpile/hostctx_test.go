@@ -138,3 +138,34 @@ func TestHostContextMessages(t *testing.T) {
 		t.Error("a host variable named messages: no error")
 	}
 }
+
+// TestHostCtxPlain: ctx, the signed-in visitor, is every host build's —
+// told no variables too: a component reading ctx.user takes no param, a
+// ctx.can compiles to the operation can, and a loop's item can't be
+// named ctx (E0394).
+func TestHostCtxPlain(t *testing.T) {
+	page := transpile.HostTemplate{Name: "pages/index.vuka.html", Src: []byte("<main>\n  if ctx.can(\"orders.read\") {\n    <b>orders</b>\n  }\n  <components.Card/>\n</main>\n")}
+	card := transpile.HostTemplate{Name: "pages/components/card.vuka.html", Src: []byte("if ctx.user {\n  <b>{ctx.user.name}</b>\n}\n")}
+	b, err := transpile.EmitHost([]transpile.HostTemplate{page}, []transpile.HostTemplate{card})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := b.Components[0].Params; len(ps) != 0 {
+		t.Fatalf("ctx became the card's param: %+v", ps)
+	}
+	out, err := hostir.Marshal(b.Pages[page.Name], "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `{"op":"can","args":[{"lit":"orders.read"}]}`) {
+		t.Fatalf("ctx.can: %s", out)
+	}
+	_, err = transpile.EmitHost([]transpile.HostTemplate{{Name: "pages/x.vuka.html", Src: []byte("<ul>\n  for _, ctx := range items {\n    <li>{ctx}</li>\n  }\n</ul>\n")}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "a loop's item named ctx") {
+		t.Fatalf("a loop's item named ctx: %v", err)
+	}
+	var x hostir.Expr
+	if err := json.Unmarshal([]byte(`{"op":"can","args":[{"lit":"a"}]}`), &x); err != nil || x.Op != hostir.CanOp {
+		t.Fatalf("decoding can: %v %+v", err, x)
+	}
+}
