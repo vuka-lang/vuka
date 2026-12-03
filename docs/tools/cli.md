@@ -14,6 +14,7 @@ These are the subcommands and their flags:
 
 ```text
 vuka new <dir> [module path] [--ui=… --db=… --mail=… --auth=… --frontend=… --name=… --yes --force]
+vuka new <dir> --lang=python [--db=… --islands --name=… --yes --force]
 vuka add module|service|component|island|page|entity … [--dry-run] [--force]
 vuka ui init [-f] [--dry-run] [--css file] [--dir dir] [--package name] [--theme name] [--registry r] [--offline]
 vuka ui add [-f] [--dry-run] [--registry r] [--offline] <component… | library/component…>
@@ -109,6 +110,34 @@ directory's name, capitalised, by default).
 After writing the files it runs `vuka mod tidy`, then prints the next
 steps. `vuka test ./...` passes in the new app as it is.
 
+### A Python App {#new-python}
+
+`--lang=python` writes a Python app whose pages the vuka engine serves:
+
+```sh
+vuka new shop --lang=python
+cd shop && python -m venv .venv && . .venv/bin/activate
+pip install -e '.[test]'
+python app.py --dev
+```
+
+It has a page (`pages/index.vuka.html`, a `<script lang="python">` class
+with a field and two events), a layout showing flash messages, a
+component, `public/`, Tailwind in `app.css`, `app.py`, `pyproject.toml`,
+`vuka.toml` and a test using `vuka.testing`, skipped where the engine
+isn't installed. It asks two questions:
+
+| Question | Choices (first is the default) | Flag |
+|---|---|---|
+| Database | none · SQLite · PostgreSQL · MySQL | `--db=none\|sqlite\|postgres\|mysql` |
+| Island sample | no · yes | `--islands` |
+
+`--db` adds `[db] url` to `vuka.toml`, vuka's driver extra to
+`pyproject.toml`, and Alembic's `alembic.ini` and `migrations/`.
+`--islands` adds `islands/Counter.ts`, placed in the home page, and a
+`tsconfig.json` mapping `vuka:island`. `--auth` isn't there yet for Python
+apps. `vuka doctor` checks what the app needs to run.
+
 ## Adding to an App {#add}
 
 ### Adding a Module
@@ -142,6 +171,7 @@ The other kinds add one piece each:
 | `vuka add component StatCard [--module m]` | a component that isn't live, in `components/` or the module: the struct of its props in `stat_card.vuka`, its markup in `stat_card.vuka.html` |
 | `vuka add island Chart [--module m] [--vue\|--react\|--svelte] [--dir d]` | `web/islands/Chart.vue` (`.tsx`, `.svelte`; `web/islands/<m>/` with `--module`), its props typed for an import, and `components/chart.vuka` with `chart.vuka.html` (or in `modules/<m>/`) — a `Chart` component placing it, so pages write `<components.Chart title="Sales" count={3} />`; the framework's packages and Vite plugin are added when missing and installed, showing it is under way (`--no-install` prints the command instead) |
 | `vuka add page /reports` | a one-struct `.vuka.html` page under `pages/`; use `[id]` names for parameters and `_layout.vuka.html` for shared layout. When the app's `main` doesn't pass `pages.Routes()` yet (an app with templ views, an API, or none of `pages/` so far), it adds the import and the option to `web.New` — see [serving the pages](#add-page-routes) |
+| `vuka add island Chart [--vue\|--react\|--svelte]` in a Python app | `islands/Chart.ts` (`.vue`, `.tsx`, `.svelte`), a script island needing no Node, and `tsconfig.json` when missing; pages place it as `<Chart title="Sales" count={3} client:load />` |
 | `vuka add page /board --island Board` | a page shape under `pages/` that imports its frontend component; layouts use `_layout.vuka.html`, hooks use decorators |
 | `vuka add entity Comment --module posts body:text post:ref email:string:unique` | an orm model in `entities/` (or the module; `posts/Comment` is the same); `--unmanaged --table t` maps an existing table — no timestamps, test or migration, and no `migrations/` needed. Otherwise it comes with `ID`, `CreatedAt` and `UpdatedAt`, a test, and its migration written by `go tool orm makemigrations` |
 
@@ -1000,6 +1030,23 @@ vuka fix routes ctx-vars     # two fixers
 `vuka doctor` lists the module's islands with what builds each — the
 in-process esbuild, the project's Vite, or Node — and what is missing for
 one to build, such as the npm version ([Islands](/web/islands#build)).
+
+In a Python app (`pages/` beside `app.py`, no `go.mod`) it checks what
+running it takes, a line each, with the fix beside a problem: the
+project's Python (its `.venv`, 3.11 or newer), the vuka package importable
+there, the engine and the compiler found as the package finds them
+(`VUKA_ENGINE_BIN`/`VUKA_BIN`, the package's own, `PATH`, the Go bin
+dirs), Tailwind when `app.css` imports it, `vuka.toml`, and each island.
+
+```text
+python          3.12.4 (/srv/shop/.venv/bin/python)
+vuka            0.1.0 (/srv/shop/.venv/lib/python3.12/site-packages/vuka)
+engine          /home/me/go/bin/vuka-engine
+compiler        /home/me/go/bin/vuka
+tailwind        not found  app.css imports tailwindcss: brew install tailwindcss, or Tailwind's standalone binary on PATH
+vuka.toml       ok
+island Counter  islands/Counter.ts (vanilla, in-process esbuild)
+```
 
 ## The Language Server {#lsp}
 

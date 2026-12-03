@@ -1,0 +1,42 @@
+<script lang="python">
+import vuka
+
+
+@vuka.live()
+class Home(vuka.Live):
+    """The home page, /. Its fields are its state, kept by the engine; its
+    public methods are its events."""
+
+    count: int = 0
+
+    def add(self, n: int):
+        self.count += n
+
+    def reset(self):
+        self.count = 0
+        vuka.flash("Back to zero", level="success")
+</script>
+
+<div class="grid gap-6">
+  <components.Card title="A live counter">
+    <p class="count text-5xl font-semibold tabular-nums text-slate-900">{count}</p>
+    <div class="mt-4 flex gap-2">
+      <button class="add rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700" onClick={add(1)}>+1</button>
+      <button class="reset rounded-lg px-3 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50" onClick={reset}>Reset</button>
+    </div>
+  </components.Card>
+{%- if .Islands%}
+  <components.Card title="An island">
+    <ui.Island>
+      <ui.Template fallback><p class="text-sm text-slate-500">Loading the island…</p></ui.Template>
+      <Counter count={count} label="Add from the browser" onAdd={add} client:load />
+    </ui.Island>
+  </components.Card>
+{%- end%}
+  <components.Card title="Next">
+    <p class="text-sm text-slate-600">
+      Edit <code class="font-mono text-xs">pages/index.vuka.html</code> and save: the page follows.
+      A file under <code class="font-mono text-xs">pages/</code> is a page, its path its URL.
+    </p>
+  </components.Card>
+</div>

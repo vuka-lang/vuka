@@ -118,7 +118,7 @@ func uiCmd(args []string, stdout io.Writer) error {
 	}
 	root, modPath, err := load.ModuleRoot(".")
 	if err != nil && sub != "list" {
-		if hr := hostProjectRoot("."); hr != "" {
+		if hr, ok := hostProjectRoot("."); ok { // islandadd.go
 			return hostUICmd(sub, hr, f, stdout) // uihostcmd.go
 		}
 		return err
