@@ -1,0 +1,12 @@
+<main>
+  if ctx.user {
+    <p class="who">{ctx.user.name}</p>
+  } else {
+    <a href="/login">Sign in</a>
+  }
+  if ctx.can("orders.read") && len(orders) > 0 {
+    <b>{len(orders)} orders</b>
+  }
+  <button disabled={!ctx.can(perm)}>Approve</button>
+  <components.Badge/>
+</main>

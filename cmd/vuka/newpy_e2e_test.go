@@ -18,7 +18,9 @@ import (
 // compiler built from source (VUKA_WEB, a local checkout of web, else its
 // repository; the compiler is this package). Then vuka add island places
 // an island the tests still pass with, vuka doctor finds the project
-// healthy, and --db=sqlite's migrations apply.
+// healthy, --db=sqlite's migrations apply, and an --auth --islands app
+// migrates, passes its tests (register, sign in, the gated page, sign
+// out) and is healthy to vuka doctor.
 func TestNewPythonEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the engine, installs vuka into a virtualenv and runs the app's tests")
@@ -129,6 +131,33 @@ func TestNewPythonEndToEnd(t *testing.T) {
 	run(db, nil, alembic, "upgrade", "head")
 	if !exists(db, "app.db") {
 		t.Error("alembic upgrade head made no app.db")
+	}
+
+	// --auth --islands: the users table migrates, the generated tests pass.
+	run(dir, nil, vuka, "new", "accts", "--lang", "python", "--auth", "--islands")
+	acc := filepath.Join(dir, "accts")
+	accPy := filepath.Join(acc, ".venv", "bin", "python")
+	run(acc, nil, py, "-m", "venv", ".venv")
+	run(acc, nil, accPy, "-m", "pip", "install", "-q", pkg, "pytest>=8", "websockets>=13", "alembic>=1.13", "sqlalchemy>=2")
+	run(acc, nil, accPy, "-m", "pip", "install", "-q", "--no-deps", "-e", ".")
+	run(acc, nil, filepath.Join(acc, ".venv", "bin", "alembic"), "upgrade", "head")
+	if !exists(acc, "app.db") {
+		t.Error("--auth: alembic upgrade head made no app.db")
+	}
+	out = exec1(false, acc, binEnv, accPy, "-m", "pytest", "-q", "-rs")
+	if strings.Contains(out, "[db] is the Go build's") {
+		// vuka-lang/web#207: an engine refusing [db] in a host app's
+		// vuka.toml runs no app with a database.
+		t.Skip("this vuka-engine refuses [db] in a host app's vuka.toml (vuka-lang/web#207)")
+	}
+	if !strings.Contains(out, "10 passed") {
+		t.Errorf("--auth: the generated tests:\n%s", out)
+	}
+	out = exec1(false, acc, binEnv, vuka, "doctor")
+	for _, s := range []string{"python ", "vuka ", "engine          " + engine + " (VUKA_ENGINE_BIN)", "vuka.toml       ok", "island Counter"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("--auth: vuka doctor lacks %q:\n%s", s, out)
+		}
 	}
 }
 
