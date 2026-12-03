@@ -253,7 +253,8 @@ the browser's value back, so the browser's value wins.
 (vuka-lang/vuka#632): `{"lit":<json>}`, `{"p":[…]}` (a state path),
 `{"sig":[…]}` (a signal, where signals are allowed) or `{"op":…,
 "args":[<expr>…]}` with the runtime's operations `!`, `neg`, `len`, `&&`,
-`||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`. The compiler writes a
+`||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-` — and, server-side only,
+`can` (`ctx.can("perm")`, see Context processors). The compiler writes a
 plain path as it always has (a `v` node, a path cond, a path operand) and
 anything computed as an expr; the engine evaluates it where it renders:
 
@@ -1020,8 +1021,49 @@ when the host doesn't know them (any member reads), `[]` for none;
 (`path`; `query`, each parameter's first value; `params`, the route's path
 parameters), `csrfToken` (personal: the visitor's browser's token),
 `messages` (personal: the visitor's flash messages, a list of `{level,
-text}`, its members unchecked; see Flash) and `page` (`title`,
-`component`, `route`). The table grows with the engine.
+text}`, its members unchecked; see Flash), `page` (`title`,
+`component`, `route`) and `ctx` (personal: the signed-in visitor; see
+below). The table grows with the engine.
+
+**`ctx`** (vuka-lang/web#217) is the identity the engine already holds,
+read in markup with no host call — the name a host handler reads it by
+(Python's `ctx.user`), one mental model across markup and code:
+
+```html
+if ctx.user {
+  <span>{ctx.user.name}</span>
+  if ctx.can("orders.read") {
+    <a href="/orders">Orders</a>
+  }
+} else {
+  <a href="/login">Sign in</a>
+}
+```
+
+- `ctx.user` is the signed-in user's record (`load_user`'s `user`, its
+  `id` added when it has none), `null` for an anonymous visitor or an
+  app without the `identity` cap — so `if ctx.user` tests a sign-in —
+  and `ctx.user.<member>` a member of it, unchecked.
+- `ctx.can(p)` is the IR's operation `{"op": "can", "args": [<p>]}`:
+  whether the user has the perm, matched as gates match (`orders.*`,
+  `*`); `false` for an anonymous visitor. Its argument is any expression
+  that is a string (a literal, a state path); another value fails the
+  render. It is the server's alone: a signal binding's expression takes
+  none (the browser holds no identity).
+- `ctx` is read by its members, never whole (`{ctx}` is E0379, as is a
+  member other than `user` and `can`, with the nearest). The name is
+  reserved in every host build, told the variables or not: a state field,
+  a loop's item or a template variable named `ctx` is E0394 (the engine
+  refuses such a manifest too).
+- The engine fills it from the visitor's user as the call it renders for
+  resolved it (see Identity): once per HTTP request, and on a live page the
+  user its join resolved, so a sign-in or sign-out — which closes the
+  session's live pages (4001) — shows on the reload. A render reading it
+  is personal (it shares no broadcast render), and a cached page whose
+  tree reads it is kept per visitor (see The page cache).
+
+Apps keep context processors for app-derived data (a tenant, a cart's
+count); `ctx` is the engine-known identity alone.
 
 **IR.** A read is a path like a state read; no node of its own. Its root
 resolves innermost first: an enclosing loop's `as`, then a field of the
@@ -1743,7 +1785,8 @@ the entry's tags.
   `"personal": true` (a mount reading the visitor: the host's SDK works
   this out, as it does a personal context processor), or the route's page
   — its component's tree, its layouts', the templates they call — reads a
-  `personal` variable of the host's. The visitor's part of the key is a
+  `personal` variable of the host's, or the engine's `ctx` (the signed-in
+  visitor). The visitor's part of the key is a
   digest of its id, session values and user, so a session write is a new
   entry. The engine's own `csrfToken` and `messages`, read per request
   with no host call, never make a page personal.

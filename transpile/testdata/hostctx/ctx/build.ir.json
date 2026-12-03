@@ -1,0 +1,217 @@
+{
+"components": [
+  {
+    "name": "components.Badge",
+    "params": [],
+    "children": false,
+    "ir": {
+      "s": [
+        "",
+        ""
+      ],
+      "d": [
+        {
+          "t": "if",
+          "c": {
+            "op": "ne",
+            "l": {
+              "p": [
+                "ctx",
+                "user"
+              ]
+            },
+            "r": {
+              "lit": null
+            }
+          },
+          "then": {
+            "s": [
+              "<span class=\"",
+              "\">",
+              "</span>"
+            ],
+            "d": [
+              {
+                "t": "v",
+                "p": [
+                  "ctx",
+                  "user",
+                  "role"
+                ],
+                "esc": "attr"
+              },
+              {
+                "t": "v",
+                "p": [
+                  "ctx",
+                  "user",
+                  "name"
+                ],
+                "esc": "text"
+              }
+            ]
+          },
+          "else": null
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"index.vuka.html": {
+  "s": [
+    "<main>",
+    "",
+    "<button",
+    ">Approve</button>",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "if",
+      "c": [
+        "ctx",
+        "user"
+      ],
+      "then": {
+        "s": [
+          "<p class=\"who\">",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "ctx",
+              "user",
+              "name"
+            ],
+            "esc": "text"
+          }
+        ]
+      },
+      "else": {
+        "s": [
+          "<a href=\"/login\">Sign in</a>"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "if",
+      "c": {
+        "op": "&&",
+        "args": [
+          {
+            "op": "can",
+            "args": [
+              {
+                "lit": "orders.read"
+              }
+            ]
+          },
+          {
+            "op": ">",
+            "args": [
+              {
+                "op": "len",
+                "args": [
+                  {
+                    "p": [
+                      "orders"
+                    ]
+                  }
+                ]
+              },
+              {
+                "lit": 0
+              }
+            ]
+          }
+        ]
+      },
+      "then": {
+        "s": [
+          "<b>",
+          " orders</b>"
+        ],
+        "d": [
+          {
+            "t": "expr",
+            "x": {
+              "op": "len",
+              "args": [
+                {
+                  "p": [
+                    "orders"
+                  ]
+                }
+              ]
+            },
+            "esc": "text"
+          }
+        ]
+      },
+      "else": null
+    },
+    {
+      "t": "attr",
+      "name": "disabled",
+      "x": {
+        "op": "!",
+        "args": [
+          {
+            "op": "can",
+            "args": [
+              {
+                "p": [
+                  "perm"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Badge",
+      "args": {},
+      "children": null
+    }
+  ]
+}
+}
+}
+
+// layouts/site.vuka.html
+{
+  "s": [
+    "<header>",
+    "",
+    "</header>"
+  ],
+  "d": [
+    {
+      "t": "if",
+      "c": {
+        "op": "can",
+        "args": [
+          {
+            "lit": "admin.*"
+          }
+        ]
+      },
+      "then": {
+        "s": [
+          "<a href=\"/admin\">Admin</a>"
+        ],
+        "d": []
+      },
+      "else": null
+    },
+    {
+      "t": "slot"
+    }
+  ]
+}

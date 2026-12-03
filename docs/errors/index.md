@@ -250,6 +250,7 @@ same page in the terminal.
 | [E0391](./E0391) | A server function called while the markup renders |
 | [E0392](./E0392) | An optimistic effect that can't be sound |
 | [E0393](./E0393) | A <ui.…> tag naming nothing of the ui kit |
+| [E0394](./E0394) | A name declared as ctx in a host build |
 | [W0301](./W0301) | A live page routed as one that isn't live |
 | [W0302](./W0302) | A live page configured by struct tags |
 | [W0306](./W0306) | A hand-written LiveSchema |

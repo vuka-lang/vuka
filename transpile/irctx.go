@@ -1,6 +1,8 @@
 package transpile
 
 import (
+	"fmt"
+	"go/token"
 	"slices"
 	"sort"
 	"strings"
@@ -40,6 +42,14 @@ type hostContext struct {
 func newHostContext(c *HostContext) (*hostContext, error) {
 	if c == nil {
 		return nil, nil
+	}
+	for i, v := range c.Vars {
+		if v.Name == hostir.CtxName {
+			var errs ErrorList
+			e := errs.add("E0394", token.Position{Filename: fmt.Sprintf("context[%d]", i)}, "a template variable named ctx: ctx is the engine's template built-in, the signed-in visitor (ctx.user, ctx.can(\"perm\")), so no processor takes its name")
+			e.Help = "name the processor otherwise; templates read the signed-in user as ctx.user with no processor"
+			return nil, errs
+		}
 	}
 	if err := hostir.CheckContext(c.Vars); err != nil {
 		return nil, err
@@ -98,6 +108,15 @@ func EmitLayoutIRContext(name string, src []byte, ctx *HostContext) (*hostir.Tre
 // it names nothing (E0380); ok when it reads what is there.
 func (w *irWriter) contextRead(off int, p hostir.Path) (done, ok bool) {
 	hc := w.hctx
+	if p[0] == hostir.CtxName && !slices.Contains(w.loops, p[0]) {
+		if hc == nil {
+			hc = ctxOnly
+		}
+		if hc.state[p[0]] {
+			return true, false // the page's field, E0394 (emitHost)
+		}
+		return true, w.ctxMember(off, p)
+	}
 	if hc == nil || slices.Contains(w.loops, p[0]) || hc.state[p[0]] {
 		return false, true
 	}
@@ -127,6 +146,45 @@ func (w *irWriter) contextRead(off int, p hostir.Path) (done, ok bool) {
 		return true, false
 	}
 	return true, true
+}
+
+// ctxOnly is the variables of a build told none: ctx alone, the name
+// every host build reserves (hostir.CtxName).
+var ctxOnly = func() *hostContext {
+	v, _ := hostir.Builtin(hostir.CtxName)
+	return &hostContext{vars: map[string]hostir.ContextVar{hostir.CtxName: v}}
+}()
+
+// ctxMember checks a read of the ctx built-in: ctx.user and its members,
+// never ctx whole (its perms are the engine's) nor ctx.can without its
+// call; another member is E0379, with the nearest.
+func (w *irWriter) ctxMember(off int, p hostir.Path) bool {
+	switch {
+	case len(p) == 1:
+		w.errs.add("E0379", w.f.at(off), "ctx: the template built-in ctx is read by its members, not whole").
+			Help = "read the signed-in user, {ctx.user.name}, test a sign-in, if ctx.user { … }, or a perm, if ctx.can(\"orders.read\") { … }"
+		return false
+	case p[1] == "can":
+		w.errs.add("E0379", w.f.at(off), "%s: ctx.can is a call, of one perm", strings.Join(p, ".")).
+			Help = `test a perm: if ctx.can("orders.read") { … }`
+		return false
+	case p[1] != "user":
+		e := w.errs.add("E0379", w.f.at(off), "%s: the template built-in ctx has no member %s (its members: user, can(…))", strings.Join(p, "."), p[1])
+		if near := closestName(p[1], []string{"user", "can"}); near != "" {
+			e.Suggest = "ctx." + near
+		} else {
+			e.Help = "read the signed-in user's record, ctx.user." + p[1] + ", or test a perm, ctx.can(\"…\")"
+		}
+		return false
+	}
+	return true
+}
+
+// ctxDeclared reports a declaration of the name ctx in a host build:
+// E0394, the name being the engine's built-in.
+func (w *irWriter) ctxDeclared(off int, what string) {
+	e := w.errs.add("E0394", w.f.at(off), "%s: ctx is the engine's template built-in, the signed-in visitor (ctx.user, ctx.can(\"perm\")), so no state field, loop's item or template variable takes its name", what)
+	e.Help = "name it otherwise; the signed-in user is ctx.user, its record's members ctx.user.name"
 }
 
 // unknownName reports a page's read of a name that is no field of its

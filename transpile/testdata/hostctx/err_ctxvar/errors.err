@@ -1,0 +1,1 @@
+E0394 context[1]: a template variable named ctx: ctx is the engine's template built-in, the signed-in visitor (ctx.user, ctx.can("perm")), so no processor takes its name; name the processor otherwise; templates read the signed-in user as ctx.user with no processor
