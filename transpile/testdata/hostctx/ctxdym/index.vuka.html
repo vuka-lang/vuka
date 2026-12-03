@@ -1,0 +1,13 @@
+<main>
+  <h1>{site.title}</h1>
+  <p>{user.name}</p>
+  if ctx.user {
+    <span>{ctx.user.name}</span>
+  }
+  if ctx.can("orders.read") {
+    <a href="/orders">orders</a>
+  }
+  for _, can := range n {
+    <i>{can}</i>
+  }
+</main>

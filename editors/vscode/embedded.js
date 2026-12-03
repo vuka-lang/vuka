@@ -285,11 +285,43 @@ async function provideMarkupSignatureHelp(document, position) {
   return help;
 }
 
-function provideMarkupCompletionItems(document, position) {
+// The workspace's context processors (members.scanProcessors), read from
+// its Python modules on the first completion that asks and again as a
+// module changes; the shadows under .vuka/ and installed packages left out.
+const pyExclude = '{**/.vuka/**,**/node_modules/**,**/.venv/**,**/venv/**,**/site-packages/**,**/__pycache__/**,**/.git/**}';
+const processorFiles = new Map();
+let processorScan = null;
+
+async function readProcessors(uri) {
+  if (uri.fsPath.split(path.sep).includes('.vuka')) return;
+  try {
+    const list = members.scanProcessors(await fs.promises.readFile(uri.fsPath, 'utf8'));
+    if (list.length) processorFiles.set(uri.fsPath, list);
+    else processorFiles.delete(uri.fsPath);
+  } catch {
+    processorFiles.delete(uri.fsPath);
+  }
+}
+
+// workspaceProcessors is the processors' variables (members.processorVars)
+// less the page's fields: a field named like a variable wins the read.
+async function workspaceProcessors(index) {
+  if (!processorScan) {
+    processorScan = vscode.workspace.findFiles('**/*.py', pyExclude, 5000).then((files) => Promise.all(files.map(readProcessors)));
+  }
+  await processorScan;
+  const files = [...processorFiles.keys()].sort();
+  const vars = members.processorVars(files.flatMap((f) => processorFiles.get(f)));
+  for (const m of (index && index.members) || []) if (m.kind === 'field') delete vars[m.name];
+  return vars;
+}
+
+async function provideMarkupCompletionItems(document, position) {
   const r = reading(document);
   const offset = document.offsetAt(position);
-  const bw = r && members.builtinWord(r.text, offset);
-  const builtins = members.builtinsOffered(bw).map((b) => {
+  const vars = r ? await workspaceProcessors(memberIndex(document, r)) : {};
+  const bw = r && members.builtinWord(r.text, offset, vars);
+  const builtins = members.builtinsOffered(bw, vars).map((b) => {
     const kind = { field: vscode.CompletionItemKind.Field, method: vscode.CompletionItemKind.Method }[b.kind] || vscode.CompletionItemKind.Variable;
     const item = new vscode.CompletionItem(b.name, kind);
     item.detail = b.detail;
@@ -440,6 +472,9 @@ function register(context) {
     vscode.workspace.onDidCloseTextDocument((d) => remove(d.uri.toString())),
     vscode.window.tabGroups.onDidChangeTabs(closeHidden),
   );
+  const py = vscode.workspace.createFileSystemWatcher('**/*.py');
+  const reread = (uri) => processorScan && readProcessors(uri);
+  context.subscriptions.push(py, py.onDidChange(reread), py.onDidCreate(reread), py.onDidDelete((uri) => processorFiles.delete(uri.fsPath)));
   vscode.workspace.textDocuments.forEach(schedule);
 }
 

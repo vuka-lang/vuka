@@ -170,7 +170,10 @@ func (w *irWriter) ctxMember(off int, p hostir.Path) bool {
 		return false
 	case p[1] != "user":
 		e := w.errs.add("E0379", w.f.at(off), "%s: the template built-in ctx has no member %s (its members: user, can(…))", strings.Join(p, "."), p[1])
-		if near := closestName(p[1], []string{"user", "can"}); near != "" {
+		if w.isVariable(p[1]) {
+			e.Help = p[1] + " is a template variable, read by its own name: ctx is the signed-in visitor alone"
+			e.Suggest = strings.Join(p[1:], ".")
+		} else if near := closestName(p[1], []string{"user", "can"}); near != "" {
 			e.Suggest = "ctx." + near
 		} else {
 			e.Help = "read the signed-in user's record, ctx.user." + p[1] + ", or test a perm, ctx.can(\"…\")"
@@ -178,6 +181,35 @@ func (w *irWriter) ctxMember(off int, p hostir.Path) bool {
 		return false
 	}
 	return true
+}
+
+// isVariable reports whether name is a template variable of the build
+// other than ctx: one of the app's (as told) or a built-in.
+func (w *irWriter) isVariable(name string) bool {
+	if name == hostir.CtxName {
+		return false
+	}
+	if w.hctx != nil {
+		if _, ok := w.hctx.vars[name]; ok {
+			return true
+		}
+	}
+	_, ok := hostir.Builtin(name)
+	return ok
+}
+
+// ctxMemberRead is how markup reads the ctx built-in's member name, a bare
+// read of which is no name of the page's: the path p as a read under ctx
+// (ctx.user.name), or the call ctx.can("…"); "" for a name that is no
+// member of ctx.
+func ctxMemberRead(p hostir.Path) string {
+	switch p[0] {
+	case "user":
+		return hostir.CtxName + "." + strings.Join(p, ".")
+	case hostir.CanOp:
+		return hostir.CtxName + `.can("…")`
+	}
+	return ""
 }
 
 // ctxDeclared reports a declaration of the name ctx in a host build:
@@ -200,7 +232,19 @@ func (w *irWriter) unknownName(off int, p hostir.Path) {
 	}
 	sort.Strings(names)
 	e := w.errs.add("E0380", w.f.at(off), "%s: %s is no field of the page's state and no template variable", strings.Join(p, "."), p[0])
-	if near := closestName(p[0], names); near != "" {
+	near := closestName(p[0], names)
+	if read := ctxMemberRead(p); read != "" {
+		e.Help = "the signed-in visitor is the engine's built-in ctx, read with no processor: ctx.user, null when no one is signed in"
+		if p[0] == hostir.CanOp {
+			e.Help = "a perm is tested with the engine's built-in ctx, the signed-in visitor, read with no processor"
+		}
+		if near != "" {
+			e.Help += "; or, for a name of the app's, " + near
+		}
+		e.Suggest = read
+		return
+	}
+	if near != "" {
 		e.Suggest = near
 		return
 	}
