@@ -1,0 +1,7 @@
+<!-- Label names a form field, For its id.
+   Params: for, class; each may be left out.
+   The Go copy's Attrs aren't a host template's: written by vuka ui add from the registry's label.vuka.html. -->
+<label
+  for?={for_}
+  class={"flex items-center gap-2 text-sm leading-none font-medium select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50", class}
+>{children}</label>
