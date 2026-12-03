@@ -54,7 +54,8 @@ once.
 | Element reads, bound fields (`Bind[T]`, `on_change`) | 🔧 vuka#639 | 🔧 vuka#639 | IR + manifest + one call |
 | Browser signals (`State[T]`) | 🔧 ui#146 | reserved | manifest kind |
 | Embedded live components, `Prop[T]` | 🔧 ui#147 | — | manifest/IR |
-| Engine-side declared validation | 🔧 ui#148 | — | manifest |
+| Engine-side declared validation | ✅ ui#165 (form fields: Go's rules and messages) | ✅ `vuka.field(validate=…)` | manifest |
+| Forms: a Go form's machinery (`<ui.Form for>`, widgets, merge rules, dirty, load/reset, choices, no-script POST, catalogue) | ✅ ui#165 (kind `form`, `choices` call, cap `forms`) | ✅ `vuka.Form[T]`, `vuka.field` | manifest + one call |
 | Field errors from handlers | 🔧 ui#164 (`form_errors`) | 🔧 `vuka.Invalid` | cap |
 | Computed broadcast keys (templates) | 🔧 web#158 | — | manifest |
 | Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call |
