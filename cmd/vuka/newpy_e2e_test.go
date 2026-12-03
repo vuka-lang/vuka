@@ -20,7 +20,7 @@ import (
 // an island the tests still pass with, vuka doctor finds the project
 // healthy, --db=sqlite's migrations apply, and an --auth --islands app
 // migrates, passes its tests (register, sign in, the gated page, sign
-// out) and is healthy to vuka doctor.
+// out, other sites refused) and is healthy to vuka doctor.
 func TestNewPythonEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the engine, installs vuka into a virtualenv and runs the app's tests")
@@ -150,7 +150,7 @@ func TestNewPythonEndToEnd(t *testing.T) {
 		// vuka.toml runs no app with a database.
 		t.Skip("this vuka-engine refuses [db] in a host app's vuka.toml (vuka-lang/web#207)")
 	}
-	if !strings.Contains(out, "10 passed") {
+	if !strings.Contains(out, "11 passed") {
 		t.Errorf("--auth: the generated tests:\n%s", out)
 	}
 	out = exec1(false, acc, binEnv, vuka, "doctor")

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { hostBlock, shadow, position } = require('../host');
-const { memberIndex, isPublic, offered, markupSpot, markupWord, calleeAt, builtinWord, builtinsOffered } = require('../members');
+const { memberIndex, isPublic, offered, markupSpot, markupWord, calleeAt, builtinWord, builtinsOffered, scanProcessors, processorVars } = require('../members');
 
 const page = readFileSync(new URL('./fixtures-html/python.vuka.html', import.meta.url), 'utf8');
 const read = (text) => {
@@ -204,5 +204,88 @@ assert.deepEqual(ms.map((b) => b.name), ['user', 'can']);
 assert.equal(ms[1].snippet, 'can("$1")');
 assert.ok(ms.every((m) => m.doc && m.detail));
 assert.deepEqual(builtinsOffered(null), []);
+
+// The app's context processors: read from its Python modules, offered
+// beside ctx, and after a processor's name its fields when its return type
+// says them.
+const procs = scanProcessors(`import dataclasses
+from typing import TypedDict
+import vuka
+from vuka import context_processor
+
+@dataclasses.dataclass
+class Site:
+    title: str
+    year: int = 2026
+
+class Cart(TypedDict, total=False):
+    count: int
+    total: float
+
+@vuka.context_processor
+def site() -> Site:
+    return Site(title="Shop")
+
+@vuka.context_processor("cart")
+async def cart_count(ctx: vuka.Context,
+                     carts: "Carts") -> Cart:
+    return {"count": 0}
+
+@context_processor(name="prefs", personal=False)
+def preferences() -> dict:
+    return {}
+
+@vuka.context_processor
+def year():
+    return 2026
+
+@vuka.context_processor
+def other() -> Elsewhere:
+    ...
+
+def helper():
+    pass
+`);
+assert.deepEqual(procs.map((p) => [p.name, p.fields]), [
+  ['site', ['title', 'year']],
+  ['cart', ['count', 'total']],
+  ['prefs', null],
+  ['year', null],
+  ['other', null],
+]);
+assert.deepEqual(scanProcessors('def site():\n    pass\n'), []);
+const vars = processorVars(procs.concat([{ name: 'site', fields: [] }, { name: 'ctx', fields: ['x'] }]));
+assert.deepEqual(Object.keys(vars), ['site', 'cart', 'prefs', 'year', 'other']);
+assert.deepEqual(vars.site.fields, ['title', 'year']); // the first declaration
+const procPage = `<script lang="python">
+class Shop(vuka.Live):
+    n: int = 0
+</script>
+<main>
+  <h1>{site.ti} {sit}</h1>
+  if cart. {
+    <b>{prefs.x}</b>
+  }
+  <p>{ctx.us}</p>
+</main>
+`;
+const pw = (needle, delta) => {
+  const w = builtinWord(procPage, procPage.indexOf(needle) + delta, vars);
+  return w && `${w.of}|${w.name}`;
+};
+assert.equal(pw('{site.ti}', 8), 'site|ti');
+assert.equal(pw('{sit}', 4), '|sit');
+assert.equal(pw('if cart. {', 8), 'cart|');
+assert.equal(pw('{prefs.x}', 8), null); // fields not known: nothing to offer
+assert.equal(pw('{ctx.us}', 7), 'ctx|us');
+assert.equal(builtinWord(procPage, procPage.indexOf('{site.ti}') + 8), null); // no processors told
+const offeredNames = builtinsOffered(builtinWord(procPage, procPage.indexOf('{sit}') + 4, vars), vars);
+assert.deepEqual(offeredNames.map((b) => b.name), ['ctx', 'site', 'cart', 'prefs', 'year', 'other']);
+assert.ok(offeredNames.every((b) => b.kind === 'variable' && b.detail && b.doc));
+assert.match(offeredNames[1].doc, /`title`, `year`/);
+assert.match(offeredNames[3].doc, /aren't known/);
+const fields = builtinsOffered(builtinWord(procPage, procPage.indexOf('if cart. {') + 8, vars), vars);
+assert.deepEqual(fields.map((f) => [f.name, f.kind, f.detail]), [['count', 'field', 'Cart.count'], ['total', 'field', 'Cart.total']]);
+assert.deepEqual(builtinsOffered(builtinWord(procPage, procPage.indexOf('{ctx.us}') + 7, vars), vars).map((m) => m.name), ['user', 'can']);
 
 console.log('members: ok');

@@ -1,0 +1,4 @@
+{
+  "vars": [{"name": "site", "fields": ["title"]}, {"name": "cart"}],
+  "state": {"index.vuka.html": ["n", "users"], "plain.vuka.html": ["n"]}
+}
