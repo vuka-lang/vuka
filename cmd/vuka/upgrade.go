@@ -280,6 +280,9 @@ var installedInfo = buildinfo.ReadFile
 // upgradeSelf installs the command at target (the newest release when "")
 // and says what it installed and the vuka it compiles with.
 func upgradeSelf(target string, dry bool, stdout, stderr io.Writer) error {
+	if err := lookGo(); err != nil {
+		return err
+	}
 	tmp, err := os.MkdirTemp("", "vuka-self-")
 	if err != nil {
 		return err
@@ -290,7 +293,7 @@ func upgradeSelf(target string, dry bool, stdout, stderr io.Writer) error {
 	}
 	if target == "" {
 		if err := stepShow(stderr, "finding the latest release", "latest release found", "finding the latest release failed", func() error {
-			target, err = latestSet(tmp, []string{cmdModPath})
+			target, err = latestSet(tmp, []string{cmdModPath, webModPath})
 			return err
 		}); err != nil {
 			return err
@@ -309,8 +312,8 @@ func upgradeSelf(target string, dry bool, stdout, stderr io.Writer) error {
 		what = "main's command, built against vuka's main"
 	}
 	if dry {
-		fmt.Fprintf(stdout, "install %s into %s:\n", what, path)
-		for _, c := range cmds {
+		fmt.Fprintf(stdout, "install %s and its vuka-engine into %s:\n", what, filepath.Dir(path))
+		for _, c := range append(cmds, engineCmds(tmp, target)...) {
 			fmt.Fprintf(stdout, "  %s\n", strings.Join(c.Args, " "))
 		}
 		fmt.Fprintln(stdout, "dry run: nothing changed")
@@ -336,6 +339,10 @@ func upgradeSelf(target string, dry bool, stdout, stderr io.Writer) error {
 		linked = "an unknown version"
 	}
 	fmt.Fprintf(stdout, "installed %s: cmd/vuka %s, compiling with vuka %s\n", path, commandVersion(bi), linked)
+	if err := installEngine(tmp, target, path, stdout, stderr); err != nil {
+		return err
+	}
+	checkGOBIN(path, stderr)
 	return nil
 }
 
@@ -405,9 +412,9 @@ func upgrade(args []string, stdout, stderr io.Writer) error {
 	dry := fs.Bool("n", false, "only say what would be done")
 	fs.BoolVar(dry, "dry-run", false, "same as -n")
 	noTest := fs.Bool("no-test", false, "don't run vuka test after the upgrade")
-	self := fs.Bool("self", false, "install the command (the newest release, a version or main) into GOBIN; no app changes")
+	self := fs.Bool("self", false, "install the command and vuka-engine (the newest release, a version or main) into GOBIN; no app changes")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: vuka upgrade [-n] [-no-test] [version | main]\n       vuka upgrade -self [-n] [version | main]\n\nmoves the app's vuka, ui and web to one set (the latest by default) and,\nto this command's set, its orm to the version new apps use; runs the\nvuka fix rewrites for the releases in between, then vuka vet and\nvuka test.\n\nmain moves vuka, ui, web and, when the app requires them, the orm and\nthe cmd/vuka and cmd/vukavet tools to their main branches' current\ncommits, and runs every rewrite after the app's version, main's own\nincluded; a command not built from main runs main's to do it\n(built against vuka's main in a temporary module).\n\n-self installs the command into GOBIN (or GOPATH/bin): a release's as\nreleased, main's built against vuka's main; it changes no app.")
+		fmt.Fprintln(fs.Output(), "usage: vuka upgrade [-n] [-no-test] [version | main]\n       vuka upgrade -self [-n] [version | main]\n\nmoves the app's vuka, ui and web to one set (the latest by default) and,\nto this command's set, its orm to the version new apps use; runs the\nvuka fix rewrites for the releases in between, then vuka vet and\nvuka test.\n\nmain moves vuka, ui, web and, when the app requires them, the orm and\nthe cmd/vuka and cmd/vukavet tools to their main branches' current\ncommits, and runs every rewrite after the app's version, main's own\nincluded; a command not built from main runs main's to do it\n(built against vuka's main in a temporary module).\n\n-self installs the command and vuka-engine, at the same version, into\nGOBIN (or GOPATH/bin): a release's as released, main's built against\nvuka's main; it changes no app.\n\nIn a Python project (a pyproject.toml declaring the vuka package, or a\nvuka.toml with no go.mod above) vuka upgrade, -self too, upgrades the\nvuka package in the project's environment (.venv, else VIRTUAL_ENV)\nwith uv or its pip; the package bundles both binaries.")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -416,6 +423,11 @@ func upgrade(args []string, stdout, stderr io.Writer) error {
 	if fs.NArg() > 1 {
 		fs.Usage()
 		return errors.New("vuka upgrade takes one version")
+	}
+	if wd, err := os.Getwd(); err == nil {
+		if root, ok := pythonProject(wd); ok {
+			return upgradePython(root, fs.Arg(0), *dry, stdout, stderr)
+		}
 	}
 	if *self {
 		return upgradeSelf(fs.Arg(0), *dry, stdout, stderr)

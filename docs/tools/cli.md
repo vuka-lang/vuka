@@ -48,6 +48,7 @@ vuka lsp [-gopls path] [-log file] [-shared=false]
 vuka shim install|status|remove [-dir dir]
 vuka version
 vuka upgrade [-n] [-no-test] [version | main]
+vuka upgrade -self [-n] [version | main]
 vuka release [-yes] [-no-test] [-security] vX.Y.Z   (maintainers)
 ```
 
@@ -1016,6 +1017,21 @@ the versions the app's go.mod requires, with any `replace`, and warns when
 they aren't one set or aren't this command's set; an app whose modules are all at
 unreleased commits (after `vuka upgrade main`) is reported as on main, with the commits.
 
+It also reports the `vuka-engine` it finds (`VUKA_ENGINE_BIN`, else beside the command, else on
+`PATH`) and its version, from `vuka-engine --version` (an engine from before that flag is read
+from its build information), and warns when the two don't match:
+
+```
+vuka-engine v2.26.0 (/home/me/go/bin/vuka-engine)
+warning: vuka-engine v2.26.0 does not match vuka v2.27.0: run vuka upgrade -self
+```
+
+They match when both come from one set: the engine's version is the web module's, and a
+release tags vuka, ui and web at one version, so a vuka at vX.Y.Z wants vuka-engine at
+vX.Y.Z; a vuka built from main wants an engine built from main (any commit — main's commits
+are not a set). An engine built from a local checkout (`(devel)`) is reported, not judged.
+In a Python project the warning says `run vuka upgrade`.
+
 ## Upgrading an App {#upgrade}
 
 `vuka upgrade` moves an app to a set: the latest when no version is named (fetched with
@@ -1049,6 +1065,41 @@ released, or main's built against vuka's main as above. Use it, not `go install
 …/cmd/vuka/v2@main`, to run main's command: the compiler is in the vuka module, and a
 fix merged there reaches `cmd/vuka`'s go.mod pin only in a later commit. It prints the
 command's version and the vuka it compiles with; `-n` prints the go commands instead.
+
+`-self` installs `vuka-engine` beside the command, into the same directory and at the
+matching version, so the two never drift (a host SDK starts the engine; a stale one serves
+pages the command's compiler no longer describes): with no version, the newest release both
+the command and the web module have; a named release's
+`github.com/vuka-lang/web/v2/cmd/vuka-engine@vX.Y.Z` as released; main's built from web's
+main in the same temporary module as main's command, so both compile against vuka's main.
+Modules are fetched as for the command, with `GOPROXY=direct`. An engine that fails to
+install fails the upgrade and says so (the command is installed; run it again). Without the
+go command on `PATH` it stops before doing anything, and it notes when `GOBIN` (else
+`GOPATH/bin`) is not on `PATH`.
+
+### In a Python project {#upgrade-python}
+
+A Python app's package bundles `vuka` and `vuka-engine` in its platform wheels, so there
+`vuka upgrade` (and `-self`) upgrades that package and never runs the go command. A
+directory is in a Python project when, walking up from it, a `pyproject.toml` declaring the
+`vuka` package, or a `vuka.toml` with no `go.mod` above it, comes before any `go.mod`.
+
+- **The environment** is `.venv` beside the project's `pyproject.toml` (or `vuka.toml`), else
+  the active one, `VIRTUAL_ENV`. With neither it refuses, saying how to make one.
+- **The tool**: a project with a `uv.lock` runs `uv sync --upgrade-package vuka --inexact`
+  (`uv add` with a named version, so the lock follows; `uv` must be on `PATH`); else `uv` on
+  `PATH` runs `uv pip install --python <env>/bin/python --upgrade …`; else the environment's
+  `pip install --upgrade …`.
+- **The source** is the one `pyproject.toml` declares: a PyPI requirement keeps its
+  specifier (`vuka[testing]>=0.1`), a named version pins `vuka==X.Y.Z`; a git source
+  (`vuka @ git+https://…@ref`, or a `[tool.uv.sources]` `git` entry) is reinstalled from its
+  ref (`main` names main), since new commits on a branch keep the version string. A
+  `main` with a PyPI dependency, or a path source, is refused.
+
+It prints the environment, the source and the command, then the package's version before
+and after (with the commit for a git source); `-n` stops after the command. A build from
+source has no bundled binaries, and it says so: the SDK then runs the `vuka` and
+`vuka-engine` on `PATH`.
 `vuka version` shows the vuka the command compiles with, and the commands that compile
 an app (build, run, test, vet, install, gen, eject, explain, routes, mv, graphql,
 build-islands, lsp) warn once, on stderr, when it is older than the vuka the app's go.mod

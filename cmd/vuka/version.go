@@ -36,6 +36,7 @@ func versionCmd(args []string, stdout, stderr io.Writer) error {
 	if v := linkedVuka(); v != "" {
 		fmt.Fprintf(stdout, "compiles with vuka %s\n", v)
 	}
+	reportEngine(stdout, stderr)
 	root, modPath, err := load.ModuleRoot(".")
 	if err != nil {
 		return nil
