@@ -1009,6 +1009,8 @@ Engine → host:
 | `load` | `{"component", "session", "state", "group"}` — a deferred group's loader (cap `"deferred"`, see Deferred loading) | `{"state"}` |
 | `cron` | `{"name", "tick", "manual"?}` — a run of one of the manifest's crons (cap `"crons"`, see Crons) | `{}` |
 | `load_user` | `{"id"}` — a signed-in visitor's user (cap `"identity"`, see Identity) | `{"user", "perms"?, "roles"?}`, `{"user": null}` for none |
+| `request_raw` | `{"req", "prefix", "method", "url", "path", "query", "headers", "remote", "body"?, …}` — a request under a raw prefix (cap `"raw"`, see Streamed bodies and raw requests) | `{"status", "headers", "body"?, "stream"?}` |
+| `stream_cancel` | `{"req"}` — a stream's client went away (cap `"stream"`); its reply is ignored | `{}` |
 
 Every result of `mount`, `event`, `info`, `update`, `guard` and
 `request` may also carry `"flash": [{"level", "text"}, …]` (cap
@@ -1031,6 +1033,8 @@ Host → engine:
 | `cache_delete` | `{"key"}` (cap `"cache"`) | `{"deleted"}` |
 | `cache_release` | `{"key", "fill"}` — give up a fill's lease (cap `"cache"`) | `{"released"}` |
 | `processes` | `{"count", "concurrency"?}` — after `ready`: serve from `count` connections (see Several host processes) | `{"count"}` |
+| `body_chunk` | `{"req", "seq", "data"?, "end"?, "error"?, "trailers"?}` — a streamed response's next chunk (cap `"stream"`, window 4) | `{}` once written to the client |
+| `read_body` | `{"req", "max"?}` — a raw request's next bytes (cap `"raw"`) | `{"data", "eof"}` |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
 State is a JSON object. The engine stores it per session and passes the
@@ -1637,8 +1641,8 @@ must match):
   logged.
 - Bodies are capped at 1 MiB (decoded bytes) each way: a larger request
   is a 413 without a call (a Content-Length over the cap is refused
-  before reading); a larger response is refused. No streaming in this
-  version.
+  before reading); a larger response is refused — unless it is
+  streamed (cap `stream`: see Streamed bodies and raw requests).
 - A path parameter that doesn't convert is a 404 without a call. An
   `err` reply maps by code: `bad_request` 400, `unauthenticated` 401,
   `forbidden` 403, `not_found` 404, `conflict` 409, `invalid` 422 (the
@@ -1757,6 +1761,205 @@ A manifest with an upload field from a host that didn't declare the
   and `chunks()`, reading over `read_upload` 1 MiB at a time; the field is
   left out of the state. `vuka.testing`'s `LivePage.upload(field, data)`
   sends a file as multipart.
+
+## Streamed bodies and raw requests
+
+(vuka-lang/web#192.) Two protocol parts that make whatever the engine
+doesn't model yet buildable host-side — a download of any size, a CSV
+export, server-sent events, a webhook, a proxy — without another engine
+change: **streamed responses** (cap `stream`), an endpoint's or a raw
+handler's body sent as it is produced, and **raw prefixes** (cap `raw`),
+path prefixes whose every request reaches the host as it came, its body
+read as it arrives. Both mirror what a Go handler does with its
+`http.ResponseWriter` and `*http.Request`: write and flush as you go, read
+the body as a stream, the client going away ending the work.
+
+### Streamed responses (cap `stream`)
+
+With `stream` in ready's caps, the engine's `request` and `request_raw`
+calls carry **`req`**, a string naming the HTTP request among the engine's
+requests in flight (opaque, engine-issued; frame ids can't serve, as they
+are per connection and the host may serve from several). A result may
+then **begin a stream** in place of a body:
+
+```json
+← {"id": 4, "r": {"status": 200, "headers": {"Content-Type": "text/csv"}, "stream": true}}
+```
+
+`stream: true` excludes `body`; `heartbeat` (seconds, 1–3600) is allowed
+with a `text/event-stream` content type only. The engine writes the
+status and headers at once and flushes them; the body follows as the host
+sends it, with `body_chunk` requests (host → engine) on the connection
+that answered the call:
+
+| method | params | result |
+|---|---|---|
+| `body_chunk` | `{"req", "seq", "data"?, "end"?, "error"?, "trailers"?}` | `{}` once the chunk is written to the client and flushed |
+| `stream_cancel` (engine → host, its reply ignored) | `{"req"}` | `{}` |
+
+- `seq` numbers a stream's chunks from 0, the last (`end`) included. The
+  engine runs a host's requests side by side, so it applies a stream's
+  chunks in `seq` order whatever order they arrive in.
+- `data` is standard base64 of at most **1 MiB** (decoded); absent or
+  `""` for none. `end: true` ends the body (it may carry data too).
+- **Flow control — a window of 4.** A chunk's reply is its credit: it
+  comes once the engine has written the chunk to the client and flushed
+  it. A host has at most **4** chunks of one stream unanswered (`seq` at
+  most the last answered + 4); a chunk past the window is the err
+  `window`, and the stream is aborted. So the engine holds at most 4 MiB
+  of a stream's body, whatever its size, and a client reading slowly
+  slows the host: a producer whose window is full is suspended until a
+  credit comes back. (A host may keep a smaller window: 1 is
+  write-and-wait.)
+- `error` (`{"code", "message"}`, with `end`) is the host failing after
+  the headers went out: the status can't change, so the engine **aborts**
+  the response — the client sees it cut short (HTTP/1.1: no final chunk;
+  HTTP/2: a reset stream), never a clean end — and logs the error.
+- `trailers` (with `end`) are HTTP trailers by name; framing and
+  hop-by-hop names are refused (`bad_params`), as are trailers on a
+  response with a Content-Length.
+- A chunk for a stream that has ended — its client gone, cancelled,
+  aborted, unknown — is the err `gone`: the host stops producing.
+- **Cancel.** When the client goes away (its connection closes, or one
+  chunk's write stalls past **60 s**), the stream is aborted and the
+  engine sends `stream_cancel {"req"}` on the stream's connection — the
+  host stops its producer even while it waits on something of its own
+  (an SSE source between events). The engine stopping cancels its streams
+  as the shutdown closes their requests. The stream's connection closing
+  (a process gone) aborts the stream.
+- **Heartbeat.** For an event stream with `heartbeat`, the engine writes
+  a comment line (`:\n\n`) whenever that many seconds pass with no chunk,
+  keeping proxies and the browser's EventSource from timing the stream
+  out. The host's chunks must then end on an event's boundary (an SDK's
+  `sse` helper sends one event per chunk). An event stream also gets
+  `Cache-Control: no-cache` (unless the host set one) and
+  `X-Accel-Buffering: no`, and is never compressed — what a Go app's
+  event stream gets.
+- **Headers.** An endpoint's streamed response takes the endpoint
+  allowlist plus `Content-Length` (a download's progress); a stream
+  ending short of a declared length, or passing it, is aborted. HEAD
+  writes the headers and cancels the stream. A stream with 204 or 304 is
+  refused (500), as a body is.
+- **Never cached.** The page cache keeps no streamed response, whatever
+  the endpoint's `cache` says, and the shared cache never sees one.
+- A response not streamed keeps the 1 MiB cap; an endpoint's request
+  body keeps it too (a larger one belongs to a raw prefix or an upload
+  field).
+
+### Raw prefixes (cap `raw`)
+
+The manifest declares path prefixes the host answers whole:
+`"raw": [{"prefix": "/hooks/"}]`. A prefix covers its path and every path
+under it (`"/hooks/"`: `/hooks`, `/hooks/…`; `"/"`: everything), each
+prefix once; the longest prefix covering a path takes it. A manifest with
+raw prefixes from a host that didn't declare `raw` fails `ready`, as
+upload fields without `uploads` do; `raw` needs `stream` (its bodies are
+read through `req`).
+
+**Routing: the engine's routes win.** At ready the engine registers its
+own routes, the pages and the endpoints; a request under a raw prefix
+reaches the host only when none of them takes its path and method. A
+page at `/hooks/status` keeps the methods a page answers there (GET, HEAD,
+and POST for its forms); a PUT there reaches the raw handler. `/_vuka/…` (the live socket, uploads, scripts), the static
+assets and the toolbar are never the host's.
+
+**Everything before routing applies**, as it does to a Go app's handler:
+a CORS prefix's preflights and allowed origins, a token-only prefix's
+cookies taken off and its Set-Cookie dropped, a bearer credential
+signing the request in (or a 401 for one that doesn't verify), the
+cross-origin check (a browser's cross-site write is refused outside a
+CORS or token-only prefix; a server's request carries no Origin and
+passes), the security headers and compression.
+
+Engine → host, one call per request:
+
+| method | params | result |
+|---|---|---|
+| `request_raw` | `{"req", "prefix", "method", "url", "path", "query", "headers", "remote", "body"?, "visitor"?, "base"?}` | `{"status", "headers", "body"?, "stream"?, "heartbeat"?}` |
+
+- `method` is the request's (any token: GET, PROPFIND, …); `url` the path
+  and query as sent; `path` the decoded path; `query` the query's values
+  by name; `remote` the client's address as the engine reads it (the
+  app's trusted proxies honored).
+- `headers`: **every** request header by lower-case name, several values
+  joined by `", "` — Authorization included — except Cookie (the
+  engine's: the visitor is `visitor`, with the `session` cap) and the
+  hop-by-hop ones (Connection, Keep-Alive, Proxy-Connection, TE,
+  Trailer, Transfer-Encoding, Upgrade).
+- `body`: `{"length": n}` when the request has a body (its
+  Content-Length, -1 when it is sent chunked); absent for none. The
+  host reads it with `read_body` — upload-style chunking, pulled:
+
+| method | params | result |
+|---|---|---|
+| `read_body` (host → engine) | `{"req", "max"?}` | `{"data": "<standard base64>", "eof"}` |
+
+  Reads are sequential (no offset: the body is read once, as it
+  arrives): at most `max` bytes, never more than 1 MiB (the default),
+  at least one unless `eof`. A read waits for the client's next bytes,
+  so a host reading slowly slows the client — the engine buffers
+  nothing. The body is capped by the app's `server.max_body` (32 MiB by
+  default, negative for none): a Content-Length over it is a 413 without
+  a call, and a read passing it the err `too_large`, which the call's
+  err (any `too_large`) answers 413. A read is valid while the call runs
+  or its stream is open; after, `gone`. A body the host doesn't read is
+  discarded.
+- The result: `status` 200–599 (absent: 200); `headers` by name, each a
+  string or a list of strings (Set-Cookie several times), any name but
+  the hop-by-hop ones and, without a stream, Content-Length (the
+  engine's); a value with a control character refused. `body` as an
+  endpoint's (`json`, `text`, `base64`; 1 MiB at most), or `stream: true`
+  (with the `stream` cap), never both. A refused result is a 500, logged.
+- Errors map as an endpoint's (`bad_request` 400 … `unknown_method` 501),
+  plus `too_large` 413.
+- Raw responses are never cached, carry no flash and write no session
+  (a session write belongs to an endpoint or a page).
+
+```json
+→ {"id": 9, "method": "request_raw", "params": {"req": "r7", "prefix": "/hooks/", "method": "POST", "url": "/hooks/git?x=1", "path": "/hooks/git", "query": {"x": ["1"]}, "headers": {"content-type": "application/json", "x-signature": "…"}, "remote": "203.0.113.9", "body": {"length": 5321}}}
+← {"id": 3, "method": "read_body", "params": {"req": "r7"}}
+→ {"id": 3, "r": {"data": "eyJyZWYi…", "eof": true}}
+← {"id": 9, "r": {"status": 202, "headers": {"Content-Type": "text/plain"}, "body": {"kind": "text", "data": "queued"}}}
+```
+
+### The connection decision
+
+Streams share the host's connections; none is claimed. A stream's frames
+are requests like any (`body_chunk` up, `read_body` down) interleaved
+with the other calls on the connection that answered its call — the
+process holding the producer — and the begin is that call's reply, so:
+
+- the `request`/`request_raw` call ends at the begin: the pool counts it
+  in flight (and against the process's `concurrency`) only until then,
+  so a long download or an event stream occupies no call slot and holds
+  no session's order (endpoints and raw requests name no session);
+- a session's live events and other sessions' calls keep flowing on the
+  same connection while a stream runs: a chunk is at most ~1.4 MB on the
+  wire, so it delays a call behind it by one chunk's write, and the
+  window keeps a stream from queueing more than 4 of them;
+- the host runs the producer outside its call workers (an SDK: a thread
+  or a task per stream), so its worker pool stays free for calls.
+
+Claiming a connection per stream (or a dedicated socket) was the
+alternative: it isolates a stream's bytes but turns every open event
+stream into a process taken from the pool, which a host with N processes
+and N+1 subscribers can't serve, and it adds a dial per stream.
+
+### Python
+
+`vuka.stream(source, content_type=…, headers=…, status=200)` returned from
+an endpoint or a raw handler: `source` an iterable or async iterable of
+`bytes` (or `str`, UTF-8) — a generator, an async generator. The SDK
+advances it only while the window has room (backpressure suspends it),
+splits a yield over 1 MiB, and on a cancel closes it: a sync generator
+gets `GeneratorExit` at its next `yield`, an async one `CancelledError` at
+its current `await`. `vuka.sse(source, heartbeat=15, headers=…)` frames
+`str` (data), JSON values and `vuka.Event(data, event=, id=, retry=)` as
+server-sent events. `@vuka.raw("/hooks/")` on a function taking a
+`vuka.RawRequest` (`method`, `url`, `path`, `query`, `headers`, `remote`,
+`visitor`; `body()`, `text()`, `json()`, `chunks()`, async `achunks()`)
+and returning a `vuka.Response` (any headers, status, a body or a
+stream), `bytes`, `str`, `None` (204) or a stream.
 
 ## Sessions and the visitor
 
