@@ -1467,6 +1467,72 @@ A host runs a session's `load` calls concurrently with each other and
 with its `event`/`info`/`update` calls (which stay in order among
 themselves): a loader works on the copy it was given.
 
+## The page cache
+
+A page most visitors see the same way — a catalogue, an article — needs no
+host call per load. A route, or a GET endpoint, may declare a cache in the
+manifest (vuka-lang/web#202):
+
+```json
+"routes":    [{"path": "/products", "component": "Products", "cache": {"ttl": 60, "tags": ["products"]}}],
+"endpoints": [{"method": "GET", "path": "/api/products", "cache": {"ttl": 300, "tags": ["products"], "personal": false}}]
+```
+
+`ttl` is seconds (0.001 to 86400), `tags` optional non-empty strings, each
+once, `personal` optional; a cache on any other endpoint method is a
+manifest error. Nothing the manifest doesn't declare is cached. The
+engine keeps what the host answered in its memory and answers later hits
+from it with **no host call**, until the ttl passes or a purge names one of
+the entry's tags.
+
+- **What a page keeps: its mount's result**, keyed by the route and the
+  state its URL bound (its URL-bound fields; a query parameter the page
+  binds no field from doesn't vary the key). Every load still renders per
+  request, so the live token, `csrfToken` and the visitor's `messages`
+  are never cached into a page; a flash shows once, to its visitor.
+- **A live join on a cached page makes no host call.** The kept mount
+  seeds the instance; a host holds nothing between calls, so the first
+  call it hears of the instance is its first `event` (`info`, `update`,
+  `load`, `change`), carrying the state the engine holds. The engine never
+  sends the `unmount` of an instance it mounted from the cache. (The
+  weaker choice — the join mounting again — would put one host call per
+  session back on every cached page, and buys no correctness: the state a
+  mount returns is all the host contributes.)
+- **The page's other calls are kept by their own inputs**, with the
+  route's ttl and tags: a `context` call by the variable's name and the
+  page's URL (and the visitor for a personal variable) — a result's
+  `"refresh"` drops the kept values of the variables it names —, a
+  deferred `load` by its group and the state it loads from (a load carries
+  no visitor). `guard` calls are never kept: a guarded route asks its
+  guards on every load.
+- **Personal pages are kept per visitor**: the cache says
+  `"personal": true` (a mount reading the visitor: the host's SDK works
+  this out, as it does a personal context processor), or the route's page
+  — its component's tree, its layouts', the templates they call — reads a
+  `personal` variable of the host's. The visitor's part of the key is a
+  digest of its id, session values and user, so a session write is a new
+  entry. The engine's own `csrfToken` and `messages`, read per request
+  with no host call, never make a page personal.
+- **An endpoint keeps its response**, keyed by the path and the query
+  (and the visitor when `personal`). A cached endpoint's 200 is written
+  as a static file is: its `ETag` (the host's, else a hash of the body),
+  `Cache-Control: no-cache` unless the host set one, a 304 for a matching
+  `If-None-Match`.
+- **Never kept**: a result carrying anything beyond the state (and a
+  mount's topics and stream operations) — flash, a session write,
+  presence, a push, field errors —, or an endpoint response other than a
+  plain 200: another status, `Vary`, `Cache-Control` with `no-store` or
+  `private`. The next hit calls the host.
+- **Purges**: the host's `cache_purge` request, `{"tags": [...]}` →
+  `{"purged": n}` (no tags: every entry), under the `cache` capability in
+  `ready`'s `caps`; and a `publish` on a topic drops the entries tagged
+  with that topic before its broadcast is delivered — a tag that is also
+  a topic stays fresh with no purge of its own.
+- **Memory**: in the engine's process alone, at most 10,000 entries (the
+  oldest go first); a restart drops them and engines don't share them (a
+  shared store is vuka-lang/web#204). Development (`--dev`) keeps none, as
+  a Go app's development serves its frontend's files uncached.
+
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
 The ui module gains **host components**: a component implementation whose
