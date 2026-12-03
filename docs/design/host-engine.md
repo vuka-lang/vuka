@@ -755,8 +755,11 @@ it reads; the engine resolves it and hands back values.
   default. A key of a declared table no field takes, a value or default
   that doesn't convert, fail `ready` (`ready_failed`) with web/config's
   messages, file:line and did-you-mean included. `[db]` in a host app's
-  files fails `ready`: it is the Go build's (the orm's dialects and
-  migrations), and a host app opens its database itself.
+  files fails `ready` — it is the Go build's (the orm's dialects and
+  migrations) — unless the manifest declares a `db` section of its own
+  (vuka-lang/web#207): the table is then the host's database, which its
+  SDK opens with its own drivers and the engine's reads open with the
+  engine's (see Engine-run reads).
 - **Values**: with the `config` cap, `ready`'s reply carries
   `"config": {section: {field: value}}` (a sub-table nested, a duration in
   seconds), and the host may call `config` (`{"key", "kind"}` →
@@ -924,6 +927,7 @@ Host → engine:
 | `cache_set` | `{"key", "value", "ttl"?, "tags"?}` (cap `"cache"`) | `{}` |
 | `cache_delete` | `{"key"}` (cap `"cache"`) | `{"deleted"}` |
 | `cache_release` | `{"key", "fill"}` — give up a fill's lease (cap `"cache"`) | `{"released"}` |
+| `processes` | `{"count", "concurrency"?}` — after `ready`: serve from `count` connections (see Several host processes) | `{"count"}` |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
 State is a JSON object. The engine stores it per session and passes the
@@ -1867,6 +1871,144 @@ keying a function's result on its JSON arguments, and their awaitable
 forms `aget`, `aset`, `adelete`, `aremember` for `async def` code; and the
 page cache's `vuka.cache.purge(*tags)`.
 
+## Several host processes
+
+A host whose language runs one thread of code at a time (CPython with its
+GIL) uses more than one core by serving its app from several processes.
+Their scheduling is the engine's, as Go's scheduler runs goroutines — the
+host forks the processes and hands each a connection; it never balances
+calls itself (vuka-lang/python#52).
+
+- After `ready`, the host sends `processes` with `count`, the connections
+  it serves (1–1024, the first included), and optionally `concurrency`,
+  the calls one connection may have in flight (0 or absent: no limit; a
+  host sends its per-process thread count). An engine predating it answers
+  `unknown_method`: the host serves from its one connection.
+- The engine dials the host socket until it holds `count` connections.
+  Each new connection begins with the host's own `ready` — the same
+  manifest (or none, under `--manifest`) and the same caps; anything else
+  is refused with `ready_failed` — whose reply is the first `ready`'s
+  (`addr`, `caps`, `config`). The engine calls nothing on a connection
+  before that reply is written. Every host → engine request is answered
+  on whichever connection sends it; `stop` on any stops the engine, which
+  drains and closes them all.
+- Calls are scheduled over the connections that joined: one ready queue,
+  a call taking the connection with the fewest calls in flight among
+  those under `concurrency`, waiting in arrival order when all are full.
+  Calls naming a session keep the ordering a page has on one connection,
+  enforced by the engine now: a session's next call (`mount`, `event`,
+  `info`, `update`, `change`, `unmount`) is sent only once its previous
+  one was answered (`unmount` once written), whichever process answered
+  it; `load`, as on one connection, is ordered behind nothing. Among the
+  connections tied for fewest calls, the one that answered the session's
+  last call takes the next — a preference only: the host holds nothing
+  between calls, so any process answers any session.
+- Broadcasts, crons and endpoints are calls like any: a broadcast's
+  `info` calls spread over the processes, a cron tick is one `cron` call
+  on one of them.
+- A connection after the first closing is a process gone: its calls in
+  flight fail as on a closed connection (the page keeps its state), the
+  engine dials again, and the host hands the new connection to its
+  replacement process. The first connection closing is the host gone, as
+  with one connection. A host may ask for a different `count` later; the
+  engine dials up to it and closes none.
+
+What a host must document with this: module-level state, singleton
+services, connection pools and threads exist once per process; state
+shared across them belongs in the engine (the visitor's session, the
+cache, `publish`).
+
+## Engine-run reads
+
+A list or a detail page whose state is a query's rows needs no host call
+per load: the engine can run the query itself. A component may declare
+reads, and the manifest the database they read (vuka-lang/web#203):
+
+```json
+"db": {"dir": "/srv/app"},
+"config": [{"section": "db", "fields": {"url": "string", "pool_size": "int", "busy_timeout": "duration"},
+            "defaults": {"url": "sqlite:///app.db"}}],
+"components": [{
+  "name": "Orders",
+  "state": {"status": {"kind": "string", "url": "status"}, "orders": {"kind": "any"}},
+  "reads": [{"name": "orders",
+             "sql": "select id, total from orders where status = :status order by id limit :n",
+             "params": {"status": {"field": "status", "default": "open"}, "n": {"config": "shop.page_size"}},
+             "into": "orders", "where": "pages/orders.vuka.html:5"}],
+  "mount": {"state": {"status": "open", "orders": []}, "subscribe": ["orders"]}
+}, {
+  "name": "Order",
+  "state": {"id": {"kind": "int", "url": "id"}, "total": {"kind": "float"}, "status": {"kind": "string"}},
+  "reads": [{"name": "load", "sql": "select id, total, status from orders where id = :id",
+             "params": {"id": {"field": "id"}}, "one": true}],
+  "mount": {"state": {"total": 0, "status": ""}}
+}]
+```
+
+- **The database** is the config's `db` section — its `url`
+  (`sqlite:///app.db` relative to `db.dir`, `sqlite:////abs/app.db`,
+  `postgres(ql)://user:pw@host/name?…`, `mysql://` or `mariadb://`; a
+  `+driver` suffix ignored), `pool_size`, `busy_timeout` — resolved
+  through the same layers as every setting (`DB_URL` over `--config` over
+  `vuka.toml` over the declared default), so the host's own drivers and
+  the engine open the one database. `"db"` is required for reads (a
+  component reading without it refuses the manifest), and requires the
+  `db` section with a string `url`. An in-memory SQLite URL fails `ready`:
+  only the host's process sees it. The engine opens its own pool with its
+  own pure-Go drivers (SQLite, PostgreSQL, MySQL).
+- **A read** is one `SELECT` (or `WITH … SELECT`; anything else is a
+  manifest error) whose parameters are `:name` placeholders — quoted
+  text, quoted names, comments, dollar quotes and `::` casts aside; `?`
+  and `$1` are manifest errors. The SQL is the app's own, as trusted as a
+  Go app's code; its parameters are **always bound, never written into
+  it**, and come from three sources only: a URL-bound `field` of the
+  component (its `default` when the URL leaves it out), the `visitor`
+  (`id`, `user.id` — null signed out —, `values.<key>`; needs the
+  `session` cap) or a `config` key (resolved at `ready`; one no layer sets
+  fails it). Every placeholder has a param and every param a placeholder.
+- **Where the rows go**: `into` names a field of kind `any` (not
+  URL-bound, not deferred, one read per field) — the rows as a list of
+  objects by column, or with `one` the first row's object or null.
+  Without `into` (`one` required) the one row's columns fill the fields
+  they name, converted to the fields' kinds (SQLite's and MySQL's 0/1 to a
+  bool, numeric text to a number); a column naming a URL-bound field
+  leaves the URL's value; a column naming no field fails the read. **No
+  row is the page's 404.** Values: numbers, text (bytes as UTF-8, else
+  base64), times RFC 3339; at most 10,000 rows a read.
+- **At `ready`** the engine opens the pool and has the database compile
+  every read without running it (PostgreSQL's and MySQL's prepare;
+  SQLite's `EXPLAIN`): a wrong table or column fails `ready` with the
+  driver's message and the read's `where` (`the read Order.load
+  (pages/order.vuka.html:4): no such column: totl`).
+- **When reads run**: a component's reads run together in one read-only
+  transaction (a SQLite connection is also `query_only`), when an
+  instance mounts — before the host's `mount`, whose state carries their
+  rows, as URL-bound fields are bound before it — and when a patch moves
+  it to another URL of its route, before the host's `update`. A result of
+  `event`, `info`, `update` or `change` naming reads in `"reread":
+  ["orders"]` has them run over its state before the render after the
+  call: the event that wrote what they read shows the new rows in its
+  reply. A reread a component doesn't declare is a `bad_result`.
+- **An engine mount**: a component declaring `"mount"` is mounted by the
+  engine alone — `state` (the host's defaults, checked against the
+  declared fields), its URL-bound fields over it, then its reads — with
+  `subscribe` as its topics; a patch rebinds the URL and reruns the reads
+  with no `update` call. The engine never sends the host the `unmount` of
+  such an instance: the host first hears of it at its first `event`
+  (`info`, `load`, `change`), with the state the engine holds, as for a
+  page from the cache. A host declares `"mount"` only for a component
+  whose mount and update do nothing beyond what the manifest says (the
+  Python SDK: no `mount`, no `update`, topics reading no field).
+- **With the page cache**: a cached page keeps its mount, reads included,
+  keyed as usual by its URL-bound fields — the reads' field parameters —
+  so a hit runs no query either. A component whose reads bind the
+  visitor is personal (kept per visitor). A write that should reach
+  cached pages publishes on their tag (or calls `cache_purge`), as for
+  any cached mount.
+- No cap: a manifest declaring `db`, `reads` or `mount` is refused by an
+  engine predating them, its strict decoding naming the field. Writes
+  stay the host's (python#37's `vuka.Db`).
+
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
 The ui module gains **host components**: a component implementation whose
@@ -1984,6 +2126,20 @@ every page against them (a tag may name a prop the island no longer
 has), the engine following the built folder without a restart; a failed
 build prints and keeps the last good one. A function prop names a method
 of the page, which gets the call's first argument.
+
+Engine-run reads are field defaults and a decorator argument:
+`orders: list[dict] = vuka.query("select … where status = :status")` reads
+the rows into the field; `@vuka.live("/orders/{id}",
+load=vuka.query("select id, total, status from orders where id = :id"))`
+fills the fields its columns name (no row: 404). A `:name` binds the
+page's `vuka.Url` field of that name unless `params=` names
+`vuka.From.url(…)`, `vuka.From.visitor(…)` or `vuka.From.config(…)`;
+`self.reread(*names)` in a handler that wrote is the result's `reread`.
+A page with queries and no `mount`, no `update` and topics reading no
+field is declared `"mount"`: the engine serves it with no call. The SDK
+declares the database when a page has queries, the manifest's `db.dir`
+is the app's folder, and `vuka.db.use(url)` is the `url`'s declared
+default, so the engine resolves the URL the app's `vuka.Db` opens.
 
 ## Milestones
 
