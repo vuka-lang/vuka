@@ -60,6 +60,7 @@ once.
 | Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call |
 | Page titles, crumbs, document head and lang | 🔧 web#183 | 🔧 web#183 | manifest (texts) + `vuka ir -text/-head` |
 | Navigation and pushes from handlers, push results | 🔧 web#184 | 🔧 web#184 | result fields (`push` cap) |
+| Named routes: names, links in markup (`route`, `routePath`), reverse in handlers | 🔧 web#189 | 🔧 web#189 (`vuka.url`) | manifest + IR (`url`) + `base` |
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
 | Deferred fields, Suspense, load when seen | 🔧 web#185 | 🔧 web#185 | manifest/IR + one call |
 | Crons (Go's scheduler, toolbar, `run_cron`) | 🔧 web#187 | 🔧 web#187 | manifest + one call |

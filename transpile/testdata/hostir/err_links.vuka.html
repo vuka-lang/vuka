@@ -1,0 +1,7 @@
+<main>
+  <a href={route(name, 1)}>a</a>
+  <a href={route()}>b</a>
+  <a href={route("orders", query{tab: 1})}>c</a>
+  <a href={route("orders", query{"tab": 1}, 2)}>d</a>
+  <a href={route("orders", f(1))}>e</a>
+</main>
