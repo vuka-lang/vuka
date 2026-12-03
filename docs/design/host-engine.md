@@ -601,6 +601,7 @@ The host declares its app to the engine once, at startup:
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
   "templates": [<component declaration>…],  // optional: the build's template components
   "css": "/srv/app/.vuka/css/app.css",      // optional: the app's stylesheet
+  "assets": "/srv/app/public",              // optional: the app's static files
   "config": [{"section": "pay", "fields": {"retries": "int", "timeout": "duration"},
               "defaults": {"retries": 3, "timeout": "30s"}, "from": "app.py:12"}],  // optional
   "config_file": "/srv/app/vuka.toml",      // optional: the project's settings file
@@ -643,9 +644,36 @@ new one in without a reload, so a host rebuilding it sends no new
 manifest and restarts nothing. The host builds the file with the vuka
 CLI's `vuka css` (below), the Tailwind build `vuka run` and `vuka build`
 do for a Go app, made callable on its own; the engine never compiles CSS.
-Files the stylesheet references with `url()` aren't served by the engine
-in v0: that is the static assets clarification's ground (vuka-lang/web#166),
-which a later `css` can lean on without changing this key.
+Files the stylesheet references with `url()` are the static assets'
+(below): `url(/fonts/inter.woff2)` names `<assets>/fonts/inter.woff2`.
+
+`assets`, when present, is a directory of the app's static files —
+images, fonts, icons, `robots.txt`, what the stylesheet references —
+absolute or relative to the engine's working directory (an empty string
+is an error; a path that isn't a directory fails `ready`; no key, no
+files). The engine serves them as a Go app's `app.Static` mount serves its
+directory — the same handler, so the same rules:
+- URL layout: at the root, `<assets>/img/logo.svg` at `/img/logo.svg`; a
+  directory is its `index.html`, never a listing.
+- Caching: each file's ETag is a hash of its content (a conditional
+  request gets a 304); a name carrying a content hash (`logo.3f9a1c2b.png`,
+  `index-BkL2x9aQ.js`) is `Cache-Control: public, max-age=31536000,
+  immutable`, any other `public, max-age=0, must-revalidate`. A `.br` or
+  `.gz` beside a file goes to a browser taking that encoding. The engine
+  renames nothing: a host wanting immutable links names its files with
+  their hash.
+- 404: a path no file is at, a directory without `index.html`, a dotfile
+  or anything under a dot directory but `.well-known`. No path or symlink
+  leads out of the directory.
+- Precedence: page routes, endpoints and the engine's own paths
+  (`/_vuka/…`) win over a file at the same path. A GET to a path only
+  another method takes (a `POST` endpoint) is the mount's: a 404 when no
+  file is there, not a 405, as in a Go app with a static mount at the root.
+- Sessions: a file's response sets no session cookie (`vk_visitor`), so it
+  stays cacheable; pages and endpoints at a file's path still set one.
+- Freshness: every request opens the file, so a file the host changes or
+  adds is served as it now is, in development or not; the host restarts
+  and rebuilds nothing for it and sends no new manifest.
 
 `islands`, when present, names the directory the host keeps its islands
 built in (`vuka islands`), absolute or relative to the engine's working
@@ -850,6 +878,11 @@ Host → engine:
 | `run_cron` | `{"name"}` — after `ready`: run one of the manifest's crons now (see Crons) | `{}` once the run is done |
 | `refresh_user` | `{"id"}` — forget the engine's copy of a user (cap `"identity"`) | `{}` |
 | `login_wait` | `{"call", "login", "user"?}` — during the call the visitor's `call` names (cap `"identity"`) | `{"retry_after", "message"?}` |
+| `cache_purge` | `{"tags"}` — drop both caches' entries tagged with any (none: all) (cap `"cache"`, see The page cache) | `{"purged"}` |
+| `cache_get` | `{"key", "fill"?}` — a shared-cache value (cap `"cache"`, see The shared cache) | `{"hit", "value"?, "fill"?}` |
+| `cache_set` | `{"key", "value", "ttl"?, "tags"?}` (cap `"cache"`) | `{}` |
+| `cache_delete` | `{"key"}` (cap `"cache"`) | `{"deleted"}` |
+| `cache_release` | `{"key", "fill"}` — give up a fill's lease (cap `"cache"`) | `{"released"}` |
 | `processes` | `{"count", "concurrency"?}` — after `ready`: serve from `count` connections (see Several host processes) | `{"count"}` |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
@@ -1367,7 +1400,8 @@ through a declared result; it never sees a cookie, and no result sets one
   `Secure` on HTTPS (`X-Forwarded-Proto: https` counts) or with the
   engine's `--secure-cookie` (auth's `SecureCookie`). The engine sets it
   on the first HTTP response a browser without a live one gets — a
-  page's first render, an endpoint's answer — because a live page's
+  page's first render, an endpoint's answer, never a static file's (see
+  `assets`) — because a live page's
   socket has no response to set it on: the socket carries the cookie its
   page's response set, so events write the session server-side. The CSRF
   protection counts it as a session cookie, as auth's.
@@ -1730,9 +1764,68 @@ the entry's tags.
   with that topic before its broadcast is delivered — a tag that is also
   a topic stays fresh with no purge of its own.
 - **Memory**: in the engine's process alone, at most 10,000 entries (the
-  oldest go first); a restart drops them and engines don't share them (a
-  shared store is vuka-lang/web#204). Development (`--dev`) keeps none, as
-  a Go app's development serves its frontend's files uncached.
+  oldest go first); a restart drops them and engines don't share them
+  (replicas sharing a store is vuka-lang/web#186). Development (`--dev`)
+  keeps none, as a Go app's development serves its frontend's files
+  uncached.
+
+## The shared cache
+
+A host runs as several worker threads, and may run as several processes:
+a module-level dictionary is one process's, so a value it computes is
+computed again in every process, and dropped when a process restarts. The
+**shared cache** keeps the host's own values in the engine's memory —
+outside the host's heap, one cache for every thread and process of the app
+(vuka-lang/web#204). It is the app's data, apart from the page cache; the
+two share only their tags. Its calls are host → engine requests under the
+same `cache` capability as `cache_purge`: one capability for both caches,
+so a host either knows the engine's caches or doesn't. An engine without
+the capability answers them `unknown_method`.
+
+- **`cache_get {"key", "fill"?}` → `{"hit": true, "value"}`** or
+  `{"hit": false}`. A key is a non-empty string of at most 1024 bytes.
+- **`cache_set {"key", "value", "ttl"?, "tags"?}` → `{}`.** The value is
+  any JSON value (`null` among them: a kept `null` is a hit), at most
+  4 MiB of JSON (`too_large` past it); `ttl` is seconds (0.001 to a year;
+  absent or 0: none — the value lives until deleted, purged or evicted);
+  `tags` are non-empty strings (at most 32). A set replaces the key's
+  value.
+- **`cache_delete {"key"}` → `{"deleted": bool}`.**
+- **Fills — one computation while the others wait.** A get with `"fill":
+  s` (seconds, at most 600) asks to compute a missing value: the first
+  such caller missing the key is answered `{"hit": false, "fill":
+  token}` — a lease to compute and set it within `s` — and later callers
+  missing the same key wait, their requests unanswered, until a set of the
+  key answers them with its value as a hit. When the holder gives up —
+  `cache_release {"key", "fill": token}` → `{"released": bool}`, sent
+  when its computation failed — or its `s` pass, the next waiter is handed
+  a lease of its own. The engine never calls the host for a value, so a
+  waiting request deadlocks nothing; a caller computing a key must not ask
+  for the same key from its own computation (an SDK refuses that).
+- **Values are copies.** The engine keeps a value as the JSON it was sent
+  and answers a get with that JSON: no two callers share an object, and a
+  host's SDK hands back what its JSON decoder makes of it (a tuple sent is
+  a list read).
+- **Tags are the page cache's.** `cache_purge {"tags"}` drops the shared
+  cache's entries tagged with any of them as well as the page cache's (its
+  `purged` counts both), `cache_purge` with no tags drops every entry of
+  both, and a `publish` on a topic drops the entries tagged with it.
+- **Bounds**: at most 100,000 entries and 64 MiB of keys and values (with
+  a small per-entry overhead); past either, the expired entries go (swept
+  at most once a second), else the least recently used — a get refreshes
+  an entry. An expired entry is never answered.
+- **Memory**: in the engine's process alone, kept in development as in
+  production. An engine's restart drops it; two engines don't share it —
+  each app's engine has its own cache, so two apps never see each other's
+  keys, and replicas of one app share nothing until vuka-lang/web#186
+  gives them a shared store.
+
+A host SDK's surface, Python's: `vuka.cache.get(key, default=None)`,
+`set(key, value, ttl=None, tags=())`, `delete(key)`, `remember(key, fn,
+ttl=None)` (a fill), the decorator `@vuka.cache.memo(ttl=None, tags=())`
+keying a function's result on its JSON arguments, and their awaitable
+forms `aget`, `aset`, `adelete`, `aremember` for `async def` code; and the
+page cache's `vuka.cache.purge(*tags)`.
 
 ## Several host processes
 
@@ -1881,6 +1974,11 @@ where `vuka run` finds it for a Go app (`tailwindcss` on PATH, the
 standalone binary under its release name, or the project's
 `node_modules/.bin`), never downloaded or bundled — and copies a stylesheet
 without that import as it is, needing no Tailwind at all.
+
+Static files follow the same folder convention: a `public/` folder beside
+`pages/` is the manifest's `assets`, declared by its absolute path when it
+exists. The dev loop doesn't watch it: the engine reads each file as it is
+asked for.
 
 Islands follow the Go convention, in the folder beside `pages/`:
 `islands/Counter.ts` is `<Counter/>`. The SDK builds them with the
