@@ -773,6 +773,25 @@ it reads; the engine resolves it and hands back values.
   check settings before swapping engines.
 - `server.addr`, when set, is where the engine listens without `--addr`
   (`$PORT` wins over a file's value, not over `SERVER_ADDR`).
+- **Production settings** (vuka-lang/web#193). `[server]`'s
+  `trusted_proxies` (a list of CIDRs or addresses), `compression` (1–11, or
+  `"off"`), `max_body` (bytes, negative for none) and `[server.headers]`
+  (`enabled`, `content_type_options`, `referrer_policy`, `frame_options`,
+  `csp`, `hsts`, `hsts_subdomains`) are the engine's: the SDK declares them
+  in `[server]` without defaults and the engine reads them at `ready` (as
+  the engine's flags `--trusted-proxies`, `--compression`, `--max-body`,
+  `--no-security-headers`, which win over the table), each the Go app's
+  option of the same meaning — `web.TrustedProxies`, `web.Compression`,
+  `web.MaxRequestBody`, `web.Headers` / `web.NoSecurityHeaders` — so the
+  defaults and the behaviour are a Go app's. A field resolving only to its
+  zero default is unset. The client address a trusted proxy reports is what
+  the login throttle and the live socket's per-address cap count by;
+  `X-Forwarded-For` from any other peer is ignored. `max_body` bounds forms,
+  pushes and endpoints (413 before the host is called); an endpoint stays
+  within `host.MaxEndpointBody` too, and upload fields keep their own
+  limits. A value it can't serve fails `ready` naming the key and where it
+  was set. An SDK whose deployment may set only `SERVER_*` variables
+  declares `[server]` when one of these is set.
 - **The CLI**: a `vuka.toml` with no `go.mod` in its directory or above is
   a host project's. `vuka fmt` and the editor read `[fmt]` from it, as from
   a Go module's; the tables vuka doesn't declare (the app's, `[server]`)
