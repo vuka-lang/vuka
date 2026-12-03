@@ -669,6 +669,8 @@ directory — the same handler, so the same rules:
   (`/_vuka/…`) win over a file at the same path. A GET to a path only
   another method takes (a `POST` endpoint) is the mount's: a 404 when no
   file is there, not a 405, as in a Go app with a static mount at the root.
+- Sessions: a file's response sets no session cookie (`vk_visitor`), so it
+  stays cacheable; pages and endpoints at a file's path still set one.
 - Freshness: every request opens the file, so a file the host changes or
   adds is served as it now is, in development or not; the host restarts
   and rebuilds nothing for it and sends no new manifest.
@@ -1392,7 +1394,8 @@ through a declared result; it never sees a cookie, and no result sets one
   `Secure` on HTTPS (`X-Forwarded-Proto: https` counts) or with the
   engine's `--secure-cookie` (auth's `SecureCookie`). The engine sets it
   on the first HTTP response a browser without a live one gets — a
-  page's first render, an endpoint's answer — because a live page's
+  page's first render, an endpoint's answer, never a static file's (see
+  `assets`) — because a live page's
   socket has no response to set it on: the socket carries the cookie its
   page's response set, so events write the session server-side. The CSRF
   protection counts it as a session cookie, as auth's.
