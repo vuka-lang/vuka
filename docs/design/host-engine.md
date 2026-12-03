@@ -1383,7 +1383,10 @@ if ctx.user {
   render. It is the server's alone: a signal binding's expression takes
   none (the browser holds no identity).
 - `ctx` is read by its members, never whole (`{ctx}` is E0379, as is a
-  member other than `user` and `can`, with the nearest). The name is
+  member other than `user` and `can`, with the nearest — or, when the
+  member is a template variable, `{ctx.site.title}`, with its bare read,
+  `site.title`; a page's bare `user` or `can` that is no field and no
+  variable is E0380 with the read under `ctx`, vuka-lang/vuka#684). The name is
   reserved in every host build, told the variables or not: a state field,
   a loop's item or a template variable named `ctx` is E0394 (the engine
   refuses such a manifest too).
