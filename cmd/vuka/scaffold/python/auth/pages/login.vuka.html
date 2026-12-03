@@ -1,0 +1,51 @@
+<script lang="python">
+import vuka
+import accounts  # noqa: F401 — the user loader and the /login endpoint the form posts to
+
+
+@vuka.live(title="Sign in")
+class Login(vuka.Live):
+    """/login: the form posts to accounts.login, which signs the visitor in
+    or comes back here with ?error=. A gated page sends visitors here with
+    ?next=, where they go once signed in."""
+
+    email: vuka.Url[str] = ""
+    error: vuka.Url[str] = ""
+    welcome: vuka.Url[bool] = False  # just registered
+    then: vuka.Url("next")[str] = ""
+</script>
+
+<components.Card title="Sign in">
+  if welcome {
+    <p class="welcome mb-4 rounded-lg bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800">Your account is ready: sign in with it.</p>
+  }
+  if error == "invalid" {
+    <p class="error mb-4 rounded-lg bg-red-50 px-3.5 py-3 text-sm text-red-800" role="alert">That email and password don't match an account.</p>
+  } else if error == "throttled" {
+    <p class="error mb-4 rounded-lg bg-red-50 px-3.5 py-3 text-sm text-red-800" role="alert">Too many failed sign-ins: try again in a few minutes.</p>
+  }
+  <form class="grid gap-4" method="post" action="/login">
+    <input type="hidden" name="next" value={then} />
+    <label class="text-sm font-medium text-slate-700" for="email">Email</label>
+    <input
+      class="rounded-lg border border-slate-300 px-3 py-2"
+      type="email"
+      id="email"
+      name="email"
+      value={email}
+      autocomplete="username"
+      required
+    />
+    <label class="text-sm font-medium text-slate-700" for="password">Password</label>
+    <input
+      class="rounded-lg border border-slate-300 px-3 py-2"
+      type="password"
+      id="password"
+      name="password"
+      autocomplete="current-password"
+      required
+    />
+    <button class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700">Sign in</button>
+  </form>
+  <p class="mt-4 text-sm"><a class="text-brand-700" href="/register">No account yet? Create one</a></p>
+</components.Card>

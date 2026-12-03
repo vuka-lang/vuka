@@ -1,7 +1,7 @@
 # {%.Name%}
 
 A web app built with [vuka](https://vuka-lang.github.io/) in Python: live
-pages styled with Tailwind{%if .DB%}, a {%.DBName%} database with Alembic migrations{%end%}{%if .Islands%}, and a browser island{%end%}.
+pages styled with Tailwind{%if .DB%}, a {%.DBName%} database with Alembic migrations{%end%}{%if .Auth%}, sign-in{%end%}{%if .Islands%}, and a browser island{%end%}.
 
 ## Run it
 
@@ -35,6 +35,35 @@ alembic revision -m "create notes"   # a new file in migrations/versions/
 alembic upgrade head                 # apply the pending ones
 ```
 {%- end%}
+{%- if .Auth%}
+
+## Accounts
+
+`accounts.py` holds the users table (`migrations/versions/0001_create_users.py`),
+passwords hashed with `hashlib.scrypt`, and the `@vuka.users` loader: the
+engine keeps who is signed in and hands every call the user it returns,
+`ctx.user`. `/register` makes an account (its form's errors are
+`vuka.Invalid`), `/login` posts to the `/login` endpoint, which signs the
+visitor in (`vuka.sign_in`) and counts failed passwords so the engine locks
+a login that keeps failing; `/account` is for signed-in visitors only
+(`guards=[vuka.require_user]`) and signs out (`/logout`). Signing in and out
+set the session's cookie, so they are endpoints, not live events.
+
+A page for signed-in visitors names the gate; one needing a permission
+names it, read from the user's `perms`:
+
+```python
+@vuka.live(guards=[vuka.require_user])             # any signed-in visitor
+class Orders(vuka.Live): ...
+
+
+@vuka.live(guards=[vuka.requires("orders.read")])  # one whose perms hold orders.read
+class Reports(vuka.Live): ...
+```
+
+In tests, `app.as_user(id)` signs the test's client in and `app.sign_out()`
+signs it out (`tests/test_accounts.py`).
+{%- end%}
 
 ## What's where
 
@@ -50,6 +79,9 @@ islands/               browser components: islands/Counter.ts is <Counter/> in a
 {%- end%}
 {%- if .DB%}
 migrations/            the database's schema history (Alembic)
+{%- end%}
+{%- if .Auth%}
+accounts.py            users, passwords, the user loader, /login and /logout
 {%- end%}
 tests/                 the pages tested against the real engine (vuka.testing)
 vuka.toml              settings: [server]{%if .DB%}, [db]{%end%}, and the app's own tables
