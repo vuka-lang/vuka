@@ -30,7 +30,7 @@ type Author struct {
 ```
 ```go [Generated Go]
 type Author struct {
-	orm.Model[Author]
+	orm.Rec[Author]
 	ID     int64
 	Name   string
 	Email  string
@@ -139,7 +139,7 @@ type Tag struct {
 ```
 ```go [Generated Go]
 type Post struct {
-	orm.Model[Post]
+	orm.Rec[Post]
 	ID        int64
 	Title     string
 	Slug      string
@@ -170,7 +170,7 @@ func (p *Post) Schema(s *orm.Schema) {
 }
 
 type Tag struct {
-	orm.Model[Tag]
+	orm.Rec[Tag]
 	ID   int64
 	Name string
 }
@@ -248,7 +248,7 @@ type Comment struct {
 ```
 ```go [Generated Go]
 type Comment struct {
-	orm.Model[Comment]
+	orm.Rec[Comment]
 	ID      int64
 	Post    orm.FK[Post]
 	Name    string
@@ -304,7 +304,7 @@ type Contribution struct {
 ```
 ```go [Generated Go]
 type Contribution struct {
-	orm.Model[Contribution]
+	orm.Rec[Contribution]
 	ID     int64
 	Post   orm.FK[Post]
 	Author orm.FK[Author]
@@ -340,7 +340,7 @@ type Profile struct {
 ```
 ```go [Generated Go]
 type Profile struct {
-	orm.Model[Profile]
+	orm.Rec[Profile]
 	ID     int64
 	Author orm.FK[Author]
 	Bio    string
@@ -417,7 +417,7 @@ func newBundle(ctx context.Context, name string, items ...int64) error {
 ```
 ```go [Generated Go]
 type Bundle struct {
-	orm.Model[Bundle]
+	orm.Rec[Bundle]
 	ID       int64
 	Name     string
 	ItemKeys orm.JSON[[]int64]
@@ -566,7 +566,7 @@ type Stamps struct {
 }
 
 type Page struct {
-	orm.Model[Page]
+	orm.Rec[Page]
 	Stamps
 	ID    int64
 	Path  string
@@ -733,9 +733,10 @@ func credit(ctx context.Context, c *Contribution) string {
 
 ## Models in Plain Go {#plain-go}
 
-A Go model embeds `orm.Model[T]` (what `orm.Base` stands for) and says in
-its `Schema` method what a Vuka model says in attributes — the Generated Go
-tabs above are such models. `s.Model(…)` takes the model's attributes
+A Go model embeds `orm.Model[T]` and says in its `Schema` method what a
+Vuka model says in attributes. The Generated Go tabs above are such models,
+except that `orm.Base` lowers to `orm.Rec[T]`: the same row state, with the
+row methods written by `orm generate` instead of a generic embed. `s.Model(…)` takes the model's attributes
 (`orm.Meta`), and `s.Field(&p.X, …)` a field's; `Schema` names each field
 by its address, so a renamed field is a compile error too. The ORM calls it
 once, on a zero value. A model written in Go is registered at init when the
