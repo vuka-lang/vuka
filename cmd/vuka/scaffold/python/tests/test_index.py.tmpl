@@ -21,6 +21,7 @@ def test_renders(app):
     page = app.get("/")
     assert page.status == 200
     assert page.find("p.count").text == "0"
+    assert page.find("title").text == "Home"
 
 
 def test_add_and_reset(app):

@@ -34,7 +34,7 @@ components, islands, uploads, forms machinery beyond field collection,
 SSR, memo for host components, the compiled host dialect. (Streams and
 presence have since joined it as caps: see Caps: streams and presence;
 JS command chains and browser signals too: see "Chains and signals"
-below.) The engine's existing resume works unchanged (state is
+below; and the forms machinery: see "Forms".) The engine's existing resume works unchanged (state is
 engine-held, so a parked session carries it).
 
 ---
@@ -181,6 +181,42 @@ SDKs must match):
   the caps, and the cap in its reply tells the host so). The Python SDK
   declares each only when the app uses it, so an app with neither sends
   the manifest an older engine knows.
+- Error pages (vuka-lang/web#168): the manifest's top-level `"errors":
+  [{"status": 404, "ir": <tree>}, {"ir": <tree>}]` are the app's HTML
+  error pages, what a Go app's `web.ErrorPages` gives. One with a
+  `status` (400–599, once each) answers that status; the one without
+  (at most one) answers every other. The engine renders a page's for any
+  HTML error of the app — a path no route serves (a `GET` asking for
+  HTML), a guard's refusal, a URL parameter that doesn't convert, a
+  failed `mount` — in its document, with the error's status; without
+  one for the status, its built-in page, and JSON stays JSON. The tree
+  is compiled like a page's (`vuka ir`, no `-layout`) and reads only
+  `status` (a number), `statusText` (the status's text) and `message`
+  (what the visitor may read: a refusal's or a `web.Error`'s message; an
+  internal failure's own text only under `--dev`, else the status text);
+  it binds no events, may call the manifest's templates, and renders in
+  no layout (layouts read a page's state, which an error doesn't have).
+- Flash messages (vuka-lang/web#168): the results of `mount`, `event`,
+  `info`, `update`, `guard` and `request` may carry `"flash": [{"level",
+  "text"}, …]`, messages for the visitor that the engine adds as a Go
+  handler's `web.Flash(ctx, level, text)` adds them — so they live
+  where Go's do: over HTTP (a guard's redirect, an endpoint's 303) in the
+  engine's signed `vk_messages` cookie, read and cleared by the next page
+  rendering them; on a live connection in its messages, which survive a
+  live navigation and are cleared by the first event after a render
+  showed them. A message with an empty `level` or `text` fails the call.
+  Every tree reads them as the engine's template variable `messages` —
+  what a Go template reads from `web.MessagesContext` — a list of
+  `{"level", "text"}` by a bare path whose first segment no state field,
+  template param or loop variable names (a component declaring a field
+  `messages` reads its own). Layouts read it without the pages they wrap
+  declaring it; error pages can't. A flash in an `event` shows in that
+  event's render; one a page that doesn't read `messages` received shows
+  on the next page that does.
+- Caps: `"errors"` and `"flash"` (the engine knows the manifest's error
+  pages / results' flash; it takes them whatever the caps, and the cap in
+  its reply tells the host so). The Python SDK declares `errors` only for
+  an app with error pages, and `flash` always.
 - Compiler-side: `cat` carries no `esc` — it appears only in attribute
   values and is attribute-escaped by position. A class list compiles to
   a `cat` with `"merge":"tailwind"` (see "Class lists"). An
@@ -600,6 +636,7 @@ The host declares its app to the engine once, at startup:
     "key": {"const": ""}            // or {"path": ["room"]}, or absent: never shared
   }],
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
+  "errors": [{"status": 404, "ir": <tree>}, {"ir": <tree>}],  // optional: error pages
   "templates": [<component declaration>…],  // optional: the build's template components
   "css": "/srv/app/.vuka/css/app.css",      // optional: the app's stylesheet
   "assets": "/srv/app/public",              // optional: the app's static files
@@ -625,8 +662,9 @@ template variable `page.title` (absent: the manifest's `name`).
 
 `state` declares the fields and their kinds (`string`, `int`, `float`,
 `bool`, `any`, `html` (a string of markup the host trusts, which
-`innerHTML` and plain holes write as is), and the engine-held `stream` and
-`presence`, under Caps: streams and presence); a field with `url` binds from the page URL (path or query
+`innerHTML` and plain holes write as is), the engine-held `stream` and
+`presence`, under Caps: streams and presence, and `form`, a form the
+engine keeps, under Forms); a field with `url` binds from the page URL (path or query
 parameter) before `mount`, with kind conversion, and joins the page's URL
 state. `key` maps onto the engine's `BroadcastKeyer`: `const` is a fixed key
 (`""` = shared by URL and props, as in Go), `path` reads the key from state
@@ -867,9 +905,14 @@ Engine → host:
 | `unmount` | `{"component", "session"}` | `{}` |
 | `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
 | `change` | `{"component", "session", "state", "changed": ["field", …]}` — after a bound field's write, for a component declaring `on_change` (cap `"bind"`) | `{"state"}` |
+| `choices` | `{"component", "session", "state", "form", "field", "values"}` — a form field's choices the host gives (`choices_call`, cap `"forms"`, see Forms) | `{"choices": [{"value", "label", "group"?}, …]}` |
 | `load` | `{"component", "session", "state", "group"}` — a deferred group's loader (cap `"deferred"`, see Deferred loading) | `{"state"}` |
 | `cron` | `{"name", "tick", "manual"?}` — a run of one of the manifest's crons (cap `"crons"`, see Crons) | `{}` |
 | `load_user` | `{"id"}` — a signed-in visitor's user (cap `"identity"`, see Identity) | `{"user", "perms"?, "roles"?}`, `{"user": null}` for none |
+
+Every result of `mount`, `event`, `info`, `update`, `guard` and
+`request` may also carry `"flash": [{"level", "text"}, …]` (cap
+`"flash"`; see the flash clarification above).
 
 Host → engine:
 
@@ -1006,6 +1049,191 @@ Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
 (restart on crash, `stop` + wait on exit). The engine exits when its socket
 peer closes. `--dev` enables the engine's development behaviours (errors in
 responses, verbose logs).
+
+### Forms
+
+(vuka-lang/ui#165.) What a Go page's form field is — a struct the page
+renders with `<ui.Form for={Form}>`, bound, checked, shown and submitted
+by vuka (docs/ui/forms.md) — for a host's page, with the engine doing all
+of it. The host declares the form; the engine makes it a Go form and runs
+a Go form's code on it, so a host form behaves as a Go form does by
+construction: the same markup byte for byte, the same messages, the same
+merge rules in the browser, the same summary, dirty tracking and plain
+POST. Nothing of it is reimplemented per language.
+
+**The declaration.** A state field of kind `"form"` declares the form,
+field by field, with what a Go form's field says by its type and tags:
+
+```json
+"signup": {"kind": "form", "form": {"type": "Signup", "fields": [
+  {"name": "name", "kind": "string", "label": "Full name", "validate": "max=80"},
+  {"name": "email", "kind": "string", "widget": "email", "validate": "email"},
+  {"name": "plan", "kind": "string", "widget": "radio",
+   "choices": [{"value": "free", "label": "Free"}, {"value": "pro", "label": "Pro"}]},
+  {"name": "city", "kind": "string", "choices_call": true, "depends": ["country"]},
+  {"name": "nickname", "kind": "string", "optional": true, "help": "What we call you"},
+  {"name": "agree", "kind": "bool", "label": "I accept the terms", "validate": "required",
+   "msg": {"required": "Accept the terms to continue"}}]}}
+```
+
+- `type` is the form's name as the host declares it: its identity, kebab
+  cased (`Signup` → `signup`: the `<form>`'s id, its controls' ids'
+  first part), as a Go form's type name is. Two forms of a component have
+  two types.
+- A field's `kind` is its value's: `string`, `int`, `float`, `bool` or
+  `list` (strings: a checkbox per choice, or a multiple select). What is
+  required follows the kind, as a Go `ui.FormFor` of a plain struct's
+  fields: a plain `string`, `int` or `float` must be filled; `optional`
+  lets one stay empty (its value `null`, a Go `Option`); a `bool` is a
+  checkbox, unticked `false` (`validate: "required"`: it must be ticked);
+  a `list` may hold none.
+- `label`, `help`, `placeholder`, `widget` (the `input:` tag:
+  `textarea`, `radio`, `password`, `email`, `numeric`, …),
+  `autocomplete`, `validate` (the `validate:` tag's rules: `required`,
+  `min=n`, `max=n`, `len=n`, `oneof=a b`, `email`) and `msg` (a rule's
+  own message) are the Go tags of those names, taken as written: a rule
+  or widget a Go form refuses is a manifest error, naming the field.
+- `choices` lists the values a field takes (`label` defaults to the
+  value; `group` puts it under an `<optgroup>`): a select's options, or
+  radios with `widget: "radio"`. `choices_call` has the host give them
+  instead, from the form's values (the `choices` call below), as a Go
+  form's `<Field>Choices` method; `depends` names the fields they follow,
+  for a browser without script (Go's `depends:`).
+
+The engine builds the declaration into a Go form type (ui's
+`HostFormType`: a struct type made at run time, laid out as a `FormFor`'s,
+its fields carrying the tags above), checked at `ready` as the Go
+compiler checks a form's tags.
+
+**The state.** The form is the engine's, as a Go form's `FormState` is.
+The field's value in the state the host gets — and the templates read —
+is the form's values and how it stands:
+
+```json
+{"values": {"name": "Ann", "email": "", "plan": "free", "nickname": null, "agree": false},
+ "dirty": true, "changed": ["name"], "touched": ["name"], "errors": {"email": "Enter an email address in the correct format, like name@example.com"},
+ "valid": false, "submitted": false, "saved": false}
+```
+
+`dirty`, `changed` (`Changed` of each field), `touched`, `errors` (the
+messages the form shows, by field, `""` the form's own), `valid`,
+`submitted` and `saved` (the last submit succeeded, in the last 2
+seconds) are what a Go form's `FormState` methods report, read-only: a
+result sending them back unchanged changes nothing. A result changes the
+form through `values` — written into its fields as a Go handler assigns a
+form's fields (the browser's controls take a value that changed, under
+the runtime's rules) — and `op`: `"load"` is `FormFor.Load` (the values
+the record the form edits: a field `values` leaves out is emptied, the
+values are the ones `dirty` compares with and a reset goes back to, the
+errors and the used fields start afresh, and every control takes its
+value, the focused one too, by the form's `data-vk-gen`); `"reset"` is
+`Reset`. A value that doesn't fit its field's kind, or a member the form
+hasn't, fails the call. Values set in `mount`'s result are the form's
+starting values (not a change), as a Go page's Mount's are.
+
+**The markup.** `<ui.Form for={signup} onSubmit={save}>` renders it: a kit
+node (see "The ui kit") of `ui.Form`, whose `for` prop is of kind `form`
+— a path naming a form field of the state — so the compiler needs
+nothing of its own: the schema says it. Childless, it renders every field
+and a submit button (`submitLabel`); with content, the content is the
+form's, where `<ui.Field for={signup.email}/>` (and `ui.Input`,
+`ui.Select`, `ui.Textarea`, `ui.Checkbox`, `ui.Password`, whose `for` is
+of the same kind) is one whole field: label, hint, error and control. Its
+other props are a Go page's: `validate`, `submit`, `keep`,
+`confirmLeave`, `noSummary`, `error`, `key`, `class`, `id`. The engine
+checks every `for` at `ready`: a form field of the component's state, the
+form itself on `ui.Form` and one of its fields on the others (a name the
+form hasn't is refused with the nearest), never in a layout, a template
+or a loop's item; a `ui.Form` without `for` is refused (a plain form is a
+`<form onSubmit={…}>`, see Caps: form_errors). `ui.FormFor` stays E0393.
+
+**The events.** The form's `onSubmit`, `onChange` and `onReset` are the
+page's events, the form's values (`values`) their first argument and a
+bound event's arguments after it. The engine runs them as a Go form runs
+its handlers:
+
+- a change (the visitor typing, leaving a field, picking a choice) binds
+  what the browser sent — only the fields it sent, an unrendered field
+  keeping its value — and runs every rule with the field's used state
+  deciding what shows, as the forms guide's timing table has it; the
+  host is called only for an `onChange`, after the checks;
+- a submit binds the values (an unticked checkbox reads as false, the
+  form having rendered it), runs every rule, and calls the host's
+  `onSubmit` only once all pass, with the checked values. Its result's
+  `errors` (under `form_errors`, as in Caps: form_errors) are the
+  handler's `SetError` and `Fail`: a field's first message at the field,
+  a name the form hasn't and `""` in the summary. A `navigate` in its
+  result is the submit's redirect (a Go handler's `web.Redirect`). On
+  success the errors go and the form empties, as a `FormFor` of a plain
+  struct does — unless `keep`, or the handler loaded or reset the form;
+- a submit's idempotency key, the busy state, a second submit waiting
+  for the first, focus moving to the summary and the title starting
+  "Error: " are a Go form's, unchanged.
+
+**The choices call.** A field with `choices_call` asks the host for its
+choices whenever the form needs them — once per change or render, as a
+Go form calls its `<Field>Choices` — with `choices` (engine → host): the
+instance's `state`, the `form` field's name, the `field` and the form's
+current `values`. The result's `choices` are the field's options, each
+`{"value", "label"?, "group"?}`; a value twice fails the call. A value
+no longer among them is cleared as the visitor changes the field it
+depends on, and a submitted value that isn't one is an error ("Select
+city from the list"), as for a Go form.
+
+```json
+← {"id": 21, "method": "choices", "params": {"component": "Join", "session": "9f2c…", "state": {…},
+   "form": "signup", "field": "city", "values": {"country": "tz", "city": "", …}}}
+→ {"id": 21, "r": {"choices": [{"value": "dar", "label": "Dar es Salaam"}, {"value": "arusha", "label": "Arusha"}]}}
+```
+
+**Without script.** The form posts to its page (the page's form twin, as
+a Go page's): the page renders, the form's submit runs as over the
+socket — the host's `onSubmit` called the same way — and the answer is
+422 with the page showing the errors and the summary (the title starting
+"Error: "), or 303 to the submit's redirect or back to the page. A form
+checked over HTTP (`Vk-Form`) answers its report, as a Go form's.
+
+**Messages and the app's forms config.** Every message is a Go form's —
+"Enter full name", "Name must be 80 characters or less", "There is a
+problem" — resolved through the app's catalogue in the visitor's
+language. The manifest's top-level `"forms"` is the app's forms config,
+what a Go app sets with `ui.Configure`:
+
+```json
+"forms": {"mark_required": true, "required_attr": false, "browser_checks": false,
+          "messages": {"sw": {"validate.required": "Weka {label}", "form.problem": "Kuna tatizo", "Full name": "Jina kamili"}}}
+```
+
+`messages` is the catalogue by language (`forms.Translations`): message
+keys, the form's own words and labels' texts, chosen by the request's
+`Accept-Language` as for a Go app. The switches are `ui.Config`'s; the
+browser constraint attributes (`min`/`max` on a number, `minlength` and
+`maxlength` on digits, `required` with `required_attr`) and the browser's
+checks (`browser_checks`) are written where a Go form writes them.
+
+**Sharing.** An instance with a form shares no broadcast render: what its
+visitor typed is its own.
+
+**Caps.** `"forms"`: the host answers the `choices` call. A manifest
+with a `choices_call` field from a host without it fails `ready`; form
+fields without one need no cap (the cap in the engine's reply tells the
+host the engine knows forms: an engine without them refuses kind `form`
+at `ready`). The Python SDK declares it when a page has a form.
+
+**Python.** A form is a dataclass of `vuka.field(label=…, widget=…,
+validate=…, msg=…, choices=…, depends=…)`s, its types saying what is
+required (`T | None` optional); a page holds it as `signup:
+vuka.Form[Signup]`. In a handler `self.signup` is the form: `values` (a
+`Signup`, its fields also read and written as `self.signup.email`),
+`dirty`, `changed`, `touched`, `errors`, `valid`, `submitted`, `saved`,
+`load(record)` and `reset()`; the submit handler takes the checked
+`Signup`, and `vuka.Invalid` answers its errors. A `<field>_choices(self)`
+method on the dataclass answers the `choices` call. `vuka.configure_forms`
+sets the manifest's `"forms"`.
+
+Not in this version: formsets (`ui.Rows`), file fields in a form (an
+upload field is a page's, see Uploads), the form's own `Clean` methods
+(the submit handler's errors stand in for them), `Init`, and dates.
 
 ## Context processors
 

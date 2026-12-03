@@ -25,6 +25,7 @@ type pyScaffold struct {
 	Name    string // the app's name as people read it
 	DB      string // sqlite, postgres, mysql; "" for none
 	Islands bool
+	Auth    bool // sign-in: a users table, register and sign-in pages (needs DB)
 }
 
 // The questions vuka new --lang python asks; each choice's key is its flag's value.
@@ -39,7 +40,16 @@ var (
 		{"no", "No", ""},
 		{"yes", "Yes, a sample island", "a browser component in the home page; no Node needed"},
 	}
+	pyAuthChoices = []choice{
+		{"no", "No", ""},
+		{"yes", "Yes, with register and sign-in pages", "users in the database"},
+	}
 )
+
+// pyOverlays are the folders of scaffold/python rendered over the app when
+// their tag is set, rather than as folders of their own: the files of a
+// feature kept together.
+var pyOverlays = []string{"auth"}
 
 // vukaPythonRepo is where pip installs vuka from until it is on PyPI.
 const vukaPythonRepo = "git+https://github.com/vuka-lang/python.git"
@@ -93,14 +103,30 @@ func (s *pyScaffold) DBName() string {
 }
 
 func (s *pyScaffold) tags() map[string]bool {
-	return map[string]bool{"db": s.DB != "", s.DB: s.DB != "", "islands": s.Islands}
+	return map[string]bool{"db": s.DB != "", s.DB: s.DB != "", "islands": s.Islands, "auth": s.Auth}
 }
 
 // render is the app's files by slash-separated path.
 func (s *pyScaffold) render() (map[string][]byte, error) {
-	files, err := renderPython("scaffold/python", s.tags(), s)
+	tags := s.tags()
+	files, err := renderPython("scaffold/python", tags, s)
 	if err != nil {
 		return nil, err
+	}
+	for _, o := range pyOverlays {
+		if !tags[o] {
+			continue
+		}
+		more, err := renderPython("scaffold/python/"+o, tags, s)
+		if err != nil {
+			return nil, err
+		}
+		for p, b := range more {
+			if _, ok := files[p]; ok {
+				return nil, fmt.Errorf("scaffold: %s/%s would replace the base scaffold's %s", o, p, p)
+			}
+			files[p] = b
+		}
 	}
 	logo, err := scaffoldFS.ReadFile("scaffold/app/static@pages/logo.svg")
 	if err != nil {
@@ -119,8 +145,14 @@ func (s *pyScaffold) render() (map[string][]byte, error) {
 func renderPython(root string, tags map[string]bool, data any) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	err := fs.WalkDir(scaffoldFS, root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			if root == "scaffold/python" && slices.Contains(pyOverlays, strings.TrimPrefix(p, root+"/")) {
+				return fs.SkipDir // rendered over the app by pyScaffold.render
+			}
+			return nil
 		}
 		rel := strings.TrimPrefix(p, root+"/")
 		out, ok := tagged(strings.TrimSuffix(rel, ".tmpl"), tags)
@@ -179,11 +211,6 @@ func newPython(a newArgs, stdin io.Reader, stdout io.Writer) error {
 	if a.s.Module != filepath.Base(filepath.Clean(a.s.Dir)) {
 		return errors.New("vuka new --lang python takes a directory alone: a module path is a Go app's")
 	}
-	switch synonym(strings.ToLower(a.given["auth"])) {
-	case "", "no":
-	default:
-		return errors.New("--auth isn't there yet for Python apps: sign-in comes with vuka's auth for Python; start without it (--auth=no)")
-	}
 	if err := checkTarget(s.Dir, a.force); err != nil {
 		return err
 	}
@@ -241,12 +268,39 @@ func (s *pyScaffold) answer(given map[string]string, p *prompter) error {
 		}
 		return choices[i].key, nil
 	}
-	db, err := ask("db", "Database", pyDBChoices)
+	// Sign-in keeps its users in the database: --auth with no --db takes
+	// SQLite (or asks which, without none), and --auth with --db=none is
+	// refused rather than accounts with nowhere to live.
+	auth := synonym(strings.ToLower(given["auth"]))
+	switch auth {
+	case "", "yes", "no":
+	default:
+		return fmt.Errorf("--auth=%s: one of no, yes", given["auth"])
+	}
+	dbChoices := pyDBChoices
+	if auth == "yes" {
+		if synonym(strings.ToLower(given["db"])) == "none" {
+			return errors.New("--auth=yes needs a database: sign-in keeps its users there; --db=sqlite needs no setup, or pass --auth=no")
+		}
+		dbChoices = pyDBChoices[1:]
+	}
+	db, err := ask("db", "Database", dbChoices)
 	if err != nil {
 		return err
 	}
 	if db != "none" {
 		s.DB = db
+	}
+	if s.DB == "" {
+		if auth == "" && p != nil {
+			p.note("Authentication", "no: it keeps its users in the database")
+		}
+	} else {
+		a, err := ask("auth", "Authentication", pyAuthChoices)
+		if err != nil {
+			return err
+		}
+		s.Auth = a == "yes"
 	}
 	i, err := ask("islands", "Island sample", pyIslandsChoices)
 	if err != nil {
@@ -260,6 +314,9 @@ func (s *pyScaffold) summary(w io.Writer) {
 	what := "live pages"
 	if s.DB != "" {
 		what += ", " + s.DBName() + " with Alembic migrations"
+	}
+	if s.Auth {
+		what += ", sign-in (register, sign in, an account page)"
 	}
 	if s.Islands {
 		what += ", an island in the home page"

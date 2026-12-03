@@ -14,7 +14,7 @@ These are the subcommands and their flags:
 
 ```text
 vuka new <dir> [module path] [--ui=… --db=… --mail=… --auth=… --frontend=… --name=… --yes --force]
-vuka new <dir> --lang=python [--db=… --islands --name=… --yes --force]
+vuka new <dir> --lang=python [--db=… --auth --islands --name=… --yes --force]
 vuka add module|service|component|island|page|entity … [--dry-run] [--force]
 vuka ui init [-f] [--dry-run] [--css file] [--dir dir] [--package name] [--theme name] [--registry r] [--offline]
 vuka ui add [-f] [--dry-run] [--registry r] [--offline] <component… | library/component…>
@@ -125,18 +125,44 @@ It has a page (`pages/index.vuka.html`, a `<script lang="python">` class
 with a field and two events), a layout showing flash messages, a
 component, `public/`, Tailwind in `app.css`, `app.py`, `pyproject.toml`,
 `vuka.toml` and a test using `vuka.testing`, skipped where the engine
-isn't installed. It asks two questions:
+isn't installed. It asks up to three questions:
 
 | Question | Choices (first is the default) | Flag |
 |---|---|---|
 | Database | none · SQLite · PostgreSQL · MySQL | `--db=none\|sqlite\|postgres\|mysql` |
+| Authentication (asked with a database) | no · yes | `--auth` |
 | Island sample | no · yes | `--islands` |
 
 `--db` adds `[db] url` to `vuka.toml`, vuka's driver extra to
 `pyproject.toml`, and Alembic's `alembic.ini` and `migrations/`.
 `--islands` adds `islands/Counter.ts`, placed in the home page, and a
-`tsconfig.json` mapping `vuka:island`. `--auth` isn't there yet for Python
-apps. `vuka doctor` checks what the app needs to run.
+`tsconfig.json` mapping `vuka:island`. `vuka doctor` checks what the app
+needs to run.
+
+`--auth` adds sign-in. It keeps its users in the database, so it implies
+`--db` (SQLite when `--db` isn't given; `--db=none` is refused):
+
+- `accounts.py`: the users table's queries, passwords hashed with
+  `hashlib.scrypt` (a random salt per password; nothing to install), the
+  `@vuka.users` loader that gives handlers `ctx.user`, and the `/login`
+  and `/logout` endpoints — signing in and out set the session's cookie,
+  so they answer HTTP requests, not live events. `/login` asks
+  `vuka.login_wait` first and counts a wrong password with
+  `vuka.login_failed`, so the engine locks a login that keeps failing,
+  and goes on only to a `next` path of the app.
+- `migrations/versions/0001_create_users.py`: the `users` table (`email`
+  unique and lower-cased, `name`, `password_hash`, `perms`, `created_at`);
+  `alembic upgrade head` creates it.
+- `pages/register.vuka.html` (its form's errors are `vuka.Invalid`, then
+  on to the sign-in page), `pages/login.vuka.html` (a form posting to
+  `/login`, showing `?error=invalid|throttled`) and
+  `pages/account/index.vuka.html`, gated with `guards=[vuka.require_user]`,
+  with the sign-out form.
+- `tests/test_accounts.py`: register → sign in → the account page → sign
+  out over the real engine, field errors, a wrong password, the lock after
+  failed sign-ins, and `app.as_user`. With SQLite the tests migrate a
+  database of their own; with PostgreSQL or MySQL they migrate the one
+  `DB_URL` (else `[db] url`) names and empty its `users` table first.
 
 ## Adding to an App {#add}
 
