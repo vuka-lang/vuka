@@ -1,0 +1,5 @@
+dialog.vuka.html: it has a script of its own, which a host template component can't have yet
+dropdown_menu.vuka.html: it has a script of its own, which a host template component can't have yet
+skeleton.vuka.html: a for or switch block isn't converted for a host template yet
+skeleton_of.vuka.html: {skeletonLabel(s.Label)} has no host template's equivalent
+tabs.vuka.html: a for or switch block isn't converted for a host template yet

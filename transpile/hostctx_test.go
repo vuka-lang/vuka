@@ -108,8 +108,12 @@ func TestHostContext(t *testing.T) {
 func TestHostContextPlain(t *testing.T) {
 	page := transpile.HostTemplate{Name: "pages/index.vuka.html", Src: []byte(`<p>{request.nope}</p><components.Card/>`)}
 	card := transpile.HostTemplate{Name: "pages/components/card.vuka.html", Src: []byte(`<b>{site.title}</b>`)}
-	if _, err := transpile.EmitHost([]transpile.HostTemplate{page}, []transpile.HostTemplate{card}); err == nil || !strings.Contains(err.Error(), "leaves out site") {
-		t.Fatalf("plain build: site isn't the card's param: %v", err)
+	plain, err := transpile.EmitHost([]transpile.HostTemplate{page}, []transpile.HostTemplate{card})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps := plain.Components[0].Params; len(ps) != 1 || ps[0].Name != "site" {
+		t.Fatalf("plain build: site isn't the card's param: %+v", ps)
 	}
 	b, err := transpile.EmitHostContext([]transpile.HostTemplate{{Name: page.Name, Src: []byte(`<p>{request.path}</p><components.Card/>`)}}, []transpile.HostTemplate{card},
 		&transpile.HostContext{Vars: []hostir.ContextVar{{Name: "site"}}})
