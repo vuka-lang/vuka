@@ -68,6 +68,7 @@ once.
 | Configuration (`vuka.toml`, the six layers, `--config-dump`) | 🔧 python#34 | 🔧 python#34 | manifest + one call |
 | Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |
 | Identity in markup (`{ctx.user.name}`, `ctx.can("perm")`) | 🔧 web#217 (built-in variable, op `can`, E0394) | ✅ nothing SDK-specific (markup) | free |
+| APIs: token-only prefixes, CORS, bearer tokens and JWTs | 🔧 web#188 | 🔧 web#188 | manifest + three calls |
 | Flash, error pages | 🔧 web#168 | 🔧 web#168 | manifest + result field |
 | Uploads | 🔧 web#169 | — | protocol |
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
