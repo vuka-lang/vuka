@@ -1,0 +1,65 @@
+<script lang="python">
+from dataclasses import dataclass
+from urllib.parse import quote
+
+import vuka
+from accounts import Users
+
+
+@dataclass
+class Signup:
+    name: str
+    email: str
+    password: str
+
+
+@vuka.live(title="Create an account")
+class Register(vuka.Live):
+    """/register: a new account, then the sign-in page."""
+
+    def register(self, form: Signup, users: Users):
+        name, email = form.name.strip(), form.email.strip().lower()
+        errors = {}
+        if not name:
+            errors["name"] = "Enter your name"
+        if "@" not in email:
+            errors["email"] = "Enter an email address"
+        elif users.find(email) is not None:
+            errors["email"] = "That email address is already registered"
+        if len(form.password) < 8:
+            errors["password"] = "Use at least 8 characters"
+        if errors:
+            raise vuka.Invalid(errors, _="Please fix the form")
+        users.create(name, email, form.password)
+        self.navigate("/login?welcome=true&email=" + quote(email))
+</script>
+
+<components.Card title="Create an account">
+  <form class="grid gap-4" onSubmit={register}>
+    <label class="text-sm font-medium text-slate-700" for="name">Name</label>
+    <input
+      class="rounded-lg border border-slate-300 px-3 py-2"
+      id="name"
+      name="name"
+      autocomplete="name"
+    />
+    <label class="text-sm font-medium text-slate-700" for="email">Email</label>
+    <input
+      class="rounded-lg border border-slate-300 px-3 py-2"
+      type="email"
+      id="email"
+      name="email"
+      autocomplete="email"
+    />
+    <label class="text-sm font-medium text-slate-700" for="password">Password</label>
+    <input
+      class="rounded-lg border border-slate-300 px-3 py-2"
+      type="password"
+      id="password"
+      name="password"
+      autocomplete="new-password"
+    />
+    <button class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700">Create account</button>
+  </form>
+  <p class="mt-4 text-sm"><a class="text-brand-700" href="/login">Have an account? Sign in</a></p>
+</components.Card>

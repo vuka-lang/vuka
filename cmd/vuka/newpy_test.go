@@ -163,16 +163,91 @@ func TestNewPythonIslands(t *testing.T) {
 	}
 }
 
+// What --auth adds to the base scaffold (with --db, else SQLite).
+var pyAuthFiles = []string{
+	"accounts.py",
+	"alembic.ini",
+	"migrations/env.py",
+	"migrations/script.py.mako",
+	"migrations/versions/.gitkeep",
+	"migrations/versions/0001_create_users.py",
+	"pages/account/index.vuka.html",
+	"pages/login.vuka.html",
+	"pages/register.vuka.html",
+	"tests/test_accounts.py",
+}
+
+func TestNewPythonAuth(t *testing.T) {
+	dir, out := newPy(t, "shop", "--lang", "python", "--auth")
+	f := func(rel string) string { return filepath.Join(dir, filepath.FromSlash(rel)) }
+	want := slices.Sorted(slices.Values(append(slices.Clone(pyTree), pyAuthFiles...)))
+	if got := tree(t, dir); !slices.Equal(got, want) {
+		t.Errorf("tree:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// --auth alone takes SQLite.
+	has(t, f("vuka.toml"), "[db]\nurl = \"sqlite:///app.db\"")
+	has(t, f("pyproject.toml"), `"vuka @ git+`, `"alembic>=1.13"`, `"sqlalchemy>=2"`)
+	has(t, f("accounts.py"),
+		"hashlib.scrypt(password.encode(), salt=salt, **SCRYPT)", `SCRYPT = {"n": 2**14, "r": 8, "p": 1}`, "os.urandom(16)",
+		"hmac.compare_digest(got.hex(), key)", "@vuka.users\ndef load(id: str, users: Users) -> User | None:",
+		"@vuka.provide(eager=True)\ndef users_table(database: Database) -> Users:",
+		`@vuka.post("/login")`, "vuka.login_wait(email, uid)", "vuka.login_failed(email, uid)", "vuka.sign_in(uid, login=email)",
+		`@vuka.post("/logout")`, "vuka.sign_out()", `not url.startswith(("//", "/\\"))`)
+	has(t, f("migrations/versions/0001_create_users.py"), `revision: str = "0001"`, "down_revision: str | None = None",
+		`op.create_table(`, `sa.Column("email", sa.String(255), nullable=False, unique=True)`, `"password_hash"`, `"perms"`, `"created_at"`, `op.drop_table("users")`)
+	has(t, f("pages/register.vuka.html"), "from accounts import Users", "def register(self, form: Signup, users: Users):",
+		`raise vuka.Invalid(errors, _="Please fix the form")`, `"That email address is already registered"`, "onSubmit={register}", `self.navigate("/login?welcome=true&email="`)
+	has(t, f("pages/login.vuka.html"), `then: vuka.Url("next")[str] = ""`, `if error == "invalid" {`, `} else if error == "throttled" {`,
+		`method="post"`, `action="/login"`, `value={then}`)
+	has(t, f("pages/account/index.vuka.html"), "guards=[vuka.require_user]", "ctx.user.name", `action="/logout"`)
+	has(t, f("layouts/default.vuka.html"), `href="/account"`)
+	has(t, f("tests/test_accounts.py"), `command.upgrade(Config(str(APP / "alembic.ini")), "head")`, `env.setenv("DB_URL", "sqlite:///"`,
+		"app.as_user(user.id)", "app.sign_out()", `post(app, "/logout", {})`, "def test_register_sign_in_and_out(app):", `"Origin": app.url("")`)
+	lacks(t, f("tests/test_accounts.py"), "db_truncate")
+	has(t, f("README.md"), "## Accounts", "hashlib.scrypt", "vuka.require_user", "accounts.py            users")
+	for _, s := range []string{"SQLite with Alembic migrations, sign-in (register, sign in, an account page).", "alembic upgrade head"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("the summary lacks %q:\n%s", s, out)
+		}
+	}
+	for _, rel := range []string{"pages/register.vuka.html", "pages/login.vuka.html", "pages/account/index.vuka.html", "layouts/default.vuka.html"} {
+		src := []byte(read(t, f(rel)))
+		if got, err := formatShape(src); err != nil || !bytes.Equal(got, src) {
+			t.Errorf("%s isn't formatted (%v):\n%s", rel, err, got)
+		}
+	}
+
+	// With PostgreSQL: its URL and driver; the tests use the app's database, emptied first.
+	dir, _ = newPy(t, "shop", "--lang", "python", "--auth=yes", "--db", "postgres")
+	if got := tree(t, dir); !slices.Equal(got, want) {
+		t.Errorf("--db postgres: tree:\n%s", strings.Join(got, "\n"))
+	}
+	has(t, f("vuka.toml"), `url = "postgresql://postgres@localhost:5432/shop"`)
+	has(t, f("pyproject.toml"), `"vuka[postgres] @ git+`)
+	has(t, f("tests/test_accounts.py"), `vuka.testing.db_truncate("users")`, "DB_URL names, else vuka.toml's [db] url")
+	lacks(t, f("tests/test_accounts.py"), `env.setenv("DB_URL"`, "tmp_path_factory")
+
+	// No --auth: none of it.
+	dir, _ = newPy(t, "shop", "--lang", "python", "--db", "sqlite")
+	for _, rel := range []string{"accounts.py", "pages/login.vuka.html", "migrations/versions/0001_create_users.py", "tests/test_accounts.py"} {
+		if exists(dir, rel) {
+			t.Errorf("--db alone wrote %s", rel)
+		}
+	}
+	lacks(t, f("layouts/default.vuka.html"), "/account")
+	lacks(t, f("README.md"), "## Accounts")
+}
+
 func TestNewPythonRefuses(t *testing.T) {
 	for args, msg := range map[string]string{
-		"--lang python --auth":         "--auth isn't there yet for Python apps",
-		"--lang python --auth=yes":     "--auth isn't there yet for Python apps",
-		"--lang python --ui=api":       "--ui is for Go apps",
-		"--lang python --frontend=vue": "--frontend is for Go apps",
-		"--lang python --db=oracle":    "--db=oracle: one of none, sqlite, postgres, mysql",
-		"--lang python --islands=many": "--islands=many: one of no, yes",
-		"--lang ruby":                  "--lang=ruby: one of go, python",
-		"example.com/x --lang python":  "takes a directory alone",
+		"--lang python --auth --db=none": "--auth=yes needs a database",
+		"--lang python --auth=maybe":     "--auth=maybe: one of no, yes",
+		"--lang python --ui=api":         "--ui is for Go apps",
+		"--lang python --frontend=vue":   "--frontend is for Go apps",
+		"--lang python --db=oracle":      "--db=oracle: one of none, sqlite, postgres, mysql",
+		"--lang python --islands=many":   "--islands=many: one of no, yes",
+		"--lang ruby":                    "--lang=ruby: one of go, python",
+		"example.com/x --lang python":    "takes a directory alone",
 	} {
 		dir := filepath.Join(t.TempDir(), "x")
 		err := newProject(append([]string{dir}, strings.Fields(args)...), strings.NewReader(""), &bytes.Buffer{})
@@ -194,11 +269,41 @@ func TestNewPythonRefuses(t *testing.T) {
 // Questions answered in order by scripted lines.
 func TestNewPythonAnswers(t *testing.T) {
 	s := &pyScaffold{}
-	if err := s.answer(map[string]string{}, newPrompter(strings.NewReader("3\n2\n"), &bytes.Buffer{}, false)); err != nil {
+	if err := s.answer(map[string]string{}, newPrompter(strings.NewReader("3\n1\n2\n"), &bytes.Buffer{}, false)); err != nil {
 		t.Fatal(err)
 	}
-	if s.DB != "postgres" || !s.Islands {
+	if s.DB != "postgres" || s.Auth || !s.Islands {
 		t.Errorf("answers: %+v", s)
+	}
+	// A database, then sign-in.
+	var out bytes.Buffer
+	s = &pyScaffold{}
+	if err := s.answer(map[string]string{}, newPrompter(strings.NewReader("2\n2\n1\n"), &out, false)); err != nil {
+		t.Fatal(err)
+	}
+	if s.DB != "sqlite" || !s.Auth || s.Islands {
+		t.Errorf("sign-in: %+v", s)
+	}
+	if !strings.Contains(out.String(), "? Authentication\n") {
+		t.Errorf("no sign-in question:\n%s", out.String())
+	}
+	// No database: sign-in isn't offered, a note says why.
+	out.Reset()
+	s = &pyScaffold{}
+	if err := s.answer(map[string]string{}, newPrompter(strings.NewReader("1\n1\n"), &out, false)); err != nil {
+		t.Fatal(err)
+	}
+	if s.DB != "" || s.Auth || strings.Contains(out.String(), "? Authentication\n") || !strings.Contains(out.String(), "it keeps its users in the database") {
+		t.Errorf("no database: %+v\n%s", s, out.String())
+	}
+	// --auth asks for the database without none: its first choice is SQLite.
+	out.Reset()
+	s = &pyScaffold{}
+	if err := s.answer(map[string]string{"auth": "yes"}, newPrompter(strings.NewReader("1\n1\n"), &out, false)); err != nil {
+		t.Fatal(err)
+	}
+	if s.DB != "sqlite" || !s.Auth || strings.Contains(out.String(), "None") {
+		t.Errorf("--auth: %+v\n%s", s, out.String())
 	}
 	s = &pyScaffold{}
 	if err := s.answer(map[string]string{}, nil); err != nil || s.DB != "" || s.Islands {
