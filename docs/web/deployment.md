@@ -86,6 +86,35 @@ has had its stack unwound by the time it is logged, so its line carries
 `| handler …` alone. The response, a `web.OnError` handler and the
 production line are the same either way.
 
+### Error Pages {#error-pages}
+
+An HTML error — a handler's or a guard's error, a path parameter that
+doesn't parse — answers with a built-in page naming the status. Give the
+app its own with `web.ErrorPages`: the function returns the document to
+send for an error, with the error's status, or nil to keep the built-in
+page:
+
+<!-- go:context
+var pages struct{ Routes func() web.Option }
+
+var layouts struct {
+	ErrorPage func(status int, message string) ui.Node
+}
+-->
+
+<!-- go:fragment -->
+```go
+app := web.New(pages.Routes(), web.ErrorPages(func(r *http.Request, e *web.Error) ui.Node {
+	return layouts.ErrorPage(e.Status, e.Error())
+}))
+```
+
+It also answers a `GET` asking for HTML of a path no route serves, with
+`web.NotFound`. `e.Error()` is what the built-in page shows: a
+`web.Error`'s own message, an internal failure's text in development, else
+the status's text. JSON answers stay JSON, and `web.OnError`, when set,
+answers first.
+
 ## Security Headers
 
 Every response carries `X-Content-Type-Options: nosniff`,

@@ -138,7 +138,7 @@ func (p Payroll) Salaries(ctx context.Context) ([]Salary, error) { return nil, n
 ```go [Generated Go]
 func (p Payroll) View() ui.Node {
 	return ui.Ctx(func(ctx context.Context) ui.Node {
-		return ui.HTML(`<p>{len(ui.Must(p.Salaries(ctx)))} people</p>`, len(ui.Must(p.Salaries(ctx))))
+		return ui.HTML(`<p {p.Fallthrough.All()...}>{len(ui.Must(p.Salaries(ctx)))} people</p>`, p.Fallthrough.All(), len(ui.Must(p.Salaries(ctx))))
 	})
 }
 
