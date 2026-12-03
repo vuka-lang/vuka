@@ -59,6 +59,7 @@ var pyTree = []string{
 	"app.py",
 	"components/card.vuka.html",
 	"layouts/default.vuka.html",
+	"layouts/head.vuka.html",
 	"pages/index.vuka.html",
 	"public/logo.svg",
 	"pyproject.toml",
@@ -73,11 +74,12 @@ func TestNewPython(t *testing.T) {
 	}
 	f := func(rel string) string { return filepath.Join(dir, filepath.FromSlash(rel)) }
 	has(t, f("pages/index.vuka.html"),
-		"<script lang=\"python\">\nimport vuka\n\n\n@vuka.live()\nclass Home(vuka.Live):",
+		"<script lang=\"python\">\nimport vuka\n\n\n@vuka.live(title=\"Home\")\nclass Home(vuka.Live):",
 		"    count: int = 0\n", "    def add(self, n: int):\n", `vuka.flash("Back to zero"`,
 		"<components.Card title=\"A live counter\">", "{count}", "onClick={add(1)}", "onClick={reset}")
 	lacks(t, f("pages/index.vuka.html"), "<Counter", "ui.Island")
 	has(t, f("layouts/default.vuka.html"), "{children}", "if messages {", "for _, m := range messages {", "{m.text}", `src="/logo.svg"`, "My App")
+	has(t, f("layouts/head.vuka.html"), `<link rel="icon" href="/logo.svg" type="image/svg+xml" />`)
 	has(t, f("components/card.vuka.html"), "{title}", "{children}")
 	has(t, f("public/logo.svg"), "<svg")
 	has(t, f("app.css"), `@import "tailwindcss";`, "@theme {", "--color-brand-500")
@@ -89,7 +91,7 @@ func TestNewPython(t *testing.T) {
 	lacks(t, f("vuka.toml"), "[db]")
 	has(t, f(".gitignore"), "/.vuka/", ".venv/", "__pycache__/")
 	has(t, f("tests/test_index.py"), "import vuka.testing", "pytestmark = vuka.testing.requires_engine",
-		"vuka.testing.start(APP)", `live.click("add", 1)`, `page.find("p.count").text == "0"`)
+		"vuka.testing.start(APP)", `live.click("add", 1)`, `page.find("p.count").text == "0"`, `page.find("title").text == "Home"`)
 	lacks(t, f("tests/test_index.py"), "test_island")
 	has(t, f("README.md"), "# My App", "pip install -e '.[test]'", "python app.py --dev", "vuka-engine@main")
 	for _, s := range []string{"Created " + dir + " (Python): live pages.", "python -m venv .venv", "pip install -e '.[test]'", "python app.py --dev", "pytest", "vuka doctor"} {
@@ -101,7 +103,7 @@ func TestNewPython(t *testing.T) {
 		t.Errorf("no database, yet:\n%s", out)
 	}
 	// The markup is as vuka fmt lays it out.
-	for _, rel := range []string{"pages/index.vuka.html", "layouts/default.vuka.html", "components/card.vuka.html"} {
+	for _, rel := range []string{"pages/index.vuka.html", "layouts/default.vuka.html", "layouts/head.vuka.html", "components/card.vuka.html"} {
 		src := []byte(read(t, f(rel)))
 		if got, err := formatShape(src); err != nil || !bytes.Equal(got, src) {
 			t.Errorf("%s isn't formatted (%v):\n%s", rel, err, got)
