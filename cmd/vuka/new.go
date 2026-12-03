@@ -112,8 +112,9 @@ Flags:
 
 Python apps (--lang=python): pages/, layouts/, components/, public/, app.css,
 app.py, pyproject.toml, vuka.toml and tests/. Their flags are --db (default
-none: no database), --islands (a sample island in the home page), --name,
---yes and --force; --auth is not there yet.
+none: no database), --auth (default no: a users table, register and sign-in
+pages, an account page; it needs a database, SQLite when --db is not given),
+--islands (a sample island in the home page), --name, --yes and --force.
 `
 
 // newArgs is vuka new's command line: the app's directory and module,

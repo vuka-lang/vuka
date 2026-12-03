@@ -455,7 +455,7 @@ func credit(ctx context.Context, p *Post, a *Author, role string) error {
 ```
 ```go [Generated Go]
 type Contribution struct {
-	orm.Model[Contribution]
+	orm.Rec[Contribution]
 	ID     int64
 	Post   orm.FK[Post]
 	Author orm.FK[Author]
@@ -946,7 +946,10 @@ func (l PostList) Rows(ctx context.Context) (orm.PageResult[Post], error) {
 </section>
 ```
 ```go [Generated Go]
-type PostList struct{ Page int }
+type PostList struct {
+	Fallthrough ui.Fallthrough `vuka:"forward=section" json:"-"`
+	Page        int
+}
 
 func (l PostList) Rows(ctx context.Context) (orm.PageResult[Post], error) {
 	return orm.Paginate(ctx, orm.Objects[Post]().SelectRelated(PostColumns.Author().String()),
@@ -955,16 +958,17 @@ func (l PostList) Rows(ctx context.Context) (orm.PageResult[Post], error) {
 
 func (l PostList) View() ui.Node {
 	return ui.Ctx(func(ctx context.Context) ui.Node {
+		value := l.Fallthrough.All()
 		page := sync.OnceValue(func() orm.PageResult[Post] { return ui.Must(l.Rows(ctx)) })
 		var lis []ui.Node
 		for _, p := range page().Items {
 			lis = append(lis, ui.HTML(`<li key={p.ID}>{p.Title} by {p.Author.Related().Name}</li>`, p.ID, p.Title, p.Author.Related().Name))
 		}
 		return ui.HTML(`
-<section>
+<section {value...}>
   <ul>{lis}</ul>
   <p>Page {page().Page} of {page().Pages}</p>
-</section>`, lis, page().Page, page().Pages)
+</section>`, value, lis, page().Page, page().Pages)
 	})
 }
 
