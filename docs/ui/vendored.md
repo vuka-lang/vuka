@@ -156,7 +156,7 @@ same as it is built.
 
 In an app whose pages another language serves — a Python app: `vuka.toml`
 and `pages/`, no `go.mod` — the same commands write the components as
-[template components](/design/host-engine#template-components): markup
+[template components](https://github.com/vuka-lang/vuka/blob/main/docs/design/host-engine.md#template-components): markup
 alone, their params inferred from what they read.
 
 ```sh
