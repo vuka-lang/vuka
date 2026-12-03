@@ -186,6 +186,42 @@ SDKs must match):
   the caps, and the cap in its reply tells the host so). The Python SDK
   declares each only when the app uses it, so an app with neither sends
   the manifest an older engine knows.
+- Error pages (vuka-lang/web#168): the manifest's top-level `"errors":
+  [{"status": 404, "ir": <tree>}, {"ir": <tree>}]` are the app's HTML
+  error pages, what a Go app's `web.ErrorPages` gives. One with a
+  `status` (400–599, once each) answers that status; the one without
+  (at most one) answers every other. The engine renders a page's for any
+  HTML error of the app — a path no route serves (a `GET` asking for
+  HTML), a guard's refusal, a URL parameter that doesn't convert, a
+  failed `mount` — in its document, with the error's status; without
+  one for the status, its built-in page, and JSON stays JSON. The tree
+  is compiled like a page's (`vuka ir`, no `-layout`) and reads only
+  `status` (a number), `statusText` (the status's text) and `message`
+  (what the visitor may read: a refusal's or a `web.Error`'s message; an
+  internal failure's own text only under `--dev`, else the status text);
+  it binds no events, may call the manifest's templates, and renders in
+  no layout (layouts read a page's state, which an error doesn't have).
+- Flash messages (vuka-lang/web#168): the results of `mount`, `event`,
+  `info`, `update`, `guard` and `request` may carry `"flash": [{"level",
+  "text"}, …]`, messages for the visitor that the engine adds as a Go
+  handler's `web.Flash(ctx, level, text)` adds them — so they live
+  where Go's do: over HTTP (a guard's redirect, an endpoint's 303) in the
+  engine's signed `vk_messages` cookie, read and cleared by the next page
+  rendering them; on a live connection in its messages, which survive a
+  live navigation and are cleared by the first event after a render
+  showed them. A message with an empty `level` or `text` fails the call.
+  Every tree reads them as the engine's template variable `messages` —
+  what a Go template reads from `web.MessagesContext` — a list of
+  `{"level", "text"}` by a bare path whose first segment no state field,
+  template param or loop variable names (a component declaring a field
+  `messages` reads its own). Layouts read it without the pages they wrap
+  declaring it; error pages can't. A flash in an `event` shows in that
+  event's render; one a page that doesn't read `messages` received shows
+  on the next page that does.
+- Caps: `"errors"` and `"flash"` (the engine knows the manifest's error
+  pages / results' flash; it takes them whatever the caps, and the cap in
+  its reply tells the host so). The Python SDK declares `errors` only for
+  an app with error pages, and `flash` always.
 - Compiler-side: `cat` carries no `esc` — it appears only in attribute
   values and is attribute-escaped by position. A class list compiles to
   a `cat` with `"merge":"tailwind"` (see "Class lists"). An
@@ -604,6 +640,7 @@ The host declares its app to the engine once, at startup:
     "key": {"const": ""}            // or {"path": ["room"]}, or absent: never shared
   }],
   "layouts": [{"name": "site", "ir": <tree with one slot>}],  // optional
+  "errors": [{"status": 404, "ir": <tree>}, {"ir": <tree>}],  // optional: error pages
   "templates": [<component declaration>…],  // optional: the build's template components
   "css": "/srv/app/.vuka/css/app.css",      // optional: the app's stylesheet
   "assets": "/srv/app/public",              // optional: the app's static files
@@ -950,6 +987,10 @@ Engine → host:
 | `load` | `{"component", "session", "state", "group"}` — a deferred group's loader (cap `"deferred"`, see Deferred loading) | `{"state"}` |
 | `cron` | `{"name", "tick", "manual"?}` — a run of one of the manifest's crons (cap `"crons"`, see Crons) | `{}` |
 | `load_user` | `{"id"}` — a signed-in visitor's user (cap `"identity"`, see Identity) | `{"user", "perms"?, "roles"?}`, `{"user": null}` for none |
+
+Every result of `mount`, `event`, `info`, `update`, `guard` and
+`request` may also carry `"flash": [{"level", "text"}, …]` (cap
+`"flash"`; see the flash clarification above).
 
 Host → engine:
 

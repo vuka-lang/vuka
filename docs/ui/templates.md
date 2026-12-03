@@ -520,10 +520,10 @@ func (p Index) View() ui.Node {
 			lis = append(lis, ui.HTML(`<li>{a.Title}</li>`, a.Title))
 		}
 		return ui.HTML(`
-<section>
+<section {p.Fallthrough.All()...}>
   <p>{len(ui.Must(p.Categories(ctx)))} categories</p>
   <ul>{lis}</ul>
-</section>`, len(ui.Must(p.Categories(ctx))), lis)
+</section>`, p.Fallthrough.All(), len(ui.Must(p.Categories(ctx))), lis)
 	})
 }
 
@@ -727,6 +727,7 @@ func (p Index) GetStats(ctx context.Context) Stats { return Stats{} }
 ```go [Generated Go]
 func (p Index) View() ui.Node {
 	return ui.Ctx(func(ctx context.Context) ui.Node {
+		value := p.Fallthrough.All()
 		categories := sync.OnceValue(func() []Category { return ui.Must(p.GetCategories(ctx)) })
 		stats := sync.OnceValue(func() Stats { return p.GetStats(ctx) })
 		var labels []ui.Node
@@ -738,11 +739,11 @@ func (p Index) View() ui.Node {
 			p2 = ui.HTML(`<p>{stats().Open} open</p>`, stats().Open)
 		}
 		return ui.HTML(`
-<section>
+<section {value...}>
   <h3>{len(categories())} categories</h3>
   {labels}
   {p2}
-</section>`, len(categories()), labels, p2)
+</section>`, value, len(categories()), labels, p2)
 	})
 }
 
