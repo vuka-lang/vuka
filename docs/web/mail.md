@@ -86,10 +86,10 @@ type Receipt struct {
 func (r Receipt) View() ui.Node {
 	return ui.Ctx(func(ctx context.Context) ui.Node {
 		return ui.HTML(`
-<main>
+<main {r.Fallthrough.All()...}>
   <img src={web.AssetURL(ctx, "/static/images/logo.png")} alt="Shop" width="120"/>
   <h1>Order {r.OrderID}</h1>
-</main>`, web.AssetURL(ctx, "/static/images/logo.png"), r.OrderID)
+</main>`, r.Fallthrough.All(), web.AssetURL(ctx, "/static/images/logo.png"), r.OrderID)
 	})
 }
 

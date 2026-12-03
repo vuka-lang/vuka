@@ -77,7 +77,7 @@ type Comment struct {
 ```
 ```go [Generated Go]
 type Author struct {
-	orm.Model[Author]
+	orm.Rec[Author]
 	ID      int64
 	Name    string
 	Email   string
@@ -86,7 +86,7 @@ type Author struct {
 }
 
 type Profile struct {
-	orm.Model[Profile]
+	orm.Rec[Profile]
 	ID     int64
 	Author orm.FK[Author]
 	Bio    string
@@ -97,13 +97,13 @@ func (p *Profile) Schema(s *orm.Schema) {
 }
 
 type Tag struct {
-	orm.Model[Tag]
+	orm.Rec[Tag]
 	ID   int64
 	Name string
 }
 
 type Post struct {
-	orm.Model[Post]
+	orm.Rec[Post]
 	ID        int64
 	Title     string
 	Slug      string
@@ -125,7 +125,7 @@ func (p *Post) Schema(s *orm.Schema) {
 }
 
 type Comment struct {
-	orm.Model[Comment]
+	orm.Rec[Comment]
 	ID      int64
 	Post    orm.FK[Post]
 	Name    string
@@ -1853,7 +1853,10 @@ func (l LatestPosts) Posts(ctx context.Context) ([]Post, error) {
 </ul>
 ```
 ```go [Generated Go]
-type LatestPosts struct{ Limit int }
+type LatestPosts struct {
+	Fallthrough ui.Fallthrough `vuka:"forward=ul" json:"-"`
+	Limit       int
+}
 
 func (l LatestPosts) Posts(ctx context.Context) ([]Post, error) {
 	return orm.Objects[Post]().Filter(PostColumns.Status.Eq("published")).
@@ -1867,7 +1870,7 @@ func (l LatestPosts) View() ui.Node {
 		for _, p := range ui.Must(l.Posts(ctx)) {
 			lis = append(lis, ui.HTML(`<li key={p.ID}>{p.Title} by {p.Author.Related().Name}</li>`, p.ID, p.Title, p.Author.Related().Name))
 		}
-		return ui.HTML(`<ul>{lis}</ul>`, lis)
+		return ui.HTML(`<ul {l.Fallthrough.All()...}>{lis}</ul>`, l.Fallthrough.All(), lis)
 	})
 }
 
