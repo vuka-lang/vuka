@@ -94,6 +94,15 @@ app its own with `web.ErrorPages`: the function returns the document to
 send for an error, with the error's status, or nil to keep the built-in
 page:
 
+<!-- go:context
+var pages struct{ Routes func() web.Option }
+
+var layouts struct {
+	ErrorPage func(status int, message string) ui.Node
+}
+-->
+
+<!-- go:fragment -->
 ```go
 app := web.New(pages.Routes(), web.ErrorPages(func(r *http.Request, e *web.Error) ui.Node {
 	return layouts.ErrorPage(e.Status, e.Error())
