@@ -22,27 +22,6 @@ import (
 // by the directory, <ui.Button>, and an app's component of a kit
 // component's name is the one its pages get.
 
-// hostProjectRoot is the host project dir is in: the nearest directory up
-// holding a vuka.toml or a pyproject.toml, with no go.mod at or above it
-// before one; "" for none.
-func hostProjectRoot(dir string) string {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return ""
-	}
-	for d := abs; ; d = filepath.Dir(d) {
-		if exists(d, "go.mod") {
-			return ""
-		}
-		if exists(d, "vuka.toml") || exists(d, "pyproject.toml") {
-			return d
-		}
-		if filepath.Dir(d) == d {
-			return ""
-		}
-	}
-}
-
 // hostUICmd is vuka ui's init, add and diff in a host project.
 func hostUICmd(sub, root string, f *uiFlags, w io.Writer) error {
 	f.host = true
