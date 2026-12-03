@@ -805,6 +805,7 @@ Engine → host:
 | `change` | `{"component", "session", "state", "changed": ["field", …]}` — after a bound field's write, for a component declaring `on_change` (cap `"bind"`) | `{"state"}` |
 | `load` | `{"component", "session", "state", "group"}` — a deferred group's loader (cap `"deferred"`, see Deferred loading) | `{"state"}` |
 | `cron` | `{"name", "tick", "manual"?}` — a run of one of the manifest's crons (cap `"crons"`, see Crons) | `{}` |
+| `load_user` | `{"id"}` — a signed-in visitor's user (cap `"identity"`, see Identity) | `{"user", "perms"?, "roles"?}`, `{"user": null}` for none |
 
 Host → engine:
 
@@ -815,6 +816,8 @@ Host → engine:
 | `read_upload` | `{"ref", "offset", "max"?}` — during the event that was given `ref` (cap `"uploads"`) | `{"data": "<standard base64>", "eof"}` |
 | `config` | `{"key", "kind"}` — after `ready`, with the `config` cap | `{"value", "layer", "from"}`, `{}` when unset |
 | `run_cron` | `{"name"}` — after `ready`: run one of the manifest's crons now (see Crons) | `{}` once the run is done |
+| `refresh_user` | `{"id"}` — forget the engine's copy of a user (cap `"identity"`) | `{}` |
+| `login_wait` | `{"call", "login", "user"?}` — during the call the visitor's `call` names (cap `"identity"`) | `{"retry_after", "message"?}` |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
 State is a JSON object. The engine stores it per session and passes the
@@ -1343,7 +1346,7 @@ through a declared result; it never sees a cookie, and no result sets one
   distinct from the per-instance `session`. `values` is the session's
   values object (`{}` for none), read at each call, so two tabs see each
   other's writes on their next call. `user` is the signed-in identity
-  when the engine knows one — `null` in this version (below). Two
+  under the `identity` cap (see Identity), else `null`. Two
   browsers are two visitors; a parked page is adopted only by its own
   visitor's join.
 - **`"session"` result.** The results of `mount`, `event`, `update` and
@@ -1364,14 +1367,9 @@ through a declared result; it never sees a cookie, and no result sets one
   ended with the engine, not shared between engines; a session's entry is
   made by its first write and lasts 14 days. A session that ended gets a
   new cookie on the visitor's next HTTP request.
-- **Identity, deferred.** Go's auth module identifies users through the
-  app's `Users` (`FindLogin`, `Load`), Go code a host can't provide yet;
-  `SignIn` loads the user through it, and live pages re-check it. Until a
-  host-side `Users` exists in the protocol (a later auth milestone: a
-  `sign_in` / `sign_out` result, the engine loading and re-checking the
-  identity, perms for guards), `visitor.user` stays `null` and a host
-  keeps its signed-in user's id among the session's values, cycling the
-  session when it signs one in.
+- **Identity.** A host without the `identity` cap keeps its signed-in
+  user's id among the session's values, cycling the session when it signs
+  one in; with it, the engine signs visitors in (next section).
 
 ```json
 ← {"id": 10, "method": "event", "params": {"component": "Cart", "session": "4c…", "state": {"count": 0},
@@ -1386,6 +1384,117 @@ The Python SDK: `ctx.visitor` (handlers and guards) and `req.visitor`
 (endpoints) are a mapping of the values with `id` and `user`;
 assignments and deletions are the result's `session`, `visitor.cycle()`
 its `cycle`; `ctx.user` is `ctx.visitor.user`.
+
+## Identity
+
+(vuka-lang/web#180, vuka-lang/python#38.) Under the `identity` cap,
+which needs `session` (ready fails without it), the engine signs a host
+app's visitors in as a Go app's auth module signs its users in, the host
+standing for the app's `Users`: it answers `load_user` (Go's
+`Users.Load`) and checks passwords itself (Go's `FindLogin` and hash
+check). A manifest with `identity` or a gate from a host without the cap
+fails `ready`.
+
+**Manifest.** `"identity": {"login", "user_cache", "live_recheck",
+"roles", "throttle", "failed_login_time"}`, every key optional, durations
+Go duration strings — `auth.Config`'s `LoginPath` (`"/login"`),
+`UserCache` (`"0s"`: once per HTTP request), `LiveRecheck` (`"60s"`, a
+negative duration for never), `Roles` (`{"clerk": ["orders.*"]}`),
+`Throttle` (`{"per_login": 5, "per_ip": 50, "window": "15m"}`) and
+`FailedLoginTime` (`"300ms"`, negative for none). A route or an endpoint
+may carry `"auth"`, one of `{"require": "user"}`, `{"requires": [perms…]}`,
+`{"requires_any": [perms…]}` — Go's `@auth.Required`, `@auth.Requires`,
+`@auth.RequiresAny`; perms match as Go's (`orders.*`, `*`). Without one a
+route or endpoint is open to everyone, as with `auth.Config.PublicByDefault`
+(the Go default, deny unless marked public, isn't in this version).
+
+**`load_user {"id"}`** answers `{"user": <object>, "perms"?: […],
+"roles"?: […]}` or `{"user": null}` when there is no such user. The
+engine expands roles through `identity.roles`. Calls then carry
+`visitor.user` as `{"id", "perms", "roles", "record"}` (`record` is
+`load_user`'s `user`), or `null`.
+
+**Sign-in and sign-out** are session writes:
+`"session": {"sign_in": {"user": "7"}}` and `"session": {"sign_out":
+true}`, beside `set`/`delete`, in the results that may write.
+- `sign_in` loads the user afresh (`load_user`, the cache bypassed; none
+  found is the error `no_user`), applies `set`/`delete`, gives the
+  session a new id and cookie with its values kept, and closes the old
+  session's live pages (4001) — `auth.SignIn`.
+- `sign_out` ends the session, values and sign-in together, begins a new
+  one (a new cookie) holding the write's `set`, drops the user's cached
+  copy and moves its permission version, and closes the old session's
+  pages — `auth.SignOut`. Signing out a visitor who isn't signed in
+  changes nothing, even over a socket.
+- Both set a cookie, so like `cycle` they need an HTTP response: from an
+  `event`, an `update` or a live join's `mount` they are that call's
+  `session_cycle_live` error and nothing of the write applies. Both in
+  one write is `bad_result`, as are `sign_in` without a user and a failed
+  `login` with a `sign_in`.
+
+**Which user a call sees.** An HTTP request resolves its visitor's user
+once: from the cache when `user_cache` keeps it, else `load_user`. A
+user `load_user` no longer finds signs the session out and closes its
+pages. A live page keeps the user its join resolved: its events, infos
+and updates call nothing, until the user's permission version moves
+(`refresh_user`, a sign-out), when the next call loads it again (Go's
+`current`). Every `live_recheck` the page's live check (web's
+`LiveCheck`, every `LiveCheckEvery`) loads the user afresh and closes the
+page when it is gone or its perms or roles changed; a page whose session
+was signed out or into another user closes at its next check.
+
+**`refresh_user {"id"}`** (host → engine) drops the cached user and moves
+its version — `auth.Refresh`: call it after changing a user's perms,
+roles or record. It reaches this engine only.
+
+**Gates** decide before the host hears of the request, ahead of a route's
+guards. An anonymous visitor's page visit gets a redirect to
+`identity.login` with `?next=<the page>` (a 302 over HTTP, a redirect
+reply to a live navigation or join), as does an endpoint a browser asks
+for (`Accept: text/html`; 303 for methods other than GET and HEAD); any
+other anonymous request is a 401, and a visitor without the perms gets a
+403. An event of a gated page is refused once its user can no longer
+pass the gate (Go's `guardEvent`). Code guards still run, and read
+`visitor.user` for what a declaration can't say (an owner check).
+
+**Login throttle.** A result's `"session": {"login": {"login", "user"?,
+"ok"}}` reports a password check: what the visitor typed, the account it
+found, whether the password was right. The engine counts it in web's own
+throttle (`auth.Throttle`): per login (case- and accent-folded), per
+account and per client address (`web.ClientIP`). A failure is counted
+and its answer padded to `failed_login_time` from the call's start; a
+success while the login or account is locked refuses the whole result —
+429 with `Retry-After` (seconds + 1) and Go's message ("too many failed
+logins; try again in 15 minutes") for a request or a first render, the
+same error for another call — else it clears their failures. Before
+checking a password a host may ask: `login_wait {"call", "login",
+"user"?}`, where `call` is the `visitor.call` the engine put on the
+`request`, `event` or `mount` being served (valid while it runs; else the
+err code `not_in_call`), answers `{"retry_after": 0}` or the seconds to
+wait and the message.
+
+```json
+← {"id": 4, "method": "request", "params": {"endpoint": "/login", "method": "POST", …,
+   "visitor": {"id": "e3b0…", "values": {}, "user": null, "call": "9a1f…"}}}
+→ {"id": 7, "method": "login_wait", "params": {"call": "9a1f…", "login": "ann@example.com", "user": "7"}}
+← {"id": 7, "r": {"retry_after": 0}}
+→ {"id": 4, "r": {"status": 303, "headers": {"Location": "/"},
+   "session": {"sign_in": {"user": "7"}, "login": {"login": "ann@example.com", "user": "7", "ok": true}}}}
+← {"id": 5, "method": "load_user", "params": {"id": "7"}}
+→ {"id": 5, "r": {"user": {"id": "7", "name": "Ann"}, "roles": ["clerk"]}}
+```
+
+Python: `@vuka.users` on `def load(id: str, …services) -> User | None`
+(async allowed; its keyword arguments are the manifest's `identity`);
+`ctx.user` is the loader's dataclass rebuilt from `record` (else the
+dict), `ctx.visitor.user_id`, `.perms`, `.roles`, `.can(perm)`;
+`vuka.sign_in(id, login=…)`, `vuka.sign_out()`, `vuka.login_failed(login,
+user)` write the result's session; `vuka.login_wait(login, user)` returns
+`vuka.Throttled(retry_after, message)` or `None`; `vuka.refresh_user(id)`;
+gates `vuka.require_user`, `vuka.requires(…)`, `vuka.requires_any(…)` in a
+page's `guards=` or an endpoint's `auth=`. A gate, or a sign-in call in
+the app's code, without a loader is a startup error. `vuka.testing`'s
+`app.as_user(id)` and `app.sign_out()` sign its client in and out.
 
 ## Deferred loading
 
