@@ -1252,7 +1252,8 @@ must match):
 - Request headers: Accept, Accept-Language, Content-Type, If-Match,
   If-Modified-Since, If-None-Match, If-Unmodified-Since, Referer,
   User-Agent, X-Requested-With — nothing else. Cookie, Authorization and
-  proxy headers stay with the engine (identity is a later capability).
+  proxy headers stay with the engine — but under a token-only API prefix
+  Authorization joins them (see APIs: tokens and CORS).
 - Request body kind: `json` for application/json and `*/*+json` (a body
   that isn't JSON is a 400, no call); `text` for text/*,
   application/x-www-form-urlencoded, application/xml and
@@ -1565,6 +1566,112 @@ gates `vuka.require_user`, `vuka.requires(…)`, `vuka.requires_any(…)` in a
 page's `guards=` or an endpoint's `auth=`. A gate, or a sign-in call in
 the app's code, without a loader is a startup error. `vuka.testing`'s
 `app.as_user(id)` and `app.sign_out()` sign its client in and out.
+
+## APIs: tokens and CORS
+
+(vuka-lang/web#188.) Clients that aren't the app's pages — a mobile app,
+a CLI, a partner's server, a script on another origin — call a host app's
+endpoints under prefixes the manifest declares an API, as a Go app
+declares them with `web.TokenOnly` and `web.CORS`, and sign in with a
+bearer credential, as a Go app's auth module reads `Authorization:
+Bearer`. Sessions stay the browser's path; tokens are the API's.
+
+**Manifest.** `"api": [{"prefix", "token_only", "cors": {"origins",
+"methods", "headers", "expose_headers", "credentials", "max_age"}}]`.
+`prefix` covers its path and every path under it (`"/api/"`: `/api`,
+`/api/…`); each prefix once; an entry says `token_only` or `cors` or
+both. `cors` is `web.CORSConfig` with its defaults: `origins` exact
+(`["*"]` alone for any), `methods` GET, HEAD and POST, `headers`
+Content-Type (and Authorization under a token-only prefix; `"*"` echoes
+what a preflight asks), `max_age` a Go duration (`"5m"`; negative:
+never), `credentials` never with `"*"` nor under `token_only`. A page
+route, or `identity.login`, under a token-only prefix is a manifest
+error: a page needs the visitor's cookie. What `web.CORS` refuses (an
+origin with a path, a wildcard, `"null"`) fails `ready` with web's codes
+(E0430, E0431).
+
+**What the engine does, before routing.** A CORS preflight (OPTIONS with
+`Access-Control-Request-Method`) under a CORS prefix is answered 204 with
+the allowed methods, headers and max age — no route, middleware, gate or
+host call — and every answer under the prefix carries
+`Access-Control-Allow-Origin` (and `Expose-Headers`) for an allowed
+origin, `Vary: Origin` always; another origin gets none of them, which
+its browser enforces. Under a token-only prefix the request's cookies
+are taken off before anything reads them and its answer's `Set-Cookie`
+dropped, so a browser's session never signs it in and the cross-origin
+check is lifted there (no cookie rides along to abuse). Such a request
+has no visitor session: no cookie is minted, `visitor.id` is `""` and
+`values` `{}`, and a session write is the `no_session` error — except a
+write holding only `login`, which the throttle counts as anywhere. Its
+endpoint's `headers` carry `authorization`: a host may verify a scheme of
+its own there, or name the token to `revoke_token`.
+
+**Bearer credentials** (the `identity` cap). An `Authorization: Bearer`
+signs its request in — on any route, as auth reads it — before routes
+and gates:
+- An **opaque token** the engine issued: `issue_token {"user", "name"?,
+  "ttl"?}` (host → engine; auth's `Issue`) answers `{"token", "expires"
+  (RFC 3339), "expires_in" (seconds)}`. The token is `vka_` and 32
+  random bytes, base64url, returned this once; the engine keeps its
+  SHA-256 (hex) with the user, name and expiry — `ttl` (a Go duration, at
+  most ten years), else `identity.token_ttl`, else 30 days
+  (auth's `TokenTTL`). `revoke_token {"token"}` deletes it and closes the
+  live pages it signed in (a value that isn't one of the engine's tokens
+  is `bad_params`; an unknown token, nothing).
+- A **JWT** another service issued, when the manifest's config declares
+  the `[jwt]` table — `auth.JWT`'s fields: `key` (HS256's secret, at
+  least 32 bytes) or `public_key` (RS256's, a PEM block or a PEM file's
+  path), one of them, which pins the algorithm a token must name
+  (`none`, another algorithm or the other key's is refused — no
+  algorithm confusion); `issuer` and `audience` a token must carry when
+  set (`aud` a string or a list); `leeway` on `exp` and `nbf` (a minute
+  when zero). `sub` is the user id, `exp` required, a `crit` header
+  refused. Declared with neither key set, JWTs are refused; a key that
+  can't verify fails `ready`. One implementation of these rules serves Go
+  apps and host apps (web's `internal/jwtverify`). JWKS is not in Go's
+  auth, so not here.
+- The credential's user is loaded as a session's (`load_user`, the user
+  cache) and is `visitor.user` for every call the request makes; gates
+  read it. A credential that doesn't verify — malformed, unknown,
+  expired, revoked, a JWT without `[jwt]`, a user `load_user` doesn't
+  find — is a 401 "invalid or expired token" before any route runs
+  (auth's `errBadCredentials`: a client that sent one wants to know,
+  rather than be served as anonymous). As in Go, these failures aren't
+  throttled: the throttle counts password checks — a token endpoint
+  reports its `login` as any endpoint does.
+- Gates answer API clients as auth's do: an anonymous request that
+  doesn't ask for HTML (`Accept` without `text/html`) gets 401 JSON with
+  `WWW-Authenticate: Bearer`, a missing perm 403 JSON; a browser's page
+  visit still goes to `identity.login`.
+- `revoke_user {"id"}` (auth's `RevokeUser`) deletes the user's tokens,
+  ends the sessions signed in as it, refuses its JWTs issued (`iat`)
+  before now — every one without `iat` — drops its cached copy and moves
+  its permission version, and closes its live pages.
+- A live page joined with a bearer credential (an app's own client) is
+  checked as a session's: closed once its token is revoked or expires,
+  its JWT expires or is revoked, and every `live_recheck` when its user's
+  perms changed.
+
+**The token store** is the engine's memory, as auth's `MemoryTokens`:
+an engine restart ends every opaque token (clients sign in again) and
+engines don't share them; JWTs keep no state and survive a restart,
+though `revoke_user`'s epoch is per engine. A shared store is a later
+step (it would ride the shared cache or the app's `[db]`).
+
+```json
+→ {"id": 9, "method": "issue_token", "params": {"user": "7", "name": "mobile"}}
+← {"id": 9, "r": {"token": "vka_…", "expires": "2027-01-02T10:00:00Z", "expires_in": 2592000}}
+```
+
+Python: `vuka.api(prefix, cors=vuka.CORS(origins=[…], …), token_only=True)`;
+`vuka.tokens.issue(user_id, name="", ttl=None)` → `Token(token, expires,
+expires_in)`, `vuka.tokens.revoke(token)` (a `"Bearer …"` header value
+accepted), `vuka.tokens.revoke_user(id)`; `@vuka.users(token_ttl=…,
+jwt=True)` (`jwt` declares `[jwt]`); a token-only endpoint reads
+`req.headers["authorization"]`, `req.visitor.user` as anywhere.
+
+Impersonation (auth's `Impersonate`) stays deferred: the issue doesn't
+scope it.
 
 ## Deferred loading
 
