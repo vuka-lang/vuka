@@ -1,0 +1,7 @@
+<form>
+  <input name="q" bind:value={q} placeholder="search" />
+  <input type="number" bind:value.debounce.500ms={qty} />
+  <select bind:value.throttle={sort}><option value="new">new</option></select>
+  <textarea bind:value={note}></textarea>
+  <input type="checkbox" bind:value={done} onChange={Save()} />
+</form>

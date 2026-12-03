@@ -51,21 +51,30 @@ once.
 | Async handlers/providers | — | 🔧 #15 | SDK mirror |
 | Distribution (wheels / composer) | — | ✅ #4 | 🔧 vuka#606 |
 | Editor: header IntelliSense, markup nav | ✅ 0.14.0 | ✅ | one lang entry |
+| Element reads, bound fields (`Bind[T]`, `on_change`) | 🔧 vuka#639 | 🔧 vuka#639 | IR + manifest + one call |
 | Browser signals (`State[T]`) | 🔧 ui#146 | reserved | manifest kind |
 | Embedded live components, `Prop[T]` | 🔧 ui#147 | — | manifest/IR |
 | Engine-side declared validation | 🔧 ui#148 | — | manifest |
+| Field errors from handlers | 🔧 ui#164 (`form_errors`) | 🔧 `vuka.Invalid` | cap |
 | Computed broadcast keys (templates) | 🔧 web#158 | — | manifest |
 | Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call |
+| Page titles, crumbs, document head and lang | 🔧 web#183 | 🔧 web#183 | manifest (texts) + `vuka ir -text/-head` |
+| Navigation and pushes from handlers, push results | 🔧 web#184 | 🔧 web#184 | result fields (`push` cap) |
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
+| Deferred fields, Suspense, load when seen | 🔧 web#185 | 🔧 web#185 | manifest/IR + one call |
+| Crons (Go's scheduler, toolbar, `run_cron`) | 🔧 web#187 | 🔧 web#187 | manifest + one call |
 | Static assets | 🔧 web#166 | — | manifest |
+| Configuration (`vuka.toml`, the six layers, `--config-dump`) | 🔧 python#34 | 🔧 python#34 | manifest + one call |
 | Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |
 | Flash, error pages | 🔧 web#168 | — | manifest/state |
 | Uploads | 🔧 web#169 | — | protocol |
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
+| ui kit (`<ui.Button>`, `<ui.Modal>`, `<ui.DataTable>`, …): the engine renders the Go components; props, slots and callbacks in the IR | ✅ vuka#636 (kit node, schema, E0382, E0383, E0393) | ✅ nothing kit-specific (cap `kit`, generic IR walk) | IR + cap (free) |
+| Vendored ui components (`vuka ui add` for hosts) | 🔧 vuka#636 part 2 | — | IR (free) |
 | JS command chains | 🔧 vuka#617 | — | IR (free) |
-| Islands | 🔧 vuka#618 | — | IR + assets (free) |
-| Streams | 🔧 ui#151 | — | manifest/result ops |
-| Presence | 🔧 ui#152 | — | manifest/result ops |
+| Islands | ✅ vuka#618 | ✅ | IR + manifest (free) |
+| Streams | 🔧 ui#151 | 🔧 ui#151 | manifest/result ops |
+| Presence | 🔧 ui#152 | 🔧 ui#152 | manifest/result ops |
 | Page test harness | — | 🔧 #18 | SDK mirror |
 | CSS/Tailwind pipeline | — | 🔧 #19 | SDK mirror |
 | State deltas | 🔧 web#157 | — | caps |

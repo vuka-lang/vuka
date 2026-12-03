@@ -14,6 +14,7 @@ These are the subcommands and their flags:
 
 ```text
 vuka new <dir> [module path] [--ui=… --db=… --mail=… --auth=… --frontend=… --name=… --yes --force]
+vuka new <dir> --lang=python [--db=… --islands --name=… --yes --force]
 vuka add module|service|component|island|page|entity … [--dry-run] [--force]
 vuka ui init [-f] [--dry-run] [--css file] [--dir dir] [--package name] [--theme name] [--registry r] [--offline]
 vuka ui add [-f] [--dry-run] [--registry r] [--offline] <component… | library/component…>
@@ -39,7 +40,8 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
-vuka ir [-compact] [-components dir] [-layout] [file.vuka.html]
+vuka ir [-compact] [-components dir] [-islands dir] [-layout] [-signals a,b] [-context json|@file [-state a,b]] [file.vuka.html]
+vuka islands [-o dir] [-dev | -watch] [-frontend dir] [islands-dir]
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
 vuka fmt [-l] [-w] [-d] [-check] [-rewrite] [-imports] [paths…]
@@ -47,6 +49,7 @@ vuka lsp [-gopls path] [-log file] [-shared=false]
 vuka shim install|status|remove [-dir dir]
 vuka version
 vuka upgrade [-n] [-no-test] [version | main]
+vuka upgrade -self [-n] [version | main]
 vuka release [-yes] [-no-test] [-security] vX.Y.Z   (maintainers)
 ```
 
@@ -107,6 +110,34 @@ directory's name, capitalised, by default).
 After writing the files it runs `vuka mod tidy`, then prints the next
 steps. `vuka test ./...` passes in the new app as it is.
 
+### A Python App {#new-python}
+
+`--lang=python` writes a Python app whose pages the vuka engine serves:
+
+```sh
+vuka new shop --lang=python
+cd shop && python -m venv .venv && . .venv/bin/activate
+pip install -e '.[test]'
+python app.py --dev
+```
+
+It has a page (`pages/index.vuka.html`, a `<script lang="python">` class
+with a field and two events), a layout showing flash messages, a
+component, `public/`, Tailwind in `app.css`, `app.py`, `pyproject.toml`,
+`vuka.toml` and a test using `vuka.testing`, skipped where the engine
+isn't installed. It asks two questions:
+
+| Question | Choices (first is the default) | Flag |
+|---|---|---|
+| Database | none · SQLite · PostgreSQL · MySQL | `--db=none\|sqlite\|postgres\|mysql` |
+| Island sample | no · yes | `--islands` |
+
+`--db` adds `[db] url` to `vuka.toml`, vuka's driver extra to
+`pyproject.toml`, and Alembic's `alembic.ini` and `migrations/`.
+`--islands` adds `islands/Counter.ts`, placed in the home page, and a
+`tsconfig.json` mapping `vuka:island`. `--auth` isn't there yet for Python
+apps. `vuka doctor` checks what the app needs to run.
+
 ## Adding to an App {#add}
 
 ### Adding a Module
@@ -140,6 +171,7 @@ The other kinds add one piece each:
 | `vuka add component StatCard [--module m]` | a component that isn't live, in `components/` or the module: the struct of its props in `stat_card.vuka`, its markup in `stat_card.vuka.html` |
 | `vuka add island Chart [--module m] [--vue\|--react\|--svelte] [--dir d]` | `web/islands/Chart.vue` (`.tsx`, `.svelte`; `web/islands/<m>/` with `--module`), its props typed for an import, and `components/chart.vuka` with `chart.vuka.html` (or in `modules/<m>/`) — a `Chart` component placing it, so pages write `<components.Chart title="Sales" count={3} />`; the framework's packages and Vite plugin are added when missing and installed, showing it is under way (`--no-install` prints the command instead) |
 | `vuka add page /reports` | a one-struct `.vuka.html` page under `pages/`; use `[id]` names for parameters and `_layout.vuka.html` for shared layout. When the app's `main` doesn't pass `pages.Routes()` yet (an app with templ views, an API, or none of `pages/` so far), it adds the import and the option to `web.New` — see [serving the pages](#add-page-routes) |
+| `vuka add island Chart [--vue\|--react\|--svelte]` in a Python app | `islands/Chart.ts` (`.vue`, `.tsx`, `.svelte`), a script island needing no Node, and `tsconfig.json` when missing; pages place it as `<Chart title="Sales" count={3} client:load />` |
 | `vuka add page /board --island Board` | a page shape under `pages/` that imports its frontend component; layouts use `_layout.vuka.html`, hooks use decorators |
 | `vuka add entity Comment --module posts body:text post:ref email:string:unique` | an orm model in `entities/` (or the module; `posts/Comment` is the same); `--unmanaged --table t` maps an existing table — no timestamps, test or migration, and no `migrations/` needed. Otherwise it comes with `ID`, `CreatedAt` and `UpdatedAt`, a test, and its migration written by `go tool orm makemigrations` |
 
@@ -716,12 +748,61 @@ $ vuka ir -compact components/card.vuka.html
 `-layout` compiles a layout: markup around the page, which renders where
 the layout writes `{children}` — a slot node, once, outside any `if` or
 `for` ([E0319](/errors/E0319)). A layout reads the page's state and binds
-no events.
+no events; its chains change the page alone.
 
 ```text
 $ vuka ir -compact -layout shell.vuka.html
 {"s":["<div class=\"shell\"><header>","</header><main>","</main></div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"slot"}]}
 ```
+
+An on… attribute holding a chain of `ui.JS` commands compiles to a js
+node, the command list the browser runs ([E0376](/errors/E0376) for a step
+the host build can't compile). `-signals` names the page's signals, fields
+the host declared browser-owned (`vuka.State` in Python): the markup reads
+them in text and attributes, which compile to bindings, and writes them in
+on… attributes (`open = !open`, `n++`), compiled to the chain's state ops
+([E0377](/errors/E0377) for a signal read where the server renders,
+[E0378](/errors/E0378) for a write the browser can't run).
+
+```text
+$ vuka ir -compact -signals open panel.vuka.html
+{"s":["<button",">menu</button><nav",">…</nav>"],"d":[{"t":"js","on":"click","ops":[["state_toggle",{"sig":["open"]}]]},{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}]}
+```
+
+`-context` gives the app's template variables — what the host's context
+processors compute, as the manifest's `context` lists them (JSON, or
+`@file`) — which every template reads by name with no declaration, beside
+the engine's built-ins `request`, `csrfToken`, `messages` and `page`. A read naming a
+member a variable doesn't give is [E0379](/errors/E0379); a component
+reading a variable doesn't take it as a param. With `-state`, the page's
+fields, a field named like a variable wins, and a name that is neither is
+[E0380](/errors/E0380). Without `-context` a template reads no variables,
+as before.
+
+```text
+$ vuka ir -compact -context '[{"name":"site","fields":["title"]}]' -state count index.vuka.html
+{"s":["<h1>","</h1><p>","</p>"],"d":[{"t":"v","p":["site","title"],"esc":"text"},{"t":"v","p":["count"],"esc":"text"}]}
+```
+A host build's islands are the component files of its `islands` directory,
+each named by its file: `islands/Counter.ts` is `<Counter/>`. A tag naming
+one compiles to an island node — its strategy, its props (state paths or
+literals, checked against the props the component declares), its function
+props (events of the page) and its fallback
+([E0388](/errors/E0388), [E0389](/errors/E0389)); `-islands dir` names the
+directory when it isn't the nearest `islands`.
+
+```text
+$ vuka ir -compact counter.vuka.html
+{"s":["<main>","</main>"],"d":[{"t":"island","name":"Counter","client":"load","props":{"count":{"p":["count"]}},"fallback":null,"children":null}]}
+```
+
+`vuka islands` builds them as `vuka build` and `vuka run` build a Go app's
+islands, into `.vuka/islands` (`-o` names another directory): its
+`manifest.json` and the chunks under `i/`, the directory the engine serves.
+It prints what it built as JSON — each island's chunk, framework, file and
+props. `-dev` builds unminified with source maps, `-watch` keeps the
+directory built until stdin closes, and two islands of one name are
+[E0381](/errors/E0381).
 
 ### Diagnostic Codes
 
@@ -756,6 +837,16 @@ Paths are files or directories (all `.vuka` and `.vuka.html` files below,
 skipping hidden directories, `node_modules`, `vendor` and `build/` modules vuka
 made); no path means the current directory. A file that doesn't parse is
 reported and left alone.
+
+A host-language page (a `.vuka.html` whose first element is
+`<script lang="python">`) has its markup formatted as any other, and its
+block by the language's own formatter when one is on `PATH`: `ruff format`,
+else `black`, run in the page's directory so the project's `pyproject.toml`
+or `ruff.toml` applies. The code starts on the line after the opening tag,
+keeps the block's indentation, and `</script>` stays on its own line. With
+neither installed, or code the formatter can't read, the block stays as
+written. Other host languages' blocks always stay as written. The editor
+formats the block with the Python formatter it is set up with instead.
 
 ### Formatting Rules
 
@@ -940,6 +1031,23 @@ vuka fix routes ctx-vars     # two fixers
 in-process esbuild, the project's Vite, or Node — and what is missing for
 one to build, such as the npm version ([Islands](/web/islands#build)).
 
+In a Python app (`pages/` beside `app.py`, no `go.mod`) it checks what
+running it takes, a line each, with the fix beside a problem: the
+project's Python (its `.venv`, 3.11 or newer), the vuka package importable
+there, the engine and the compiler found as the package finds them
+(`VUKA_ENGINE_BIN`/`VUKA_BIN`, the package's own, `PATH`, the Go bin
+dirs), Tailwind when `app.css` imports it, `vuka.toml`, and each island.
+
+```text
+python          3.12.4 (/srv/shop/.venv/bin/python)
+vuka            0.1.0 (/srv/shop/.venv/lib/python3.12/site-packages/vuka)
+engine          /home/me/go/bin/vuka-engine
+compiler        /home/me/go/bin/vuka
+tailwind        not found  app.css imports tailwindcss: brew install tailwindcss, or Tailwind's standalone binary on PATH
+vuka.toml       ok
+island Counter  islands/Counter.ts (vanilla, in-process esbuild)
+```
+
 ## The Language Server {#lsp}
 
 `vuka lsp` is the language server. See [Editors](/tools/editors).
@@ -955,6 +1063,21 @@ module it prints the Go that builds the module, warning when that is newer than 
 the versions the app's go.mod requires, with any `replace`, and warns when
 they aren't one set or aren't this command's set; an app whose modules are all at
 unreleased commits (after `vuka upgrade main`) is reported as on main, with the commits.
+
+It also reports the `vuka-engine` it finds (`VUKA_ENGINE_BIN`, else beside the command, else on
+`PATH`) and its version, from `vuka-engine --version` (an engine from before that flag is read
+from its build information), and warns when the two don't match:
+
+```
+vuka-engine v2.26.0 (/home/me/go/bin/vuka-engine)
+warning: vuka-engine v2.26.0 does not match vuka v2.27.0: run vuka upgrade -self
+```
+
+They match when both come from one set: the engine's version is the web module's, and a
+release tags vuka, ui and web at one version, so a vuka at vX.Y.Z wants vuka-engine at
+vX.Y.Z; a vuka built from main wants an engine built from main (any commit — main's commits
+are not a set). An engine built from a local checkout (`(devel)`) is reported, not judged.
+In a Python project the warning says `run vuka upgrade`.
 
 ## Upgrading an App {#upgrade}
 
@@ -989,6 +1112,41 @@ released, or main's built against vuka's main as above. Use it, not `go install
 …/cmd/vuka/v2@main`, to run main's command: the compiler is in the vuka module, and a
 fix merged there reaches `cmd/vuka`'s go.mod pin only in a later commit. It prints the
 command's version and the vuka it compiles with; `-n` prints the go commands instead.
+
+`-self` installs `vuka-engine` beside the command, into the same directory and at the
+matching version, so the two never drift (a host SDK starts the engine; a stale one serves
+pages the command's compiler no longer describes): with no version, the newest release both
+the command and the web module have; a named release's
+`github.com/vuka-lang/web/v2/cmd/vuka-engine@vX.Y.Z` as released; main's built from web's
+main in the same temporary module as main's command, so both compile against vuka's main.
+Modules are fetched as for the command, with `GOPROXY=direct`. An engine that fails to
+install fails the upgrade and says so (the command is installed; run it again). Without the
+go command on `PATH` it stops before doing anything, and it notes when `GOBIN` (else
+`GOPATH/bin`) is not on `PATH`.
+
+### In a Python project {#upgrade-python}
+
+A Python app's package bundles `vuka` and `vuka-engine` in its platform wheels, so there
+`vuka upgrade` (and `-self`) upgrades that package and never runs the go command. A
+directory is in a Python project when, walking up from it, a `pyproject.toml` declaring the
+`vuka` package, or a `vuka.toml` with no `go.mod` above it, comes before any `go.mod`.
+
+- **The environment** is `.venv` beside the project's `pyproject.toml` (or `vuka.toml`), else
+  the active one, `VIRTUAL_ENV`. With neither it refuses, saying how to make one.
+- **The tool**: a project with a `uv.lock` runs `uv sync --upgrade-package vuka --inexact`
+  (`uv add` with a named version, so the lock follows; `uv` must be on `PATH`); else `uv` on
+  `PATH` runs `uv pip install --python <env>/bin/python --upgrade …`; else the environment's
+  `pip install --upgrade …`.
+- **The source** is the one `pyproject.toml` declares: a PyPI requirement keeps its
+  specifier (`vuka[testing]>=0.1`), a named version pins `vuka==X.Y.Z`; a git source
+  (`vuka @ git+https://…@ref`, or a `[tool.uv.sources]` `git` entry) is reinstalled from its
+  ref (`main` names main), since new commits on a branch keep the version string. A
+  `main` with a PyPI dependency, or a path source, is refused.
+
+It prints the environment, the source and the command, then the package's version before
+and after (with the commit for a git source); `-n` stops after the command. A build from
+source has no bundled binaries, and it says so: the SDK then runs the `vuka` and
+`vuka-engine` on `PATH`.
 `vuka version` shows the vuka the command compiles with, and the commands that compile
 an app (build, run, test, vet, install, gen, eject, explain, routes, mv, graphql,
 build-islands, lsp) warn once, on stderr, when it is older than the vuka the app's go.mod

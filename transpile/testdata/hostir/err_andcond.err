@@ -1,1 +1,0 @@
-E0318 err_andcond.vuka.html:2:6: if a && b can't be compiled for a host build: a condition is a state path, or two values compared with == or !=, and this is an operation (&&); compute the condition in the host and keep it in the state: if ready { … }

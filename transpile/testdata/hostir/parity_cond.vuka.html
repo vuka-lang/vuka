@@ -1,0 +1,22 @@
+<div>
+  if len(items) == 0 {
+    <p>none</p>
+  } else if n > 0 && !busy {
+    <p>{n}</p>
+  } else if busy || name == "x" {
+    <p>busy</p>
+  } else {
+    <p>other</p>
+  }
+  <ul>
+    for _, it := range items {
+      <li>
+        if len(it) > 1 {
+          <b>{it + "!"}</b>
+        } else {
+          <i>{it}</i>
+        }
+      </li>
+    }
+  </ul>
+</div>

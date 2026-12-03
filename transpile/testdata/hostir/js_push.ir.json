@@ -1,0 +1,235 @@
+{
+  "s": [
+    "<ul data-vk-ref=\"list\">",
+    "<button",
+    ">save</button><button",
+    ">hooks</button><button",
+    ">on</button><button",
+    ">on call</button></ul>"
+  ],
+  "d": [
+    {
+      "t": "for",
+      "over": [
+        "items"
+      ],
+      "as": "it",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<li><button",
+          ">remove</button><button",
+          ">rename</button></li>"
+        ],
+        "d": [
+          {
+            "t": "js",
+            "on": "click",
+            "ops": [
+              [
+                "add_class",
+                {
+                  "to": {
+                    "closest": "li"
+                  },
+                  "names": [
+                    "busy"
+                  ]
+                }
+              ],
+              [
+                "push",
+                {
+                  "event": "Remove",
+                  "args": [
+                    {
+                      "p": [
+                        "it",
+                        "id"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "t": "js",
+            "on": "click",
+            "ops": [
+              [
+                "push",
+                {
+                  "event": "Rename",
+                  "args": [
+                    {
+                      "p": [
+                        "it",
+                        "id"
+                      ]
+                    },
+                    {
+                      "lit": "x"
+                    },
+                    {
+                      "lit": 2
+                    },
+                    {
+                      "lit": true
+                    },
+                    {
+                      "lit": null
+                    },
+                    {
+                      "$read": {
+                        "to": {
+                          "sel": "#name"
+                        },
+                        "value": true
+                      }
+                    }
+                  ],
+                  "timeout": 5000,
+                  "keep": true
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "push",
+          {
+            "event": "Save"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "push",
+          {
+            "event": "Save",
+            "before": [
+              [
+                "add_class",
+                {
+                  "names": [
+                    "wait"
+                  ]
+                }
+              ]
+            ],
+            "on_ok": [
+              [
+                "hide",
+                {
+                  "to": {
+                    "ref": "list"
+                  }
+                }
+              ]
+            ],
+            "on_error": [
+              [
+                "set_text",
+                {
+                  "to": {
+                    "sel": "#err"
+                  },
+                  "text": {
+                    "$read": {
+                      "error": true
+                    }
+                  }
+                }
+              ]
+            ],
+            "after": [
+              [
+                "push",
+                {
+                  "event": "Done"
+                }
+              ]
+            ],
+            "timeout": 1000
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "add_class",
+          {
+            "to": {
+              "ref": "list"
+            },
+            "names": [
+              "dim"
+            ]
+          }
+        ],
+        [
+          "hide",
+          {
+            "to": {
+              "ref": "list"
+            }
+          }
+        ],
+        [
+          "push",
+          {
+            "event": "Save"
+          }
+        ],
+        [
+          "show",
+          {
+            "to": {
+              "sel": "#x"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "call",
+          {
+            "fn": "scrollIntoView",
+            "to": {
+              "ref": "list"
+            }
+          }
+        ],
+        [
+          "busy",
+          {
+            "to": {
+              "ref": "list"
+            },
+            "timeout": 1000
+          }
+        ]
+      ]
+    }
+  ]
+}

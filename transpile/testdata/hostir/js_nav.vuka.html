@@ -1,0 +1,6 @@
+<div>
+  <button onClick={ui.JS.Patch("/books?page=2").Navigate("/books/7")}>go</button>
+  <button onClick={ui.JS.PatchReplace("/books?tab=env")}>replace</button>
+  <button onClick={ui.JS.Reload().Reload("#orders")}>reload</button>
+  <button onClick={ui.JS.Navigate("javascript:alert(1)")}>sanitized by the engine</button>
+</div>

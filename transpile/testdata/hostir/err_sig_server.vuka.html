@@ -1,0 +1,16 @@
+<div>
+  if open {
+    <p>open</p>
+  }
+  if tab == "env" {
+    <p>env</p>
+  }
+  for _, t := range tabs {
+    <p>{t}</p>
+  }
+  <button onClick={Pick(tab)}>pick</button>
+  <button onClick={ui.JS.Push(Pick, tab)}>push</button>
+  <p class={tab}>x</p>
+  <button onClick={open}>bare</button>
+  <p>{open * 2}</p>
+</div>

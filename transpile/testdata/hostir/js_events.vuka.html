@@ -1,0 +1,8 @@
+<div>
+  <input name="q" onInput={ui.JS.Debounce(150*time.Millisecond).Throttle(time.Second)}/>
+  <input name="k" onKeyDown={ui.JS.Key("Escape", "Enter").Prevent().Stop().Once()}/>
+  <button onClick={ui.JS.Confirm("Delete \"x\"?").Confirm("Sure?", ui.NativeConfirm())}>confirm</button>
+  <button onClick={ui.JS.Dispatch(ui.This, "opened").Dispatch("#m", "x", ui.Detail("saved"), ui.NoBubble())}>dispatch</button>
+  <button onClick={ui.JS.Call("confetti").Call("Picker.refresh", 3, "a", nil, label, ui.This.Value(), ui.This.Checked())}>call</button>
+  <button onClick={ui.JS}>nothing</button>
+</div>

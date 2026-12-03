@@ -1,1 +1,0 @@
-E0317 err_stylevar.vuka.html:1:6: a CSS property attribute, style:--accent, can't be compiled for a host build: it is outside template IR v0; write the style in the style attribute: style="--x: {x}"

@@ -1,0 +1,99 @@
+{
+  "s": [
+    "<div><select",
+    "><option value=\"a\">a</option></select><input type=\"checkbox\"",
+    "><input",
+    "><ul>",
+    "</ul></div>"
+  ],
+  "d": [
+    {
+      "t": "send",
+      "event": "Choose",
+      "on": "change",
+      "args": [
+        {
+          "el": "value"
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Ship",
+      "on": "change",
+      "args": [
+        {
+          "lit": 7
+        },
+        {
+          "el": "checked"
+        }
+      ]
+    },
+    {
+      "t": "send",
+      "event": "Search",
+      "on": "input",
+      "args": [
+        {
+          "el": "value"
+        }
+      ]
+    },
+    {
+      "t": "for",
+      "over": [
+        "orders"
+      ],
+      "as": "o",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<li><button",
+          " aria-label=\"pick\"",
+          ">pick</button></li>"
+        ],
+        "d": [
+          {
+            "t": "attr",
+            "name": "data-id",
+            "x": {
+              "p": [
+                "o",
+                "id"
+              ]
+            }
+          },
+          {
+            "t": "send",
+            "event": "Pick",
+            "on": "click",
+            "args": [
+              {
+                "el": {
+                  "attr": "data-id"
+                }
+              },
+              {
+                "p": [
+                  "o",
+                  "id"
+                ]
+              },
+              {
+                "el": {
+                  "attr": "aria-label"
+                }
+              },
+              {
+                "el": "value"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
