@@ -1,0 +1,5 @@
+<!-- Badge is a small label, a status or a count.
+   Params: variant, class; each may be left out.
+   variant is "default" (the default), "destructive", "outline", "secondary".
+   The Go copy's Attrs aren't a host template's: written by vuka ui add from the registry's badge.vuka.html. -->
+<span class={"inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>svg]:pointer-events-none [&>svg]:size-3", (!variant || variant == "default") && "border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90", variant == "destructive" && "border-transparent bg-destructive text-white [a&]:hover:bg-destructive/90", variant == "outline" && "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground", variant == "secondary" && "border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90", class}>{children}</span>

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "{%.Package%}"
+version = "0.1.0"
+description = "{%.Name%}, built with vuka"
+requires-python = ">=3.11"
+dependencies = [
+    # vuka from its repository until it is released on PyPI. A platform
+    # wheel bundles the engine and the compiler; installed from source, the
+    # SDK finds them on PATH or in the Go bin dirs (see the README).
+    "{%.VukaRequirement%}",
+{%- if .DB%}
+    # Migrations (alembic upgrade head): migrations/ and alembic.ini.
+    "alembic>=1.13",
+    "sqlalchemy>=2",
+{%- end%}
+]
+
+[project.optional-dependencies]
+# vuka.testing joins live pages over websockets.
+test = ["pytest>=8", "websockets>=13"]
+{%- if not .DB%}
+# A database driver is one of vuka's extras: vuka[postgres] or vuka[mysql]
+# beside the dependency above (SQLite needs none); vuka new --db writes it.
+{%- end%}
+
+[tool.setuptools]
+# An app, not a library: installed for its dependencies.
+py-modules = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

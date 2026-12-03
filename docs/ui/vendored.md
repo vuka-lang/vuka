@@ -152,6 +152,64 @@ on no element, or on another than its events', or merges `Class` before
 its own classes ([W0602](/errors/W0602)). The registry is checked for the
 same as it is built.
 
+## In a Host Project {#host}
+
+In an app whose pages another language serves — a Python app: `vuka.toml`
+and `pages/`, no `go.mod` — the same commands write the components as
+[template components](https://github.com/vuka-lang/vuka/blob/main/docs/design/host-engine.md#template-components): markup
+alone, their params inferred from what they read.
+
+```sh
+vuka ui init
+vuka ui add button card input label
+```
+
+```text
+wrote styles/app.css: the design tokens
+wrote vuka.toml: [ui]
+wrote components/ui/button.vuka.html
+wrote components/ui/card.vuka.html
+…
+```
+
+`vuka ui init` writes the tokens and `[ui]` as in a Go app, and no
+`cn.go`: a template's class list is merged by the engine. The components go
+into `components/ui`, so their tags are `<ui.Button>`, `<ui.Card>`: a
+component of the app named like a [kit](/ui/components#kit) component is
+the one its pages get. `--dir components/design` names them
+`<design.Button>` instead.
+
+Each is converted from the registry's Go component, so the two are one
+source and render the same HTML:
+
+```html
+<ui.Card title="Team" description="Who can see this." class="max-w-sm">
+  <ui.Label for="email">Email</ui.Label>
+  <ui.Input id="email" name="email" type="email" />
+  <ui.Button type="submit" variant="outline" class="w-full">Invite</ui.Button>
+</ui.Card>
+```
+
+- Each attribute is a param the tag may leave out: a param left out is
+  `null`, as a Go component's field left out is its zero value. A param
+  named like a Go keyword is read as `type_` and `for_` in the template;
+  the tag writes `type="submit"`.
+- `class` is merged last, winning over the component's own classes, as in
+  Go: the classes are a class list, `class={base, variant == "outline" &&
+  "border bg-background", class}`, which the engine merges as
+  `ui.MergeClasses` does. A value that is `null` or `false` adds nothing,
+  so a variant's classes are chosen by a condition.
+- What only Go has is left out, and the component's comment says so: an
+  event handler passed in (`on`, `onClick`), an attribute set (`attrs`)
+  and named slots (a card's `action` and `footer`). A button submits its
+  form (`type="submit"`); the events are the page's.
+
+Alert, Badge, Button, Card, Input and Label have a host copy. Dialog,
+Dropdown Menu, Skeleton and Tabs keep state in the browser or have Go code
+of their own: `vuka ui add` says so and writes nothing. `vuka ui diff`
+compares the app's copies with the registry's, converted the same way;
+`vuka ui theme` works as in a Go app.
+
 ## Theming {#theming}
 
 The tokens are CSS variables; the components only name them through
@@ -557,3 +615,8 @@ family, display, width, height and `size-*`, and gap. Classes conflict only
 under the same variants and importance; a class it doesn't know is kept as
 written. It is plain Go with tests beside it (`cn_test.go`): when your app
 needs another group, add it there.
+
+A [host project](#host) has no `cn`: its class lists are merged by
+[`ui.MergeClasses`](/ui/classes#merging), which knows every group `cn`
+does and more (`text-xs` after `leading-none` drops it, `shadow-lg` drops
+`shadow-sm`). Where `cn` knows a group, the two merge alike.

@@ -47,6 +47,10 @@ Grow an app vuka new made.
              it, in components/ (or the module's package). The framework's
              packages and Vite plugin are added when missing, and installed
              (--no-install: not).
+             In a Python app (pages/ beside app.py, no go.mod): islands/<Name>.ts,
+             a script island needing no Node (--vue, --react, --svelte: a
+             component of that framework, its packages in the app's
+             node_modules), placed in a page's markup as <Name … />.
   page       a page: the .vuka.html file its path names under pages/
              (/reports/{id} is pages/reports/[id].vuka.html, a parameter a
              field of its struct), live (--stateless: built per request; a
@@ -85,6 +89,9 @@ func add(args []string, stdout io.Writer) error {
 	if kind != "module" && kinds[kind] == nil {
 		return fmt.Errorf("vuka add: no kind %q%s; the kinds are module, service, component, island, page and entity", kind,
 			suggest(kind, []string{"module", "service", "component", "island", "page", "entity"}, ""))
+	}
+	if hroot, ok := hostProjectRoot("."); ok {
+		return hostAdd(hroot, kind, args[1:], stdout)
 	}
 	root, modPath, err := load.ModuleRoot(".")
 	if err != nil {
