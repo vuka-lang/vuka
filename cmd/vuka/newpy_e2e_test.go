@@ -132,7 +132,8 @@ func TestNewPythonEndToEnd(t *testing.T) {
 	}
 }
 
-// findPython is a Python 3.11 or newer on PATH, else the test skips.
+// findPython is a Python 3.11 or newer on PATH that makes virtualenvs,
+// else the test skips.
 func findPython(t *testing.T) string {
 	t.Helper()
 	for _, name := range []string{"python3.13", "python3.12", "python3.11", "python3"} {
@@ -140,10 +141,10 @@ func findPython(t *testing.T) string {
 		if err != nil {
 			continue
 		}
-		if exec.Command(p, "-c", "import sys; sys.exit(sys.version_info < (3, 11))").Run() == nil {
+		if exec.Command(p, "-c", "import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 11))").Run() == nil {
 			return p
 		}
 	}
-	t.Skip("no Python 3.11 or newer on PATH")
+	t.Skip("no Python 3.11 or newer with venv on PATH")
 	return ""
 }
