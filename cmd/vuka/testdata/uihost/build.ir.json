@@ -1,0 +1,1282 @@
+{"page": {
+  "s": [
+    "<main><div class=\"grid gap-4\">",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "</div></main>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "ui.Button",
+      "args": {
+        "class": {
+          "lit": null
+        },
+        "disabled": {
+          "lit": null
+        },
+        "id": {
+          "lit": null
+        },
+        "size": {
+          "lit": null
+        },
+        "type_": {
+          "lit": null
+        },
+        "variant": {
+          "lit": null
+        }
+      },
+      "children": {
+        "s": [
+          "Save"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "call",
+      "component": "ui.Button",
+      "args": {
+        "class": {
+          "lit": "w-full px-2"
+        },
+        "disabled": {
+          "lit": null
+        },
+        "id": {
+          "lit": null
+        },
+        "size": {
+          "lit": "sm"
+        },
+        "type_": {
+          "lit": null
+        },
+        "variant": {
+          "lit": "outline"
+        }
+      },
+      "children": {
+        "s": [
+          "Cancel"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "call",
+      "component": "ui.Button",
+      "args": {
+        "class": {
+          "lit": null
+        },
+        "disabled": {
+          "lit": true
+        },
+        "id": {
+          "lit": null
+        },
+        "size": {
+          "lit": null
+        },
+        "type_": {
+          "lit": "submit"
+        },
+        "variant": {
+          "lit": "destructive"
+        }
+      },
+      "children": {
+        "s": [
+          "Delete"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "call",
+      "component": "ui.Button",
+      "args": {
+        "class": {
+          "lit": "rounded-full"
+        },
+        "disabled": {
+          "lit": null
+        },
+        "id": {
+          "lit": "more"
+        },
+        "size": {
+          "lit": "icon"
+        },
+        "type_": {
+          "lit": null
+        },
+        "variant": {
+          "lit": "ghost"
+        }
+      },
+      "children": {
+        "s": [
+          "…"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "call",
+      "component": "ui.Button",
+      "args": {
+        "class": {
+          "lit": "bg-red-600 hover:bg-red-700"
+        },
+        "disabled": {
+          "lit": null
+        },
+        "id": {
+          "lit": null
+        },
+        "size": {
+          "lit": null
+        },
+        "type_": {
+          "lit": null
+        },
+        "variant": {
+          "p": [
+            "tone"
+          ]
+        }
+      },
+      "children": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "label"
+            ],
+            "esc": "text"
+          }
+        ]
+      }
+    },
+    {
+      "t": "call",
+      "component": "ui.Badge",
+      "args": {
+        "class": {
+          "lit": "ml-2"
+        },
+        "variant": {
+          "lit": "secondary"
+        }
+      },
+      "children": {
+        "s": [
+          "Draft"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "call",
+      "component": "ui.Card",
+      "args": {
+        "class": {
+          "lit": "max-w-sm p-4"
+        },
+        "description": {
+          "lit": "Who can see this."
+        },
+        "title": {
+          "lit": "Team"
+        }
+      },
+      "children": {
+        "s": [
+          "",
+          "",
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "call",
+            "component": "ui.Label",
+            "args": {
+              "class": {
+                "lit": "mb-1"
+              },
+              "for_": {
+                "lit": "email"
+              }
+            },
+            "children": {
+              "s": [
+                "Email"
+              ],
+              "d": []
+            }
+          },
+          {
+            "t": "call",
+            "component": "ui.Input",
+            "args": {
+              "autocomplete": {
+                "lit": null
+              },
+              "class": {
+                "lit": "h-10"
+              },
+              "disabled": {
+                "lit": null
+              },
+              "id": {
+                "lit": "email"
+              },
+              "invalid": {
+                "lit": null
+              },
+              "name": {
+                "lit": "email"
+              },
+              "placeholder": {
+                "lit": "you@example.com"
+              },
+              "required": {
+                "lit": null
+              },
+              "type_": {
+                "lit": "email"
+              },
+              "value": {
+                "lit": null
+              }
+            },
+            "children": null
+          },
+          {
+            "t": "call",
+            "component": "ui.Input",
+            "args": {
+              "autocomplete": {
+                "lit": null
+              },
+              "class": {
+                "lit": null
+              },
+              "disabled": {
+                "lit": null
+              },
+              "id": {
+                "lit": null
+              },
+              "invalid": {
+                "lit": true
+              },
+              "name": {
+                "lit": "q"
+              },
+              "placeholder": {
+                "lit": null
+              },
+              "required": {
+                "lit": null
+              },
+              "type_": {
+                "lit": null
+              },
+              "value": {
+                "p": [
+                  "label"
+                ]
+              }
+            },
+            "children": null
+          }
+        ]
+      }
+    },
+    {
+      "t": "call",
+      "component": "ui.Alert",
+      "args": {
+        "class": {
+          "lit": null
+        },
+        "title": {
+          "lit": "Payment failed"
+        },
+        "variant": {
+          "lit": "destructive"
+        }
+      },
+      "children": {
+        "s": [
+          "Your card was declined."
+        ],
+        "d": []
+      }
+    }
+  ]
+}
+, "templates": [
+  {
+    "name": "ui.Alert",
+    "params": [
+      {
+        "name": "class",
+        "kind": "any"
+      },
+      {
+        "name": "title",
+        "kind": "any"
+      },
+      {
+        "name": "variant",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<div role=\"alert\" class=\"",
+        "\">",
+        "<div data-slot=\"alert-description\" class=\"col-start-2 grid justify-items-start gap-1 text-sm text-muted-foreground [&amp;_p]:leading-relaxed\">",
+        "</div></div>"
+      ],
+      "d": [
+        {
+          "t": "cat",
+          "parts": [
+            {
+              "lit": "relative grid w-full grid-cols-[0_1fr] items-start gap-y-0.5 rounded-lg border px-4 py-3 text-sm has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>svg]:gap-x-3 [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current"
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "||",
+                  "args": [
+                    {
+                      "op": "!",
+                      "args": [
+                        {
+                          "p": [
+                            "variant"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "op": "==",
+                      "args": [
+                        {
+                          "p": [
+                            "variant"
+                          ]
+                        },
+                        {
+                          "lit": "default"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "lit": "bg-card text-card-foreground"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "destructive"
+                    }
+                  ]
+                },
+                {
+                  "lit": "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90"
+                }
+              ]
+            },
+            {
+              "p": [
+                "class"
+              ]
+            }
+          ],
+          "merge": "tailwind"
+        },
+        {
+          "t": "if",
+          "c": [
+            "title"
+          ],
+          "then": {
+            "s": [
+              "<div class=\"col-start-2 line-clamp-1 min-h-4 font-medium tracking-tight\">",
+              "</div>"
+            ],
+            "d": [
+              {
+                "t": "v",
+                "p": [
+                  "title"
+                ],
+                "esc": "text"
+              }
+            ]
+          },
+          "else": null
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ui.Badge",
+    "params": [
+      {
+        "name": "class",
+        "kind": "any"
+      },
+      {
+        "name": "variant",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<span class=\"",
+        "\">",
+        "</span>"
+      ],
+      "d": [
+        {
+          "t": "cat",
+          "parts": [
+            {
+              "lit": "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>svg]:pointer-events-none [&>svg]:size-3"
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "||",
+                  "args": [
+                    {
+                      "op": "!",
+                      "args": [
+                        {
+                          "p": [
+                            "variant"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "op": "==",
+                      "args": [
+                        {
+                          "p": [
+                            "variant"
+                          ]
+                        },
+                        {
+                          "lit": "default"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "lit": "border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "destructive"
+                    }
+                  ]
+                },
+                {
+                  "lit": "border-transparent bg-destructive text-white [a&]:hover:bg-destructive/90"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "outline"
+                    }
+                  ]
+                },
+                {
+                  "lit": "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "secondary"
+                    }
+                  ]
+                },
+                {
+                  "lit": "border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90"
+                }
+              ]
+            },
+            {
+              "p": [
+                "class"
+              ]
+            }
+          ],
+          "merge": "tailwind"
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ui.Button",
+    "params": [
+      {
+        "name": "class",
+        "kind": "any"
+      },
+      {
+        "name": "disabled",
+        "kind": "any"
+      },
+      {
+        "name": "id",
+        "kind": "any"
+      },
+      {
+        "name": "size",
+        "kind": "any"
+      },
+      {
+        "name": "type_",
+        "kind": "any"
+      },
+      {
+        "name": "variant",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<button",
+        "",
+        " class=\"",
+        "\"",
+        ">",
+        "</button>"
+      ],
+      "d": [
+        {
+          "t": "attr",
+          "name": "id",
+          "x": {
+            "p": [
+              "id"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "attr",
+          "name": "type",
+          "x": {
+            "op": "||",
+            "args": [
+              {
+                "p": [
+                  "type_"
+                ]
+              },
+              {
+                "lit": "button"
+              }
+            ]
+          }
+        },
+        {
+          "t": "cat",
+          "parts": [
+            {
+              "lit": "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all outline-none disabled:pointer-events-none disabled:opacity-50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "||",
+                  "args": [
+                    {
+                      "op": "!",
+                      "args": [
+                        {
+                          "p": [
+                            "variant"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "op": "==",
+                      "args": [
+                        {
+                          "p": [
+                            "variant"
+                          ]
+                        },
+                        {
+                          "lit": "default"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "lit": "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "destructive"
+                    }
+                  ]
+                },
+                {
+                  "lit": "bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "ghost"
+                    }
+                  ]
+                },
+                {
+                  "lit": "hover:bg-accent hover:text-accent-foreground"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "link"
+                    }
+                  ]
+                },
+                {
+                  "lit": "text-primary underline-offset-4 hover:underline"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "outline"
+                    }
+                  ]
+                },
+                {
+                  "lit": "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "variant"
+                      ]
+                    },
+                    {
+                      "lit": "secondary"
+                    }
+                  ]
+                },
+                {
+                  "lit": "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "||",
+                  "args": [
+                    {
+                      "op": "!",
+                      "args": [
+                        {
+                          "p": [
+                            "size"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "op": "==",
+                      "args": [
+                        {
+                          "p": [
+                            "size"
+                          ]
+                        },
+                        {
+                          "lit": "default"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "lit": "h-9 px-4 py-2 has-[>svg]:px-3"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "size"
+                      ]
+                    },
+                    {
+                      "lit": "icon"
+                    }
+                  ]
+                },
+                {
+                  "lit": "size-9"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "size"
+                      ]
+                    },
+                    {
+                      "lit": "lg"
+                    }
+                  ]
+                },
+                {
+                  "lit": "h-10 rounded-md px-6 has-[>svg]:px-4"
+                }
+              ]
+            },
+            {
+              "op": "&&",
+              "args": [
+                {
+                  "op": "==",
+                  "args": [
+                    {
+                      "p": [
+                        "size"
+                      ]
+                    },
+                    {
+                      "lit": "sm"
+                    }
+                  ]
+                },
+                {
+                  "lit": "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5"
+                }
+              ]
+            },
+            {
+              "p": [
+                "class"
+              ]
+            }
+          ],
+          "merge": "tailwind"
+        },
+        {
+          "t": "attr",
+          "name": "disabled",
+          "x": {
+            "p": [
+              "disabled"
+            ]
+          }
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ui.Card",
+    "params": [
+      {
+        "name": "class",
+        "kind": "any"
+      },
+      {
+        "name": "description",
+        "kind": "any"
+      },
+      {
+        "name": "title",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<div class=\"",
+        "\">",
+        "<div class=\"px-6\">",
+        "</div></div>"
+      ],
+      "d": [
+        {
+          "t": "cat",
+          "parts": [
+            {
+              "lit": "flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm"
+            },
+            {
+              "p": [
+                "class"
+              ]
+            }
+          ],
+          "merge": "tailwind"
+        },
+        {
+          "t": "if",
+          "c": {
+            "op": "||",
+            "args": [
+              {
+                "p": [
+                  "title"
+                ]
+              },
+              {
+                "p": [
+                  "description"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "s": [
+              "<div class=\"grid auto-rows-min grid-rows-[auto_auto] items-start gap-1.5 px-6 has-[&gt;[data-slot=card-action]]:grid-cols-[1fr_auto]\">",
+              "",
+              "</div>"
+            ],
+            "d": [
+              {
+                "t": "if",
+                "c": [
+                  "title"
+                ],
+                "then": {
+                  "s": [
+                    "<h3 class=\"leading-none font-semibold\">",
+                    "</h3>"
+                  ],
+                  "d": [
+                    {
+                      "t": "v",
+                      "p": [
+                        "title"
+                      ],
+                      "esc": "text"
+                    }
+                  ]
+                },
+                "else": null
+              },
+              {
+                "t": "if",
+                "c": [
+                  "description"
+                ],
+                "then": {
+                  "s": [
+                    "<p class=\"text-sm text-muted-foreground\">",
+                    "</p>"
+                  ],
+                  "d": [
+                    {
+                      "t": "v",
+                      "p": [
+                        "description"
+                      ],
+                      "esc": "text"
+                    }
+                  ]
+                },
+                "else": null
+              }
+            ]
+          },
+          "else": null
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ui.Input",
+    "params": [
+      {
+        "name": "autocomplete",
+        "kind": "any"
+      },
+      {
+        "name": "class",
+        "kind": "any"
+      },
+      {
+        "name": "disabled",
+        "kind": "any"
+      },
+      {
+        "name": "id",
+        "kind": "any"
+      },
+      {
+        "name": "invalid",
+        "kind": "any"
+      },
+      {
+        "name": "name",
+        "kind": "any"
+      },
+      {
+        "name": "placeholder",
+        "kind": "any"
+      },
+      {
+        "name": "required",
+        "kind": "any"
+      },
+      {
+        "name": "type_",
+        "kind": "any"
+      },
+      {
+        "name": "value",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<input",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        " class=\"",
+        "\">"
+      ],
+      "d": [
+        {
+          "t": "attr",
+          "name": "type",
+          "x": {
+            "op": "||",
+            "args": [
+              {
+                "p": [
+                  "type_"
+                ]
+              },
+              {
+                "lit": "text"
+              }
+            ]
+          }
+        },
+        {
+          "t": "attr",
+          "name": "id",
+          "x": {
+            "p": [
+              "id"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "attr",
+          "name": "name",
+          "x": {
+            "p": [
+              "name"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "attr",
+          "name": "value",
+          "x": {
+            "p": [
+              "value"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "attr",
+          "name": "placeholder",
+          "x": {
+            "p": [
+              "placeholder"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "attr",
+          "name": "autocomplete",
+          "x": {
+            "p": [
+              "autocomplete"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "attr",
+          "name": "required",
+          "x": {
+            "p": [
+              "required"
+            ]
+          }
+        },
+        {
+          "t": "attr",
+          "name": "disabled",
+          "x": {
+            "p": [
+              "disabled"
+            ]
+          }
+        },
+        {
+          "t": "attr",
+          "name": "aria-invalid",
+          "x": {
+            "op": "&&",
+            "args": [
+              {
+                "p": [
+                  "invalid"
+                ]
+              },
+              {
+                "lit": "true"
+              }
+            ]
+          }
+        },
+        {
+          "t": "cat",
+          "parts": [
+            {
+              "lit": "flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground placeholder:text-muted-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
+            },
+            {
+              "p": [
+                "class"
+              ]
+            }
+          ],
+          "merge": "tailwind"
+        }
+      ]
+    }
+  },
+  {
+    "name": "ui.Label",
+    "params": [
+      {
+        "name": "class",
+        "kind": "any"
+      },
+      {
+        "name": "for_",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<label",
+        " class=\"",
+        "\">",
+        "</label>"
+      ],
+      "d": [
+        {
+          "t": "attr",
+          "name": "for",
+          "x": {
+            "p": [
+              "for_"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "cat",
+          "parts": [
+            {
+              "lit": "flex items-center gap-2 text-sm leading-none font-medium select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+            },
+            {
+              "p": [
+                "class"
+              ]
+            }
+          ],
+          "merge": "tailwind"
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  }
+]
+}

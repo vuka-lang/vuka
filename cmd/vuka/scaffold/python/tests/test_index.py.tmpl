@@ -1,0 +1,39 @@
+"""The home page, served by the real engine for the length of the tests."""
+
+from pathlib import Path
+
+import pytest
+
+import vuka.testing
+
+APP = Path(__file__).resolve().parent.parent  # the folder holding pages/
+
+pytestmark = vuka.testing.requires_engine  # skipped when the binaries aren't installed
+
+
+@pytest.fixture(scope="module")
+def app():
+    with vuka.testing.start(APP) as a:
+        yield a
+
+
+def test_renders(app):
+    page = app.get("/")
+    assert page.status == 200
+    assert page.find("p.count").text == "0"
+
+
+def test_add_and_reset(app):
+    live = app.join("/")
+    live.click("add", 1)
+    assert live.find("p.count").text == "1"
+    live.click("reset")
+    assert live.find("p.count").text == "0"
+    live.expect("Back to zero")
+{%- if .Islands%}
+
+
+def test_island(app):
+    island = app.get("/").find("vk-island")
+    assert island.attr("data-vk-island") == "Counter"
+{%- end%}

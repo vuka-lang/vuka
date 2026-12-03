@@ -135,9 +135,14 @@ func fakeSelf(t *testing.T, bi *debug.BuildInfo) *[][]string {
 		ran = append(ran, c.Args)
 		return nil
 	}
-	installedInfo = func(string) (*debug.BuildInfo, error) { return bi, nil }
+	installedInfo = func(p string) (*debug.BuildInfo, error) {
+		if strings.HasPrefix(filepath.Base(p), engineName) {
+			return engineInfo(bi), nil
+		}
+		return bi, nil
+	}
 	latestSet = func(dir string, mods []string) (string, error) {
-		if !slices.Equal(mods, []string{cmdModPath}) {
+		if !slices.Equal(mods, []string{cmdModPath, webModPath}) {
 			t.Errorf("latest of %v", mods)
 		}
 		return "v2.17.0", nil
@@ -156,7 +161,7 @@ func TestUpgradeSelfRelease(t *testing.T) {
 	if err := upgrade([]string{"-self"}, &out, &out); err != nil {
 		t.Fatal(err)
 	}
-	if want := [][]string{{"go", "install", cmdModPath + "@v2.17.0"}}; !slices.EqualFunc(*ran, want, slices.Equal) {
+	if want := [][]string{{"go", "install", cmdModPath + "@v2.17.0"}, {"go", "install", enginePkg + "@v2.17.0"}}; !slices.EqualFunc(*ran, want, slices.Equal) {
 		t.Errorf("ran %v", *ran)
 	}
 	if !strings.Contains(out.String(), "cmd/vuka v2.17.0, compiling with vuka v2.17.0\n") {
@@ -173,7 +178,7 @@ func TestUpgradeSelfMain(t *testing.T) {
 	if err := upgrade([]string{"-self", "main"}, &out, &out); err != nil {
 		t.Fatal(err)
 	}
-	want := [][]string{{"go", "get", cmdModPath + "@main", vukaModPath + "@main"}, {"go", "install", cmdModPath}}
+	want := [][]string{{"go", "get", cmdModPath + "@main", vukaModPath + "@main"}, {"go", "install", cmdModPath}, {"go", "get", webModPath + "@main"}, {"go", "install", enginePkg}}
 	if !slices.EqualFunc(*ran, want, slices.Equal) {
 		t.Errorf("ran %v", *ran)
 	}

@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+/* The theme: the brand colour is the logo's orange; neutrals are slate.
+   Change these tokens and every page follows. Tailwind builds the classes
+   the pages, layouts, components and Python files use. */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-brand-50: #fff5ed;
+  --color-brand-100: #ffe8d6;
+  --color-brand-500: #e8662c;
+  --color-brand-600: #c94c1a;
+  --color-brand-700: #a83c15;
+}
+
+/* Flash messages (vuka.flash), by level. */
+.flash[data-level="success"] {
+  @apply bg-emerald-50 text-emerald-800 ring-emerald-600/20;
+}
+.flash[data-level="warning"],
+.flash[data-level="error"] {
+  @apply bg-red-50 text-red-800 ring-red-600/20;
+}
+
+/* While a live page reconnects, say so. */
+html[data-vk-state="disconnected"] body::after {
+  content: "Reconnecting…";
+  @apply fixed right-4 bottom-4 rounded-lg bg-slate-900 px-3 py-2 text-sm text-white shadow-lg;
+}
