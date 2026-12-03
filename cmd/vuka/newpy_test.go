@@ -194,7 +194,7 @@ func TestNewPythonAuth(t *testing.T) {
 		"hmac.compare_digest(got.hex(), key)", "@vuka.users\ndef load(id: str, users: Users) -> User | None:",
 		"@vuka.provide(eager=True)\ndef users_table(database: Database) -> Users:",
 		`@vuka.post("/login")`, "vuka.login_wait(email, uid)", "vuka.login_failed(email, uid)", "vuka.sign_in(uid, login=email)",
-		`@vuka.post("/logout")`, "vuka.sign_out()", `not url.startswith(("//", "/\\"))`)
+		`@vuka.post("/logout")`, "vuka.sign_out()", `or url.startswith("//")`, `or path.startswith("//")`, `any(c < " " or c in "\x7f\\" for c in url + path)`)
 	has(t, f("migrations/versions/0001_create_users.py"), `revision: str = "0001"`, "down_revision: str | None = None",
 		`op.create_table(`, `sa.Column("email", sa.String(255), nullable=False, unique=True)`, `"password_hash"`, `"perms"`, `"created_at"`, `op.drop_table("users")`)
 	has(t, f("pages/register.vuka.html"), "from accounts import Users", "def register(self, form: Signup, users: Users):",
@@ -204,7 +204,7 @@ func TestNewPythonAuth(t *testing.T) {
 	has(t, f("pages/account/index.vuka.html"), "guards=[vuka.require_user]", "ctx.user.name", `action="/logout"`)
 	has(t, f("layouts/default.vuka.html"), `href="/account"`, "if ctx.user {", "{ctx.user.name}", `action="/logout"`, `href="/login"`)
 	has(t, f("tests/test_accounts.py"), `command.upgrade(Config(str(APP / "alembic.ini")), "head")`, `env.setenv("DB_URL", "sqlite:///"`,
-		"app.as_user(user.id)", "app.sign_out()", `post(app, "/logout", {})`, "def test_register_sign_in_and_out(app):", `"Origin": app.url("")`)
+		"app.as_user(user.id)", "app.sign_out()", `post(app, "/logout", {})`, "def test_register_sign_in_and_out(app):", `"Origin": origin or own`, "def test_other_sites_cant_sign_in_or_out(app):")
 	lacks(t, f("tests/test_accounts.py"), "db_truncate")
 	has(t, f("README.md"), "## Accounts", "hashlib.scrypt", "vuka.require_user", "accounts.py            users")
 	for _, s := range []string{"SQLite with Alembic migrations, sign-in (register, sign in, an account page).", "alembic upgrade head"} {

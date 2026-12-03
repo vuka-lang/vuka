@@ -12,7 +12,7 @@ import hmac
 import json
 import os
 from dataclasses import dataclass, field
-from urllib.parse import parse_qs, urlencode
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 import vuka
 from vuka.db import Database
@@ -123,10 +123,21 @@ def form_of(body) -> dict[str, str]:
 
 
 def safe_next(url: str) -> str:
-    """Where a sign-in goes on to: a path of this app, else the account page."""
-    if url.startswith("/") and not url.startswith(("//", "/\\")):
-        return url
-    return "/account"
+    """Where a sign-in goes on to: a path of this app, else the account page.
+
+    One leading slash, no control character or backslash anywhere, decoded
+    or not: browsers drop or reinterpret those, which could lead elsewhere.
+    """
+    path = unquote(urlsplit(url).path)
+    if (
+        len(url) > 2048
+        or not url.startswith("/")
+        or url.startswith("//")
+        or path.startswith("//")
+        or any(c < " " or c in "\x7f\\" for c in url + path)
+    ):
+        return "/account"
+    return url
 
 
 def back_to_login(error: str, email: str, then: str) -> vuka.Response:

@@ -46,13 +46,20 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def post(app, path: str, form: dict[str, str]) -> tuple[int, str]:
-    """POST a form as the browser does (same origin, url-encoded); the status and Location."""
+def post(app, path: str, form: dict[str, str], origin: str = "") -> tuple[int, str]:
+    """POST a form as the browser does (url-encoded, the visitor's cookies
+    attached) from a page of origin, the app's own by default; the status
+    and Location."""
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(app.cookies), _NoRedirect)
+    own = app.url("").rstrip("/")
     req = urllib.request.Request(
         app.url(path),
         data=urllib.parse.urlencode(form).encode(),
-        headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": app.url("")},
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Origin": origin or own,
+            "Sec-Fetch-Site": "same-origin" if not origin or origin == own else "cross-site",
+        },
     )
     try:
         with opener.open(req, timeout=10) as r:
@@ -120,8 +127,22 @@ def test_failed_sign_ins_lock_the_login(app):
 
 def test_next_stays_in_the_app(app):
     register(app, "Di", "di@example.com", "correct horse")
-    status, to = post(app, "/login", {"email": "di@example.com", "password": "correct horse", "next": "//evil.example"})
-    assert (status, to) == (303, "/account")
+    for then in ["//evil.example", "/\\evil.example", "/\t/evil.example", "/%2F/evil.example", "https://evil.example"]:
+        status, to = post(app, "/login", {"email": "di@example.com", "password": "correct horse", "next": then})
+        assert (status, to) == (303, "/account"), then
+    status, to = post(app, "/login", {"email": "di@example.com", "password": "correct horse", "next": "/account?tab=1"})
+    assert (status, to) == (303, "/account?tab=1")
+
+
+def test_other_sites_cant_sign_in_or_out(app):
+    register(app, "Gus", "gus@example.com", "correct horse")
+    register(app, "Mal", "mal@example.com", "correct horse")
+    assert post(app, "/login", {"email": "gus@example.com", "password": "correct horse"}) == (303, "/account")
+    evil = "https://evil.example"
+    # another site's form, the visitor's cookie attached: refused before accounts.py hears of it
+    assert post(app, "/logout", {}, origin=evil)[0] == 403
+    assert post(app, "/login", {"email": "mal@example.com", "password": "correct horse"}, origin=evil)[0] == 403
+    assert app.get("/account").find("p.name").text == "Gus"  # still signed in, as themselves
 
 
 def test_as_user(app):
