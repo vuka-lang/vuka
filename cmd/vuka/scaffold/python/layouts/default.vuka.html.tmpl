@@ -5,6 +5,11 @@
         <img src="/logo.svg" alt="" width="32" height="32" class="size-8 rounded-lg" />
         {%.Name%}
       </a>
+{%- if .Auth%}
+      <nav class="ml-auto text-sm">
+        <a href="/account" class="font-medium text-slate-700 hover:text-slate-900">Your account</a>
+      </nav>
+{%- end%}
     </div>
   </header>
   <main class="mx-auto max-w-4xl px-4 py-8">

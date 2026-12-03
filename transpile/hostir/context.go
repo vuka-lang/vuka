@@ -37,16 +37,32 @@ type ContextVar struct {
 // Builtins are the template variables an engine gives every host app
 // with no host call: request (the page's path, query and path
 // parameters), csrfToken, messages (the visitor's flash messages, a list
-// of {level, text}, its members unchecked) and page (its title, component
-// and route). A host app's own variable can't take one of their names.
+// of {level, text}, its members unchecked), page (its title, component
+// and route) and ctx (the signed-in visitor: CtxName). A host app's own
+// variable can't take one of their names.
 //
 // The table grows with the engine as it gives more variables.
 var Builtins = []ContextVar{
 	{Name: "csrfToken", Scalar: true},
+	{Name: CtxName, Fields: []string{"user"}, Personal: true},
 	{Name: "messages"},
 	{Name: "page", Fields: []string{"component", "route", "title"}},
 	{Name: "request", Fields: []string{"params", "path", "query"}},
 }
+
+// CtxName is the built-in of the signed-in visitor (vuka-lang/web#217),
+// one mental model with a host handler's ctx.user: ctx.user is the user's
+// record, null for an anonymous visitor (if ctx.user tests a sign-in),
+// ctx.user.name a member of it, and ctx.can("perm") — the IR's operation
+// "can" (CanOp) — whether the user has the perm, matched as the identity
+// cap's gates match. The engine fills it from the identity it holds, with
+// no host call. The name is reserved in a host build: no state field,
+// loop's item or variable of the host's takes it (E0394).
+const CtxName = "ctx"
+
+// CanOp is the operation ctx.can("perm") compiles to: {"op":"can",
+// "args":[<the perm>]}, the server's alone (a signal binding takes none).
+const CanOp = "can"
 
 // Builtin is the built-in variable name, if there is one.
 func Builtin(name string) (ContextVar, bool) {
@@ -69,6 +85,9 @@ func CheckContext(vars []ContextVar) error {
 			return fmt.Errorf("%s: %q isn't a template variable's name: a letter or _, then letters, digits and _", at, v.Name)
 		case seen[v.Name]:
 			return fmt.Errorf("%s: a second variable named %s: a variable comes from one processor", at, v.Name)
+		}
+		if v.Name == CtxName {
+			return fmt.Errorf("%s: ctx is the engine's template built-in, the signed-in visitor (ctx.user, ctx.can(\"perm\")), so no processor takes its name (E0394): name the processor otherwise", at)
 		}
 		if _, ok := Builtin(v.Name); ok {
 			return fmt.Errorf("%s: %s is a built-in variable (%s): name the processor otherwise", at, v.Name, BuiltinNames())

@@ -34,7 +34,7 @@ components, islands, uploads, forms machinery beyond field collection,
 SSR, memo for host components, the compiled host dialect. (Streams and
 presence have since joined it as caps: see Caps: streams and presence;
 JS command chains and browser signals too: see "Chains and signals"
-below.) The engine's existing resume works unchanged (state is
+below; and the forms machinery: see "Forms".) The engine's existing resume works unchanged (state is
 engine-held, so a parked session carries it).
 
 ---
@@ -289,7 +289,8 @@ the browser's value back, so the browser's value wins.
 (vuka-lang/vuka#632): `{"lit":<json>}`, `{"p":[…]}` (a state path),
 `{"sig":[…]}` (a signal, where signals are allowed) or `{"op":…,
 "args":[<expr>…]}` with the runtime's operations `!`, `neg`, `len`, `&&`,
-`||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`. The compiler writes a
+`||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-` — and, server-side only,
+`can` (`ctx.can("perm")`, see Context processors). The compiler writes a
 plain path as it always has (a `v` node, a path cond, a path operand) and
 anything computed as an expr; the engine evaluates it where it renders:
 
@@ -661,8 +662,9 @@ template variable `page.title` (absent: the manifest's `name`).
 
 `state` declares the fields and their kinds (`string`, `int`, `float`,
 `bool`, `any`, `html` (a string of markup the host trusts, which
-`innerHTML` and plain holes write as is), and the engine-held `stream` and
-`presence`, under Caps: streams and presence); a field with `url` binds from the page URL (path or query
+`innerHTML` and plain holes write as is), the engine-held `stream` and
+`presence`, under Caps: streams and presence, and `form`, a form the
+engine keeps, under Forms); a field with `url` binds from the page URL (path or query
 parameter) before `mount`, with kind conversion, and joins the page's URL
 state. `key` maps onto the engine's `BroadcastKeyer`: `const` is a fixed key
 (`""` = shared by URL and props, as in Go), `path` reads the key from state
@@ -922,6 +924,7 @@ Engine → host:
 | `unmount` | `{"component", "session"}` | `{}` |
 | `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
 | `change` | `{"component", "session", "state", "changed": ["field", …]}` — after a bound field's write, for a component declaring `on_change` (cap `"bind"`) | `{"state"}` |
+| `choices` | `{"component", "session", "state", "form", "field", "values"}` — a form field's choices the host gives (`choices_call`, cap `"forms"`, see Forms) | `{"choices": [{"value", "label", "group"?}, …]}` |
 | `load` | `{"component", "session", "state", "group"}` — a deferred group's loader (cap `"deferred"`, see Deferred loading) | `{"state"}` |
 | `cron` | `{"name", "tick", "manual"?}` — a run of one of the manifest's crons (cap `"crons"`, see Crons) | `{}` |
 | `load_user` | `{"id"}` — a signed-in visitor's user (cap `"identity"`, see Identity) | `{"user", "perms"?, "roles"?}`, `{"user": null}` for none |
@@ -1066,6 +1069,191 @@ Lifecycle: the SDK spawns the engine, sends `ready`, and supervises it
 peer closes. `--dev` enables the engine's development behaviours (errors in
 responses, verbose logs).
 
+### Forms
+
+(vuka-lang/ui#165.) What a Go page's form field is — a struct the page
+renders with `<ui.Form for={Form}>`, bound, checked, shown and submitted
+by vuka (docs/ui/forms.md) — for a host's page, with the engine doing all
+of it. The host declares the form; the engine makes it a Go form and runs
+a Go form's code on it, so a host form behaves as a Go form does by
+construction: the same markup byte for byte, the same messages, the same
+merge rules in the browser, the same summary, dirty tracking and plain
+POST. Nothing of it is reimplemented per language.
+
+**The declaration.** A state field of kind `"form"` declares the form,
+field by field, with what a Go form's field says by its type and tags:
+
+```json
+"signup": {"kind": "form", "form": {"type": "Signup", "fields": [
+  {"name": "name", "kind": "string", "label": "Full name", "validate": "max=80"},
+  {"name": "email", "kind": "string", "widget": "email", "validate": "email"},
+  {"name": "plan", "kind": "string", "widget": "radio",
+   "choices": [{"value": "free", "label": "Free"}, {"value": "pro", "label": "Pro"}]},
+  {"name": "city", "kind": "string", "choices_call": true, "depends": ["country"]},
+  {"name": "nickname", "kind": "string", "optional": true, "help": "What we call you"},
+  {"name": "agree", "kind": "bool", "label": "I accept the terms", "validate": "required",
+   "msg": {"required": "Accept the terms to continue"}}]}}
+```
+
+- `type` is the form's name as the host declares it: its identity, kebab
+  cased (`Signup` → `signup`: the `<form>`'s id, its controls' ids'
+  first part), as a Go form's type name is. Two forms of a component have
+  two types.
+- A field's `kind` is its value's: `string`, `int`, `float`, `bool` or
+  `list` (strings: a checkbox per choice, or a multiple select). What is
+  required follows the kind, as a Go `ui.FormFor` of a plain struct's
+  fields: a plain `string`, `int` or `float` must be filled; `optional`
+  lets one stay empty (its value `null`, a Go `Option`); a `bool` is a
+  checkbox, unticked `false` (`validate: "required"`: it must be ticked);
+  a `list` may hold none.
+- `label`, `help`, `placeholder`, `widget` (the `input:` tag:
+  `textarea`, `radio`, `password`, `email`, `numeric`, …),
+  `autocomplete`, `validate` (the `validate:` tag's rules: `required`,
+  `min=n`, `max=n`, `len=n`, `oneof=a b`, `email`) and `msg` (a rule's
+  own message) are the Go tags of those names, taken as written: a rule
+  or widget a Go form refuses is a manifest error, naming the field.
+- `choices` lists the values a field takes (`label` defaults to the
+  value; `group` puts it under an `<optgroup>`): a select's options, or
+  radios with `widget: "radio"`. `choices_call` has the host give them
+  instead, from the form's values (the `choices` call below), as a Go
+  form's `<Field>Choices` method; `depends` names the fields they follow,
+  for a browser without script (Go's `depends:`).
+
+The engine builds the declaration into a Go form type (ui's
+`HostFormType`: a struct type made at run time, laid out as a `FormFor`'s,
+its fields carrying the tags above), checked at `ready` as the Go
+compiler checks a form's tags.
+
+**The state.** The form is the engine's, as a Go form's `FormState` is.
+The field's value in the state the host gets — and the templates read —
+is the form's values and how it stands:
+
+```json
+{"values": {"name": "Ann", "email": "", "plan": "free", "nickname": null, "agree": false},
+ "dirty": true, "changed": ["name"], "touched": ["name"], "errors": {"email": "Enter an email address in the correct format, like name@example.com"},
+ "valid": false, "submitted": false, "saved": false}
+```
+
+`dirty`, `changed` (`Changed` of each field), `touched`, `errors` (the
+messages the form shows, by field, `""` the form's own), `valid`,
+`submitted` and `saved` (the last submit succeeded, in the last 2
+seconds) are what a Go form's `FormState` methods report, read-only: a
+result sending them back unchanged changes nothing. A result changes the
+form through `values` — written into its fields as a Go handler assigns a
+form's fields (the browser's controls take a value that changed, under
+the runtime's rules) — and `op`: `"load"` is `FormFor.Load` (the values
+the record the form edits: a field `values` leaves out is emptied, the
+values are the ones `dirty` compares with and a reset goes back to, the
+errors and the used fields start afresh, and every control takes its
+value, the focused one too, by the form's `data-vk-gen`); `"reset"` is
+`Reset`. A value that doesn't fit its field's kind, or a member the form
+hasn't, fails the call. Values set in `mount`'s result are the form's
+starting values (not a change), as a Go page's Mount's are.
+
+**The markup.** `<ui.Form for={signup} onSubmit={save}>` renders it: a kit
+node (see "The ui kit") of `ui.Form`, whose `for` prop is of kind `form`
+— a path naming a form field of the state — so the compiler needs
+nothing of its own: the schema says it. Childless, it renders every field
+and a submit button (`submitLabel`); with content, the content is the
+form's, where `<ui.Field for={signup.email}/>` (and `ui.Input`,
+`ui.Select`, `ui.Textarea`, `ui.Checkbox`, `ui.Password`, whose `for` is
+of the same kind) is one whole field: label, hint, error and control. Its
+other props are a Go page's: `validate`, `submit`, `keep`,
+`confirmLeave`, `noSummary`, `error`, `key`, `class`, `id`. The engine
+checks every `for` at `ready`: a form field of the component's state, the
+form itself on `ui.Form` and one of its fields on the others (a name the
+form hasn't is refused with the nearest), never in a layout, a template
+or a loop's item; a `ui.Form` without `for` is refused (a plain form is a
+`<form onSubmit={…}>`, see Caps: form_errors). `ui.FormFor` stays E0393.
+
+**The events.** The form's `onSubmit`, `onChange` and `onReset` are the
+page's events, the form's values (`values`) their first argument and a
+bound event's arguments after it. The engine runs them as a Go form runs
+its handlers:
+
+- a change (the visitor typing, leaving a field, picking a choice) binds
+  what the browser sent — only the fields it sent, an unrendered field
+  keeping its value — and runs every rule with the field's used state
+  deciding what shows, as the forms guide's timing table has it; the
+  host is called only for an `onChange`, after the checks;
+- a submit binds the values (an unticked checkbox reads as false, the
+  form having rendered it), runs every rule, and calls the host's
+  `onSubmit` only once all pass, with the checked values. Its result's
+  `errors` (under `form_errors`, as in Caps: form_errors) are the
+  handler's `SetError` and `Fail`: a field's first message at the field,
+  a name the form hasn't and `""` in the summary. A `navigate` in its
+  result is the submit's redirect (a Go handler's `web.Redirect`). On
+  success the errors go and the form empties, as a `FormFor` of a plain
+  struct does — unless `keep`, or the handler loaded or reset the form;
+- a submit's idempotency key, the busy state, a second submit waiting
+  for the first, focus moving to the summary and the title starting
+  "Error: " are a Go form's, unchanged.
+
+**The choices call.** A field with `choices_call` asks the host for its
+choices whenever the form needs them — once per change or render, as a
+Go form calls its `<Field>Choices` — with `choices` (engine → host): the
+instance's `state`, the `form` field's name, the `field` and the form's
+current `values`. The result's `choices` are the field's options, each
+`{"value", "label"?, "group"?}`; a value twice fails the call. A value
+no longer among them is cleared as the visitor changes the field it
+depends on, and a submitted value that isn't one is an error ("Select
+city from the list"), as for a Go form.
+
+```json
+← {"id": 21, "method": "choices", "params": {"component": "Join", "session": "9f2c…", "state": {…},
+   "form": "signup", "field": "city", "values": {"country": "tz", "city": "", …}}}
+→ {"id": 21, "r": {"choices": [{"value": "dar", "label": "Dar es Salaam"}, {"value": "arusha", "label": "Arusha"}]}}
+```
+
+**Without script.** The form posts to its page (the page's form twin, as
+a Go page's): the page renders, the form's submit runs as over the
+socket — the host's `onSubmit` called the same way — and the answer is
+422 with the page showing the errors and the summary (the title starting
+"Error: "), or 303 to the submit's redirect or back to the page. A form
+checked over HTTP (`Vk-Form`) answers its report, as a Go form's.
+
+**Messages and the app's forms config.** Every message is a Go form's —
+"Enter full name", "Name must be 80 characters or less", "There is a
+problem" — resolved through the app's catalogue in the visitor's
+language. The manifest's top-level `"forms"` is the app's forms config,
+what a Go app sets with `ui.Configure`:
+
+```json
+"forms": {"mark_required": true, "required_attr": false, "browser_checks": false,
+          "messages": {"sw": {"validate.required": "Weka {label}", "form.problem": "Kuna tatizo", "Full name": "Jina kamili"}}}
+```
+
+`messages` is the catalogue by language (`forms.Translations`): message
+keys, the form's own words and labels' texts, chosen by the request's
+`Accept-Language` as for a Go app. The switches are `ui.Config`'s; the
+browser constraint attributes (`min`/`max` on a number, `minlength` and
+`maxlength` on digits, `required` with `required_attr`) and the browser's
+checks (`browser_checks`) are written where a Go form writes them.
+
+**Sharing.** An instance with a form shares no broadcast render: what its
+visitor typed is its own.
+
+**Caps.** `"forms"`: the host answers the `choices` call. A manifest
+with a `choices_call` field from a host without it fails `ready`; form
+fields without one need no cap (the cap in the engine's reply tells the
+host the engine knows forms: an engine without them refuses kind `form`
+at `ready`). The Python SDK declares it when a page has a form.
+
+**Python.** A form is a dataclass of `vuka.field(label=…, widget=…,
+validate=…, msg=…, choices=…, depends=…)`s, its types saying what is
+required (`T | None` optional); a page holds it as `signup:
+vuka.Form[Signup]`. In a handler `self.signup` is the form: `values` (a
+`Signup`, its fields also read and written as `self.signup.email`),
+`dirty`, `changed`, `touched`, `errors`, `valid`, `submitted`, `saved`,
+`load(record)` and `reset()`; the submit handler takes the checked
+`Signup`, and `vuka.Invalid` answers its errors. A `<field>_choices(self)`
+method on the dataclass answers the `choices` call. `vuka.configure_forms`
+sets the manifest's `"forms"`.
+
+Not in this version: formsets (`ui.Rows`), file fields in a form (an
+upload field is a page's, see Uploads), the form's own `Clean` methods
+(the submit handler's errors stand in for them), `Init`, and dates.
+
 ## Context processors
 
 A host app's template variables (vuka-lang/web#181) are Go's context
@@ -1084,8 +1272,49 @@ when the host doesn't know them (any member reads), `[]` for none;
 (`path`; `query`, each parameter's first value; `params`, the route's path
 parameters), `csrfToken` (personal: the visitor's browser's token),
 `messages` (personal: the visitor's flash messages, a list of `{level,
-text}`, its members unchecked; see Flash) and `page` (`title`,
-`component`, `route`). The table grows with the engine.
+text}`, its members unchecked; see Flash), `page` (`title`,
+`component`, `route`) and `ctx` (personal: the signed-in visitor; see
+below). The table grows with the engine.
+
+**`ctx`** (vuka-lang/web#217) is the identity the engine already holds,
+read in markup with no host call — the name a host handler reads it by
+(Python's `ctx.user`), one mental model across markup and code:
+
+```html
+if ctx.user {
+  <span>{ctx.user.name}</span>
+  if ctx.can("orders.read") {
+    <a href="/orders">Orders</a>
+  }
+} else {
+  <a href="/login">Sign in</a>
+}
+```
+
+- `ctx.user` is the signed-in user's record (`load_user`'s `user`, its
+  `id` added when it has none), `null` for an anonymous visitor or an
+  app without the `identity` cap — so `if ctx.user` tests a sign-in —
+  and `ctx.user.<member>` a member of it, unchecked.
+- `ctx.can(p)` is the IR's operation `{"op": "can", "args": [<p>]}`:
+  whether the user has the perm, matched as gates match (`orders.*`,
+  `*`); `false` for an anonymous visitor. Its argument is any expression
+  that is a string (a literal, a state path); another value fails the
+  render. It is the server's alone: a signal binding's expression takes
+  none (the browser holds no identity).
+- `ctx` is read by its members, never whole (`{ctx}` is E0379, as is a
+  member other than `user` and `can`, with the nearest). The name is
+  reserved in every host build, told the variables or not: a state field,
+  a loop's item or a template variable named `ctx` is E0394 (the engine
+  refuses such a manifest too).
+- The engine fills it from the visitor's user as the call it renders for
+  resolved it (see Identity): once per HTTP request, and on a live page the
+  user its join resolved, so a sign-in or sign-out — which closes the
+  session's live pages (4001) — shows on the reload. A render reading it
+  is personal (it shares no broadcast render), and a cached page whose
+  tree reads it is kept per visitor (see The page cache).
+
+Apps keep context processors for app-derived data (a tenant, a cart's
+count); `ctx` is the engine-known identity alone.
 
 **IR.** A read is a path like a state read; no node of its own. Its root
 resolves innermost first: an enclosing loop's `as`, then a field of the
@@ -1215,9 +1444,9 @@ fail its start instead of dropping a page's rows.
   which the engine publishes as a broadcast (and so through its relay):
   an instance showing the topic's list, or tracking on it, renders again;
   one whose topics include the topic also gets it as an `info` call
-  carrying `"presence": <diff>` and `"data": null`. The lists are the
-  engine process's: across replicas a list holds the members that
-  replica's instances track, while the diffs reach every replica.
+  carrying `"presence": <diff>` and `"data": null`. Across replicas a
+  list holds every engine's members, and a change on one engine is a
+  diff on each (see Replicas).
 
 New IR nodes (the stream form):
 
@@ -1760,9 +1989,9 @@ the manifest doesn't declare), `cron_running` (its previous run hasn't
 finished), `cron_failed` (the run's `err` frame, its message).
 
 Which process runs a tick is the CronLock's to decide, as for a Go app.
-The engine is one process and uses the single-process lock, claiming
-every tick: replicas of a host app each run every tick until the
-replica backend (vuka-lang/web#186) gives the engine a shared lock.
+An engine alone uses the single-process lock, claiming every tick;
+replicas claim each tick on their relay, so one of them runs it (see
+Replicas).
 
 ## The page cache
 
@@ -1807,7 +2036,8 @@ the entry's tags.
   `"personal": true` (a mount reading the visitor: the host's SDK works
   this out, as it does a personal context processor), or the route's page
   — its component's tree, its layouts', the templates they call — reads a
-  `personal` variable of the host's. The visitor's part of the key is a
+  `personal` variable of the host's, or the engine's `ctx` (the signed-in
+  visitor). The visitor's part of the key is a
   digest of its id, session values and user, so a session write is a new
   entry. The engine's own `csrfToken` and `messages`, read per request
   with no host call, never make a page personal.
@@ -1828,7 +2058,7 @@ the entry's tags.
   a topic stays fresh with no purge of its own.
 - **Memory**: in the engine's process alone, at most 10,000 entries (the
   oldest go first); a restart drops them and engines don't share them
-  (replicas sharing a store is vuka-lang/web#186). Development (`--dev`)
+  (replicas share their purges, not their entries: see Replicas). Development (`--dev`)
   keeps none, as a Go app's development serves its frontend's files
   uncached.
 
@@ -1880,8 +2110,8 @@ the capability answers them `unknown_method`.
 - **Memory**: in the engine's process alone, kept in development as in
   production. An engine's restart drops it; two engines don't share it —
   each app's engine has its own cache, so two apps never see each other's
-  keys, and replicas of one app share nothing until vuka-lang/web#186
-  gives them a shared store.
+  keys. Replicas of one app keep their own values and share their
+  invalidations (see Replicas).
 
 A host SDK's surface, Python's: `vuka.cache.get(key, default=None)`,
 `set(key, value, ttl=None, tags=())`, `delete(key)`, `remember(key, fn,
@@ -1936,6 +2166,76 @@ What a host must document with this: module-level state, singleton
 services, connection pools and threads exist once per process; state
 shared across them belongs in the engine (the visitor's session, the
 cache, `publish`).
+
+## Replicas
+
+(vuka-lang/web#186.) Several engines, each with its host, may serve one
+app behind a load balancer. They share what a Go app's replicas share,
+through the same seams — `web.WithRelay` for broadcasts, `web.LiveKey`
+for join tokens, a `web.CronLock` for crons — on one backend compiled
+into the engine. The host is untouched: its publishes and purges already
+go through the engine, which carries them; nothing in the protocol
+changes.
+
+**Settings**: the app's `[server]` table (see The app's configuration),
+which the host declares beside `addr` and the engine alone reads:
+
+| key | environment | |
+|---|---|---|
+| `relay` | `SERVER_RELAY` | `redis://[user:password@]host[:port][/db]`, `rediss://` over TLS; the same on every replica |
+| `live_key` | `SERVER_LIVE_KEY` | the key signing join tokens, at least 32 bytes, the same on every replica |
+| `replicas` | `SERVER_REPLICAS` | how many engines serve the app (default 1) |
+
+`ready` fails (`ready_failed`) on `replicas` above 1 without a `relay`, a
+`relay` without a `live_key` (each engine would sign its pages' tokens
+with a key of its own, and a page reconnecting to another couldn't join),
+a `live_key` under 32 bytes, a URL of another scheme, and a relay that
+doesn't answer. A `live_key` alone is fine: one engine's tokens then
+outlive its restart. A host SDK makes the engine resolve `[server]` when
+any of the three variables is set, so a deployment can set only them.
+
+**What travels**, on the Redis channel `vuka:<app>` (messages are JSON
+envelopes naming the engine that sent them; an engine ignores its own):
+
+- **Broadcasts.** A `publish` is delivered to the publishing engine's
+  pages at once, as with one engine, and sent to the others, which drop
+  their caches' entries tagged with the topic — as the publishing engine
+  did — then deliver it. A message is JSON across engines, so a host
+  reads the same value on every engine. The engine's own topics (a
+  session's uploads) stay on it.
+- **Invalidations.** `cache_purge` drops the tagged entries of every
+  engine's page cache and shared cache, and the shared cache's
+  `cache_delete` its key on every engine. Values are never copied: each
+  engine keeps the entries it filled, so `cache_set` and a fill stay on
+  their engine. (Copying values would make every fill a network write
+  and leave a lease's waiters on another engine waiting; a shared value
+  store is a separate decision.) `cache_purge`'s `purged` counts the
+  calling engine's entries.
+- **Presence.** An engine sends its own members of a topic when they
+  change — the changes of a burst in one message — and all of its
+  members every 10 seconds, and answers a starting engine's hello with
+  them. Each list holds every engine's members, this engine's first; a
+  change on another engine reaches this engine's instances as a diff
+  (the re-render, the `info` call), as a change of its own does. An
+  engine that stops says so and its members leave at once; one not heard
+  from for 30 seconds leaves with its members.
+- **Crons.** Each tick is claimed with `SET vuka:<app>:cron:<name>:<tick>
+  1 NX PX 3600000`: every engine schedules the same ticks (`@every`
+  aligned to a fixed origin, the tick in UTC), so the one whose `SET`
+  succeeds runs it and the others skip it. A claim that fails (the relay
+  down) skips the tick on that engine and is logged, as a Go app's failing
+  lock. `run_cron` runs without asking, as `RunCron` does.
+
+**What stays an engine's own**: its live pages and their sockets — a
+connection is served by the engine that accepted it, which a load
+balancer does for a WebSocket by nature; the event-stream fallback's
+requests need affinity —, parked pages awaiting their rejoin (a page
+whose socket lands on another engine joins there and mounts afresh), the
+visitors' sessions and sign-ins and the login throttle (an engine's
+memory: a deployment routes a visitor to one engine by cookie or
+address, or the visitor signs in again elsewhere), uploads, both caches'
+values, and the host's workers and processes. A replica's host is a
+whole app: each runs its own handlers, crons claimed or not.
 
 ## Engine-run reads
 
