@@ -81,6 +81,7 @@ once.
 | State deltas | 🔧 web#157 | — | caps |
 | Windows transport (TCP loopback) | 🔧 web#162 | — | shared |
 | In-process engine (c-shared) | 🔧 python#7 | — | optional |
+| Replicas (relay, live key, cron lock) | 🔧 web#186 | 🔧 web#186 (`[server]` keys) | config (free) |
 
 Rows marked "SDK mirror" are the only genuinely per-language work, and each
 is deliberately thin: a watcher, a pool, a decorator surface, a test client.
