@@ -1807,10 +1807,12 @@ through a declared result; it never sees a cookie, and no result sets one
   (an error: a topic's message may reach many visitors, and a shared
   broadcast group's one answer stands for all of them); `guard` results
   have no `session` (a guard changes nothing).
-- **The store.** The engine's memory, as auth's default `MemorySessions`:
-  ended with the engine, not shared between engines; a session's entry is
-  made by its first write and lasts 14 days. A session that ended gets a
-  new cookie on the visitor's next HTTP request.
+- **The store.** The engine's store (see The store): by default its
+  memory, as auth's default `MemorySessions` — ended with the engine, not
+  shared between engines; with `[server] store = "redis"` or `"db"` kept
+  across restarts and shared by every engine of the app. A session's
+  entry is made by its first write and lasts 14 days. A session that
+  ended gets a new cookie on the visitor's next HTTP request.
 - **Identity.** A host without the `identity` cap keeps its signed-in
   user's id among the session's values, cycling the session when it signs
   one in; with it, the engine signs visitors in (next section).
@@ -2025,11 +2027,13 @@ and gates:
   its JWT expires or is revoked, and every `live_recheck` when its user's
   perms changed.
 
-**The token store** is the engine's memory, as auth's `MemoryTokens`:
-an engine restart ends every opaque token (clients sign in again) and
-engines don't share them; JWTs keep no state and survive a restart,
-though `revoke_user`'s epoch is per engine. A shared store is a later
-step (it would ride the shared cache or the app's `[db]`).
+**The token store** is the engine's store (see The store): by default its
+memory, as auth's `MemoryTokens` — an engine restart ends every opaque
+token (clients sign in again) and engines don't share them; on a shared
+store (`redis`, `db`) tokens survive restarts and every engine takes
+them. The store keeps a token's SHA-256, never the token. JWTs keep no
+state and survive a restart; `revoke_user`'s epoch lives in the store
+with the rest, so on a shared store it refuses them on every engine.
 
 ```json
 → {"id": 9, "method": "issue_token", "params": {"user": "7", "name": "mobile"}}
@@ -2182,7 +2186,8 @@ finished), `cron_failed` (the run's `err` frame, its message).
 Which process runs a tick is the CronLock's to decide, as for a Go app.
 An engine alone uses the single-process lock, claiming every tick;
 replicas claim each tick on their relay, so one of them runs it (see
-Replicas).
+Replicas); engines on a shared store without a relay claim it there (see
+The store).
 
 ## The page cache
 
@@ -2299,7 +2304,9 @@ the capability answers them `unknown_method`.
   at most once a second), else the least recently used — a get refreshes
   an entry. An expired entry is never answered.
 - **Memory**: in the engine's process alone, kept in development as in
-  production. An engine's restart drops it; two engines don't share it —
+  production, whatever `[server] store` says (see The store: a fill's
+  lease is the store seam's, on its memory backend). An engine's restart
+  drops it; two engines don't share it —
   each app's engine has its own cache, so two apps never see each other's
   keys. Replicas of one app keep their own values and share their
   invalidations (see Replicas).
@@ -2411,7 +2418,8 @@ envelopes naming the engine that sent them; an engine ignores its own):
   engine that stops says so and its members leave at once; one not heard
   from for 30 seconds leaves with its members.
 - **Crons.** Each tick is claimed with `SET vuka:<app>:cron:<name>:<tick>
-  1 NX PX 3600000`: every engine schedules the same ticks (`@every`
+  <holder> NX PX 3600000` — a lease of the store seam's (see The store) on
+  the relay's Redis: every engine schedules the same ticks (`@every`
   aligned to a fixed origin, the tick in UTC), so the one whose `SET`
   succeeds runs it and the others skip it. A claim that fails (the relay
   down) skips the tick on that engine and is logged, as a Go app's failing
@@ -2421,12 +2429,128 @@ envelopes naming the engine that sent them; an engine ignores its own):
 connection is served by the engine that accepted it, which a load
 balancer does for a WebSocket by nature; the event-stream fallback's
 requests need affinity —, parked pages awaiting their rejoin (a page
-whose socket lands on another engine joins there and mounts afresh), the
-visitors' sessions and sign-ins and the login throttle (an engine's
-memory: a deployment routes a visitor to one engine by cookie or
-address, or the visitor signs in again elsewhere), uploads, both caches'
-values, and the host's workers and processes. A replica's host is a
-whole app: each runs its own handlers, crons claimed or not.
+whose socket lands on another engine joins there and mounts afresh),
+uploads, both caches' values, and the host's workers and processes; and
+on the default memory store the visitors' sessions and sign-ins, tokens
+and the login throttle (a deployment then routes a visitor to one engine
+by cookie or address, or the visitor signs in again elsewhere — a shared
+store, next section, lifts that). A replica's host is a whole app: each
+runs its own handlers, crons claimed or not.
+
+## The store
+
+(vuka-lang/web#226.) What the engine keeps for an app beyond one request
+— the visitors' sessions and sign-ins, users' permission versions and
+revocations, opaque tokens, the login throttle's counts, cron tick claims
+— lives behind one engine-internal seam, the **store**, with three
+backends. The host is untouched: nothing in the protocol changes, a host
+SDK only declares the setting.
+
+**Setting**: `[server] store` (`SERVER_STORE`; the engine's `--store`
+wins), declared by the host beside `relay`:
+
+| `store` | where | an engine's restart | engines of the app |
+|---|---|---|---|
+| `memory` (default) | the engine's memory | signs every visitor out, ends every opaque token | each keeps its own |
+| `redis` | the relay's Redis (`[server] relay`), keys `vuka:<app>:…` | kept | shared |
+| `db` | the table `vuka_store` of the app's `[db]` database — SQLite, PostgreSQL or MySQL — made when missing | kept | shared |
+
+`ready` fails (`ready_failed`) on `redis` without a `relay` — and so
+without a `live_key`, which a relay needs — on `db` when the app's `[db]`
+sets no `url`, on any other value, and on a store that doesn't answer.
+The `db` backend rides the pool the engine opens for its reads on
+PostgreSQL and MySQL; on SQLite, whose reads pool is query-only, it opens
+one writing connection of its own (a busy timeout waits out another
+engine's writes).
+
+**The seam — a stability contract.** Every backend keeps these rules, and
+everything the engine keeps beyond a request is built on them alone;
+later consumers (background jobs, web#230; rate limits, web#229) build on
+the same operations without a change to the seam:
+
+- **Keys and values.** A key is 1 to 250 bytes (a consumer hashes a
+  longer one: prefix, `#`, SHA-256); a value is bytes the store never
+  interprets. One namespace per app: a lease is a key whose value is its
+  holder.
+- **Get / Set / Delete**, single-key and atomic. A ttl of 0 keeps a value
+  until it is deleted; a positive ttl ends it once it passes (to the
+  millisecond), and an ended value reads as absent on every engine at
+  once.
+- **CompareAndSwap(key, old, new, ttl)**: writes only when the key still
+  holds `old` (none: holds nothing), reporting whether it did. It is the
+  one read-modify-write: a consumer reads, computes, swaps, and on a lost
+  swap reads again (with a short jittered backoff) — writers on any number
+  of engines lose no update.
+- **Leases: Acquire(key, holder, ttl)** takes a key unless another holder
+  has it (the holder's own acquire renews it); **Renew** extends it,
+  **Release** ends it — both only for its holder.
+- **Watch** (optional; the memory backend): a key's next set, delete,
+  release or expiry wakes a waiter. Shared backends don't offer it; a
+  consumer needing it there polls or rides the relay.
+- **Errors** are the backend's; each consumer decides what one means
+  (below).
+
+The backends use only portable operations: on Redis `GET`, `SET` (`NX`,
+`PX`), `DEL` and `WATCH`/`MULTI`/`EXEC` for swaps — no scripts, so any
+Redis-compatible server works; on SQL one table `(k, v, x, n)` — key,
+value, end in Unix ms (0 never), write counter — with an `UPDATE … WHERE
+v = old` (or an insert that does nothing on a conflict) per swap, its
+affected-row count the answer, and ended rows swept now and then.
+
+**What rides it**:
+
+- **Sessions** (`s:<id>`, the cookie secret's SHA-256): the values, who
+  the session is signed in as and that user's sign-in epoch at sign-in,
+  when it ends. Writes are swaps, so two tabs (or engines) writing one
+  session lose nothing.
+- **Users** (`u:<id>`): the permission version (`refresh_user`, a
+  sign-out, `revoke_user` move it: a request or live page holding the
+  user at another version loads it again — on every engine), the sign-in
+  epoch (`revoke_user` moves it: sessions and tokens of an earlier epoch
+  sign nobody in, found by no scan; a session of an old epoch ends at
+  its next read, as auth's `DeleteUser`), and the revocation time that
+  refuses JWTs issued before it.
+- **Tokens** (`t:<hash>`): user, name, times and the user's epoch at
+  issue, kept until the token expires.
+- **The login throttle** (`l:<…>`, on a shared store): each login's,
+  account's and address's failures within the window — so failures on
+  every engine count together. On memory the process's throttler stays,
+  bounded as Go's.
+- **Cron claims**: with a relay, on the relay's Redis as before; on a
+  shared store without one, a lease `cron:<name>:<tick>` there.
+- **The shared cache's fills**: their leases are the memory backend's
+  (its Watch wakes the waiters). The shared cache's values and the page
+  cache stay each engine's memory: a cache is rebuilt from the app's data,
+  and a network round trip per get would undo it — invalidations already
+  travel through the relay.
+
+**Failures.** A store that can't be reached answers a request that needs
+the visitor's session with 503 (never serving a visitor as anonymous or
+as another); a live page's periodic check skips (the next one reads
+again); a version read keeps the last value read; the throttle lets the
+attempt through, logged; a cron claim fails and the tick is skipped on
+that engine, logged, as a Go app's failing lock. Durability is the
+backend's: a Redis without persistence (RDB/AOF) loses the sign-ins when
+it restarts.
+
+**Replicas and the store:**
+
+| | `memory` | `redis` / `db` |
+|---|---|---|
+| a session's values, a sign-in | the engine's; lost on restart | every engine's; kept |
+| sign-out, cycle | that engine | every engine's next call |
+| `refresh_user` | that engine's calls reload | every engine's next call reloads |
+| `revoke_user` | that engine's sessions, tokens, JWTs | every engine's: the next call refused, a joined page refused at its next event and closed at its next check |
+| opaque tokens | the engine's; lost on restart | every engine's; kept until they expire |
+| the login throttle | per engine | counted across engines |
+| visitor affinity | needed | not needed |
+| socket affinity (a live page's connection, the event-stream fallback) | needed | needed |
+| parked pages, uploads, both caches' values, presence | per engine (presence travels by the relay) | the same |
+
+**Security.** The store holds hashes, never a cookie or a token; a
+session's values are the app's data, kept as JSON — protect the store as
+the database it is. Records are the engine's layout (JSON per key),
+versioned with the engine: engines of one release share a store.
 
 ## Engine-run reads
 
