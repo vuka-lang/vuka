@@ -33,7 +33,8 @@ const usage = `vuka is Go with overloading and attributes.
 Usage:
 	vuka new <dir> [module path] [--ui=… --db=… --mail=… --auth=… --frontend=… --yes]
 	        start an app: a few questions (or flags), then a project that runs,
-	        its tests passing: pages, sign-in, a database with migrations
+	        its tests passing: pages, sign-in, a database with migrations;
+	        --lang=python a Python app (vuka new -h)
 	vuka add module|service|component|island|page|entity … [--dry-run] [--force]
 	        grow the app: a module (model, service, page, migration, test), a
 	        service, a component, an island, a page (live, or backed by an
@@ -102,7 +103,9 @@ Usage:
 	        plain go build
 	vuka doctor [dir]
 	        what the module's islands build with (the in-process esbuild,
-	        Vite or Node) and what is missing for one to build
+	        Vite or Node) and what is missing for one to build; in a Python
+	        app, also its Python, the vuka package, the engine and compiler,
+	        Tailwind and vuka.toml
 	vuka mod tidy [-check] [-e] [-v] [-go=…] [-compat=…]
 	        go mod tidy that sees the .vuka sources and the Go vuka generates
 	        (plain go mod tidy drops requirements only they use): it tidies a

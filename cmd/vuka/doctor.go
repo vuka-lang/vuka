@@ -14,7 +14,8 @@ import (
 
 // doctor runs `vuka doctor`: what the module's islands build with — the
 // in-process esbuild (.ts, .tsx), the project's Vite, or Node's esbuild —
-// and what is missing for one to build.
+// and what is missing for one to build. In a host project (a Python app)
+// it is doctorHost.
 func doctor(args []string, stdout io.Writer) error {
 	dir := "."
 	if len(args) > 0 {
@@ -23,6 +24,9 @@ func doctor(args []string, stdout io.Writer) error {
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return err
+	}
+	if hroot, ok := hostProjectRoot(root); ok {
+		return doctorHost(hroot, stdout)
 	}
 	pa, err := moduleAssets(root)
 	if err != nil {

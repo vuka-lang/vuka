@@ -1,0 +1,11 @@
+<!-- Button is a button.
+   Params: id, variant, size, type, disabled, class; each may be left out.
+   variant is "default" (the default), "destructive", "ghost", "link", "outline", "secondary".
+   size is "default" (the default), "icon", "lg", "sm".
+   The Go copy's On, OnClick, Attrs aren't a host template's: written by vuka ui add from the registry's button.vuka.html. -->
+<button
+  id?={id}
+  type={type_ || "button"}
+  class={"inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all outline-none disabled:pointer-events-none disabled:opacity-50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4", (!variant || variant == "default") && "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90", variant == "destructive" && "bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20", variant == "ghost" && "hover:bg-accent hover:text-accent-foreground", variant == "link" && "text-primary underline-offset-4 hover:underline", variant == "outline" && "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground", variant == "secondary" && "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80", (!size || size == "default") && "h-9 px-4 py-2 has-[>svg]:px-3", size == "icon" && "size-9", size == "lg" && "h-10 rounded-md px-6 has-[>svg]:px-4", size == "sm" && "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5", class}
+  disabled={disabled}
+>{children}</button>

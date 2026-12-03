@@ -700,6 +700,9 @@ func litString(lit json.RawMessage) string {
 // target merges them into, in written order and space-separated: class,
 // className, class:"more", class={a, "b"}, then each bare class:name.
 func (w *irWriter) class(b *irBuilder, el *jsxElem) {
+	if w.classMerge(b, el) {
+		return
+	}
 	var groups [][]hostir.Operand
 	var toggles []classToggle
 	for _, a := range el.attrs {

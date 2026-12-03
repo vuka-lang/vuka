@@ -53,11 +53,18 @@ type Value struct {
 // list as a Go component writes one with class:name toggles: each run of
 // parts without a condition adds its words, each part with one (If) sets its
 // words on or off by it, in order, and the words on are written once each,
-// sorted.
+// sorted. With Merge "tailwind" it is a class list as a Go component
+// writes class={a, "b"}: each part one value of the list (null and false
+// add nothing), merged as ui.MergeClasses merges them, a later utility
+// winning over an earlier one it conflicts with.
 type Cat struct {
 	Parts   []Operand `json:"parts"`
 	Classes bool      `json:"classes,omitempty"`
+	Merge   string    `json:"merge,omitempty"`
 }
+
+// MergeTailwind is a Cat's Merge for a class list: ui.MergeClasses.
+const MergeTailwind = "tailwind"
 
 // If is a branch, each arm a tree; Else is nil (null) without one.
 type If struct {

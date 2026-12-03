@@ -1,0 +1,31 @@
+// {%.Name%} is a browser component: <{%.Name%} title="Hello" count={3} client:load />
+// in a page's markup. The engine renders where it goes and the browser
+// mounts it there; mount gets the props, update the new ones a re-render
+// sends (the component keeps its own state).
+interface Props {
+  title: string
+  count?: number
+}
+
+export function mount(el: HTMLElement, props: Props) {
+  let current = props
+  let n = props.count ?? 0
+  const button = document.createElement("button")
+  button.type = "button"
+  const show = () => {
+    button.textContent = `${current.title}: ${n}`
+  }
+  button.addEventListener("click", () => {
+    n++
+    show()
+  })
+  el.replaceChildren(button)
+  show()
+  return {
+    update(next: Props) {
+      current = next
+      show()
+    },
+    unmount() {},
+  }
+}

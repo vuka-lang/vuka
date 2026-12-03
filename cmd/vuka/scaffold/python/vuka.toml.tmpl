@@ -1,0 +1,13 @@
+#:schema {%.SchemaURL%}
+
+# Where the engine listens and how many worker threads run page calls.
+# VUKA_ADDR (or SERVER_ADDR, or a platform's $PORT) wins over the file.
+[server]
+addr = ":8080"
+# workers = 8
+{%- if .DB%}
+
+# The database: DB_URL wins over the file.
+[db]
+url = "{%.DBURL%}"
+{%- end%}

@@ -1,0 +1,25 @@
+# Python's
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets and this machine's settings.
+.env
+.env.*
+
+# vuka's working files: the built stylesheet, islands and build artifact.
+/.vuka/
+{%- if .Islands%}
+
+# Written by the islands build: the types of the vuka:island helper module.
+/vuka-island.d.ts
+node_modules/
+{%- end%}
+{%- if eq .DB "sqlite"%}
+
+# The SQLite database.
+/app.db
+{%- end%}
