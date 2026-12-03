@@ -883,6 +883,7 @@ Host → engine:
 | `cache_set` | `{"key", "value", "ttl"?, "tags"?}` (cap `"cache"`) | `{}` |
 | `cache_delete` | `{"key"}` (cap `"cache"`) | `{"deleted"}` |
 | `cache_release` | `{"key", "fill"}` — give up a fill's lease (cap `"cache"`) | `{"released"}` |
+| `processes` | `{"count", "concurrency"?}` — after `ready`: serve from `count` connections (see Several host processes) | `{"count"}` |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
 State is a JSON object. The engine stores it per session and passes the
@@ -1825,6 +1826,53 @@ ttl=None)` (a fill), the decorator `@vuka.cache.memo(ttl=None, tags=())`
 keying a function's result on its JSON arguments, and their awaitable
 forms `aget`, `aset`, `adelete`, `aremember` for `async def` code; and the
 page cache's `vuka.cache.purge(*tags)`.
+
+## Several host processes
+
+A host whose language runs one thread of code at a time (CPython with its
+GIL) uses more than one core by serving its app from several processes.
+Their scheduling is the engine's, as Go's scheduler runs goroutines — the
+host forks the processes and hands each a connection; it never balances
+calls itself (vuka-lang/python#52).
+
+- After `ready`, the host sends `processes` with `count`, the connections
+  it serves (1–1024, the first included), and optionally `concurrency`,
+  the calls one connection may have in flight (0 or absent: no limit; a
+  host sends its per-process thread count). An engine predating it answers
+  `unknown_method`: the host serves from its one connection.
+- The engine dials the host socket until it holds `count` connections.
+  Each new connection begins with the host's own `ready` — the same
+  manifest (or none, under `--manifest`) and the same caps; anything else
+  is refused with `ready_failed` — whose reply is the first `ready`'s
+  (`addr`, `caps`, `config`). The engine calls nothing on a connection
+  before that reply is written. Every host → engine request is answered
+  on whichever connection sends it; `stop` on any stops the engine, which
+  drains and closes them all.
+- Calls are scheduled over the connections that joined: one ready queue,
+  a call taking the connection with the fewest calls in flight among
+  those under `concurrency`, waiting in arrival order when all are full.
+  Calls naming a session keep the ordering a page has on one connection,
+  enforced by the engine now: a session's next call (`mount`, `event`,
+  `info`, `update`, `change`, `unmount`) is sent only once its previous
+  one was answered (`unmount` once written), whichever process answered
+  it; `load`, as on one connection, is ordered behind nothing. Among the
+  connections tied for fewest calls, the one that answered the session's
+  last call takes the next — a preference only: the host holds nothing
+  between calls, so any process answers any session.
+- Broadcasts, crons and endpoints are calls like any: a broadcast's
+  `info` calls spread over the processes, a cron tick is one `cron` call
+  on one of them.
+- A connection after the first closing is a process gone: its calls in
+  flight fail as on a closed connection (the page keeps its state), the
+  engine dials again, and the host hands the new connection to its
+  replacement process. The first connection closing is the host gone, as
+  with one connection. A host may ask for a different `count` later; the
+  engine dials up to it and closes none.
+
+What a host must document with this: module-level state, singleton
+services, connection pools and threads exist once per process; state
+shared across them belongs in the engine (the visitor's session, the
+cache, `publish`).
 
 ## Replicas
 
