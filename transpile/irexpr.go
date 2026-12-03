@@ -74,7 +74,7 @@ func isOperation(x ast.Expr) bool {
 		_, lit := irLiteral(x)
 		return !lit
 	case *ast.CallExpr:
-		return isLen(x) || isRouteCall(x)
+		return isLen(x) || isRouteCall(x) || isCtxCan(x)
 	}
 	return false
 }
@@ -84,6 +84,17 @@ func isOperation(x ast.Expr) bool {
 func isRouteCall(c *ast.CallExpr) bool {
 	id, ok := c.Fun.(*ast.Ident)
 	return ok && (id.Name == "route" || id.Name == "routePath")
+}
+
+// isCtxCan reports whether c calls ctx.can: the ctx built-in's perm test
+// (hostir.CtxName), which compiles to the operation "can".
+func isCtxCan(c *ast.CallExpr) bool {
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "can" {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == hostir.CtxName
 }
 
 func isLen(c *ast.CallExpr) bool {
@@ -140,6 +151,18 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		}
 		if isRouteCall(e) {
 			return w.irLink(base, e, whole, where)
+		}
+		if isCtxCan(e) && !slices.Contains(w.loops, hostir.CtxName) {
+			if len(e.Args) != 1 || e.Ellipsis.IsValid() {
+				w.unfit(at, "E0318", "%s can't be compiled for a host build: ctx.can takes one perm, ctx.can(\"orders.read\")", whole).
+					Help = "test one perm per call: ctx.can(\"a\") && ctx.can(\"b\")"
+				return hostir.Expr{}, false
+			}
+			a, ok := w.irExpr(base, e.Args[0], where)
+			if !ok {
+				return hostir.Expr{}, false
+			}
+			return hostir.Operation(hostir.CanOp, a), true
 		}
 		fn := w.exprText(base, e.Fun)
 		err := w.unfit(at, "E0318", "%s can't be compiled for a host build: %s calls %s, code of the host's; an expression of the IR is state paths and literals combined by %s", whole, where, fn, exprSet)

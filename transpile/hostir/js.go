@@ -214,8 +214,9 @@ type Link struct {
 	Path  bool            `json:"path,omitempty"`
 }
 
-// ExprOps are the operations an Expr may hold, by their operand count.
-var ExprOps = map[string]int{"!": 1, "neg": 1, "len": 1, "&&": 2, "||": 2, "==": 2, "!=": 2, "<": 2, "<=": 2, ">": 2, ">=": 2, "+": 2, "-": 2}
+// ExprOps are the operations an Expr may hold, by their operand count;
+// "can" (CanOp) the server's alone.
+var ExprOps = map[string]int{CanOp: 1, "!": 1, "neg": 1, "len": 1, "&&": 2, "||": 2, "==": 2, "!=": 2, "<": 2, "<=": 2, ">": 2, ">=": 2, "+": 2, "-": 2}
 
 func (x Expr) MarshalJSON() ([]byte, error) {
 	switch {

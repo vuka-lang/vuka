@@ -330,4 +330,57 @@ function calleeAt(text, offset) {
   return null;
 }
 
-module.exports = { scanners, lifecycle, memberIndex, isPublic, offered, markupSpot, markupWord, calleeAt };
+// builtins are the engine's template built-in ctx (docs/design/host-
+// engine.md, "Context processors"): the signed-in visitor, readable in any
+// host page's markup with no declaration — offered beside the class's
+// members, and its own members after ctx.
+const builtins = {
+  ctx: {
+    detail: 'the signed-in visitor (built-in)',
+    doc: 'The engine\'s built-in: `ctx.user` is the signed-in user\'s record, null for an anonymous visitor (`if ctx.user { … }`); `ctx.can("perm")` tests a perm as the gates match it (`orders.*`, `*`). Filled by the engine, no host call; a page reading it is the visitor\'s own.',
+    members: [
+      { name: 'user', kind: 'field', detail: 'the user\'s record, or null', doc: 'The signed-in user\'s record — what the app\'s user loader returned — or null for an anonymous visitor: `{ctx.user.name}`, `if ctx.user { … }`.' },
+      { name: 'can', kind: 'method', detail: '(perm: str) -> bool', snippet: 'can("$1")', doc: 'Whether the signed-in user has the perm, matched as a gate matches it: `orders.*` grants everything under orders, `*` everything; false for an anonymous visitor. `if ctx.can("orders.read") { … }`' },
+    ],
+  },
+};
+
+// builtinWord is the identifier offset is on (or just after) where markup
+// computes — a hole, an event value, or an if/for statement's head — when
+// the identifier may name a built-in: { start, end, name, of } with of the
+// built-in a member follows (ctx. user), '' for a name of its own; null
+// elsewhere or after another dot.
+function builtinWord(text, offset) {
+  const from = markupStart(text);
+  if (from < 0 || offset < from) return null;
+  let spot = markupSpot(text, offset);
+  if (!spot) {
+    const ls = text.lastIndexOf('\n', offset - 1) + 1;
+    const head = /^[ \t]*(?:\}\s*)?(?:else\s+)?(?:if|for)\b/.exec(text.slice(ls, lineEnd(text, ls)));
+    if (!head || offset < ls + head[0].length || inString(text, ls + head[0].length, offset)) return null;
+    spot = { open: ls + head[0].length - 1, close: lineEnd(text, ls) };
+  }
+  let start = offset;
+  while (start > spot.open + 1 && /\w/.test(text[start - 1])) start--;
+  let end = offset;
+  while (end < spot.close && /\w/.test(text[end])) end++;
+  if (/^\d/.test(text.slice(start, end))) return null;
+  let of = '';
+  if (text[start - 1] === '.' && text[start - 2] !== '.') {
+    let b = start - 1;
+    while (b > spot.open + 1 && /\w/.test(text[b - 1])) b--;
+    of = text.slice(b, start - 1);
+    if (!Object.prototype.hasOwnProperty.call(builtins, of) || text[b - 1] === '.') return null;
+  }
+  return { start, end, name: text.slice(start, end), of };
+}
+
+// builtinsOffered is what completion offers for a builtinWord: the
+// built-ins themselves, or the members of the one it follows.
+function builtinsOffered(word) {
+  if (!word) return [];
+  if (word.of) return builtins[word.of].members;
+  return Object.entries(builtins).map(([name, b]) => ({ name, kind: 'variable', detail: b.detail, doc: b.doc }));
+}
+
+module.exports = { scanners, lifecycle, memberIndex, isPublic, offered, markupSpot, markupWord, calleeAt, builtins, builtinWord, builtinsOffered };

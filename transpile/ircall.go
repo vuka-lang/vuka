@@ -99,6 +99,9 @@ func emitHost(pages, components []HostTemplate, ctx *HostContext, hc *hostContex
 		if w == nil {
 			continue
 		}
+		if ctx != nil && slices.Contains(ctx.State[p.Name], hostir.CtxName) {
+			w.ctxDeclared(0, "the page's state declares a field ctx")
+		}
 		out.Pages[p.Name] = t
 		units = append(units, w)
 	}
@@ -201,6 +204,10 @@ func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
 // bindable reports whether a loop may name its item name: in a component's
 // template, not children, its slot.
 func (w *irWriter) bindable(off int, name string) bool {
+	if name == hostir.CtxName {
+		w.ctxDeclared(off, "a loop's item named ctx")
+		return false
+	}
 	if w.comp && name == "children" {
 		w.errs.add("E0367", w.f.at(off), "a loop's item named children: in a component's template, children is its content").
 			Help = "name the item otherwise: for _, child := range items { … }"

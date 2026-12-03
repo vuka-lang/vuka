@@ -54,7 +54,8 @@ once.
 | Element reads, bound fields (`Bind[T]`, `on_change`) | 🔧 vuka#639 | 🔧 vuka#639 | IR + manifest + one call |
 | Browser signals (`State[T]`) | 🔧 ui#146 | reserved | manifest kind |
 | Embedded live components, `Prop[T]` | 🔧 ui#147 | — | manifest/IR |
-| Engine-side declared validation | 🔧 ui#148 | — | manifest |
+| Engine-side declared validation | ✅ ui#165 (form fields: Go's rules and messages) | ✅ `vuka.field(validate=…)` | manifest |
+| Forms: a Go form's machinery (`<ui.Form for>`, widgets, merge rules, dirty, load/reset, choices, no-script POST, catalogue) | ✅ ui#165 (kind `form`, `choices` call, cap `forms`) | ✅ `vuka.Form[T]`, `vuka.field` | manifest + one call |
 | Field errors from handlers | 🔧 ui#164 (`form_errors`) | 🔧 `vuka.Invalid` | cap |
 | Computed broadcast keys (templates) | 🔧 web#158 | — | manifest |
 | Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call |
@@ -67,6 +68,7 @@ once.
 | Static assets | 🔧 web#166 | — | manifest |
 | Configuration (`vuka.toml`, the six layers, `--config-dump`) | 🔧 python#34 | 🔧 python#34 | manifest + one call |
 | Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |
+| Identity in markup (`{ctx.user.name}`, `ctx.can("perm")`) | 🔧 web#217 (built-in variable, op `can`, E0394) | ✅ nothing SDK-specific (markup) | free |
 | Flash, error pages | 🔧 web#168 | 🔧 web#168 | manifest + result field |
 | Uploads | 🔧 web#169 | — | protocol |
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
@@ -81,16 +83,93 @@ once.
 | State deltas | 🔧 web#157 | — | caps |
 | Windows transport (TCP loopback) | 🔧 web#162 | — | shared |
 | In-process engine (c-shared) | 🔧 python#7 | — | optional |
+| Replicas (relay, live key, cron lock) | 🔧 web#186 | 🔧 web#186 (`[server]` keys) | config (free) |
 
 Rows marked "SDK mirror" are the only genuinely per-language work, and each
 is deliberately thin: a watcher, a pool, a decorator surface, a test client.
 
 ## The conformance suite
 
-The fixtures any host must pass, driven over a real socket against the real
-engine: the counter/feed behaviors, every protocol method, the strictness
-rules (declared events/fields/kinds), error mapping, caps negotiation and
-the v0 fallbacks, ordering under concurrency. It grows with every matrix
-row. It starts as the engine-side host tests plus the Python e2e; extracting
-it into a runnable suite a non-Python SDK consumes is tracked in its own
-issue, and the PHP SDK (vuka#606) must begin by passing it.
+The fixtures any host must pass, played through the real engine against a
+host serving them over its real socket (vuka-lang/ui#153). Three parts:
+
+- **The corpus** — vuka-lang/ui `live/host/conformance/corpus/*.json`, its
+  format in `FORMAT.md` beside it. Each file is a group: an app described
+  language-neutrally (pages with their fields, handlers as a few
+  operations — set a field, publish, flash, write the session, sign in,
+  navigate, … — layouts, guards, endpoints, processors, crons, users) and
+  the cases a client plays against it: HTTP requests, live joins, events
+  with arguments, navigations, uploads, bursts, each with the answer it
+  must get (statuses, headers, JSON bodies, markup a reply must or mustn't
+  hold, errors, redirects, results). The markup is the same in every
+  language; only the declarations and the operations are spelled per
+  language. Each group names its matrix row and lists, as `todo`, what of
+  its capability it doesn't cover yet.
+- **The runner** — vuka-lang/web `cmd/vuka-conformance`. Per case it writes
+  the group's app to a directory as `app.json`, runs the host's command on
+  it with `VUKA_ADDR` (and `VUKA_DEV=1` for a development group), waits for
+  the engine to serve, plays the case as a browser does, and stops the host
+  with an interrupt. It reports each case's pass or failure — the step, what
+  was expected beside what came, the host's output — and the counts by
+  capability; `-json` for a machine.
+- **A host hook** — a generator turning `app.json` into an app of the
+  language, and a command serving it the way an app is served. The Python
+  SDK's is `tests/conformance/` (generate.py, host.py), run by
+  `tests/test_conformance.py`.
+
+The corpus is checked against a **reference host**: `vuka-conformance
+-ref` (and `go test ./internal/conformance` in web) serves each app with a
+stub SDK in Go — its manifest built from the app with the IR compiled in
+process, as `vuka ir` compiles it, the engine on its unix socket, the
+operations interpreted over raw frames. A case failing there is a corpus
+bug, a reference bug or an engine regression; one failing only for an SDK
+is the SDK's.
+
+### Running it
+
+```sh
+# the runner, the engine and the compiler (or go build each in a checkout)
+go install github.com/vuka-lang/web/v2/cmd/vuka-conformance@latest
+go install github.com/vuka-lang/web/v2/cmd/vuka-engine@latest
+go install github.com/vuka-lang/vuka/cmd/vuka/v2@latest
+
+vuka-conformance -ref                                  # the corpus against the reference host
+vuka-conformance -- python tests/conformance/host.py {app}   # against an SDK: its host command
+vuka-conformance -run identity -- …                    # a capability, or group/case names holding the text
+vuka-conformance list                                  # the groups and cases, counted by capability
+vuka-conformance corpus ./out                          # the corpus files and FORMAT.md, for an SDK's own tests
+```
+
+In the Python repo, `VUKA_CONFORMANCE_BIN=$(which vuka-conformance)
+VUKA_ENGINE_BIN=… VUKA_BIN=… pytest tests/test_conformance.py` plays the
+whole corpus through `vuka.run()`; without the binaries it skips, as the
+other end-to-end tests do.
+
+### What a new SDK (PHP, vuka#606) does to pass it
+
+1. Write the generator: `app.json` to an app of the language — a page file
+   per page (the corpus's markup under the language's `<script lang="…">`
+   header), the layouts, components, error pages and head files as they
+   are, the guards, endpoints, processors and crons as the language
+   declares them, each operation as one statement of the SDK's API
+   (FORMAT.md, "Operations"), each expression as an expression
+   ("Expressions"). A runtime helper module holds the store and the
+   `concat` formatting rules.
+2. Write the host command: build the app into a directory, then serve it
+   as `php app.php` (or the SDK's equivalent) would — the SDK spawning its
+   engine on `VUKA_ADDR`, development on `VUKA_DEV=1`, stopping on SIGINT.
+3. Run `vuka-conformance -- <command> {app}` in the SDK's CI beside its own
+   tests, skipping without the binaries. A capability the SDK doesn't have
+   yet fails its groups: `-run` the ones it has, and grow the list as the
+   matrix's PHP column fills.
+
+A new capability's row lands with its group in the corpus, passing on the
+reference host — the reference interprets the operations, so a new
+operation is one case in its interpreter and one in each SDK's generator.
+What a client can't see stays the SDKs' own tests: ready's caps and the v0
+fallbacks as frames, unmount, the frame-level strictness of results
+(undeclared fields, bad kinds), the startup errors an SDK raises for a
+wrong declaration. Islands need a JavaScript build at test time and aren't
+in the corpus yet; state deltas (web#157), computed broadcast keys
+(web#158), engine-side declared validation (ui#148), embedded live
+components (ui#147) and static assets (web#166) join it as they land.

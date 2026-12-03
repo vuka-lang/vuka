@@ -1,0 +1,24 @@
+<script lang="python">
+import vuka
+import accounts  # noqa: F401 — the user loader
+
+
+@vuka.live(title="Your account", guards=[vuka.require_user])
+class Account(vuka.Live):
+    """/account: only for a signed-in visitor. The engine sends anyone else
+    to /login?next=/account before this class hears of the request."""
+
+    name: str = ""
+    email: str = ""
+
+    def mount(self, ctx: vuka.Context):
+        self.name, self.email = ctx.user.name, ctx.user.email
+</script>
+
+<components.Card title="Your account">
+  <p class="name text-lg font-semibold text-slate-900">{name}</p>
+  <p class="email text-sm text-slate-600">{email}</p>
+  <form class="mt-4" method="post" action="/logout">
+    <button class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">Sign out</button>
+  </form>
+</components.Card>
