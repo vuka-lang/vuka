@@ -994,6 +994,24 @@ sender); the reply repeats it with `"r"` (result) or `"err"`
 (`{"code","message"}`). Requests from both sides may interleave; neither side
 assumes ordering between distinct ids. The host may answer out of order.
 
+**Loopback TCP, for a host without unix sockets (Windows).** Where the
+host's runtime offers no unix socket (CPython exposes `socket.AF_UNIX` on
+Windows in no released version), the host listens on `127.0.0.1:0` instead
+and spawns the engine with `--host-tcp <addr>` in place of `--host-sock`,
+plus a fresh 256-bit token for the run in the engine's environment
+(`$VUKA_HOST_TOKEN` — never on the command line). The token stands in for
+the socket file's permissions: on **every** connection it dials, the
+engine's first frame is the request `hello` (id 0 — protocol ids start at
+1, so it can't collide) with params `{"token"}`, and it proceeds only on
+the empty reply; the host verifies the token with a constant-time compare
+*before* sending `ready`, so the manifest and the app's calls never reach
+an unauthenticated peer, and a connection that opens with anything else is
+closed while the host keeps accepting. The transport is the host's choice
+at spawn, not a cap: the framing and every method are identical on both,
+and hosts that keep `--host-sock` see no change. Several host processes
+stay on the unix socket (they need `fork` and fd passing), so a TCP host
+serves from one process.
+
 Engine → host:
 
 | method | params | result |
