@@ -70,6 +70,7 @@ once.
 | Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |
 | Identity in markup (`{ctx.user.name}`, `ctx.can("perm")`) | 🔧 web#217 (built-in variable, op `can`, E0394) | ✅ nothing SDK-specific (markup) | free |
 | APIs: token-only prefixes, CORS, bearer tokens and JWTs | 🔧 web#188 | 🔧 web#188 | manifest + three calls |
+| Streamed responses (downloads, SSE) and raw prefixes (any method, streamed bodies both ways) | 🔧 web#192 (caps `stream`, `raw`) | 🔧 web#192 (`vuka.stream`, `vuka.sse`, `@vuka.raw`) | manifest + four calls |
 | Flash, error pages | 🔧 web#168 | 🔧 web#168 | manifest + result field |
 | Uploads | 🔧 web#169 | — | protocol |
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) |
