@@ -20,7 +20,8 @@
           "p": [
             "label"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/ui/button.vuka.html:1"
         }
       ]
     }
@@ -65,7 +66,8 @@
             "p": [
               "title"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "pages/index.vuka.html:3"
           }
         ]
       }

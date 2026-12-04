@@ -31,7 +31,8 @@
                     "p": [
                       "heading"
                     ],
-                    "esc": "text"
+                    "esc": "text",
+                    "at": "components/panel.vuka.html:2"
                   }
                 ]
               }
@@ -157,7 +158,8 @@
             "p": [
               "status"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "pages/index.vuka.html:8"
           }
         ]
       }
@@ -188,7 +190,8 @@
                       "p": [
                         "count"
                       ],
-                      "esc": "text"
+                      "esc": "text",
+                      "at": "pages/index.vuka.html:10"
                     }
                   ]
                 }
@@ -214,7 +217,8 @@
             "p": [
               "note"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "pages/index.vuka.html:11"
           }
         ]
       }
@@ -295,7 +299,8 @@
                   "item",
                   "name"
                 ],
-                "esc": "text"
+                "esc": "text",
+                "at": "pages/index.vuka.html:15"
               }
             ]
           }
@@ -369,7 +374,8 @@
                       "r",
                       "name"
                     ],
-                    "esc": "text"
+                    "esc": "text",
+                    "at": "pages/index.vuka.html:20"
                   }
                 ]
               },
@@ -401,7 +407,8 @@
                       "r",
                       "role"
                     ],
-                    "esc": "text"
+                    "esc": "text",
+                    "at": "pages/index.vuka.html:23"
                   }
                 ]
               },
@@ -456,7 +463,8 @@
             }
           }
         ]
-      }
+      },
+      "at": "pages/index.vuka.html:27"
     },
     {
       "t": "call",

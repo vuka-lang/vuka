@@ -53,7 +53,8 @@
           "p": [
             "title"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/card.vuka.html:2"
         },
         {
           "t": "v",
@@ -62,14 +63,16 @@
             "author",
             "name"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/card.vuka.html:3"
         },
         {
           "t": "v",
           "p": [
             "count"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/card.vuka.html:3"
         },
         {
           "t": "for",
@@ -89,10 +92,12 @@
                 "p": [
                   "tag"
                 ],
-                "esc": "text"
+                "esc": "text",
+                "at": "components/card.vuka.html:6"
               }
             ]
-          }
+          },
+          "at": "components/card.vuka.html:5"
         },
         {
           "t": "if",
@@ -173,7 +178,8 @@
               "user",
               "name"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "pages/index.vuka.html:3"
           },
           {
             "t": "call",
