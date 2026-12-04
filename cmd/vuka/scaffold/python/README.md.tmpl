@@ -34,6 +34,13 @@ the database it names before the first run.{%end%} Migrations are Alembic's:
 alembic revision -m "create notes"   # a new file in migrations/versions/
 alembic upgrade head                 # apply the pending ones
 ```
+
+The pages here query with plain SQL (`vuka.Db`, `vuka.query`), which needs
+nothing more. For model-based data access, Tortoise ORM is vuka's default
+ORM — `pip install 'vuka[tortoise]'`, `import vuka.db.tortoise` and
+`vuka.db.tortoise.models("models")` in `app.py`, and your async models run
+over the same `[db]`; its migrations are Aerich's. See the databases guide:
+https://vuka-lang.github.io/python/guide/databases#tortoise-orm
 {%- end%}
 {%- if .Auth%}
 
