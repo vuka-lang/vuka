@@ -927,6 +927,7 @@ func (w *irWriter) operand(s span, where string) (hostir.Operand, bool) {
 	if why != "" {
 		e := w.unfit(s.start, "E0318", "{%s} can't be compiled for a host build: %s is a state path (user.name) or a literal in template IR v0, and this is %s", strings.TrimSpace(text), where, why)
 		e.Help = "compute the value in the host and keep it in the state: the template reads it by its path"
+		w.bareCan(e, x, text)
 		return hostir.Operand{}, false
 	}
 	if op.P != nil && !w.serverPath(s.start, op.P, where) {
@@ -1140,6 +1141,7 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 		}
 		e := w.unfit(s.start, "E0318", "if %s can't be compiled for a host build: a condition is a state path, or state paths and literals combined by %s, and this is %s", text, exprSet, why)
 		e.Help = "compute the condition in the host and keep it in the state: if ready { … }"
+		w.bareCan(e, x, text)
 		return hostir.Cond{}, false
 	}
 	if !w.serverPath(s.start, p, "an if's condition") || !w.read(s.start, p, "") {

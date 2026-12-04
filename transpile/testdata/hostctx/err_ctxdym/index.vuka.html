@@ -1,0 +1,15 @@
+<main>
+  <h1>{ctx.site.title}</h1>
+  if ctx.cart.count > 0 {
+    <b>{n}</b>
+  }
+  <b>{ctx.request.path}</b>
+  <p>{ctx.sight}</p>
+  <p>{user.name}</p>
+  if can("orders.read") {
+    <a href="/orders">orders</a>
+  }
+  <p>{can}</p>
+  <p>{can("x")}</p>
+  <b disabled={!can("x")}>y</b>
+</main>
