@@ -1009,6 +1009,7 @@ Engine → host:
 | `load` | `{"component", "session", "state", "group"}` — a deferred group's loader (cap `"deferred"`, see Deferred loading) | `{"state"}` |
 | `cron` | `{"name", "tick", "manual"?}` — a run of one of the manifest's crons (cap `"crons"`, see Crons) | `{}` |
 | `load_user` | `{"id"}` — a signed-in visitor's user (cap `"identity"`, see Identity) | `{"user", "perms"?, "roles"?}`, `{"user": null}` for none |
+| `ping` | `{}` — the health endpoint's readiness check, answered at once (see Health, metrics and error reports); no cap: `unknown_method` counts as an answer | `{}` |
 
 Every result of `mount`, `event`, `info`, `update`, `guard` and
 `request` may also carry `"flash": [{"level", "text"}, …]` (cap
@@ -2551,6 +2552,101 @@ it restarts.
 session's values are the app's data, kept as JSON — protect the store as
 the database it is. Records are the engine's layout (JSON per key),
 versioned with the engine: engines of one release share a store.
+
+## Health, metrics and error reports
+
+(vuka-lang/web#227.) A deployed host app needs a load balancer's probe, a
+Prometheus scrape and its handlers' exceptions in an error tracker. The
+first two are the engine's — it is the server, and it already sees every
+request and every call — so they cost the host nothing and count a host
+of several processes once. The third is the host's: only the host holds
+the exception, with its traceback, at the moment it answers a call with
+`internal`.
+
+**Settings**: the app's `[server]` table, which the host declares beside
+`addr` (`health` and `metrics`, kind `any`) and the engine alone reads; the
+engine's `--health` and `--metrics` flags win over it.
+
+| key | environment | |
+|---|---|---|
+| `health` | `SERVER_HEALTH` | the health endpoint's path; default `/healthz`; `false` (or `"off"`) for none |
+| `metrics` | `SERVER_METRICS` | a path of the app's port (`"/metrics"`, or `true` for it), an address of their own (`":9100"`, served at `/metrics`), or `false`; default off |
+
+A path must be clean, of its own and outside `/_vuka/`; `metrics` may not
+take the health endpoint's paths; an address must be `host:port`. A value
+breaking these fails `ready` (`ready_failed`), naming the key and where it
+was set. A manifest route or endpoint at the health or metrics path keeps
+it: the engine doesn't serve its own there, and logs so.
+
+**Health.** Go's convention, `GET /healthz` answering JSON with a status
+word and 503 when down (the ORM's `ormweb` health route), extended with
+liveness:
+
+- `GET <health>` is readiness: the engine serving and its host answering.
+  The engine sends `ping` (`{}` → `{}`) over every connection to the host
+  at once — not through the calls' scheduling, so a host whose processes
+  are all busy is busy, not down — and counts the connections answering
+  within 750ms. `{"status": "ok", "host": {"processes": N, "answering":
+  N}}` with 200; `"degraded"` (200) when some connections didn't answer;
+  `"down"` (503) when none did, or the engine is stopping. Probes within a
+  second of a ping take its answer, so several balancers make one ping.
+- `GET <health>/live` is liveness: `{"status": "ok"}` while the engine
+  serves, with no host call — a host not answering is a reason to stop
+  routing to the engine, not to restart it (its pages' state lives there).
+- Both are answered before the app: no session cookie, no compression,
+  `Cache-Control: no-store`, no request log, not counted in the metrics.
+  GET and HEAD only.
+
+A host answers `ping` at once, off the work of its calls (the Python SDK
+answers it on its connection's reader thread, as it does `unmount`): it
+proves the process is reading its socket. A host predating `ping` answers
+`unknown_method`, which counts as an answer.
+
+**Metrics**, in the Prometheus text format (0.0.4). Off, nothing is
+recorded — no wrapper on the requests, on the calls to the host or on the
+caches. On, the engine counts, from its own state:
+
+- requests by route, method and status, and their latency by route and
+  method (`vuka_http_requests_total`, `vuka_http_request_duration_seconds`;
+  a live socket or event stream is counted, never timed), and those in
+  flight;
+- calls to the host by method, their latency from the call to the reply
+  (waiting for a process included) and their errors by code
+  (`vuka_host_calls_total`, `vuka_host_call_duration_seconds`,
+  `vuka_host_call_errors_total`);
+- the host's processes: connected, asked for, each one's calls in flight,
+  its concurrency, the calls waiting for a process and those waiting
+  behind their session's call (`vuka_host_process_calls_in_flight{process}`,
+  `vuka_host_calls_waiting`, `vuka_host_calls_queued`, …);
+- the page cache's and the shared cache's hits and misses, and entries
+  (`vuka_cache_requests_total{cache, result}`, `vuka_cache_entries`);
+- live connections by transport, joined and parked;
+- broadcasts delivered to the engine's pages and their fan-out, the
+  connections each was handed to (`vuka_broadcasts_total`,
+  `vuka_broadcast_deliveries_total`);
+- cron runs by cron and outcome (`vuka_cron_runs_total`).
+
+Every label is bounded and carries nothing a request brought: `route` is
+a manifest route's or endpoint's path as declared (`/items/{id}`),
+`/_vuka/live`, `/_vuka/` or `other`, never the request's path or query;
+`method` a standard method or `other`; an error `code` outside the
+protocol's `other`; `cron` a manifest cron's name. With several replicas
+each engine serves its own; a scrape sums them.
+
+**Error reports** are the host's, and need no protocol: the host answers
+a call whose handler raised with `{"code": "internal"}` — the visitor
+gets the page's error, the event's error, the endpoint's 500, as before —
+and, once that reply is written, hands the exception to the app's hooks
+off the call's path. An SDK's hook gets the exception itself and the
+call's context, read from the call's params: the kind (`mount`, `event`,
+`endpoint` for `request`, `cron`, and the other calls by name), the
+component, the route or endpoint pattern, the URL, the event or cron
+name, the visitor's id (the engine's digest, never the cookie) and the
+call's id. Exceptions that are a call's answer — a field error, a guard's
+redirect or refusal, an error the SDK raised about the app's code (one
+the app is told about on one line) — aren't reported. A hook never delays
+or changes a reply; a hook that fails is logged and dropped, and what it
+raised is never reported. Python: `@vuka.on_error`.
 
 ## Engine-run reads
 
