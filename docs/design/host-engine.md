@@ -231,6 +231,33 @@ SDKs must match):
   `send`. A loop's `key={it}` is the empty path (the item itself); `over`
   resolves in the enclosing scope, so an inner `as` may shadow an outer.
 
+Clarifications resolved for scalar keys and located reads (the engine
+implements these; emitters and SDKs must match):
+- A `for`'s `"key": []` (present and empty) keys each item by its own
+  value — the item IS the identity, a list of strings or numbers. A key —
+  at any path, the empty one included — is matched by value: a string,
+  number or boolean by that value, any other JSON value by its canonical
+  JSON, and a null key makes the whole list pair by position (as an item
+  lacking its key member always has). `"key": null` (or absent) still
+  pairs by position. A stream's rows are unchanged: their key names the
+  stream field's key member and is never empty.
+- A `v`, `cat` or `for` node may carry `"at": "file:line"` — the template
+  position the compiler read it from. The engine names it in its
+  render-error messages; it has no other meaning, and an emitter may omit
+  it.
+- Rendering a `v` or `cat` is strict about member reads: a path segment
+  that reads a member of a string, number or boolean, or a member an
+  object does not have, fails the render as a render error naming the
+  path, the position (`at`, when the node carries one) and the value's
+  type — never a silent empty spot. Reading a member of null (and a null
+  value itself) still renders as nothing: null is the host's explicit
+  "no value", absence is a mistake. Conditions, loop sources, keys and
+  event arguments keep their null semantics.
+- In development the engine fails a render whose template variable's
+  context call failed, surfacing the host's (located) message as a render
+  error; in production the variable stays empty, as before
+  (vuka-lang/web#218).
+
 ### Chains and signals
 
 An on… attribute holding a chain of `ui.JS` commands — or statements

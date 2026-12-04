@@ -40,7 +40,8 @@
               "avatar",
               "error"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "upload.vuka.html:5"
           }
         ]
       },
@@ -67,7 +68,8 @@
               "e",
               "name"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "upload.vuka.html:9"
           },
           {
             "t": "v",
@@ -75,10 +77,12 @@
               "e",
               "progress"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "upload.vuka.html:9"
           }
         ]
-      }
+      },
+      "at": "upload.vuka.html:8"
     }
   ]
 }

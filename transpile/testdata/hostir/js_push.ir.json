@@ -98,7 +98,8 @@
             ]
           }
         ]
-      }
+      },
+      "at": "js_push.vuka.html:2"
     },
     {
       "t": "js",

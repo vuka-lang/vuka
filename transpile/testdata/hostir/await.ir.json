@@ -11,7 +11,8 @@
       "p": [
         "title"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "await.vuka.html:6"
     },
     {
       "t": "await",
@@ -46,17 +47,20 @@
                     "o",
                     "number"
                   ],
-                  "esc": "text"
+                  "esc": "text",
+                  "at": "await.vuka.html:12"
                 }
               ]
-            }
+            },
+            "at": "await.vuka.html:11"
           },
           {
             "t": "v",
             "p": [
               "total"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "await.vuka.html:15"
           }
         ]
       },
@@ -77,7 +81,8 @@
             "p": [
               "err"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "await.vuka.html:9"
           }
         ]
       },
@@ -100,7 +105,8 @@
             "p": [
               "comments"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "await.vuka.html:18"
           }
         ]
       },

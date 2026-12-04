@@ -40,7 +40,8 @@
         {
           "lit": "?tab=all"
         }
-      ]
+      ],
+      "at": "attrs.vuka.html:3"
     },
     {
       "t": "cat",
@@ -53,7 +54,8 @@
             "file"
           ]
         }
-      ]
+      ],
+      "at": "attrs.vuka.html:4"
     },
     {
       "t": "attr",

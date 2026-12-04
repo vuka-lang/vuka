@@ -349,6 +349,13 @@ func (w *irWriter) unfit(off int, code diag.Code, format string, args ...any) *E
 
 func (w *irWriter) text(s span) string { return string(w.f.src[s.start:s.end]) }
 
+// locate is the template position at off as a node's "at" member,
+// "file:line": what the engine names when rendering the node fails.
+func (w *irWriter) locate(off int) string {
+	p := w.f.at(off)
+	return fmt.Sprintf("%s:%d", p.Filename, p.Line)
+}
+
 // nodes writes children; raw is inside script or style.
 func (w *irWriter) nodes(b *irBuilder, ns []jsxNode, raw bool) {
 	for _, n := range ns {
@@ -384,7 +391,7 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 		return
 	}
 	if p, ok := w.letErrorCall(n.expr); ok {
-		b.dyn(&hostir.Value{P: p, Esc: hostir.Text})
+		b.dyn(&hostir.Value{P: p, Esc: hostir.Text, At: w.locate(n.expr.start)})
 		return
 	}
 	if w.layout && strings.TrimSpace(w.text(n.expr)) == slotName {
@@ -406,7 +413,7 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 		return
 	}
 	if op.P != nil {
-		b.dyn(&hostir.Value{P: op.P, Esc: hostir.Text})
+		b.dyn(&hostir.Value{P: op.P, Esc: hostir.Text, At: w.locate(n.expr.start)})
 		return
 	}
 	s, ok := w.litText(n.expr, op, "text")
@@ -561,7 +568,7 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 		case w.rowKeys[a] != nil:
 			// a stream row's key: what the browser matches the row by
 			b.static(` data-vk-row="`)
-			b.dyn(&hostir.Value{P: w.rowKeys[a], Esc: hostir.Attr})
+			b.dyn(&hostir.Value{P: w.rowKeys[a], Esc: hostir.Attr, At: w.locate(a.off)})
 			b.static(`"`)
 			continue
 		case w.keys[a]:
@@ -626,7 +633,7 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 				}
 				parts = append(parts, op)
 			}
-			w.attrValue(b, name, parts)
+			w.attrValue(b, name, a.off, parts)
 		}
 	}
 }
@@ -637,7 +644,7 @@ func isClassAttr(a *jsxAttr) bool {
 
 // attrValue writes an attribute whose value is parts: a static when they
 // are all literals, a Value when one path alone, else a Cat.
-func (w *irWriter) attrValue(b *irBuilder, name string, parts []hostir.Operand) {
+func (w *irWriter) attrValue(b *irBuilder, name string, off int, parts []hostir.Operand) {
 	parts = joinLits(parts)
 	switch {
 	case len(parts) == 0:
@@ -652,11 +659,11 @@ func (w *irWriter) attrValue(b *irBuilder, name string, parts []hostir.Operand) 
 		b.static(`"`)
 	case len(parts) == 1 && parts[0].P != nil:
 		b.static(" " + name + `="`)
-		b.dyn(&hostir.Value{P: parts[0].P, Esc: hostir.Attr})
+		b.dyn(&hostir.Value{P: parts[0].P, Esc: hostir.Attr, At: w.locate(off)})
 		b.static(`"`)
 	default:
 		b.static(" " + name + `="`)
-		b.dyn(&hostir.Cat{Parts: parts})
+		b.dyn(&hostir.Cat{Parts: parts, At: w.locate(off)})
 		b.static(`"`)
 	}
 }
@@ -761,10 +768,10 @@ func (w *irWriter) class(b *irBuilder, el *jsxElem) {
 		parts = append(parts, g...)
 	}
 	if len(toggles) > 0 {
-		w.classList(b, parts, toggles)
+		w.classList(b, el.start, parts, toggles)
 		return
 	}
-	w.attrValue(b, "class", parts)
+	w.attrValue(b, "class", el.start, parts)
 }
 
 // listItems are the top-level comma-separated expressions of a class list,
@@ -1196,7 +1203,7 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 	if !w.serverPath(head.start, over, "a loop") || !w.read(head.start, over, hostir.KindList) || !w.bindable(head.start, val.Name) {
 		return
 	}
-	node := &hostir.For{Over: over, As: val.Name}
+	node := &hostir.For{Over: over, As: val.Name, At: w.locate(head.start)}
 	w.loops = append(w.loops, val.Name)
 	w.guard++
 	defer func() { w.loops, w.guard = w.loops[:len(w.loops)-1], w.guard-1 }()
@@ -1230,7 +1237,7 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 	}
 	w.keys[found] = true
 	if found.kind != 'e' {
-		w.unfit(found.off, "E0318", "key on a loop's item can't be compiled for a host build: it is a path in the item, key={%s.id}", as)
+		w.unfit(found.off, "E0318", "key on a loop's item can't be compiled for a host build: it is the item or a path in it, key={%s} or key={%s.id}", as, as)
 		return nil
 	}
 	x, err := parser.ParseExpr(w.text(found.expr))
@@ -1239,17 +1246,16 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 	if err == nil {
 		p, why = irPath(x)
 	}
-	switch {
-	case why == "" && p[0] != as:
+	if why == "" && p[0] != as {
 		why = "a path outside the item, " + strings.Join(p, ".")
-	case why == "" && len(p) == 1:
-		why = "the item itself: a key is a field of the item"
 	}
 	if why != "" {
-		w.unfit(found.expr.start, "E0318", "key={%s} can't be compiled for a host build: a loop item's key is a path in the item %s, and this is %s", w.text(found.expr), as, why).
-			Help = "key={" + as + ".id}"
+		w.unfit(found.expr.start, "E0318", "key={%s} can't be compiled for a host build: a loop item's key is the item %s or a path in it, and this is %s", w.text(found.expr), as, why).
+			Help = "key={" + as + ".id} — or key={" + as + "} when the items are strings or numbers"
 		return nil
 	}
+	// key={it} is the empty path: the item itself keys it (a list of
+	// scalars; an object item keys by its whole value).
 	return append(hostir.Path{}, p[1:]...)
 }
 

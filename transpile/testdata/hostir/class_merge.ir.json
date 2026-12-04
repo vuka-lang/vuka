@@ -76,7 +76,8 @@
           ]
         }
       ],
-      "merge": "tailwind"
+      "merge": "tailwind",
+      "at": "class_merge.vuka.html:2"
     },
     {
       "t": "cat",
@@ -88,7 +89,8 @@
           "lit": "text-muted-foreground"
         }
       ],
-      "merge": "tailwind"
+      "merge": "tailwind",
+      "at": "class_merge.vuka.html:3"
     },
     {
       "t": "cat",
@@ -125,14 +127,16 @@
           ]
         }
       ],
-      "merge": "tailwind"
+      "merge": "tailwind",
+      "at": "class_merge.vuka.html:4"
     },
     {
       "t": "v",
       "p": [
         "n"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "class_merge.vuka.html:4"
     }
   ]
 }

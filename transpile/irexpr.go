@@ -346,7 +346,7 @@ func (w *irWriter) innerHTML(b *irBuilder, n *jsxHole) {
 	case len(p) > 1:
 		fail("markup is written as is only from a state field of kind html, and "+text+" is a member of "+p[0], "keep the markup in a field of the page's state, of kind html: innerHTML={body}")
 	default:
-		b.dyn(&hostir.Value{P: p, Esc: hostir.HTML})
+		b.dyn(&hostir.Value{P: p, Esc: hostir.HTML, At: w.locate(n.expr.start)})
 	}
 }
 
@@ -360,7 +360,7 @@ type classToggle struct {
 // classList writes a class attribute with toggles as Go's class merge with
 // class:name toggles writes it: the words of base, each toggle setting its
 // word on or off in written order, the words on sorted, each once.
-func (w *irWriter) classList(b *irBuilder, base []hostir.Operand, toggles []classToggle) {
+func (w *irWriter) classList(b *irBuilder, off int, base []hostir.Operand, toggles []classToggle) {
 	dynamic := false
 	for _, p := range base {
 		if !isLitOperand(p) {
@@ -402,7 +402,7 @@ func (w *irWriter) classList(b *irBuilder, base []hostir.Operand, toggles []clas
 		parts = append(parts, part)
 	}
 	b.static(` class="`)
-	b.dyn(&hostir.Cat{Parts: joinLits(parts), Classes: true})
+	b.dyn(&hostir.Cat{Parts: joinLits(parts), Classes: true, At: w.locate(off)})
 	b.static(`"`)
 }
 

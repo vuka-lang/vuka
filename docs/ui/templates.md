@@ -628,6 +628,12 @@ The statements are `if`, `else if`, `else`, `for` (over a range or a
 condition), `switch` with `case` and `default`, `x := expr` and `x = expr`. Text that starts with a
 keyword is written as a string, `{"if you can"}`.
 
+A loop item's `key` names the item's identity, so the engine can match
+items across renders and move elements instead of rewriting them: a field
+of the item (`key={order.ID}`), or the item itself (`key={item}`) when the
+items are their own identity — a list of strings or numbers. An item keyed
+by itself keys by its whole value, so prefer a field for records.
+
 A `for` over a live page's [stream](/web/streams) ranges its `Rows()` and is
 the only content of its element, each row one element with a `key`: the
 browser holds the rows and the server sends only what changed since the last
