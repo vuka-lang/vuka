@@ -167,7 +167,8 @@
             "p": [
               "label"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "pages/index.vuka.html:7"
           }
         ]
       }
@@ -427,7 +428,8 @@
               ]
             }
           ],
-          "merge": "tailwind"
+          "merge": "tailwind",
+          "at": "components/ui/alert.vuka.html:7"
         },
         {
           "t": "if",
@@ -445,7 +447,8 @@
                 "p": [
                   "title"
                 ],
-                "esc": "text"
+                "esc": "text",
+                "at": "components/ui/alert.vuka.html:10"
               }
             ]
           },
@@ -588,7 +591,8 @@
               ]
             }
           ],
-          "merge": "tailwind"
+          "merge": "tailwind",
+          "at": "components/ui/badge.vuka.html:5"
         },
         {
           "t": "children"
@@ -914,7 +918,8 @@
               ]
             }
           ],
-          "merge": "tailwind"
+          "merge": "tailwind",
+          "at": "components/ui/button.vuka.html:9"
         },
         {
           "t": "attr",
@@ -968,7 +973,8 @@
               ]
             }
           ],
-          "merge": "tailwind"
+          "merge": "tailwind",
+          "at": "components/ui/card.vuka.html:4"
         },
         {
           "t": "if",
@@ -1010,7 +1016,8 @@
                       "p": [
                         "title"
                       ],
-                      "esc": "text"
+                      "esc": "text",
+                      "at": "components/ui/card.vuka.html:8"
                     }
                   ]
                 },
@@ -1032,7 +1039,8 @@
                       "p": [
                         "description"
                       ],
-                      "esc": "text"
+                      "esc": "text",
+                      "at": "components/ui/card.vuka.html:11"
                     }
                   ]
                 },
@@ -1222,7 +1230,8 @@
               ]
             }
           ],
-          "merge": "tailwind"
+          "merge": "tailwind",
+          "at": "components/ui/input.vuka.html:14"
         }
       ]
     }
@@ -1270,7 +1279,8 @@
               ]
             }
           ],
-          "merge": "tailwind"
+          "merge": "tailwind",
+          "at": "components/ui/label.vuka.html:6"
         },
         {
           "t": "children"
