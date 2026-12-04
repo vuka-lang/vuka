@@ -63,6 +63,7 @@ once.
 | Navigation and pushes from handlers, push results | 🔧 web#184 | 🔧 web#184 | result fields (`push` cap) |
 | Named routes: names, links in markup (`route`, `routePath`), reverse in handlers | 🔧 web#189 | 🔧 web#189 (`vuka.url`) | manifest + IR (`url`) + `base` |
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
+| Rate limits (routes, endpoints, API/raw prefixes, app-wide; 429 + Retry-After, engine-enforced) | 🔧 web#229 (manifest `limit`, `[server.ratelimit]`, store `Incr`) | 🔧 web#229 (`vuka.Limit`) | manifest (free) |
 | Deferred fields, Suspense, load when seen | 🔧 web#185 | 🔧 web#185 | manifest/IR + one call |
 | Crons (Go's scheduler, toolbar, `run_cron`) | 🔧 web#187 | 🔧 web#187 | manifest + one call |
 | Static assets | 🔧 web#166 | — | manifest |
