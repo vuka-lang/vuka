@@ -2622,6 +2622,36 @@ services, connection pools and threads exist once per process; state
 shared across them belongs in the engine (the visitor's session, the
 cache, `publish`).
 
+### The call timeout and stuck processes
+
+(vuka-lang/web#241.) Every call the engine makes except `job` — a job's
+own `timeout` bounds it the same way, a deadline on the call — runs under
+`[server] call_timeout` (`SERVER_CALL_TIMEOUT`, the engine's
+`--call-timeout` over the table; an SDK declares it among the production
+settings): 60 seconds unset, 0 for none. A call past it fails with an
+error naming the handler — `the event save of TodoPage passed the call
+timeout (1m0s)` — through the normal error table: an endpoint answers
+504, an event is an error reply and the page keeps its state, a call the
+pool never placed says it waited for a process instead. The host may
+still be running the handler; the engine never retries the call.
+
+Past a deadline the engine tells a wedged *process* from a slow *call* on
+a process still answering: it sends `ping` on the connection the call
+went over. A host answers `ping` on the connection's reader, never a
+worker thread (an SDK must keep this), so any reply within 5 seconds — a
+host predating `ping` answers `unknown_method`, which proves the reader
+alive too — means the process reads frames: busy, not stuck. No reply
+means it can't read at all (native code holding the interpreter, a frozen
+or deadlocked process). A stuck connection after the first is closed,
+exactly the crash path above: its calls in flight fail, never retried (a
+handler might not be idempotent), the engine dials again, and the host
+hands the new connection to a replacement process. The first connection
+is the host's main process — closing it would be the host gone — so the
+engine only reports it, and the health endpoint's host ping shows the
+host unhealthy. The engine holds only the socket: a worker's
+operating-system process is the host's to reap, and one that merely ran a
+long handler rejoins when it finishes.
+
 ## Replicas
 
 (vuka-lang/web#186.) Several engines, each with its host, may serve one
