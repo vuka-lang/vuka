@@ -1,5 +1,10 @@
 # Embedding in a Go App
 
+<!-- The samples here import the embed module, whose web (engine package)
+isn't released yet, so their fences are golang (highlighted, not yet
+type-checked by TestGoSamples). At the release: add embed/v2 to
+testdata/gomode's module and switch the fences back to go. -->
+
 Your app already exists — its own router, its own middleware, its own auth —
 and you want a folder of `.vuka.html` live pages inside it. The
 `github.com/vuka-lang/vuka/embed/v2` module serves them from in-process: the
@@ -18,7 +23,7 @@ go get github.com/vuka-lang/vuka/embed/v2
 `http.Handler`, so any router that mounts one works — `net/http`'s mux, a
 Laravel-style Go framework's `Handle(pattern, http.Handler)`, chi, gorilla:
 
-```go
+```golang
 app, err := embed.New(
     embed.Dir("pages"),            // the markup tree (embed.Pages takes any fs.FS, a go:embed one too)
     embed.Provide(orderStore),     // the app's own services, injected into pages
@@ -47,7 +52,7 @@ Exported fields are state, exported methods are events; the markup is found
 by the type's name (`Orders` ↔ `orders.vuka.html`, `RoomsView` ↔
 `rooms/view.vuka.html`; `embed.File("rooms/view")` pins one).
 
-```go
+```golang
 type Counter struct {
     embed.Page            // helpers: Flash, Subscribe, PushPatch, PushNavigate, PushEvent, ID, User
     Count int
@@ -130,7 +135,7 @@ remains the fallback for types the container doesn't hold.
 Inside any ordinary handler, render a page with pre-set state — its
 non-zero fields are the mount's starting values:
 
-```go
+```golang
 mux.HandleFunc("/featured", func(w http.ResponseWriter, r *http.Request) {
     app.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})
 })
@@ -145,7 +150,7 @@ Your middleware authenticates; vuka consumes it. `embed.Identity` reads the
 signed-in user off the request — however your session or token middleware
 left it — and pages see it as `ctx.user`, guards match its perms:
 
-```go
+```golang
 embed.Identity(func(r *http.Request) *embed.User {
     u := myauth.UserOf(r)         // the app's own middleware put it there
     if u == nil {
@@ -181,7 +186,7 @@ the pages directory out of it. With `embed.Dev()` and `embed.Dir`:
 In production, leave `embed.Dev()` out and ship the markup inside the
 binary with `go:embed` + `embed.Pages`:
 
-```go
+```golang
 //go:embed pages
 var pagesFS embed.FS   // the standard library's embed; alias one of the two imports
 
