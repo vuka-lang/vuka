@@ -1,0 +1,212 @@
+# Embedding in a Go App
+
+<!-- The samples here import the embed module, whose web (engine package)
+isn't released yet, so their fences are golang (highlighted, not yet
+type-checked by TestGoSamples). At the release: add embed/v2 to
+testdata/gomode's module and switch the fences back to go. -->
+
+Your app already exists — its own router, its own middleware, its own auth —
+and you want a folder of `.vuka.html` live pages inside it. The
+`github.com/vuka-lang/vuka/embed/v2` module serves them from in-process: the
+host engine linked as a library, the markup compiled at startup with the
+compiler as a library, and a page written as a plain Go struct. No vuka
+project layout, no vuka CLI at build or run time, no Node, no child process
+— one Go binary.
+
+```sh
+go get github.com/vuka-lang/vuka/embed/v2
+```
+
+## Your router owns every route
+
+`embed` registers nothing on its own. `app.Page` hands back an ordinary
+`http.Handler`, so any router that mounts one works — `net/http`'s mux, a
+Laravel-style Go framework's `Handle(pattern, http.Handler)`, chi, gorilla:
+
+```golang
+app, err := embed.New(
+    embed.Dir("pages"),            // the markup tree (embed.Pages takes any fs.FS, a go:embed one too)
+    embed.Provide(orderStore),     // the app's own services, injected into pages
+    embed.Dev(),                   // development: in-process markup reloads, located errors
+)
+
+mux.Handle("/counter", app.Page(&Counter{}))
+mux.Handle("GET /orders/{id}", app.Page(&Orders{}, embed.Route("/orders/{id}")))
+mux.Handle("/_vuka/", app.Runtime())   // once: the live socket, the runtime's scripts, uploads
+```
+
+A page with path parameters declares them with `embed.Route` — that is the
+page's parameter declaration, not a mount; nothing serves unless your
+router registers the handler. The default route is `/` plus the type's
+name, lowercased. `app.Runtime()` is the one hidden mount, at the same
+prefix as the pages (`http.StripPrefix` for a sub-path works for both —
+links, redirects and the socket follow the prefix per request).
+
+The engine builds lazily, on the first request a handler serves; call
+`app.Ready(ctx)` at boot to fail fast on a page that doesn't compile, and
+`app.Close(ctx)` at shutdown so live pages close and unmount.
+
+## A page is a struct
+
+Exported fields are state, exported methods are events; the markup is found
+by the type's name (`Orders` ↔ `orders.vuka.html`, `RoomsView` ↔
+`rooms/view.vuka.html`; `embed.File("rooms/view")` pins one).
+
+```golang
+type Counter struct {
+    embed.Page            // helpers: Flash, Subscribe, PushPatch, PushNavigate, PushEvent, ID, User
+    Count int
+    Step  embed.Url[int]  // bound from {step} in the route, else ?step=
+}
+
+func (c *Counter) Mount(ctx context.Context) error { return nil }       // optional
+func (c *Counter) Add(ctx context.Context, n int) error {               // an event
+    c.Count += n
+    return nil
+}
+```
+
+```html
+<main>
+  <p class="count">{Count}</p>
+  <button onClick={Add(Step)}>+{Step}</button>
+</main>
+```
+
+- **Markers mirror the Python SDK**: `embed.Url[T]` (URL-bound; `url:"name"`
+  renames), `embed.State[T]` (a browser signal the server never sees),
+  `embed.Bind[T]` (written by `bind:value` inputs; `debounce:"300ms"`),
+  `embed.Stream[T]` (append-only rows: `Insert`, `Prepend`, `Delete`,
+  `Reset`; `key:"id"`, `limit:"200"`). A `vuka:"-"` field is skipped.
+- **Dependencies by shape**: a field or method parameter whose type is a
+  non-marker **pointer or interface** is a dependency — injected before
+  every call, never state. Everything else (strings, numbers, bools,
+  slices, maps, plain structs, `any`) is state. A dependency resolves from
+  `embed.Provide(valueOrConstructor)`, or per call through an
+  `embed.Resolve` adapter backed by a host framework's own service
+  container; one that nothing resolves is an error naming the type and the
+  fix (at the build without a resolver, at the call with one). A
+  `vuka:"-"` field is skipped entirely.
+- **Lifecycle by convention**: `Mount`, `Update` (a URL patch of the same
+  route), `Info(ctx, msg embed.Message)` (a broadcast on a subscribed
+  topic), `OnChange`, `Unmount`.
+- **Validation**: returning `embed.Invalid{...}` from an event refuses a
+  form's submit with per-field errors; any other error fails the call and
+  the page keeps its state. Reflection runs once, at the build; the
+  compiler checks the markup's reads against the struct's fields (a typo is
+  a located `file:line` error with the field that exists) and the events it
+  sends against the methods.
+
+Everything the manifest and engine already provide arrives free: loops,
+conditionals, signals, JS chains, streams, bound inputs, layouts
+(`layouts/app.vuka.html` wraps pages; `layouts/head.vuka.html` is every
+page's `<head>`), components (`components/`), error pages (`errors/404.vuka.html`,
+`errors/default.vuka.html`), the ui kit, guards, broadcast/subscribe.
+
+## The context is the contract
+
+Whatever your middleware chain puts on the request context reaches a
+page's `Mount` **unchanged** — the first render is the request. Over the
+live socket, every event's, `Info`'s and `Update`'s context carries the
+**socket-upgrade request's values** with the socket's own lifetime (the
+engine composes it as `context.WithoutCancel` over the upgrade context),
+so your framework's ctx-based calls — the service container, the
+authenticated user, caches, events — work inside live handlers the same
+way they do in an ordinary handler. Honest limits: anything genuinely
+bound to one HTTP exchange — a per-request transaction, a helper that
+writes response headers — ends with the upgrade request and can't be used
+from a live event; and ctx values are a snapshot from the upgrade, so a
+sign-in change on the app's side reaches open sockets at their next
+reconnect.
+
+## A host framework's container, instead of Provide
+
+`embed.Provide` is the plain-`net/http` way. A framework adapter installs
+`embed.Resolve(func(ctx context.Context, t reflect.Type) (any, bool))`
+instead, answering every injected field and parameter from the host app's
+own service container, per call, with the call's context — a page
+request's, or the one a live page's socket captured at its upgrade. An app
+on such a framework writes **no Provide lines at all**: a page declares
+`Store *OrderStore` and the field arrives from the container; `Provide`
+remains the fallback for types the container doesn't hold.
+
+## Render with props
+
+Inside any ordinary handler, render a page with pre-set state — its
+non-zero fields are the mount's starting values:
+
+```golang
+mux.HandleFunc("/featured", func(w http.ResponseWriter, r *http.Request) {
+    app.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})
+})
+```
+
+A prototype passed to `app.Page(&Orders{Status: "open"})` works the same
+way: its non-zero fields are that route's presets.
+
+## Your auth, vuka's pages
+
+Your middleware authenticates; vuka consumes it. `embed.Identity` reads the
+signed-in user off the request — however your session or token middleware
+left it — and pages see it as `ctx.user`, guards match its perms:
+
+```golang
+embed.Identity(func(r *http.Request) *embed.User {
+    u := myauth.UserOf(r)         // the app's own middleware put it there
+    if u == nil {
+        return nil
+    }
+    return &embed.User{ID: u.ID, Name: u.Name, Perms: u.Perms, Data: u}
+})
+```
+
+`Data` keeps your whole record, so `{ctx.user.name}` renders its fields and
+your handlers get it back without a second query. Guards are plain
+functions — `embed.GuardFunc("auth", func(ctx context.Context, u *embed.User) error {...})`
+with `embed.Guards("auth")` on a Page; `embed.Redirect(url)` sends the
+visitor elsewhere. The engine keeps its own visitor cookie (`vk_visitor`),
+which coexists with your framework's session cookie: vuka only ever reads
+its own, and it mirrors your app's sign-in state (a sign-out on your side
+reaches vuka at the next page load, or immediately through an
+`embed.Users` loader). Live events see the identity the socket's upgrade
+request carried.
+
+## Development under your own watcher
+
+Run your usual air-style loop — rebuild and restart on Go edits — and leave
+the pages directory out of it. With `embed.Dev()` and `embed.Dir`:
+
+- a `.vuka.html` save **recompiles in process** and swaps the engine; open
+  pages reconnect and remount — no binary rebuild;
+- a save that doesn't compile **keeps the last good build serving**, and
+  the broken page's routes render the compiler's `file:line` diagnostic;
+- Go edits restart the process as always; reconnecting browsers get a
+  fresh mount.
+
+In production, leave `embed.Dev()` out and ship the markup inside the
+binary with `go:embed` + `embed.Pages`:
+
+```golang
+//go:embed pages
+var pagesFS embed.FS   // the standard library's embed; alias one of the two imports
+
+vukaembed.New(vukaembed.Pages(mustSub(pagesFS, "pages")), …)
+```
+
+## Islands
+
+Markup may place browser components — `<island:Chart …/>` — built by your
+app's **own bundler** into the layout the engine serves (`manifest.json` +
+chunks under `i/`, what `vuka islands` emits): `embed.Islands(dir)` names
+the built directory, `embed.IslandSources(dir)` names the component sources
+(.tsx/.jsx/.vue/.svelte) so placements and props are checked at compile. In
+development the engine follows the directory: a rebuilt island remounts on
+open pages.
+
+## What embedded mode doesn't do (v1)
+
+File-based routing (your router owns routes), multi-process hosts,
+`vuka.query`-style engine-run reads (your app owns the database — inject
+your stores), forms (`vuka.Form`), presence, deferred loads, context
+processors, endpoints/crons/jobs. The full example lives at
+[`examples/embedded`](https://github.com/vuka-lang/vuka/tree/main/examples/embedded).

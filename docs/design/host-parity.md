@@ -20,11 +20,17 @@ what makes the next language an adjustment, not a port.
 2. The calls: answer `mount`/`event`/`info`/`update`/`unmount` (and the
    capabilities it advertises in `ready.caps`); send `ready`/`publish`/`stop`.
 3. The manifest: derive it from the language's page declarations; templates
-   compile through `vuka ir` (the bundled CLI) — never reimplemented.
+   compile through `vuka ir` (the bundled CLI) — never reimplemented. A Go
+   host links the same compiler (`transpile`) and the engine as libraries
+   instead of the CLI and the binary: the reference host is the precedent
+   (its IR is compiled in process, as `vuka ir` compiles it), and the
+   embedded host (`vuka/embed`, vuka-lang/vuka#701) follows it.
 4. Pages: split `<script lang="…">` from markup (first element, hard
    delimiter), run the header as native code with the file's own lines.
 5. Supervision: own the socket, spawn the engine, restart it, forward stop.
-6. The conformance suite (below) passing over a real socket.
+6. The conformance suite (below) passing over a real socket — or, for a
+   host that links the engine in process, over the in-process transports
+   (direct calls and the framed in-memory pipe, both).
 
 Everything else — diffing, fan-out, shared renders, resume, URL state,
 broadcast keys — is the engine's and arrives free.

@@ -1,0 +1,593 @@
+package embed
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/vuka-lang/ui/v2/live/host"
+)
+
+// bridge is the reflective host: the engine's calls answered by the
+// registered page structs.
+type bridge struct {
+	app     *App
+	schemas map[string]*pageSchema
+	deps    *depSet
+	guards  map[string]*guardFn
+
+	mu    sync.Mutex
+	users map[string]*User // users Identity saw, for LoadUser
+}
+
+type guardFn struct {
+	fn   reflect.Value
+	ctx  bool
+	deps []reflect.Type
+	user bool
+}
+
+// ctx keys the handlers plant for the bridge.
+type ctxKey int
+
+const (
+	userCtxKey ctxKey = iota
+	renderCtxKey
+)
+
+// renderPreset is one Render call's pre-set page, consumed by the mount
+// it causes.
+type renderPreset struct {
+	component string
+	value     reflect.Value // *T
+}
+
+// dep resolves one injected type for a call: the Provide registry first,
+// then the Resolve adapter (the host app's own container), with the
+// call's context — a request's, or the one the live socket captured at
+// its upgrade.
+func (b *bridge) dep(ctx context.Context, t reflect.Type) (reflect.Value, error) {
+	if v, ok := b.deps.types[t]; ok {
+		return v, nil
+	}
+	if fn := b.app.cfg.resolve; fn != nil {
+		if v, ok := fn(ctx, t); ok && v != nil {
+			rv := reflect.ValueOf(v)
+			if !rv.Type().AssignableTo(t) {
+				return reflect.Value{}, fmt.Errorf("embed: the resolver answered %s for %s", rv.Type(), t)
+			}
+			return rv, nil
+		}
+	}
+	return reflect.Value{}, fmt.Errorf("embed: no %s to inject: register it in the host app's services (embed.Resolve) or embed.Provide it", t)
+}
+
+func (b *bridge) schema(component string) (*pageSchema, error) {
+	s, ok := b.schemas[component]
+	if !ok {
+		return nil, &host.Error{Code: "unknown_component", Message: "no component " + component}
+	}
+	return s, nil
+}
+
+// instance builds the page struct a call runs on.
+func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]any, cc *callState) (reflect.Value, *Page, error) {
+	pv, err := s.hydrate(state, func(t reflect.Type) (reflect.Value, error) { return b.dep(ctx, t) })
+	if err != nil {
+		return reflect.Value{}, nil, err
+	}
+	pg := pv.Interface().(pageEmbedded).hooks()
+	pg.cc = cc
+	return pv, pg, nil
+}
+
+func callStateOf(session string, v *host.Visitor) *callState {
+	cc := &callState{session: session}
+	if v != nil && v.User != nil {
+		cc.user = &User{ID: v.User.ID, Perms: v.User.Perms, Data: v.User.Record}
+	}
+	return cc
+}
+
+// invoke calls a lifecycle method or event with the instance, deps, and
+// wire args.
+func (b *bridge) invoke(ctx context.Context, mi *methodInfo, pv reflect.Value, wire []reflect.Value) error {
+	args := []reflect.Value{pv}
+	if mi.ctx {
+		args = append(args, reflect.ValueOf(ctx))
+	}
+	for _, dt := range mi.deps {
+		v, err := b.dep(ctx, dt)
+		if err != nil {
+			return err
+		}
+		args = append(args, v)
+	}
+	args = append(args, wire...)
+	out := mi.fn.Call(args)
+	if len(out) == 1 && !out[0].IsNil() {
+		return out[0].Interface().(error)
+	}
+	return nil
+}
+
+// Mount mounts a page: presets (the prototype's, or a Render's), the
+// URL-bound state on top, the identity synced, Mount run.
+func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountResult, error) {
+	s, err := b.schema(req.Component)
+	if err != nil {
+		return host.MountResult{}, err
+	}
+	cc := callStateOf(req.Session, req.Visitor)
+	// base state: the registered prototype's presets under the URL binds
+	state := map[string]any{}
+	for k, v := range s.preset {
+		state[k] = v
+	}
+	for k, v := range req.State {
+		state[k] = v
+	}
+	var pv reflect.Value
+	var pg *Page
+	if rp, ok := ctx.Value(renderCtxKey).(*renderPreset); ok && rp.component == s.name && rp.value.IsValid() {
+		// Render's instance: its values, the URL binds on top
+		pv = reflect.New(s.typ)
+		pv.Elem().Set(rp.value.Elem())
+		for _, fi := range s.fields {
+			if fi.kind == kindDep {
+				dv, err := b.dep(ctx, fi.depType)
+				if err != nil {
+					return host.MountResult{}, err
+				}
+				pv.Elem().FieldByIndex(fi.idx).Set(dv)
+			}
+		}
+		for _, fi := range s.fields {
+			raw, ok := req.State[fi.name]
+			if !ok {
+				continue
+			}
+			switch fi.kind {
+			case kindPlain, kindURL, kindBind:
+				if err := setJSON(pv.Elem().FieldByIndex(fi.idx), fi, raw); err != nil {
+					return host.MountResult{}, fmt.Errorf("%s.%s: %w", s.name, fi.name, err)
+				}
+			}
+		}
+		pg = pv.Interface().(pageEmbedded).hooks()
+		pg.cc = cc
+	} else {
+		pv, pg, err = b.instance(ctx, s, state, cc)
+		if err != nil {
+			return host.MountResult{}, err
+		}
+	}
+	// the embedding program's identity, synced into the engine's session
+	sw := b.identitySync(ctx, cc)
+	if s.mount != nil {
+		if err := b.invoke(ctx, s.mount, pv, nil); err != nil {
+			return host.MountResult{}, hostError(err)
+		}
+	}
+	outState, streams := s.emit(pv)
+	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: hostFlash(cc)}
+	if cc.hasSubs {
+		res.Subscribe = cc.subscribe
+		if res.Subscribe == nil {
+			res.Subscribe = []string{}
+		}
+	}
+	res.Session = mergeSession(sw, cc)
+	_ = pg
+	return res, nil
+}
+
+// Event runs an event method.
+func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateResult, error) {
+	s, err := b.schema(req.Component)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	mi, ok := s.events[req.Event]
+	if !ok {
+		return host.StateResult{}, &host.Error{Code: "unknown_event", Message: s.name + " has no event " + req.Event + didYouMean(req.Event, eventNames(s))}
+	}
+	cc := callStateOf(req.Session, req.Visitor)
+	pv, _, err := b.instance(ctx, s, req.State, cc)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	wire, err := wireArgs(s, mi, req.Args)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	if err := b.invoke(ctx, mi, pv, wire); err != nil {
+		var inv Invalid
+		if errors.As(err, &inv) {
+			// a refused submit: the state as sent, the field errors shown
+			return host.StateResult{State: req.State, Errors: inv, Flash: hostFlash(cc)}, nil
+		}
+		return host.StateResult{}, hostError(err)
+	}
+	return b.stateResult(s, pv, cc), nil
+}
+
+// Info delivers a broadcast.
+func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResult, error) {
+	s, err := b.schema(req.Component)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	if s.info == nil {
+		return host.StateResult{State: req.State}, nil
+	}
+	cc := callStateOf(req.Session, req.Visitor)
+	pv, _, err := b.instance(ctx, s, req.State, cc)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	data, _ := json.Marshal(req.Data)
+	msg := Message{Topic: req.Topic, Data: data}
+	if err := b.invoke(ctx, s.info, pv, []reflect.Value{reflect.ValueOf(msg)}); err != nil {
+		return host.StateResult{}, hostError(err)
+	}
+	return b.stateResult(s, pv, cc), nil
+}
+
+// Update takes a navigation within the page's route: the URL fields are
+// bound again already (req.State).
+func (b *bridge) Update(ctx context.Context, req host.UpdateRequest) (host.StateResult, error) {
+	s, err := b.schema(req.Component)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	cc := callStateOf(req.Session, req.Visitor)
+	pv, _, err := b.instance(ctx, s, req.State, cc)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	mi := s.update
+	if mi == nil {
+		mi = s.mount
+	}
+	if mi != nil {
+		if err := b.invoke(ctx, mi, pv, nil); err != nil {
+			return host.StateResult{}, hostError(err)
+		}
+	}
+	return b.stateResult(s, pv, cc), nil
+}
+
+// Change is a bound field's write, for a page with OnChange.
+func (b *bridge) Change(ctx context.Context, req host.ChangeRequest) (host.StateResult, error) {
+	s, err := b.schema(req.Component)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	cc := callStateOf(req.Session, nil)
+	pv, _, err := b.instance(ctx, s, req.State, cc)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	if s.onChange != nil {
+		if err := b.invoke(ctx, s.onChange, pv, []reflect.Value{reflect.ValueOf(req.Changed)}); err != nil {
+			return host.StateResult{}, hostError(err)
+		}
+	}
+	return b.stateResult(s, pv, cc), nil
+}
+
+// Unmount tells the page it is gone.
+func (b *bridge) Unmount(ctx context.Context, req host.UnmountRequest) error {
+	s, err := b.schema(req.Component)
+	if err != nil {
+		return err
+	}
+	if s.unmount == nil {
+		return nil
+	}
+	pv, _, err := b.instance(ctx, s, nil, &callState{session: req.Session})
+	if err != nil {
+		return err
+	}
+	return b.invoke(ctx, s.unmount, pv, nil)
+}
+
+// Guard asks a declared guard whether the page may mount.
+func (b *bridge) Guard(ctx context.Context, req host.GuardRequest) (host.GuardResult, error) {
+	g, ok := b.guards[req.Guard]
+	if !ok {
+		return host.GuardResult{}, &host.Error{Code: "unknown_guard", Message: "no guard " + req.Guard}
+	}
+	var args []reflect.Value
+	if g.ctx {
+		args = append(args, reflect.ValueOf(ctx))
+	}
+	for _, dt := range g.deps {
+		v, err := b.dep(ctx, dt)
+		if err != nil {
+			return host.GuardResult{}, err
+		}
+		args = append(args, v)
+	}
+	if g.user {
+		var u *User
+		if req.Visitor != nil && req.Visitor.User != nil {
+			u = &User{ID: req.Visitor.User.ID, Perms: req.Visitor.User.Perms, Data: req.Visitor.User.Record}
+		}
+		args = append(args, reflect.ValueOf(&u).Elem())
+	}
+	out := g.fn.Call(args)
+	if !out[0].IsNil() {
+		err := out[0].Interface().(error)
+		var rd *redirectErr
+		if errors.As(err, &rd) {
+			return host.GuardResult{Redirect: rd.url}, nil
+		}
+		var he *host.Error
+		if errors.As(err, &he) {
+			return host.GuardResult{Error: he}, nil
+		}
+		return host.GuardResult{Error: &host.Error{Code: "forbidden", Message: err.Error()}}, nil
+	}
+	return host.GuardResult{OK: true}, nil
+}
+
+// LoadUser answers the engine's user loads: the Users option, else the
+// users Identity saw.
+func (b *bridge) LoadUser(ctx context.Context, req host.LoadUserRequest) (host.LoadUserResult, error) {
+	if b.app.cfg.users != nil {
+		u, err := b.app.cfg.users(ctx, req.ID)
+		if err != nil {
+			return host.LoadUserResult{}, hostError(err)
+		}
+		return loadResult(u), nil
+	}
+	b.mu.Lock()
+	u := b.users[req.ID]
+	b.mu.Unlock()
+	return loadResult(u), nil
+}
+
+func loadResult(u *User) host.LoadUserResult {
+	if u == nil {
+		return host.LoadUserResult{User: nil}
+	}
+	return host.LoadUserResult{User: userRecord(u), Perms: u.Perms}
+}
+
+// userRecord is the record templates read fields of (ctx.user.name): the
+// id and name, and Data's own fields around them — a Go record's keys as
+// its JSON names them.
+func userRecord(u *User) any {
+	rec := map[string]any{}
+	if u.Data != nil {
+		if b, err := json.Marshal(u.Data); err == nil {
+			json.Unmarshal(b, &rec)
+		}
+	}
+	if _, ok := rec["id"]; !ok {
+		rec["id"] = u.ID
+	}
+	if _, ok := rec["name"]; !ok && u.Name != "" {
+		rec["name"] = u.Name
+	}
+	return rec
+}
+
+// identitySync compares the embedding program's user (the request's, as
+// Identity read it) with the engine's session and returns the write that
+// aligns them.
+func (b *bridge) identitySync(ctx context.Context, cc *callState) *host.SessionWrite {
+	if b.app.cfg.identity == nil {
+		return nil
+	}
+	u, ok := ctx.Value(userCtxKey).(*User)
+	if !ok {
+		return nil // no request in reach (a socket call): leave the session
+	}
+	engineID := ccVisitorID(cc) // who the engine's session says, before the sync
+	if u != nil {
+		b.mu.Lock()
+		b.users[u.ID] = u
+		b.mu.Unlock()
+		cc.user = u // this call already sees the app's user
+	}
+	switch {
+	case u != nil && engineID != u.ID:
+		return &host.SessionWrite{SignIn: &host.SignIn{User: u.ID}}
+	case u == nil && engineID != "":
+		cc.user = nil
+		return &host.SessionWrite{SignOut: true}
+	}
+	return nil
+}
+
+// ccVisitorID is the engine-session's signed-in id before the sync.
+func ccVisitorID(cc *callState) string {
+	if cc.user == nil {
+		return ""
+	}
+	return cc.user.ID
+}
+
+// stateResult assembles a call's result from the instance and its
+// recordings.
+func (b *bridge) stateResult(s *pageSchema, pv reflect.Value, cc *callState) host.StateResult {
+	state, streams := s.emit(pv)
+	res := host.StateResult{State: state, Streams: hostStreams(streams), Flash: hostFlash(cc)}
+	if cc.hasSubs {
+		res.Subscribe = cc.subscribe
+		if res.Subscribe == nil {
+			res.Subscribe = []string{}
+		}
+	}
+	if cc.navigate != "" {
+		res.Navigate = &host.Move{URL: cc.navigate}
+	}
+	if cc.patch != "" {
+		res.Patch = &host.Move{URL: cc.patch}
+	}
+	for _, e := range cc.events {
+		res.Events = append(res.Events, host.PushedEvent{Name: e.Name, Detail: e.Detail})
+	}
+	res.Session = mergeSession(nil, cc)
+	return res
+}
+
+func mergeSession(sw *host.SessionWrite, cc *callState) *host.SessionWrite {
+	if cc.signIn != "" {
+		if sw == nil {
+			sw = &host.SessionWrite{}
+		}
+		sw.SignIn = &host.SignIn{User: cc.signIn}
+	}
+	if cc.signOut {
+		if sw == nil {
+			sw = &host.SessionWrite{}
+		}
+		sw.SignOut = true
+	}
+	if sw != nil && sw.Empty() {
+		return nil
+	}
+	return sw
+}
+
+func hostFlash(cc *callState) []host.Flash {
+	var out []host.Flash
+	for _, f := range cc.flash {
+		out = append(out, host.Flash{Level: f.Level, Text: f.Text})
+	}
+	return out
+}
+
+func hostStreams(in map[string][]streamOp) map[string][]host.StreamOp {
+	if in == nil {
+		return nil
+	}
+	out := map[string][]host.StreamOp{}
+	for name, ops := range in {
+		for _, op := range ops {
+			var rows []any
+			for _, r := range op.Rows {
+				rows = append(rows, jsonValue(r))
+			}
+			out[name] = append(out[name], host.StreamOp{Op: op.Op, Rows: rows, Keys: op.Keys, At: op.At})
+		}
+	}
+	return out
+}
+
+// wireArgs converts an event's JSON arguments to the method's parameter
+// types.
+func wireArgs(s *pageSchema, mi *methodInfo, args []any) ([]reflect.Value, error) {
+	if len(args) > len(mi.args) {
+		return nil, &host.Error{Code: "bad_args", Message: fmt.Sprintf("%s.%s takes %d arguments, not %d", s.name, mi.name, len(mi.args), len(args))}
+	}
+	out := make([]reflect.Value, len(mi.args))
+	for i, t := range mi.args {
+		var a any
+		if i < len(args) {
+			a = args[i]
+		}
+		v := reflect.New(t)
+		if a != nil {
+			b, err := json.Marshal(a)
+			if err != nil {
+				return nil, &host.Error{Code: "bad_args", Message: err.Error()}
+			}
+			if err := json.Unmarshal(b, v.Interface()); err != nil {
+				return nil, &host.Error{Code: "bad_args", Message: fmt.Sprintf("%s.%s: argument %d: %v", s.name, mi.name, i+1, err)}
+			}
+		}
+		out[i] = v.Elem()
+	}
+	return out, nil
+}
+
+// hostError maps a handler's error onto the protocol's.
+func hostError(err error) error {
+	var he *host.Error
+	if errors.As(err, &he) {
+		return he
+	}
+	return &host.Error{Code: "error", Message: err.Error()}
+}
+
+// didYouMean suggests the nearest name.
+func didYouMean(got string, names []string) string {
+	best, score := "", 3
+	for _, n := range names {
+		if d := editDistance(strings.ToLower(got), strings.ToLower(n)); d < score {
+			best, score = n, d
+		}
+	}
+	if best == "" {
+		sort.Strings(names)
+		if len(names) > 0 {
+			return " (events: " + strings.Join(names, ", ") + ")"
+		}
+		return ""
+	}
+	return fmt.Sprintf(" (did you mean %s?)", best)
+}
+
+func editDistance(a, b string) int {
+	la, lb := len(a), len(b)
+	if la == 0 {
+		return lb
+	}
+	if lb == 0 {
+		return la
+	}
+	prev := make([]int, lb+1)
+	cur := make([]int, lb+1)
+	for j := 0; j <= lb; j++ {
+		prev[j] = j
+	}
+	for i := 1; i <= la; i++ {
+		cur[0] = i
+		for j := 1; j <= lb; j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(min(cur[j-1]+1, prev[j]+1), prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[lb]
+}
+
+func guardOf(fn any, deps *depSet) (*guardFn, error) {
+	v := reflect.ValueOf(fn)
+	t := v.Type()
+	if t.Kind() != reflect.Func || t.NumOut() != 1 || !t.Out(0).Implements(errType) {
+		return nil, fmt.Errorf("embed: a guard is func(ctx, [deps…,] u *embed.User) error")
+	}
+	g := &guardFn{fn: v}
+	i := 0
+	if i < t.NumIn() && t.In(i) == ctxType {
+		g.ctx = true
+		i++
+	}
+	userType := reflect.TypeOf((*User)(nil))
+	for ; i < t.NumIn(); i++ {
+		p := t.In(i)
+		switch {
+		case p == userType && i == t.NumIn()-1:
+			g.user = true
+		case deps.has(p) || injectable(p):
+			g.deps = append(g.deps, p)
+		default:
+			return nil, fmt.Errorf("embed: a guard parameter is a provided dependency or the trailing *embed.User, not %s", p)
+		}
+	}
+	return g, nil
+}
