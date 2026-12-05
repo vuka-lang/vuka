@@ -98,6 +98,22 @@ conditionals, signals, JS chains, streams, bound inputs, layouts
 page's `<head>`), components (`components/`), error pages (`errors/404.vuka.html`,
 `errors/default.vuka.html`), the ui kit, guards, broadcast/subscribe.
 
+## The context is the contract
+
+Whatever your middleware chain puts on the request context reaches a
+page's `Mount` **unchanged** — the first render is the request. Over the
+live socket, every event's, `Info`'s and `Update`'s context carries the
+**socket-upgrade request's values** with the socket's own lifetime (the
+engine composes it as `context.WithoutCancel` over the upgrade context),
+so your framework's ctx-based calls — the service container, the
+authenticated user, caches, events — work inside live handlers the same
+way they do in an ordinary handler. Honest limits: anything genuinely
+bound to one HTTP exchange — a per-request transaction, a helper that
+writes response headers — ends with the upgrade request and can't be used
+from a live event; and ctx values are a snapshot from the upgrade, so a
+sign-in change on the app's side reaches open sockets at their next
+reconnect.
+
 ## A host framework's container, instead of Provide
 
 `embed.Provide` is the plain-`net/http` way. A framework adapter installs
