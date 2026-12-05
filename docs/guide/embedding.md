@@ -1,10 +1,5 @@
 # Embedding in a Go App
 
-<!-- The samples here import the embed module, whose web (engine package)
-isn't released yet, so their fences are golang (highlighted, not yet
-type-checked by TestGoSamples). At the release: add embed/v2 to
-testdata/gomode's module and switch the fences back to go. -->
-
 Your app already exists — its own router, its own middleware, its own auth —
 and you want a folder of `.vuka.html` live pages inside it. The
 `github.com/vuka-lang/vuka/embed/v2` module serves them from in-process: the
@@ -17,13 +12,50 @@ project layout, no vuka CLI at build or run time, no Node, no child process
 go get github.com/vuka-lang/vuka/embed/v2
 ```
 
+<!-- go:context
+import embed "github.com/vuka-lang/vuka/embed/v2"
+
+var mux = http.NewServeMux()
+
+var app *embed.App
+
+type OrderStore struct{}
+
+var orderStore = &OrderStore{}
+
+type Orders struct {
+	embed.Page
+	ID embed.Url[int]
+}
+
+type appUser struct {
+	ID, Name string
+	Perms    []string
+}
+
+type myauthPkg struct{}
+
+func (myauthPkg) UserOf(r *http.Request) *appUser { return nil }
+
+var myauth myauthPkg
+
+func mustSub(f fs.FS, dir string) fs.FS {
+	sub, err := fs.Sub(f, dir)
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+-->
+
 ## Your router owns every route
 
 `embed` registers nothing on its own. `app.Page` hands back an ordinary
 `http.Handler`, so any router that mounts one works — `net/http`'s mux, a
 Laravel-style Go framework's `Handle(pattern, http.Handler)`, chi, gorilla:
 
-```golang
+<!-- go:fragment -->
+```go
 app, err := embed.New(
     embed.Dir("pages"),            // the markup tree (embed.Pages takes any fs.FS, a go:embed one too)
     embed.Provide(orderStore),     // the app's own services, injected into pages
@@ -52,7 +84,7 @@ Exported fields are state, exported methods are events; the markup is found
 by the type's name (`Orders` ↔ `orders.vuka.html`, `RoomsView` ↔
 `rooms/view.vuka.html`; `embed.File("rooms/view")` pins one).
 
-```golang
+```go
 type Counter struct {
     embed.Page            // helpers: Flash, Subscribe, PushPatch, PushNavigate, PushEvent, ID, User
     Count int
@@ -140,7 +172,8 @@ resolver, islands) as one entry in the app's package list; see its README.
 Inside any ordinary handler, render a page with pre-set state — its
 non-zero fields are the mount's starting values:
 
-```golang
+<!-- go:fragment -->
+```go
 mux.HandleFunc("/featured", func(w http.ResponseWriter, r *http.Request) {
     app.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})
 })
@@ -155,7 +188,8 @@ Your middleware authenticates; vuka consumes it. `embed.Identity` reads the
 signed-in user off the request — however your session or token middleware
 left it — and pages see it as `ctx.user`, guards match its perms:
 
-```golang
+<!-- go:fragment -->
+```go
 embed.Identity(func(r *http.Request) *embed.User {
     u := myauth.UserOf(r)         // the app's own middleware put it there
     if u == nil {
@@ -191,11 +225,15 @@ the pages directory out of it. With `embed.Dev()` and `embed.Dir`:
 In production, leave `embed.Dev()` out and ship the markup inside the
 binary with `go:embed` + `embed.Pages`:
 
-```golang
-//go:embed pages
-var pagesFS embed.FS   // the standard library's embed; alias one of the two imports
+```go
+import stdembed "embed"   // the standard library's embed, aliased beside the module
 
-vukaembed.New(vukaembed.Pages(mustSub(pagesFS, "pages")), …)
+//go:embed pages
+var pagesFS stdembed.FS
+
+func pagesApp() (*embed.App, error) {
+    return embed.New(embed.Pages(mustSub(pagesFS, "pages")))
+}
 ```
 
 ## Islands
