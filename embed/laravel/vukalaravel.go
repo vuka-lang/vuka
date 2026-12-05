@@ -1,0 +1,294 @@
+// Package vukalaravel installs vuka's embedded live pages as a package of
+// a Laravel-style Go framework (go.laravel.com): added once in
+// Options.Packages, it boots the embedded engine with the app's
+// configuration, registers the /_vuka runtime routes itself, compiles
+// resources/pages, bridges the framework's authentication into the pages'
+// ctx.user, and answers the pages' injected fields and parameters from
+// the framework's own services — no embed.Provide anywhere:
+//
+//	laravel.Run(laravel.Options{
+//		Routes: laravel.Routes{Web: routes.Web},
+//		Packages: []laravel.Package{
+//			vukalaravel.New[models.User](vukalaravel.Config[models.User]{
+//				Services: vukalaravel.ServicesOf[services.App](),
+//				Map: func(u *models.User) vukalaravel.Identity {
+//					return vukalaravel.Identity{ID: strconv.Itoa(u.ID), Name: u.Name}
+//				},
+//			}),
+//		},
+//	})
+//
+// The context is the contract: a page's Mount runs on the request's own
+// context, enriched by the framework's middleware chain, and live events
+// run on a context carrying the socket-upgrade request's values — so
+// laravel.ServicesOf, auth.User and the framework's other ctx-based calls
+// work inside page handlers the normal way. Anything genuinely bound to
+// one HTTP exchange (a per-request transaction, a response-writing
+// helper) ends with the upgrade request and can't be used from a live
+// event.
+package vukalaravel
+
+import (
+	"context"
+	"io/fs"
+	"net/http"
+	"os"
+	"reflect"
+	"sync"
+
+	"github.com/vuka-lang/vuka/embed/v2"
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
+)
+
+// Identity is what Map derives from the app's user record: the id and
+// permissions vuka's gates and guards match, and the name ctx.user.name
+// renders. The whole record rides along as ctx.user's fields, so a Map
+// names only what can't be guessed.
+type Identity struct {
+	ID    string
+	Name  string
+	Perms []string
+}
+
+// Config configures the package for the app's user type U.
+type Config[U any] struct {
+	// Map derives the vuka identity from a signed-in user. Required when
+	// the app signs users in; without it visitors are anonymous.
+	Map func(u *U) Identity
+
+	// Services answers the pages' injected fields and parameters from the
+	// framework's service container: ServicesOf[services.App]() for an
+	// app whose services live in one struct. A field like `Store
+	// *OrderStore` resolves from it per call, with the call's context.
+	Services func(ctx context.Context) any
+
+	// Users loads a user by id for the engine's own asks (a live page
+	// rechecking its visitor). Without it, users seen on requests are
+	// kept and answered from memory.
+	Users func(ctx context.Context, id string) (*U, error)
+
+	// Pages is the markup tree. Unset, the package serves
+	// resources/pages, else pages, from disk (reloaded live in debug).
+	Pages fs.FS
+	// Dir overrides the directory searched when Pages is unset.
+	Dir string
+
+	// Islands names a directory of built islands (vuka's manifest.json +
+	// chunks layout, which the app's own bundler emits — see the
+	// package's vite plugin); IslandSources the component sources, for
+	// compile-time placement and prop checks.
+	Islands       string
+	IslandSources string
+
+	// Options are extra embed options applied after the package's own.
+	Options []embed.Option
+}
+
+// ServicesOf adapts the framework's typed service lookup for Config.
+// Services: S is the app's services type, the one its routes read with
+// laravel.ServicesOf[S](ctx).
+func ServicesOf[S any]() func(ctx context.Context) any {
+	return func(ctx context.Context) any { return laravel.ServicesOf[S](ctx) }
+}
+
+// Package is the installed package. Create it with New and list it in
+// Options.Packages; its handlers and helpers hang off the same value.
+type Package[U any] struct {
+	cfg Config[U]
+
+	once sync.Once
+	app  *embed.App
+	err  error
+}
+
+// New builds the package for the app's user type U.
+func New[U any](cfg Config[U]) *Package[U] {
+	return &Package[U]{cfg: cfg}
+}
+
+// App is the embedded vuka app, for anything the sugar doesn't cover.
+// Valid once Register has run (laravel.New builds packages first).
+func (p *Package[U]) App() *embed.App {
+	p.build(false)
+	return p.app
+}
+
+// Register implements laravel.Package: it builds the embedded engine from
+// the app's configuration and registers the /_vuka runtime routes. The
+// pages themselves are routed by the app (Page, Render), so the router
+// stays the app's.
+func (p *Package[U]) Register(r *laravel.Registrar) error {
+	dev := false
+	if c := r.Config(); c != nil {
+		dev = c.App.Debug
+	}
+	p.build(dev)
+	if p.err != nil {
+		return p.err
+	}
+	r.Web(func(route *routing.Router, _ *config.Config) {
+		route.Handle("/_vuka/{path...}", p.app.Runtime())
+	})
+	if p.cfg.Map != nil {
+		// pages and the live socket read the signed-in user off the
+		// context, so the web stack authenticates U on every route —
+		// appended here so the app doesn't have to (its own Middleware
+		// option runs after packages and may still replace it)
+		r.Middleware(func(m *laravel.Middleware) {
+			m.Web.Append(auth.Session[U]{})
+		})
+	}
+	return nil
+}
+
+// build makes the embedded app once.
+func (p *Package[U]) build(dev bool) {
+	p.once.Do(func() {
+		opts := []embed.Option{}
+		switch {
+		case p.cfg.Pages != nil:
+			opts = append(opts, embed.Pages(p.cfg.Pages))
+		case p.cfg.Dir != "":
+			opts = append(opts, embed.Dir(p.cfg.Dir))
+		default:
+			dir := "resources/pages"
+			if _, err := os.Stat(dir); err != nil {
+				dir = "pages"
+			}
+			opts = append(opts, embed.Dir(dir))
+		}
+		if dev {
+			opts = append(opts, embed.Dev())
+		}
+		if p.cfg.Map != nil {
+			opts = append(opts, embed.Identity(func(r *http.Request) *embed.User {
+				return p.user(r.Context())
+			}))
+		}
+		if p.cfg.Users != nil {
+			opts = append(opts, embed.Users(func(ctx context.Context, id string) (*embed.User, error) {
+				u, err := p.cfg.Users(ctx, id)
+				if err != nil || u == nil {
+					return nil, err
+				}
+				return p.identity(u), nil
+			}))
+		}
+		if p.cfg.Services != nil {
+			opts = append(opts, embed.Resolve(p.resolve))
+		}
+		if p.cfg.Islands != "" {
+			opts = append(opts, embed.Islands(p.cfg.Islands))
+		}
+		if p.cfg.IslandSources != "" {
+			opts = append(opts, embed.IslandSources(p.cfg.IslandSources))
+		}
+		opts = append(opts, p.cfg.Options...)
+		p.app, p.err = embed.New(opts...)
+	})
+}
+
+// user is the request's (or a live call's) signed-in identity, read from
+// the context the framework's middleware enriched.
+func (p *Package[U]) user(ctx context.Context) (eu *embed.User) {
+	// a route outside the web stack has no guard for U: its visitor is
+	// anonymous, not a panic
+	defer func() { recover() }()
+	u := auth.User[U](ctx)
+	if u == nil {
+		return nil
+	}
+	return p.identity(u)
+}
+
+func (p *Package[U]) identity(u *U) *embed.User {
+	id := p.cfg.Map(u)
+	return &embed.User{ID: id.ID, Name: id.Name, Perms: id.Perms, Data: u}
+}
+
+// resolve answers an injected field or parameter from the app's services:
+// the services value itself when it is one, else its first field (walking
+// embedded structs) assignable to the wanted type.
+func (p *Package[U]) resolve(ctx context.Context, t reflect.Type) (any, bool) {
+	defer func() { recover() }() // ServicesOf outside an app context panics; a miss is a miss
+	s := p.cfg.Services(ctx)
+	if s == nil {
+		return nil, false
+	}
+	sv := reflect.ValueOf(s)
+	if sv.Type().AssignableTo(t) {
+		return s, true
+	}
+	if v, ok := fieldOf(sv, t); ok {
+		return v, true
+	}
+	return nil, false
+}
+
+func fieldOf(sv reflect.Value, t reflect.Type) (any, bool) {
+	for sv.Kind() == reflect.Ptr {
+		if sv.IsNil() {
+			return nil, false
+		}
+		sv = sv.Elem()
+	}
+	if sv.Kind() != reflect.Struct {
+		return nil, false
+	}
+	st := sv.Type()
+	for i := 0; i < st.NumField(); i++ {
+		f := st.Field(i)
+		if !f.IsExported() {
+			continue
+		}
+		fv := sv.Field(i)
+		if f.Type.AssignableTo(t) {
+			return fv.Interface(), true
+		}
+		if f.Anonymous {
+			if v, ok := fieldOf(fv, t); ok {
+				return v, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// Page is the live page's handler for the app's router — the registration
+// and the handler in one, as embed.App.Page:
+//
+//	route.Handle("GET /orders/{id}", pkg.Page(&pages.Orders{}, embed.Route("/orders/{id}")))
+func (p *Package[U]) Page(proto any, opts ...embed.PageOption) http.Handler {
+	p.build(false)
+	return p.app.Page(proto, opts...)
+}
+
+// Render renders a page with pre-set props inside an ordinary handler.
+func (p *Package[U]) Render(w http.ResponseWriter, r *http.Request, page any) error {
+	p.build(false)
+	return p.app.Render(w, r, page)
+}
+
+// Ready builds the engine now — compile errors at boot instead of the
+// first request. laravel's New calls Register, which registers routes; an
+// app that wants the compile at boot calls Ready from main after New.
+func (p *Package[U]) Ready(ctx context.Context) error {
+	p.build(false)
+	if p.err != nil {
+		return p.err
+	}
+	return p.app.Ready(ctx)
+}
+
+// Close stops the engine gracefully: open live pages close and unmount.
+func (p *Package[U]) Close(ctx context.Context) error {
+	if p.app == nil {
+		return nil
+	}
+	return p.app.Close(ctx)
+}
+
+var _ laravel.Package = (*Package[struct{}])(nil)

@@ -92,6 +92,7 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: |
             vuka/embed/go.sum
+            vuka/embed/laravel/go.sum
             vuka-ui/go.sum
             vuka-web/go.sum
       - name: Point the set at the checkouts
@@ -102,6 +103,21 @@ jobs:
         env:
           GOFLAGS: -mod=mod
         run: go vet ./... && go test -race -timeout 15m ./...
+      - name: The framework package (embed/laravel)
+        working-directory: vuka/embed/laravel
+        env:
+          GOFLAGS: -mod=mod
+        run: |
+          go mod edit -replace github.com/vuka-lang/vuka/v2=../../ -replace github.com/vuka-lang/ui/v2=../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../vuka-web
+          go vet ./... && go test -race -timeout 10m .
+      - name: The framework example builds
+        working-directory: vuka/embed/laravel/example
+        env:
+          GOFLAGS: -mod=mod
+        run: |
+          go mod edit -replace github.com/vuka-lang/vuka/v2=../../../ -replace github.com/vuka-lang/ui/v2=../../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../../vuka-web
+          go mod tidy
+          go build -o /dev/null .
       - name: The example builds and serves
         working-directory: vuka/examples/embedded
         env:
