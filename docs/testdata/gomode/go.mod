@@ -8,9 +8,9 @@ replace github.com/vuka-lang/vuka/v2 => ../../..
 
 require (
 	github.com/vuka-lang/orm/v2 v2.26.0
-	github.com/vuka-lang/ui/v2 v2.26.1-0.20261203161758-7960f06e35c8
-	github.com/vuka-lang/vuka/v2 v2.26.1-0.20261203135649-ce16ba612a74
-	github.com/vuka-lang/web/v2 v2.26.1-0.20261203160621-1fa693f1512f
+	github.com/vuka-lang/ui/v2 v2.28.0
+	github.com/vuka-lang/vuka/v2 v2.28.0
+	github.com/vuka-lang/web/v2 v2.28.0
 )
 
 require (
@@ -28,6 +28,7 @@ require (
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	github.com/vuka-lang/vuka/embed/v2 v2.0.0-20261205141415-5e51f87a1c56 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
 	golang.org/x/net v0.61.0 // indirect
