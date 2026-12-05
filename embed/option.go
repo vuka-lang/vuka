@@ -18,6 +18,7 @@ type config struct {
 	pagesDir string // Dir: the real path, watched under Dev
 	dev      bool
 	provides []any
+	resolve  func(ctx context.Context, t reflect.Type) (any, bool)
 	identity func(*http.Request) *User
 	users    func(ctx context.Context, id string) (*User, error)
 	guards   map[string]any
@@ -52,9 +53,25 @@ func Dir(path string) Option {
 	}
 }
 
+// Resolve installs a per-call dependency resolver: for every injected
+// page field and method parameter (a non-marker pointer or interface
+// type) that Provide didn't register, fn is asked for the value, with the
+// call's context — a page request's, or the one a live page's socket
+// captured at its upgrade. A framework adapter backs fn with the host
+// app's own service container, so pages need no Provide at all; fn
+// returning false fails the call with the type and the fix named.
+func Resolve(fn func(ctx context.Context, t reflect.Type) (any, bool)) Option {
+	return func(c *config) error {
+		c.resolve = fn
+		return nil
+	}
+}
+
 // Provide puts a dependency into the pages' graph: a value, injected
 // into any page field or method parameter of its type, or a constructor
-// func([deps…]) (T[, error]) run once at the app's build.
+// func([deps…]) (T[, error]) run once at the app's build. It is the
+// plain-net/http way (and the fallback for types outside a Resolve
+// adapter's container).
 func Provide(v any) Option {
 	return func(c *config) error {
 		if v == nil {

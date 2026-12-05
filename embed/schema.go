@@ -171,6 +171,11 @@ func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 	case deps != nil && deps.has(t):
 		fi.kind, fi.depType = kindDep, t
 		return fi, nil
+	case injectable(t):
+		// a non-marker pointer or interface is a dependency: the Provide
+		// registry's, or the Resolve adapter's (the host app's container)
+		fi.kind, fi.depType = kindDep, t
+		return fi, nil
 	case strings.HasPrefix(tn, "Url[") && t.PkgPath() == pkgPath:
 		fi.kind = kindURL
 		fi.wire = wireOf(t.Field(0).Type)
@@ -210,6 +215,20 @@ func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 
 const pkgPath = "github.com/vuka-lang/vuka/embed/v2"
 
+// injectable reports whether a field's or parameter's type is a
+// dependency by shape: a pointer, or an interface other than the empty
+// one (an `any` field is state of kind "any"; context.Context and the
+// markers are classified before this).
+func injectable(t reflect.Type) bool {
+	switch t.Kind() {
+	case reflect.Ptr:
+		return true
+	case reflect.Interface:
+		return t.NumMethod() > 0
+	}
+	return false
+}
+
 func wireOf(t reflect.Type) string {
 	switch t.Kind() {
 	case reflect.String:
@@ -246,7 +265,7 @@ func methodOf(m reflect.Method, deps *depSet) (*methodInfo, error) {
 	for ; i < t.NumIn(); i++ {
 		p := t.In(i)
 		switch {
-		case deps != nil && deps.has(p):
+		case (deps != nil && deps.has(p)) || injectable(p):
 			if len(mi.args) > 0 || mi.msg {
 				return nil, fmt.Errorf("dependency %s after an argument: dependencies come first", p)
 			}
@@ -312,16 +331,17 @@ func jsonValue(v any) any {
 	return out
 }
 
-// hydrate builds a fresh *T from the state the engine sent.
-func (s *pageSchema) hydrate(state map[string]any, d *depSet) (reflect.Value, error) {
+// hydrate builds a fresh *T from the state the engine sent; dep resolves
+// the injected fields, with the call's context bound.
+func (s *pageSchema) hydrate(state map[string]any, dep func(reflect.Type) (reflect.Value, error)) (reflect.Value, error) {
 	pv := reflect.New(s.typ)
 	for _, fi := range s.fields {
 		fv := pv.Elem().FieldByIndex(fi.idx)
 		switch fi.kind {
 		case kindDep:
-			v, err := d.get(fi.depType)
+			v, err := dep(fi.depType)
 			if err != nil {
-				return reflect.Value{}, err
+				return reflect.Value{}, fmt.Errorf("%s.%s: %w", s.name, fi.name, err)
 			}
 			fv.Set(v)
 		case kindPlain, kindURL, kindBind:

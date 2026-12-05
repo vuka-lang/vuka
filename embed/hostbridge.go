@@ -47,6 +47,26 @@ type renderPreset struct {
 	value     reflect.Value // *T
 }
 
+// dep resolves one injected type for a call: the Provide registry first,
+// then the Resolve adapter (the host app's own container), with the
+// call's context — a request's, or the one the live socket captured at
+// its upgrade.
+func (b *bridge) dep(ctx context.Context, t reflect.Type) (reflect.Value, error) {
+	if v, ok := b.deps.types[t]; ok {
+		return v, nil
+	}
+	if fn := b.app.cfg.resolve; fn != nil {
+		if v, ok := fn(ctx, t); ok && v != nil {
+			rv := reflect.ValueOf(v)
+			if !rv.Type().AssignableTo(t) {
+				return reflect.Value{}, fmt.Errorf("embed: the resolver answered %s for %s", rv.Type(), t)
+			}
+			return rv, nil
+		}
+	}
+	return reflect.Value{}, fmt.Errorf("embed: no %s to inject: register it in the host app's services (embed.Resolve) or embed.Provide it", t)
+}
+
 func (b *bridge) schema(component string) (*pageSchema, error) {
 	s, ok := b.schemas[component]
 	if !ok {
@@ -56,8 +76,8 @@ func (b *bridge) schema(component string) (*pageSchema, error) {
 }
 
 // instance builds the page struct a call runs on.
-func (b *bridge) instance(s *pageSchema, state map[string]any, cc *callState) (reflect.Value, *Page, error) {
-	pv, err := s.hydrate(state, b.deps)
+func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]any, cc *callState) (reflect.Value, *Page, error) {
+	pv, err := s.hydrate(state, func(t reflect.Type) (reflect.Value, error) { return b.dep(ctx, t) })
 	if err != nil {
 		return reflect.Value{}, nil, err
 	}
@@ -82,7 +102,7 @@ func (b *bridge) invoke(ctx context.Context, mi *methodInfo, pv reflect.Value, w
 		args = append(args, reflect.ValueOf(ctx))
 	}
 	for _, dt := range mi.deps {
-		v, err := b.deps.get(dt)
+		v, err := b.dep(ctx, dt)
 		if err != nil {
 			return err
 		}
@@ -120,7 +140,7 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 		pv.Elem().Set(rp.value.Elem())
 		for _, fi := range s.fields {
 			if fi.kind == kindDep {
-				dv, err := b.deps.get(fi.depType)
+				dv, err := b.dep(ctx, fi.depType)
 				if err != nil {
 					return host.MountResult{}, err
 				}
@@ -142,7 +162,7 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 		pg = pv.Interface().(pageEmbedded).hooks()
 		pg.cc = cc
 	} else {
-		pv, pg, err = b.instance(s, state, cc)
+		pv, pg, err = b.instance(ctx, s, state, cc)
 		if err != nil {
 			return host.MountResult{}, err
 		}
@@ -178,7 +198,7 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 		return host.StateResult{}, &host.Error{Code: "unknown_event", Message: s.name + " has no event " + req.Event + didYouMean(req.Event, eventNames(s))}
 	}
 	cc := callStateOf(req.Session, req.Visitor)
-	pv, _, err := b.instance(s, req.State, cc)
+	pv, _, err := b.instance(ctx, s, req.State, cc)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -207,7 +227,7 @@ func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResu
 		return host.StateResult{State: req.State}, nil
 	}
 	cc := callStateOf(req.Session, req.Visitor)
-	pv, _, err := b.instance(s, req.State, cc)
+	pv, _, err := b.instance(ctx, s, req.State, cc)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -227,7 +247,7 @@ func (b *bridge) Update(ctx context.Context, req host.UpdateRequest) (host.State
 		return host.StateResult{}, err
 	}
 	cc := callStateOf(req.Session, req.Visitor)
-	pv, _, err := b.instance(s, req.State, cc)
+	pv, _, err := b.instance(ctx, s, req.State, cc)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -250,7 +270,7 @@ func (b *bridge) Change(ctx context.Context, req host.ChangeRequest) (host.State
 		return host.StateResult{}, err
 	}
 	cc := callStateOf(req.Session, nil)
-	pv, _, err := b.instance(s, req.State, cc)
+	pv, _, err := b.instance(ctx, s, req.State, cc)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -271,7 +291,7 @@ func (b *bridge) Unmount(ctx context.Context, req host.UnmountRequest) error {
 	if s.unmount == nil {
 		return nil
 	}
-	pv, _, err := b.instance(s, nil, &callState{session: req.Session})
+	pv, _, err := b.instance(ctx, s, nil, &callState{session: req.Session})
 	if err != nil {
 		return err
 	}
@@ -289,7 +309,7 @@ func (b *bridge) Guard(ctx context.Context, req host.GuardRequest) (host.GuardRe
 		args = append(args, reflect.ValueOf(ctx))
 	}
 	for _, dt := range g.deps {
-		v, err := b.deps.get(dt)
+		v, err := b.dep(ctx, dt)
 		if err != nil {
 			return host.GuardResult{}, err
 		}
@@ -552,7 +572,7 @@ func guardOf(fn any, deps *depSet) (*guardFn, error) {
 		switch {
 		case p == userType && i == t.NumIn()-1:
 			g.user = true
-		case deps.has(p):
+		case deps.has(p) || injectable(p):
 			g.deps = append(g.deps, p)
 		default:
 			return nil, fmt.Errorf("embed: a guard parameter is a provided dependency or the trailing *embed.User, not %s", p)

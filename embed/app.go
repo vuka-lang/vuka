@@ -262,6 +262,22 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		if _, ok := br.schemas[s.name]; ok {
 			return nil, fmt.Errorf("embed: two pages named %s", s.name)
 		}
+		if a.cfg.resolve == nil {
+			// without a resolver, every injected type must be provided:
+			// say so at the build, not on the first call
+			for _, fi := range s.fields {
+				if fi.kind == kindDep && !deps.has(fi.depType) {
+					return nil, fmt.Errorf("embed: %s.%s needs a %s, and nothing provides it: embed.Provide it (or install a framework adapter's embed.Resolve)", s.name, fi.name, fi.depType)
+				}
+			}
+			for name, mi := range s.events {
+				for _, dt := range mi.deps {
+					if !deps.has(dt) {
+						return nil, fmt.Errorf("embed: %s.%s needs a %s, and nothing provides it: embed.Provide it (or install a framework adapter's embed.Resolve)", s.name, name, dt)
+					}
+				}
+			}
+		}
 		br.schemas[s.name] = s
 		byType[d.typ] = s
 		schemas = append(schemas, s)

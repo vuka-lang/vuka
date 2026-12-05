@@ -73,8 +73,15 @@ func (c *Counter) Add(ctx context.Context, n int) error {               // an ev
   `embed.Bind[T]` (written by `bind:value` inputs; `debounce:"300ms"`),
   `embed.Stream[T]` (append-only rows: `Insert`, `Prepend`, `Delete`,
   `Reset`; `key:"id"`, `limit:"200"`). A `vuka:"-"` field is skipped.
-- **Dependencies**: `embed.Provide(valueOrConstructor)`; a method parameter
-  (or field) of a provided type is injected and never state.
+- **Dependencies by shape**: a field or method parameter whose type is a
+  non-marker **pointer or interface** is a dependency — injected before
+  every call, never state. Everything else (strings, numbers, bools,
+  slices, maps, plain structs, `any`) is state. A dependency resolves from
+  `embed.Provide(valueOrConstructor)`, or per call through an
+  `embed.Resolve` adapter backed by a host framework's own service
+  container; one that nothing resolves is an error naming the type and the
+  fix (at the build without a resolver, at the call with one). A
+  `vuka:"-"` field is skipped entirely.
 - **Lifecycle by convention**: `Mount`, `Update` (a URL patch of the same
   route), `Info(ctx, msg embed.Message)` (a broadcast on a subscribed
   topic), `OnChange`, `Unmount`.
@@ -90,6 +97,17 @@ conditionals, signals, JS chains, streams, bound inputs, layouts
 (`layouts/app.vuka.html` wraps pages; `layouts/head.vuka.html` is every
 page's `<head>`), components (`components/`), error pages (`errors/404.vuka.html`,
 `errors/default.vuka.html`), the ui kit, guards, broadcast/subscribe.
+
+## A host framework's container, instead of Provide
+
+`embed.Provide` is the plain-`net/http` way. A framework adapter installs
+`embed.Resolve(func(ctx context.Context, t reflect.Type) (any, bool))`
+instead, answering every injected field and parameter from the host app's
+own service container, per call, with the call's context — a page
+request's, or the one a live page's socket captured at its upgrade. An app
+on such a framework writes **no Provide lines at all**: a page declares
+`Store *OrderStore` and the field arrives from the container; `Provide`
+remains the fallback for types the container doesn't hold.
 
 ## Render with props
 
