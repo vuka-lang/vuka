@@ -652,7 +652,8 @@ The host declares its app to the engine once, at startup:
   "islands": {"dir": "/srv/app/.vuka/islands"},  // optional: the app's built islands
   "head": <tree without dynamics>,          // optional: every page's <head> markup
   "lang": "sw",                             // optional: <html lang>
-  "crons": [{"name": "sweep", "spec": "*/10 * * * *", "where": "jobs.sweep at jobs.py:4"}]  // optional: see Crons
+  "crons": [{"name": "sweep", "spec": "*/10 * * * *", "where": "jobs.sweep at jobs.py:4"}],  // optional: see Crons
+  "jobs": [{"name": "send", "queue": "mail", "retries": 2, "timeout": 120, "unique": 60, "where": "mailer.send at mailer.py:12"}]  // optional: see Jobs
 }
 ```
 
@@ -1011,6 +1012,7 @@ Engine → host:
 | `load_user` | `{"id"}` — a signed-in visitor's user (cap `"identity"`, see Identity) | `{"user", "perms"?, "roles"?}`, `{"user": null}` for none |
 | `request_raw` | `{"req", "prefix", "method", "url", "path", "query", "headers", "remote", "body"?, …}` — a request under a raw prefix (cap `"raw"`, see Streamed bodies and raw requests) | `{"status", "headers", "body"?, "stream"?}` |
 | `stream_cancel` | `{"req"}` — a stream's client went away (cap `"stream"`); its reply is ignored | `{}` |
+| `job` | `{"id", "name", "queue", "args"?, "attempt", "enqueued", "user"?}` — one attempt of an enqueued job (cap `"jobs"`, see Jobs) | `{}`; the err codes `job_permanent` and `job_cancelled` steer the retry |
 | `ping` | `{}` — the health endpoint's readiness check, answered at once (see Health, metrics and error reports); no cap: `unknown_method` counts as an answer | `{}` |
 
 Every result of `mount`, `event`, `info`, `update`, `guard` and
@@ -1036,6 +1038,11 @@ Host → engine:
 | `processes` | `{"count", "concurrency"?}` — after `ready`: serve from `count` connections (see Several host processes) | `{"count"}` |
 | `body_chunk` | `{"req", "seq", "data"?, "end"?, "error"?, "trailers"?}` — a streamed response's next chunk (cap `"stream"`, window 4) | `{}` once written to the client |
 | `read_body` | `{"req", "max"?}` — a raw request's next bytes (cap `"raw"`) | `{"data", "eof"}` |
+| `job_enqueue` | `{"name", "args"?, "delay"?, "at"?, "user"?}` — put a job on its queue (cap `"jobs"`, see Jobs); `delay` seconds, `at` RFC 3339, one of them | `{"id", "existing"?}` |
+| `job_get` | `{"id"}` (cap `"jobs"`) | `{"found", "job"?}` |
+| `job_cancel` | `{"id"}` — end a pending job, tell a running one to stop (cap `"jobs"`) | `{"cancelled"}` |
+| `job_list` | `{"queue"?, "limit"?}` (cap `"jobs"`) | `{"jobs": [...]}` — pending due first, then the last finished, newest first |
+| `job_progress` | `{"id", "done"?, "total"?, "message"?}` — during a run (cap `"jobs"`) | `{"stop"}` — whether the run should stop |
 | `stop` | `{}` — graceful shutdown | `{}` |
 
 State is a JSON object. The engine stores it per session and passes the
@@ -2723,6 +2730,9 @@ affected-row count the answer, and ended rows swept now and then.
   bounded as Go's.
 - **Cron claims**: with a relay, on the relay's Redis as before; on a
   shared store without one, a lease `cron:<name>:<tick>` there.
+- **Jobs** (`jb:`, see Jobs): each job's record (`jb:j:<id>`), a queue's
+  index (`jb:q:<queue>`), a unique window (`jb:u:<name+args>`) and the
+  lease under a running job (`jb:l:<id>`).
 - **The shared cache's fills**: their leases are the memory backend's
   (its Watch wakes the waiters). The shared cache's values and the page
   cache stay each engine's memory: a cache is rebuilt from the app's data,
@@ -2829,6 +2839,82 @@ logged — availability over enforcement, as the login throttle does.
 **Python.** `vuka.Limit(rate, per=, burst=, key=, events=)` on
 `@vuka.live`, `@vuka.get`/`post`/`…`, `vuka.api` and `@vuka.raw`
 (`limit=`), or `[server.ratelimit]` in `vuka.toml`.
+
+## Jobs
+
+(vuka-lang/web#230.) Hosts have crons but no queue: work a handler hands
+off — a mail, an export, a slow API call — with retries, progress and
+cancellation. The engine owns the queue, as Go's `extension/jobs` owns
+its (docs/web/jobs.md): the host only declares its jobs, enqueues, and
+runs one attempt when asked. Under the `jobs` capability in `ready`'s
+`caps`:
+
+The manifest declares them:
+
+```json
+"jobs": [{"name": "send", "queue": "mail", "retries": 2, "timeout": 120,
+          "unique": 60, "where": "mailer.send at mailer.py:12"}, …]
+```
+
+- `name` names the job in `job_enqueue` and the `job` call; names are the
+  jobs' own namespace, unique among them (a cron's name rule).
+- `queue` (default `"default"`) is the queue it waits in. Each queue is
+  worked on its own — an engine runs up to 4 jobs of one queue at a time —
+  so one queue's backlog doesn't delay another's.
+- `retries` is how many more attempts a failed run gets (0: none), each
+  after a backoff: 500ms doubling per attempt, capped at 5 minutes.
+- `timeout` bounds one attempt, in seconds (default 600).
+- `unique`, in seconds, coalesces enqueues: while a job of this name and
+  the same args was enqueued within the window, `job_enqueue` answers
+  that job's id with `"existing": true`.
+
+A manifest with jobs from a host that didn't declare the cap fails
+`ready`, as crons do.
+
+**The queue rides the store** (see The store), under `jb:` keys: a job's
+record (`jb:j:<id>`, the whole truth of its state — `pending`, `running`,
+`done`, `failed`, `cancelled`), a queue's index (`jb:q:<queue>`: the
+pending ids with their due times, and the last 100 finished), the unique
+windows (`jb:u:`) and a lease per running job (`jb:l:<id>`, 30s, renewed
+at a third). Nothing else is added to the store seam: claims are the
+seam's leases, writes its compare-and-swaps. On `memory` the queue is one
+engine's and dies with it, like its sessions; on `redis` or `db` enqueued
+jobs survive a restart and **any replica may claim a job** — each engine
+polls its queues (1s) beside a local nudge on its own enqueues.
+
+**A run.** The engine claims a due job (lease, then the record swapped
+`pending`→`running` with `attempt`+1) and makes one `job` call:
+`{"id", "name", "queue", "args", "attempt", "enqueued", "user"?}` — args
+the JSON array the enqueue carried, bound by the host as an event's;
+`user` the enqueuer's signed-in user id when the enqueue carried one. The
+reply `{}` is `done`. An err frame is a failed attempt: retried while
+retries are left, else `failed` — except `job_permanent`, which fails it
+at once, and `job_cancelled`, which settles it as its state says
+(cancelled, or requeued unspent on a shutdown). An attempt past its
+timeout fails it (code `timeout`). Delivery is **at least once**: a
+worker that dies mid-run loses its lease, and the next engine to look
+spends that attempt and retries or fails the job ("worker_lost").
+
+**Progress and cancellation.** A long run calls `job_progress` now and
+then: the engine records the numbers on the record and answers
+`{"stop": true}` once the job was cancelled (`job_cancel`, on any
+engine — the running engine also checks at each lease renewal and cancels
+the call) or the engine is shutting down. The host then raises its
+cancelled error and answers `job_cancelled`. A graceful shutdown stops
+claiming at once, gives the runs in flight the shutdown window, and puts
+what is left back to `pending` with the attempt unspent.
+
+**Scheduled jobs ride the crons.** An SDK's `schedule=` registers an
+ordinary manifest cron of the job's name whose tick enqueues it — the
+cron scheduler already runs one tick across replicas (CronLock), the
+toolbar's *Run now* works, and a slow run never blocks the schedule.
+There is no second scheduler.
+
+**Finished records** stay readable (`job_get`) for an hour, then expire
+with the store's ttl. `job_list` reads the queues' indexes: pending due
+first, then the last finished, newest first (limit 50, at most 200). The
+enqueuer's identity travels as the user id alone; loading the user record
+inside a run is the SDK's (`load_user` is the host's own loader).
 
 ## Health, metrics and error reports
 

@@ -66,6 +66,7 @@ once.
 | Rate limits (routes, endpoints, API/raw prefixes, app-wide; 429 + Retry-After, engine-enforced) | 🔧 web#229 (manifest `limit`, `[server.ratelimit]`, store `Incr`) | 🔧 web#229 (`vuka.Limit`) | manifest (free) |
 | Deferred fields, Suspense, load when seen | 🔧 web#185 | 🔧 web#185 | manifest/IR + one call |
 | Crons (Go's scheduler, toolbar, `run_cron`) | 🔧 web#187 | 🔧 web#187 | manifest + one call |
+| Background jobs (engine-held queue over the store: enqueue, retries, unique, progress, cancel; schedules ride the crons) | 🔧 web#230 (cap `jobs`) | 🔧 web#230 (`@vuka.job`, `vuka.jobs`) | manifest + six calls |
 | Static assets | 🔧 web#166 | — | manifest |
 | Configuration (`vuka.toml`, the six layers, `--config-dump`) | 🔧 python#34 | 🔧 python#34 | manifest + one call |
 | Sessions, cookies, identity (`ctx.user`) | 🔧 web#167 | reserved | protocol context |
@@ -100,7 +101,7 @@ host serving them over its real socket (vuka-lang/ui#153). Three parts:
   format in `FORMAT.md` beside it. Each file is a group: an app described
   language-neutrally (pages with their fields, handlers as a few
   operations — set a field, publish, flash, write the session, sign in,
-  navigate, … — layouts, guards, endpoints, processors, crons, users) and
+  navigate, … — layouts, guards, endpoints, processors, crons, jobs, users) and
   the cases a client plays against it: HTTP requests, live joins, events
   with arguments, navigations, uploads, bursts, each with the answer it
   must get (statuses, headers, JSON bodies, markup a reply must or mustn't
@@ -153,7 +154,7 @@ other end-to-end tests do.
 1. Write the generator: `app.json` to an app of the language — a page file
    per page (the corpus's markup under the language's `<script lang="…">`
    header), the layouts, components, error pages and head files as they
-   are, the guards, endpoints, processors and crons as the language
+   are, the guards, endpoints, processors, crons and jobs as the language
    declares them, each operation as one statement of the SDK's API
    (FORMAT.md, "Operations"), each expression as an expression
    ("Expressions"). A runtime helper module holds the store and the
