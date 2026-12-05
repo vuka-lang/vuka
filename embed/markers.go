@@ -36,7 +36,7 @@ func (b Bind[T]) Get() T { return b.V }
 // Set changes the value the next render shows.
 func (b *Bind[T]) Set(v T) { b.V = v }
 
-func (b Bind[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(b.V) }
+func (b Bind[T]) MarshalJSON() ([]byte, error)   { return json.Marshal(b.V) }
 func (b *Bind[T]) UnmarshalJSON(b2 []byte) error { return json.Unmarshal(b2, &b.V) }
 
 // Stream is an append-only collection the engine sends once and forgets:

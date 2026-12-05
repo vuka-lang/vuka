@@ -14,22 +14,22 @@ import (
 type Option func(*config) error
 
 type config struct {
-	pages    fs.FS
-	pagesDir string // Dir: the real path, watched under Dev
-	dev      bool
-	provides []any
-	resolve  func(ctx context.Context, t reflect.Type) (any, bool)
-	identity func(*http.Request) *User
-	users    func(ctx context.Context, id string) (*User, error)
-	guards   map[string]any
-	islands  string
+	pages     fs.FS
+	pagesDir  string // Dir: the real path, watched under Dev
+	dev       bool
+	provides  []any
+	resolve   func(ctx context.Context, t reflect.Type) (any, bool)
+	identity  func(*http.Request) *User
+	users     func(ctx context.Context, id string) (*User, error)
+	guards    map[string]any
+	islands   string
 	islandSrc string
-	store    string
-	relay    string
-	secure   bool
-	log      *log.Logger
-	name     string
-	shutdown time.Duration
+	store     string
+	relay     string
+	secure    bool
+	log       *log.Logger
+	name      string
+	shutdown  time.Duration
 }
 
 // Pages is the markup tree: pages at its root (orders.vuka.html,
@@ -196,10 +196,10 @@ func ShutdownTimeout(d time.Duration) Option {
 type PageOption func(*pageDecl)
 
 type pageDecl struct {
-	route   string
-	file    string
-	guards  []string
-	layouts []string
+	route      string
+	file       string
+	guards     []string
+	layouts    []string
 	hasLayouts bool
 }
 
@@ -224,8 +224,8 @@ func Layouts(names ...string) PageOption {
 
 // depSet is the provided dependencies, resolved once at build.
 type depSet struct {
-	types  map[reflect.Type]reflect.Value
-	ctors  []any
+	types map[reflect.Type]reflect.Value
+	ctors []any
 }
 
 func newDepSet(provides []any) (*depSet, error) {

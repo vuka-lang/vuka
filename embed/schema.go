@@ -13,16 +13,16 @@ import (
 // pageSchema is a page struct resolved once, at the app's build: its
 // fields as the manifest's state, its methods as the event table.
 type pageSchema struct {
-	typ     reflect.Type // the struct type (not the pointer)
-	name    string       // the component's name: the type's
-	file    string       // the markup's path in the pages FS
-	route   string       // the manifest route's path
-	guards  []string
-	layouts []string
-	fields  []*fieldInfo
-	events  map[string]*methodInfo
+	typ                                    reflect.Type // the struct type (not the pointer)
+	name                                   string       // the component's name: the type's
+	file                                   string       // the markup's path in the pages FS
+	route                                  string       // the manifest route's path
+	guards                                 []string
+	layouts                                []string
+	fields                                 []*fieldInfo
+	events                                 map[string]*methodInfo
 	mount, update, info, onChange, unmount *methodInfo
-	preset  map[string]any // the prototype's non-zero values (app.Page)
+	preset                                 map[string]any // the prototype's non-zero values (app.Page)
 }
 
 type fieldKind int

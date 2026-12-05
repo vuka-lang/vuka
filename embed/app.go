@@ -18,9 +18,9 @@ import (
 type App struct {
 	cfg config
 
-	mu    sync.Mutex
-	decls []*decl
-	built atomic.Pointer[build]
+	mu     sync.Mutex
+	decls  []*decl
+	built  atomic.Pointer[build]
 	closed bool
 
 	devWatch sync.Once
