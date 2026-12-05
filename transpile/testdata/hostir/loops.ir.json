@@ -29,7 +29,8 @@
               "room",
               "title"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "loops.vuka.html:4"
           },
           {
             "t": "for",
@@ -55,7 +56,8 @@
                     "card",
                     "title"
                   ],
-                  "esc": "text"
+                  "esc": "text",
+                  "at": "loops.vuka.html:6"
                 },
                 {
                   "t": "v",
@@ -63,10 +65,12 @@
                     "room",
                     "title"
                   ],
-                  "esc": "text"
+                  "esc": "text",
+                  "at": "loops.vuka.html:6"
                 }
               ]
-            }
+            },
+            "at": "loops.vuka.html:5"
           },
           {
             "t": "for",
@@ -88,13 +92,16 @@
                     "room",
                     "title"
                   ],
-                  "esc": "text"
+                  "esc": "text",
+                  "at": "loops.vuka.html:9"
                 }
               ]
-            }
+            },
+            "at": "loops.vuka.html:8"
           }
         ]
-      }
+      },
+      "at": "loops.vuka.html:2"
     },
     {
       "t": "for",
@@ -114,10 +121,12 @@
             "p": [
               "tag"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "loops.vuka.html:14"
           }
         ]
-      }
+      },
+      "at": "loops.vuka.html:13"
     },
     {
       "t": "for",
@@ -140,10 +149,12 @@
               "n",
               "label"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "loops.vuka.html:18"
           }
         ]
-      }
+      },
+      "at": "loops.vuka.html:17"
     }
   ]
 }

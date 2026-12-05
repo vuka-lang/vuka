@@ -22,7 +22,8 @@
             "node",
             "label"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/tree.vuka.html:2"
         },
         {
           "t": "if",
@@ -63,7 +64,8 @@
                       "children": null
                     }
                   ]
-                }
+                },
+                "at": "components/tree.vuka.html:5"
               }
             ]
           },

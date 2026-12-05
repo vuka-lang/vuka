@@ -12,7 +12,8 @@
       "p": [
         "tone"
       ],
-      "esc": "attr"
+      "esc": "attr",
+      "at": "class.vuka.html:2"
     },
     {
       "t": "cat",
@@ -25,7 +26,8 @@
             "tone"
           ]
         }
-      ]
+      ],
+      "at": "class.vuka.html:3"
     },
     {
       "t": "cat",
@@ -39,7 +41,8 @@
           "lit": "mt-4"
         }
       ],
-      "merge": "tailwind"
+      "merge": "tailwind",
+      "at": "class.vuka.html:5"
     },
     {
       "t": "cat",
@@ -55,7 +58,8 @@
         {
           "lit": " b"
         }
-      ]
+      ],
+      "at": "class.vuka.html:6"
     }
   ]
 }

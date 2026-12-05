@@ -1,0 +1,1 @@
+E0355 err_stream_keyrow.vuka.html:3:9: a row of messages can't be keyed by the whole row: a stream row's key is the field the stream is keyed by; key the row's element by the stream's key field: <li key={m.id}>

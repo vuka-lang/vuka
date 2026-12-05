@@ -28,7 +28,8 @@
             "item",
             "name"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/row.vuka.html:2"
         },
         {
           "t": "for",
@@ -49,10 +50,12 @@
                 "p": [
                   "item"
                 ],
-                "esc": "text"
+                "esc": "text",
+                "at": "components/row.vuka.html:4"
               }
             ]
-          }
+          },
+          "at": "components/row.vuka.html:3"
         },
         {
           "t": "for",
@@ -73,7 +76,8 @@
                 "p": [
                   "label"
                 ],
-                "esc": "text"
+                "esc": "text",
+                "at": "components/row.vuka.html:7"
               },
               {
                 "t": "v",
@@ -81,10 +85,12 @@
                   "item",
                   "name"
                 ],
-                "esc": "text"
+                "esc": "text",
+                "at": "components/row.vuka.html:7"
               }
             ]
-          }
+          },
+          "at": "components/row.vuka.html:6"
         },
         {
           "t": "children"
@@ -143,20 +149,23 @@
                     "it",
                     "note"
                   ],
-                  "esc": "text"
+                  "esc": "text",
+                  "at": "pages/list.vuka.html:4"
                 },
                 {
                   "t": "v",
                   "p": [
                     "title"
                   ],
-                  "esc": "text"
+                  "esc": "text",
+                  "at": "pages/list.vuka.html:4"
                 }
               ]
             }
           }
         ]
-      }
+      },
+      "at": "pages/list.vuka.html:2"
     }
   ]
 }

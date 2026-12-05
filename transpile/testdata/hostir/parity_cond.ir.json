@@ -78,7 +78,8 @@
                   "p": [
                     "n"
                   ],
-                  "esc": "text"
+                  "esc": "text",
+                  "at": "parity_cond.vuka.html:5"
                 }
               ]
             },
@@ -201,13 +202,15 @@
                   "p": [
                     "it"
                   ],
-                  "esc": "text"
+                  "esc": "text",
+                  "at": "parity_cond.vuka.html:17"
                 }
               ]
             }
           }
         ]
-      }
+      },
+      "at": "parity_cond.vuka.html:12"
     }
   ]
 }

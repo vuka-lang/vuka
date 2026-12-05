@@ -175,6 +175,11 @@ func (w *irWriter) streamRow(loop *jsxBlock, name, as string) (*jsxElem, hostir.
 	if key == nil {
 		return nil, nil
 	}
+	if len(key) == 0 {
+		w.errs.add("E0355", w.f.at(ka.off), "a row of %s can't be keyed by the whole row: a stream row's key is the field the stream is keyed by", name).
+			Help = "key the row's element by the stream's key field: <" + row.tag + " key={" + as + ".id}>"
+		return nil, nil
+	}
 	if w.rowKeys == nil {
 		w.rowKeys = map[*jsxAttr]hostir.Path{}
 	}

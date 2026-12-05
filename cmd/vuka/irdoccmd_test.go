@@ -61,7 +61,7 @@ for _, c := range ui.PageCrumbs(ctx) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`"s":["<div class=\"site\"><h1>"`, `{"t":"v","p":["$page","title"],"esc":"text"}`, `"over":["$page","crumbs"],"as":"c"`, `{"t":"slot"}`} {
-		if !strings.Contains(got, want) {
+		if !strings.Contains(stripAt(got), want) {
 			t.Errorf("-layout of a root layout: %s lacks %s", got, want)
 		}
 	}

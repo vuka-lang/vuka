@@ -3,9 +3,16 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// atRe strips the nodes' "at" positions ("file:line"), which carry the
+// test's temporary paths: TestIRCmdAt checks them on their own.
+var atRe = regexp.MustCompile(`,"at":"[^"]*"`)
+
+func stripAt(s string) string { return atRe.ReplaceAllString(s, "") }
 
 // TestIRCmd: vuka ir prints a template's IR, and a construct outside it as
 // the error naming it.
@@ -18,7 +25,7 @@ func TestIRCmd(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"s":["<p>","</p><button",">+1</button>"],"d":[{"t":"v","p":["count"],"esc":"text"},{"t":"send","event":"Add","on":"click","args":[{"lit":1}]}]}` + "\n"
-	if out.String() != want {
+	if stripAt(out.String()) != want {
 		t.Errorf("got %s want %s", out.String(), want)
 	}
 	bad := filepath.Join(dir, "card.vuka.html")
@@ -34,7 +41,7 @@ func TestIRCmd(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = `{"s":["<div class=\"shell\"><header>","</header><main>","</main></div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"slot"}]}` + "\n"
-	if out.String() != want {
+	if stripAt(out.String()) != want {
 		t.Errorf("layout: got %s want %s", out.String(), want)
 	}
 	if err := irCmd([]string{"x.vuka"}, &out); err == nil || !strings.Contains(err.Error(), "usage") {
@@ -65,7 +72,7 @@ func TestIRCmdComponents(t *testing.T) {
 		if err := irCmd(c.args, &out); err != nil {
 			t.Fatalf("%v: %v", c.args, err)
 		}
-		if out.String() != c.want+"\n" {
+		if stripAt(out.String()) != c.want+"\n" {
 			t.Errorf("%v: got %s want %s", c.args, out.String(), c.want)
 		}
 	}
@@ -90,7 +97,7 @@ func TestIRCmdContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"s":["<h1>","</h1><p>"," ","</p>"],"d":[{"t":"v","p":["site","title"],"esc":"text"},{"t":"v","p":["count"],"esc":"text"},{"t":"v","p":["request","path"],"esc":"text"}]}` + "\n"
-	if out.String() != want {
+	if stripAt(out.String()) != want {
 		t.Errorf("got %s want %s", out.String(), want)
 	}
 	file := filepath.Join(dir, "context.json")
@@ -130,7 +137,7 @@ func TestIRCmdSignals(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"s":["<button",">menu</button><nav",">…</nav>"],"d":[{"t":"js","on":"click","ops":[["state_toggle",{"sig":["open"]}]]},{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}]}` + "\n"
-	if out.String() != want {
+	if stripAt(out.String()) != want {
 		t.Errorf("got %s want %s", out.String(), want)
 	}
 	if err := irCmd([]string{page}, &out); err == nil || !strings.Contains(err.Error(), "isn't a signal") {
@@ -163,7 +170,7 @@ func TestIRCmdCtx(t *testing.T) {
 		if err := irCmd(args, &out); err != nil {
 			t.Fatalf("%q: %v", args, err)
 		}
-		if out.String() != want {
+		if stripAt(out.String()) != want {
 			t.Errorf("%q: got %s want %s", args, out.String(), want)
 		}
 	}
@@ -173,5 +180,23 @@ func TestIRCmdCtx(t *testing.T) {
 	}
 	if err := irCmd([]string{"-context", `[]`, "-state", "ctx", page}, &out); err == nil || !strings.Contains(err.Error(), "the page's state declares a field ctx") {
 		t.Errorf("a field named ctx: %v", err)
+	}
+}
+
+// TestIRCmdAt: value, concat and for nodes carry "at" — the template's
+// file and line — which the engine names in its render errors.
+func TestIRCmdAt(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "tags.vuka.html")
+	os.WriteFile(page, []byte("<ul>\n  for _, n := range names {\n    <li key={n}>{n}</li>\n  }\n</ul>\n"), 0o644)
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{`"key":[]`, `"at":"` + page + `:2"`, `"at":"` + page + `:3"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("got %s, lacks %s", got, want)
+		}
 	}
 }

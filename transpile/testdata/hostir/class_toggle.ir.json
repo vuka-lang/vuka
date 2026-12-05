@@ -19,7 +19,8 @@
           }
         }
       ],
-      "classes": true
+      "classes": true,
+      "at": "class_toggle.vuka.html:1"
     }
   ]
 }

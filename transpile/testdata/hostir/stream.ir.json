@@ -35,7 +35,8 @@
               "m",
               "id"
             ],
-            "esc": "attr"
+            "esc": "attr",
+            "at": "stream.vuka.html:4"
           },
           {
             "t": "v",
@@ -43,7 +44,8 @@
               "m",
               "text"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "stream.vuka.html:5"
           },
           {
             "t": "send",
@@ -66,7 +68,8 @@
       "p": [
         "count"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "stream.vuka.html:10"
     }
   ]
 }

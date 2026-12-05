@@ -42,7 +42,7 @@ func (w *irWriter) classMerge(b *irBuilder, el *jsxElem) bool {
 		parts = append(parts, op)
 	}
 	b.static(` class="`)
-	b.dyn(&hostir.Cat{Parts: parts, Merge: hostir.MergeTailwind})
+	b.dyn(&hostir.Cat{Parts: parts, Merge: hostir.MergeTailwind, At: w.locate(list.off)})
 	b.static(`"`)
 	return true
 }

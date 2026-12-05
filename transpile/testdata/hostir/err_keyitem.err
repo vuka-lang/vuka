@@ -1,1 +1,0 @@
-E0318 err_keyitem.vuka.html:3:14: key={n} can't be compiled for a host build: a loop item's key is a path in the item n, and this is the item itself: a key is a field of the item; key={n.id}

@@ -121,7 +121,8 @@
             }
           ]
         }
-      ]
+      ],
+      "at": "expr_attrs.vuka.html:3"
     },
     {
       "t": "expr",

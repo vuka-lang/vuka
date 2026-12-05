@@ -11,7 +11,8 @@
       "p": [
         "count"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "comments.vuka.html:4"
     },
     {
       "t": "for",
@@ -34,10 +35,12 @@
               "it",
               "title"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "comments.vuka.html:10"
           }
         ]
-      }
+      },
+      "at": "comments.vuka.html:8"
     },
     {
       "t": "if",

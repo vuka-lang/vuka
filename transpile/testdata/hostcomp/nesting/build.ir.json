@@ -21,7 +21,8 @@
           "p": [
             "title"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/card.vuka.html:1"
         },
         {
           "t": "children"
@@ -49,7 +50,8 @@
           "p": [
             "note"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/footer.vuka.html:1"
         }
       ]
     }
@@ -152,7 +154,8 @@
                     "site",
                     "tagline"
                   ],
-                  "esc": "text"
+                  "esc": "text",
+                  "at": "pages/index.vuka.html:3"
                 }
               ]
             }

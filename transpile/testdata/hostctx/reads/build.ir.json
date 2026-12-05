@@ -22,7 +22,8 @@
           "p": [
             "label"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/card.vuka.html:1"
         },
         {
           "t": "v",
@@ -30,7 +31,8 @@
             "site",
             "title"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/card.vuka.html:1"
         },
         {
           "t": "v",
@@ -38,7 +40,8 @@
             "page",
             "title"
           ],
-          "esc": "text"
+          "esc": "text",
+          "at": "components/card.vuka.html:1"
         }
       ]
     }
@@ -68,14 +71,16 @@
         "site",
         "title"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "index.vuka.html:2"
     },
     {
       "t": "v",
       "p": [
         "count"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "index.vuka.html:3"
     },
     {
       "t": "v",
@@ -83,7 +88,8 @@
         "cart",
         "count"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "index.vuka.html:3"
     },
     {
       "t": "attr",
@@ -113,7 +119,8 @@
         "params",
         "id"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "index.vuka.html:4"
     },
     {
       "t": "attr",
@@ -130,7 +137,8 @@
         "page",
         "number"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "index.vuka.html:6"
     },
     {
       "t": "v",
@@ -139,7 +147,8 @@
         "anything",
         "goes"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "index.vuka.html:7"
     },
     {
       "t": "if",
@@ -182,10 +191,12 @@
               "site",
               "url"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "index.vuka.html:9"
           }
         ]
-      }
+      },
+      "at": "index.vuka.html:9"
     },
     {
       "t": "for",
@@ -214,7 +225,8 @@
             "children": null
           }
         ]
-      }
+      },
+      "at": "index.vuka.html:10"
     }
   ]
 }
@@ -240,7 +252,8 @@
         "site",
         "title"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "layouts/site.vuka.html:2"
     },
     {
       "t": "v",
@@ -248,14 +261,16 @@
         "cart",
         "count"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "layouts/site.vuka.html:2"
     },
     {
       "t": "v",
       "p": [
         "count"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "layouts/site.vuka.html:2"
     },
     {
       "t": "v",
@@ -263,7 +278,8 @@
         "request",
         "path"
       ],
-      "esc": "attr"
+      "esc": "attr",
+      "at": "layouts/site.vuka.html:3"
     },
     {
       "t": "v",
@@ -271,7 +287,8 @@
         "page",
         "title"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "layouts/site.vuka.html:3"
     },
     {
       "t": "slot"
@@ -282,7 +299,8 @@
         "site",
         "year"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "layouts/site.vuka.html:5"
     }
   ]
 }

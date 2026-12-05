@@ -12,7 +12,8 @@
       "p": [
         "title"
       ],
-      "esc": "text"
+      "esc": "text",
+      "at": "layout_shell.vuka.html:3"
     },
     {
       "t": "if",
@@ -31,7 +32,8 @@
               "user",
               "name"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "layout_shell.vuka.html:5"
           }
         ]
       },
@@ -72,10 +74,12 @@
               "l",
               "label"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "layout_shell.vuka.html:12"
           }
         ]
-      }
+      },
+      "at": "layout_shell.vuka.html:11"
     }
   ]
 }

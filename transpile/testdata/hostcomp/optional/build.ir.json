@@ -90,7 +90,8 @@
               ]
             }
           ],
-          "merge": "tailwind"
+          "merge": "tailwind",
+          "at": "components/ui/button.vuka.html:1"
         },
         {
           "t": "children"

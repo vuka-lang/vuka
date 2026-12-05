@@ -59,7 +59,8 @@
           "lit": " x"
         }
       ],
-      "classes": true
+      "classes": true,
+      "at": "parity_class.vuka.html:1"
     },
     {
       "t": "cat",
@@ -73,7 +74,8 @@
           "lit": " pinned"
         }
       ],
-      "classes": true
+      "classes": true,
+      "at": "parity_class.vuka.html:1"
     },
     {
       "t": "cat",
@@ -114,7 +116,8 @@
           }
         }
       ],
-      "classes": true
+      "classes": true,
+      "at": "parity_class.vuka.html:1"
     },
     {
       "t": "cat",
@@ -131,7 +134,8 @@
           }
         }
       ],
-      "classes": true
+      "classes": true,
+      "at": "parity_class.vuka.html:1"
     }
   ]
 }

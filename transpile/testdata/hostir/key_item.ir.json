@@ -1,0 +1,33 @@
+{
+  "s": [
+    "<ul>",
+    "</ul>"
+  ],
+  "d": [
+    {
+      "t": "for",
+      "over": [
+        "counters"
+      ],
+      "as": "n",
+      "key": [],
+      "tree": {
+        "s": [
+          "<li>",
+          "</li>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "n"
+            ],
+            "esc": "text",
+            "at": "key_item.vuka.html:3"
+          }
+        ]
+      },
+      "at": "key_item.vuka.html:2"
+    }
+  ]
+}

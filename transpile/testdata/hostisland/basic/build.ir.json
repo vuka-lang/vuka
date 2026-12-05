@@ -93,7 +93,8 @@
             "p": [
               "note"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "pages/index.vuka.html:8"
           }
         ]
       }
@@ -132,7 +133,8 @@
             "p": [
               "title"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "pages/index.vuka.html:11"
           }
         ]
       },
@@ -215,7 +217,8 @@
             "children": null
           }
         ]
-      }
+      },
+      "at": "pages/index.vuka.html:18"
     },
     {
       "t": "call",
@@ -238,7 +241,8 @@
             "p": [
               "note"
             ],
-            "esc": "text"
+            "esc": "text",
+            "at": "pages/index.vuka.html:23"
           }
         ]
       }

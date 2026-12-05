@@ -42,10 +42,13 @@ const (
 	Attr = "attr"
 )
 
-// Value is a state value by its path, escaped for its place.
+// Value is a state value by its path, escaped for its place. At is the
+// template position the compiler read it from ("file:line", optional):
+// the engine names it when rendering the value fails.
 type Value struct {
 	P   Path   `json:"p"`
 	Esc string `json:"esc"`
+	At  string `json:"at,omitempty"`
 }
 
 // Cat is string concatenation, in an attribute's value: a class merge, or a
@@ -61,6 +64,7 @@ type Cat struct {
 	Parts   []Operand `json:"parts"`
 	Classes bool      `json:"classes,omitempty"`
 	Merge   string    `json:"merge,omitempty"`
+	At      string    `json:"at,omitempty"` // "file:line", as a Value's
 }
 
 // MergeTailwind is a Cat's Merge for a class list: ui.MergeClasses.
@@ -74,13 +78,16 @@ type If struct {
 }
 
 // For is a list: Tree rendered for each item of Over, which paths starting
-// with As read. Key is the path, relative to the item, its key is; nil
-// (null) pairs items by position.
+// with As read. Key is the path, relative to the item, its key is; empty
+// but present ([]), the item itself (key={it}, a list of scalars); nil
+// (null) pairs items by position. At is the loop's template position
+// ("file:line", optional), as a Value's.
 type For struct {
 	Over Path   `json:"over"`
 	As   string `json:"as"`
 	Key  Path   `json:"key"`
 	Tree Tree   `json:"tree"`
+	At   string `json:"at,omitempty"`
 }
 
 // Send is an event binding: the engine renders its whole call attribute
