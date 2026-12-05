@@ -21,6 +21,123 @@ Releases before v0.50.0 were tagged module by module; their headings name each
 module's version, and each states the **runtime** its generated code needs —
 the `github.com/vuka-lang/vuka` package your module requires.
 
+## v2.28.0 — 2026-12-05
+
+### Upgrading
+
+- **Host calls run under a timeout.** `[server] call_timeout` bounds every
+  call a host app answers — 60 seconds unset, `0` for none — so one hung
+  handler can't hold a worker forever. A handler that legitimately runs
+  longer raises the key or turns it off. `[server.ratelimit]` is new too;
+  both keys are additive, so an app that sets neither changes only by the
+  60-second ceiling.
+- **A mistyped member read fails the render.** In a host app, `{item.name}`
+  on a string item, a member the object doesn't have, or a named member of
+  a list fails the render naming the page, line, path and value — the dev
+  error page in development, a masked 500 outside it — where the spot used
+  to render empty. Null keeps rendering as nothing: absence is the mistake,
+  so `if user` presence tests keep working.
+- **`key={item}` is legal on scalars.** A host build refused it (E0318);
+  it now keys each item by its own value, as a Go build always did.
+
+### Embedding
+
+`.vuka.html` live pages now embed in any Go program — your app keeps its
+own router, middleware and auth, and a folder of live pages serves from in
+process: the engine linked as a library, the markup compiled at startup,
+a page written as a plain Go struct. No vuka project layout, no vuka CLI
+at build or run time, no child process — one Go binary
+([Embedding in a Go App](/guide/embedding)).
+
+```golang
+app, err := embed.New(embed.Dir("pages"), embed.Provide(orderStore), embed.Dev())
+
+mux.Handle("/counter", app.Page(&Counter{}))
+mux.Handle("GET /orders/{id}", app.Page(&Orders{}, embed.Route("/orders/{id}")))
+mux.Handle("/_vuka/", app.Runtime())   // once: the live socket, scripts, uploads
+```
+
+- **`github.com/vuka-lang/vuka/embed/v2`** is the module: exported fields
+  are state, exported methods are events, `Mount`/`Update`/`Info` by
+  convention, provided services injected; the compiler checks the markup's
+  reads against the struct's fields at startup, each a located error. The
+  program's own middleware authenticates and pages read it as `ctx.user`
+  (`embed.Identity`). With `embed.Dev()` a markup save recompiles in
+  process — open pages reconnect and remount, a save that doesn't compile
+  keeps the last good build serving with the diagnostic on the broken
+  page's routes.
+- **`github.com/vuka-lang/vuka/embed/laravel/v2`** installs the pages as a
+  package of a Laravel-style Go framework: added once in
+  `Options.Packages`, it boots the engine with the app's configuration,
+  registers the runtime routes, and bridges the framework's session auth
+  and service container to `ctx.user` and the pages' injected fields — no
+  `embed.Provide` anywhere, and the app's context values work inside live
+  events as in an ordinary handler.
+- **`github.com/vuka-lang/web/v2/engine`** is the layer under both: the
+  host engine as a public package, built in process from a manifest and a
+  host and handing back an `http.Handler` — what a host SDK embeds when a
+  child process won't do. The conformance corpus runs against it in both
+  direct-call and framed modes.
+
+### Pages in Other Languages
+
+- **Rate limits.** `[server.ratelimit]` (and per-route or per-prefix
+  limits; Python: `vuka.Limit`) are enforced in the engine: a request over
+  the limit is refused with 429 and Retry-After before the app's process
+  hears of it. Keyed by the signed-in user, else the client address; on a
+  shared store every replica counts against one budget. A route's limit
+  can count live events too.
+- **Background jobs.** An engine-held queue over the `[server] store` —
+  Python: `@vuka.job`, `enqueue`, progress, `vuka.jobs` — with retries and
+  backoff, per-attempt timeouts, unique windows, delays, cross-replica
+  cancel, and a graceful shutdown that requeues what was still running
+  with the attempt unspent. On the redis or db store, enqueued jobs
+  survive a restart and any replica may claim them.
+- **Serving on Windows.** Where the host's runtime offers no unix sockets
+  (CPython on Windows), the host listens on loopback TCP and the engine
+  authenticates each connection with a fresh per-run token, so
+  `vuka.run()` now serves on Windows. The framing and every method are
+  unchanged; unix-socket hosts see no change.
+- **The stuck-process watchdog.** Past a call's deadline the engine pings
+  the connection the call went over: a host that still reads frames is
+  busy, not stuck; one that can't read at all is closed and redialed, the
+  failed call never retried. The health endpoint shows the same ping.
+- **Loud errors in development.** A failing context processor fails the
+  page's render in development with the host's located message — the spot
+  used to render empty with only a console line; production keeps the
+  empty value. Render errors now name the template's file and line, and
+  mistakes the SDK catches while serving render as one located line,
+  without the SDK's own traceback.
+- **Python 0.2.0.** The Python package's next release, 0.2.0, carries this
+  set's engine and compiler and the features above, plus Tortoise ORM as
+  the default ORM over `[db]`, dependency injection in endpoints and
+  guards, and `pip install vuka` putting the `vuka` and `vuka-engine`
+  commands on `PATH`.
+
+### Templates
+
+- **A loop item may key by itself.** For a list of strings or numbers,
+  `key={item}` keys each row by its own value — the item is its own
+  identity, so a reorder moves rows instead of rewriting them. A record
+  should keep keying by a field; a stream row still names the stream's
+  key member ([E0318](/errors/E0318)).
+
+### Commands
+
+- **`vuka new --lang=python`** scaffolds `--auth`'s `safe_next` on the
+  SDK's own redirect rules, with tests for another site's sign-in and
+  sign-out, and the scaffold's README points at Tortoise ORM, the
+  default.
+
+### Editors
+
+- **`ctx` or a template variable?** A host build's diagnostics now tell
+  them apart: `{ctx.site.title}` where `site` is a template variable says
+  so and suggests `site.title`; a bare `user` or `can(…)` points at the
+  engine's built-in `ctx.user` and `ctx.can("…")`. VS Code completes the
+  app's context processors in markup, and a processor's fields after its
+  name.
+
 ## v2.27.0 — 2026-12-04
 
 ### Upgrading
