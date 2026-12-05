@@ -1612,7 +1612,8 @@ A host app serves plain request/response routes beside its live pages —
 a JSON API, a file export, a webhook — under the `endpoints` capability
 in `ready`'s `caps`. Nothing renders and nothing is kept between calls.
 
-The manifest declares them: `"endpoints": [{"method", "path", "params"}]`.
+The manifest declares them: `"endpoints": [{"method", "path", "params",
+"limit"?}]` (`limit`: see Rate limits).
 `method` is GET, POST, PUT, PATCH or DELETE (a GET answers HEAD too, its
 body dropped); `path` has a route's segments; `params` gives path
 parameters a kind (`string`, `int`, `float`, `bool`; `string` when not
@@ -2765,6 +2766,79 @@ it restarts.
 session's values are the app's data, kept as JSON — protect the store as
 the database it is. Records are the engine's layout (JSON per key),
 versioned with the engine: engines of one release share a store.
+
+## Rate limits
+
+(vuka-lang/web#229.) A host app limits how many requests of one client it
+admits, as a Go app does with its rate-limit middleware, and the engine
+enforces it: a request beyond the limit is refused with **429** and
+**Retry-After** before the host hears of it — zero host calls for a
+refused request is the point, as with a gate. The host only declares the
+limits; nothing in the protocol changes.
+
+**The counter primitive.** A limit is one atomic counter per client and
+window on the store (The store, above): `Incr` adds one and returns the
+count, counting from 1 for a key holding nothing and keeping the window's
+ttl from then. So on a shared store (`redis`, `db`) every engine of the
+app counts against one budget, and on `memory` each engine keeps its own
+(a deployment then multiplies the limit by the engines — note it, as the
+login throttle does). The window is fixed: the key carries its scope, the
+client and the window's index (`now / per`), so a window that passed is
+never read again. Redis uses `INCR` and `PEXPIRE`, SQL one upserting
+`INSERT … ON CONFLICT`, both portable — no script.
+
+**Who a counter counts** (`key`): the signed-in user — the request's
+bearer credential, else who the visitor's session is signed in as, one
+store read memoized per request, never a host call — and the client
+address (`ClientIP`, X-Forwarded-For from a trusted proxy only) when
+nobody is; `"ip"` counts the address always. The default (`"user"`, or
+absent) means a signed-in user has their own budget and anonymous
+visitors share by address.
+
+**Where a limit lives.** Most specific wins:
+
+- a **route** (a page): `"limit"` beside its `"auth"` and `"cache"`;
+- an **endpoint**: `"limit"`, else its covering API prefix's, else the
+  app's;
+- an **API prefix** (`api[]`) and a **raw prefix** (`raw[]`): `"limit"`,
+  one budget shared by the requests under it (a declared endpoint or raw
+  limit overriding it);
+- the **app**: `[server.ratelimit]` (`rate`, `burst`, `per`) in
+  `vuka.toml`, or the engine's `--ratelimit` flag
+  (`rate[+burst][/window]`, or `off`), the default under everything with
+  no nearer limit.
+
+**The manifest.** A `"limit"` anywhere is
+`{"rate", "per"?, "burst"?, "key"?, "events"?}`:
+
+| key | what |
+|---|---|
+| `rate` | requests a window admits, at least 1 |
+| `per` | the window, a Go duration from `1s` to `1h`; `1m` when absent |
+| `burst` | extra requests a single window admits above `rate`; 0 when absent |
+| `key` | `"user"` (the default) or `"ip"` |
+| `events` | a route's limit only: count the page's live events against the same budget as its renders |
+
+A window admits `rate + burst` requests and refuses the rest; a client
+pacing at `rate` per `per` is never refused. `events` is a route's alone
+(a manifest error elsewhere), and `[server.ratelimit]` without a `rate`,
+or with a `burst`/`per` and no `rate`, fails `ready`.
+
+**What is counted.** The app's own routes — a page's HTTP render (not its
+live join or navigation, which re-run the handler over the socket and
+whose events are counted on their own), an endpoint, a raw request. The
+engine's own routes (`/_vuka/…`), static assets, uploads, the health
+endpoint and the metrics are never counted. A route's limit with
+`events` counts each live event before the host hears of it; a refused
+event is an error reply (`too many requests; try again in Ns`), the page
+keeping its state, as a refused HTTP request is a 429.
+
+**Failures.** A store that can't be reached lets the request through,
+logged — availability over enforcement, as the login throttle does.
+
+**Python.** `vuka.Limit(rate, per=, burst=, key=, events=)` on
+`@vuka.live`, `@vuka.get`/`post`/`…`, `vuka.api` and `@vuka.raw`
+(`limit=`), or `[server.ratelimit]` in `vuka.toml`.
 
 ## Jobs
 
