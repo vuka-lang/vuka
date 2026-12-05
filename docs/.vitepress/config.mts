@@ -59,6 +59,7 @@ export default defineConfig({
           { text: 'Deployment', link: '/web/deployment' },
           { text: 'Examples', link: '/examples' },
           { text: 'Python Apps', link: 'https://vuka-lang.github.io/python/' },
+          { text: 'Embedding in a Go App', link: '/guide/embedding' },
           { text: 'LLMs & AI Assistants', link: '/guide/llms' },
         ],
       },

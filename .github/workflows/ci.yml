@@ -60,6 +60,63 @@ jobs:
             }
           done
 
+  # The embed module: the embeddable library for .vuka.html live pages
+  # (vuka, ui and web linked together, so all three ride local checkouts;
+  # a change made together with ui's or web's has a branch of the same
+  # name there).
+  embed:
+    name: embed (vet, tests, the example)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: vuka
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vuka-lang/ui
+          path: vuka-ui
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: vuka-lang/web
+          path: vuka-web
+      - name: The ui and web branches of this change, if any
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          for r in vuka-ui vuka-web; do
+            git -C $r fetch --depth=1 origin "$BRANCH" && git -C $r checkout FETCH_HEAD || true
+          done
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            vuka/embed/go.sum
+            vuka-ui/go.sum
+            vuka-web/go.sum
+      - name: Point the set at the checkouts
+        working-directory: vuka/embed
+        run: go mod edit -replace github.com/vuka-lang/vuka/v2=../ -replace github.com/vuka-lang/ui/v2=../../vuka-ui -replace github.com/vuka-lang/web/v2=../../vuka-web
+      - name: Vet and test
+        working-directory: vuka/embed
+        env:
+          GOFLAGS: -mod=mod
+        run: go vet ./... && go test -race -timeout 15m ./...
+      - name: The example builds and serves
+        working-directory: vuka/examples/embedded
+        env:
+          GOFLAGS: -mod=mod
+        run: |
+          go mod edit -replace github.com/vuka-lang/vuka/v2=../../ -replace github.com/vuka-lang/ui/v2=../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../vuka-web
+          go mod tidy
+          go build -o app .
+          PORT=8099 ./app & pid=$!
+          sleep 2
+          curl -fsS localhost:8099/ | grep -q 'class="count"'
+          curl -fsS localhost:8099/orders/2 | grep -q 'standing desk'
+          curl -fsS localhost:8099/featured | grep -q 'keyboard'
+          kill $pid
+
   # cmd/vuka's tests as an app meets them (Chrome, Vite, gopls, templ),
   # one job per group of .github/e2e-groups.txt, so a failure names its area.
   # citest retries the tests of .github/flaky.txt once, visibly.

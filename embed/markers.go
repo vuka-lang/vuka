@@ -1,0 +1,150 @@
+package embed
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// Url is a field bound from the page's URL: the path parameter of its
+// lowercased name when the route has one, else the query parameter. The
+// tag `url:"name"` renames it.
+//
+//	Room embed.Url[string]   // /rooms/{room} binds it, or ?room=
+type Url[T any] struct{ V T }
+
+// Get is the bound value.
+func (u Url[T]) Get() T { return u.V }
+
+func (u Url[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(u.V) }
+func (u *Url[T]) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.V) }
+
+// State is a browser signal: the browser keeps it, from the field's
+// value at registration (or the `default:"…"` tag), and the server
+// never sees it. Reads of it in markup stay in the browser.
+type State[T any] struct{ Initial T }
+
+// Bind is a field written by the markup's bind:value inputs: the browser
+// writes it as the visitor types, the server sees the written value in
+// every call. The tag `debounce:"300ms"` paces the writes; a page with
+// an OnChange method is told each write.
+type Bind[T any] struct{ V T }
+
+// Get is the current value.
+func (b Bind[T]) Get() T { return b.V }
+
+// Set changes the value the next render shows.
+func (b *Bind[T]) Set(v T) { b.V = v }
+
+func (b Bind[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(b.V) }
+func (b *Bind[T]) UnmarshalJSON(b2 []byte) error { return json.Unmarshal(b2, &b.V) }
+
+// Stream is an append-only collection the engine sends once and forgets:
+// rows go to the browser as operations, never back to the server. The
+// tag `key:"id"` names the row field that keys it (default "id"),
+// `limit:"200"` caps the rows the browser keeps.
+//
+// Operations recorded during a call ride its result.
+type Stream[T any] struct {
+	ops []streamOp
+}
+
+type streamOp struct {
+	Op   string
+	Rows []any
+	Keys []any
+	At   int
+}
+
+// Insert appends rows.
+func (s *Stream[T]) Insert(rows ...T) { s.op("insert", rows, nil, 0) }
+
+// Prepend puts rows first.
+func (s *Stream[T]) Prepend(rows ...T) { s.op("prepend", rows, nil, 0) }
+
+// InsertAt inserts rows at index at.
+func (s *Stream[T]) InsertAt(at int, rows ...T) { s.op("insert_at", rows, nil, at) }
+
+// Delete removes the rows with the given keys.
+func (s *Stream[T]) Delete(keys ...any) { s.op("delete", nil, keys, 0) }
+
+// Reset replaces the stream with rows.
+func (s *Stream[T]) Reset(rows ...T) { s.op("reset", rows, nil, 0) }
+
+func (s *Stream[T]) op(op string, rows []T, keys []any, at int) {
+	var anyRows []any
+	for _, r := range rows {
+		anyRows = append(anyRows, r)
+	}
+	s.ops = append(s.ops, streamOp{Op: op, Rows: anyRows, Keys: keys, At: at})
+}
+
+// take drains the recorded operations.
+func (s *Stream[T]) take() []streamOp {
+	ops := s.ops
+	s.ops = nil
+	return ops
+}
+
+// streamField is how the host bridge drains a stream without its type
+// parameter.
+type streamField interface{ takeOps() []streamOp }
+
+func (s *Stream[T]) takeOps() []streamOp { return s.take() }
+
+// Invalid is an event's field errors: by the submitted field's name, ""
+// for the form's own. Returned from an event (or wrapped), the submit is
+// refused, the state keeps what was sent, and the errors render where
+// the markup shows them.
+type Invalid map[string][]string
+
+// Field adds an error to a field and returns v, for chaining.
+func (v Invalid) Field(name, msg string) Invalid {
+	v[name] = append(v[name], msg)
+	return v
+}
+
+// Any reports whether v holds any error.
+func (v Invalid) Any() bool { return len(v) > 0 }
+
+func (v Invalid) Error() string {
+	var names []string
+	for k := range v {
+		names = append(names, k)
+	}
+	return "invalid: " + strings.Join(names, ", ")
+}
+
+// Redirect is an error a guard (or Mount) returns to send the visitor
+// elsewhere instead of the page.
+func Redirect(url string) error { return &redirectErr{url} }
+
+type redirectErr struct{ url string }
+
+func (r *redirectErr) Error() string { return "redirect to " + r.url }
+
+// Message is a broadcast delivered to a page's Info: the topic it rode
+// and its data as JSON.
+type Message struct {
+	Topic string
+	Data  json.RawMessage
+}
+
+// Decode reads the message's data into v.
+func (m Message) Decode(v any) error {
+	if len(m.Data) == 0 {
+		return fmt.Errorf("embed: the message carries no data")
+	}
+	return json.Unmarshal(m.Data, v)
+}
+
+// User is a signed-in identity as pages and guards see it (ctx.user in
+// markup): the id, the permissions gates match (wildcards: "orders.*"),
+// and Data, the embedding program's own user record, which templates
+// read fields of (ctx.user.name renders Data's "name").
+type User struct {
+	ID    string
+	Name  string
+	Perms []string
+	Data  any
+}

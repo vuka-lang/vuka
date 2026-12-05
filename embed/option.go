@@ -1,0 +1,298 @@
+package embed
+
+import (
+	"context"
+	"fmt"
+	"io/fs"
+	"log"
+	"net/http"
+	"reflect"
+	"time"
+)
+
+// Option configures New.
+type Option func(*config) error
+
+type config struct {
+	pages    fs.FS
+	pagesDir string // Dir: the real path, watched under Dev
+	dev      bool
+	provides []any
+	identity func(*http.Request) *User
+	users    func(ctx context.Context, id string) (*User, error)
+	guards   map[string]any
+	islands  string
+	islandSrc string
+	store    string
+	relay    string
+	secure   bool
+	log      *log.Logger
+	name     string
+	shutdown time.Duration
+}
+
+// Pages is the markup tree: pages at its root (orders.vuka.html,
+// rooms/view.vuka.html), components/, layouts/ (layouts/head.vuka.html
+// for every page's <head>), errors/. Any fs.FS serves — an embed.FS of
+// the program's binary, or os.DirFS; Dir is os.DirFS plus live reloads
+// under Dev.
+func Pages(fsys fs.FS) Option {
+	return func(c *config) error {
+		c.pages = fsys
+		return nil
+	}
+}
+
+// Dir is Pages(os.DirFS(path)) that Dev can watch: a .vuka.html save
+// recompiles in process.
+func Dir(path string) Option {
+	return func(c *config) error {
+		c.pagesDir = path
+		return nil
+	}
+}
+
+// Provide puts a dependency into the pages' graph: a value, injected
+// into any page field or method parameter of its type, or a constructor
+// func([deps…]) (T[, error]) run once at the app's build.
+func Provide(v any) Option {
+	return func(c *config) error {
+		if v == nil {
+			return fmt.Errorf("embed.Provide(nil)")
+		}
+		c.provides = append(c.provides, v)
+		return nil
+	}
+}
+
+// Dev is development: markup edits reload in process, a broken save
+// keeps the last good build serving and renders the compile error on the
+// broken page's routes, errors carry their detail.
+func Dev() Option {
+	return func(c *config) error {
+		c.dev = true
+		return nil
+	}
+}
+
+// Identity bridges the embedding program's own authentication: fn reads
+// the signed-in user off a request (however the program's middleware
+// left it) and pages see it as ctx.user, gates and guards match its
+// Perms. nil is an anonymous visitor.
+func Identity(fn func(*http.Request) *User) Option {
+	return func(c *config) error {
+		c.identity = fn
+		return nil
+	}
+}
+
+// Users loads a user by id, for the engine's own asks (a live page
+// rechecking its visitor). Without it, users seen by Identity are kept
+// and answered from memory.
+func Users(fn func(ctx context.Context, id string) (*User, error)) Option {
+	return func(c *config) error {
+		c.users = fn
+		return nil
+	}
+}
+
+// GuardFunc declares a guard pages name (app.Page's Guards): fn is
+// func(ctx context.Context, [deps…,] u *User) error — nil lets the page
+// mount, embed.Redirect sends the visitor elsewhere, any other error
+// refuses the page.
+func GuardFunc(name string, fn any) Option {
+	return func(c *config) error {
+		if c.guards == nil {
+			c.guards = map[string]any{}
+		}
+		if _, ok := c.guards[name]; ok {
+			return fmt.Errorf("embed: guard %q declared twice", name)
+		}
+		c.guards[name] = fn
+		return nil
+	}
+}
+
+// Islands is a directory of built islands — its manifest.json and chunks
+// under i/, the layout vuka islands builds (or the program's own bundler
+// emits) — whose components the markup places with <island:Name …/>.
+// Under Dev the directory is followed: a rebuilt island mounts again on
+// open pages.
+func Islands(dir string) Option {
+	return func(c *config) error {
+		c.islands = dir
+		return nil
+	}
+}
+
+// Store is where the engine keeps sessions and sign-ins: "" or "memory"
+// (the default), "redis" (set Relay), or "db".
+func Store(store string) Option {
+	return func(c *config) error {
+		c.store = store
+		return nil
+	}
+}
+
+// Relay is the Redis URL that fans broadcasts across replicas.
+func Relay(url string) Option {
+	return func(c *config) error {
+		c.relay = url
+		return nil
+	}
+}
+
+// SecureCookie marks the visitor's cookie Secure, for TLS ending at a
+// proxy that doesn't say so.
+func SecureCookie() Option {
+	return func(c *config) error {
+		c.secure = true
+		return nil
+	}
+}
+
+// Log is where the engine writes; nil (the default) is stderr.
+func Log(l *log.Logger) Option {
+	return func(c *config) error {
+		c.log = l
+		return nil
+	}
+}
+
+// Name names the app (the manifest's).
+func Name(s string) Option {
+	return func(c *config) error {
+		c.name = s
+		return nil
+	}
+}
+
+// ShutdownTimeout bounds Close's graceful drain; 10s when unset.
+func ShutdownTimeout(d time.Duration) Option {
+	return func(c *config) error {
+		c.shutdown = d
+		return nil
+	}
+}
+
+// PageOption configures one app.Page.
+type PageOption func(*pageDecl)
+
+type pageDecl struct {
+	route   string
+	file    string
+	guards  []string
+	layouts []string
+	hasLayouts bool
+}
+
+// Route declares the page's path, with its parameters: what the
+// program's router mounts the handler on ("/orders/{id}"). Without it
+// the page serves at "/" + its type's name, lowercased (Counter →
+// /counter; Index → /).
+func Route(path string) PageOption { return func(d *pageDecl) { d.route = path } }
+
+// File pins the page's markup ("rooms/view" names rooms/view.vuka.html)
+// when the type's name doesn't find it.
+func File(path string) PageOption { return func(d *pageDecl) { d.file = path } }
+
+// Guards names the guards that run before the page mounts, in order.
+func Guards(names ...string) PageOption { return func(d *pageDecl) { d.guards = names } }
+
+// Layouts names the layouts that wrap the page, outermost first. The
+// default is ["app"] when layouts/app.vuka.html exists, none otherwise.
+func Layouts(names ...string) PageOption {
+	return func(d *pageDecl) { d.layouts, d.hasLayouts = names, true }
+}
+
+// depSet is the provided dependencies, resolved once at build.
+type depSet struct {
+	types  map[reflect.Type]reflect.Value
+	ctors  []any
+}
+
+func newDepSet(provides []any) (*depSet, error) {
+	d := &depSet{types: map[reflect.Type]reflect.Value{}}
+	var ctors []any
+	for _, p := range provides {
+		v := reflect.ValueOf(p)
+		if v.Kind() == reflect.Func {
+			ctors = append(ctors, p)
+			continue
+		}
+		if err := d.add(v); err != nil {
+			return nil, err
+		}
+	}
+	// constructors, each run once; a constructor's parameters come from
+	// what is already there, in rounds, so order doesn't matter
+	for pass := 0; len(ctors) > 0; pass++ {
+		var next []any
+		progressed := false
+		for _, c := range ctors {
+			v, ok, err := d.call(c)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				next = append(next, c)
+				continue
+			}
+			if err := d.add(v); err != nil {
+				return nil, err
+			}
+			progressed = true
+		}
+		if !progressed {
+			return nil, fmt.Errorf("embed: a Provide constructor's parameters aren't provided: %T", next[0])
+		}
+		ctors = next
+	}
+	return d, nil
+}
+
+func (d *depSet) add(v reflect.Value) error {
+	t := v.Type()
+	if _, ok := d.types[t]; ok {
+		return fmt.Errorf("embed: %s provided twice", t)
+	}
+	d.types[t] = v
+	return nil
+}
+
+// call runs a constructor when its parameters are all provided.
+func (d *depSet) call(c any) (reflect.Value, bool, error) {
+	t := reflect.TypeOf(c)
+	if t.NumOut() == 0 || t.NumOut() > 2 || (t.NumOut() == 2 && !t.Out(1).Implements(errType)) {
+		return reflect.Value{}, false, fmt.Errorf("embed: a Provide constructor returns (T) or (T, error), not %s", t)
+	}
+	args := make([]reflect.Value, t.NumIn())
+	for i := range args {
+		v, ok := d.types[t.In(i)]
+		if !ok {
+			return reflect.Value{}, false, nil
+		}
+		args[i] = v
+	}
+	out := reflect.ValueOf(c).Call(args)
+	if len(out) == 2 && !out[1].IsNil() {
+		return reflect.Value{}, false, fmt.Errorf("embed: Provide %s: %w", t, out[1].Interface().(error))
+	}
+	return out[0], true, nil
+}
+
+func (d *depSet) has(t reflect.Type) bool {
+	if d == nil {
+		return false
+	}
+	_, ok := d.types[t]
+	return ok
+}
+
+func (d *depSet) get(t reflect.Type) (reflect.Value, error) {
+	v, ok := d.types[t]
+	if !ok {
+		return reflect.Value{}, fmt.Errorf("embed: %s isn't provided", t)
+	}
+	return v, nil
+}

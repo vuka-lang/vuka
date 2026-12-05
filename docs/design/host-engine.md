@@ -1040,6 +1040,25 @@ and hosts that keep `--host-sock` see no change. Several host processes
 stay on the unix socket (they need `fork` and fd passing), so a TCP host
 serves from one process.
 
+**In process, for a Go program embedding the engine as a library**
+(vuka-lang/vuka#701). A Go host links the engine (`web/v2/engine`) instead
+of spawning it: there is no socket and no spawn/supervise lifecycle — the
+engine is constructed from the manifest and a `host.HostBridge`, serves
+through an `http.Handler` the program mounts, and stops with the program.
+The default transport is **direct interface calls** at the engine's
+host-caller seam: `mount`/`event`/`info`/`update`/`unmount` dispatch as
+typed Go calls with no frames and no serialization, every other method
+takes the framed handler's path with its params marshalled once, so a
+direct host answers exactly what a framed one does. What framing gives for
+free, a direct host promises instead: a call's request is read-only, and a
+result's values pass to the engine. A frames mode runs the same host over
+protocol-v0 frames on an in-memory pipe — `ready` handshake, ids, the lot —
+and is what the conformance suite runs the corpus over, beside the direct
+mode; this in-process transport is parity-relevant, so both modes run the
+full corpus. One seam the frameless path needs: a reply's after-write hook
+(the ordering a streamed response rides) fires when the result passes to
+its taker, where a connection fires it at the frame's write.
+
 Engine → host:
 
 | method | params | result |
