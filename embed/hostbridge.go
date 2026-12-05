@@ -361,12 +361,23 @@ func loadResult(u *User) host.LoadUserResult {
 	return host.LoadUserResult{User: userRecord(u), Perms: u.Perms}
 }
 
-// userRecord is the record templates read fields of (ctx.user.name).
+// userRecord is the record templates read fields of (ctx.user.name): the
+// id and name, and Data's own fields around them — a Go record's keys as
+// its JSON names them.
 func userRecord(u *User) any {
+	rec := map[string]any{}
 	if u.Data != nil {
-		return u.Data
+		if b, err := json.Marshal(u.Data); err == nil {
+			json.Unmarshal(b, &rec)
+		}
 	}
-	return map[string]any{"id": u.ID, "name": u.Name}
+	if _, ok := rec["id"]; !ok {
+		rec["id"] = u.ID
+	}
+	if _, ok := rec["name"]; !ok && u.Name != "" {
+		rec["name"] = u.Name
+	}
+	return rec
 }
 
 // identitySync compares the embedding program's user (the request's, as

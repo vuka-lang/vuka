@@ -4,5 +4,7 @@
   <button onClick={Add(Step)}>+{Step}</button>
   <button onClick={Add(1)}>+1</button>
   <p><a href="/orders/7">order 7</a> · <a href="/featured">featured</a> · <a href="/signin">sign in</a></p>
-  <p if={ctx.user}>signed in as {ctx.user.name}</p>
+  if ctx.user {
+    <p class="who">signed in as {ctx.user.name}</p>
+  }
 </main>
