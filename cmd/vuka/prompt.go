@@ -22,10 +22,16 @@ type prompter struct {
 	in   *bufio.Reader
 	out  io.Writer
 	keys bool
+
+	bold, dim, cyan, reset string // "" with NO_COLOR set
 }
 
 func newPrompter(in io.Reader, out io.Writer, keys bool) *prompter {
-	return &prompter{in: bufio.NewReader(in), out: out, keys: keys}
+	p := &prompter{in: bufio.NewReader(in), out: out, keys: keys}
+	if os.Getenv("NO_COLOR") == "" {
+		p.bold, p.dim, p.cyan, p.reset = bold, dim, cyan, reset
+	}
+	return p
 }
 
 // errInterrupted is Ctrl-C or Ctrl-D at a question.
@@ -49,15 +55,15 @@ func (p *prompter) choose(question string, choices []choice, def int) (int, erro
 		if !first {
 			fmt.Fprintf(p.out, "\x1b[%dA", len(choices)+1) // back to the question
 		}
-		fmt.Fprintf(p.out, "\r\x1b[2K%s?%s %s%s%s %s(↑↓, enter)%s\r\n", cyan, reset, bold, question, reset, dim, reset)
+		fmt.Fprintf(p.out, "\r\x1b[2K%s?%s %s%s%s %s(↑↓, enter)%s\r\n", p.cyan, p.reset, p.bold, question, p.reset, p.dim, p.reset)
 		for i, c := range choices {
 			mark, label := "  ", c.label
 			if i == at {
-				mark, label = cyan+"› "+reset, cyan+c.label+reset
+				mark, label = p.cyan+"› "+p.reset, p.cyan+c.label+p.reset
 			}
 			hint := ""
 			if c.hint != "" {
-				hint = " " + dim + "· " + c.hint + reset
+				hint = " " + p.dim + "· " + c.hint + p.reset
 			}
 			fmt.Fprintf(p.out, "\r\x1b[2K  %s%s%s\r\n", mark, label, hint)
 		}
@@ -75,7 +81,7 @@ func (p *prompter) choose(question string, choices []choice, def int) (int, erro
 			at = (at + 1) % len(choices)
 		case "enter":
 			// Fold the list into the answer.
-			fmt.Fprintf(p.out, "\x1b[%dA\r\x1b[J%s?%s %s%s%s %s›%s %s\r\n", len(choices)+1, cyan, reset, bold, question, reset, dim, reset, choices[at].label)
+			fmt.Fprintf(p.out, "\x1b[%dA\r\x1b[J%s?%s %s%s%s %s›%s %s\r\n", len(choices)+1, p.cyan, p.reset, p.bold, question, p.reset, p.dim, p.reset, choices[at].label)
 			return at, nil
 		case "interrupt":
 			return 0, errInterrupted
@@ -167,10 +173,20 @@ func (p *prompter) chooseLine(question string, choices []choice, def int) (int, 
 // note shows an answer the prompter didn't ask for.
 func (p *prompter) note(question, answer string) {
 	if p.keys {
-		fmt.Fprintf(p.out, "%s?%s %s%s%s %s› %s%s\r\n", cyan, reset, bold, question, reset, dim, answer, reset)
+		fmt.Fprintf(p.out, "%s?%s %s%s%s %s› %s%s\r\n", p.cyan, p.reset, p.bold, question, p.reset, p.dim, answer, p.reset)
 		return
 	}
 	fmt.Fprintf(p.out, "? %s: %s\n", question, answer)
+}
+
+// plan ends the questions with what the answers make and the vuka new
+// command that says the same with flags.
+func (p *prompter) plan(what, cmd string) {
+	nl := "\n"
+	if p.keys {
+		nl = "\r\n"
+	}
+	fmt.Fprintf(p.out, "%s  %s%s  %s%s%s%s", nl, what, nl, p.dim, cmd, p.reset, nl)
 }
 
 // close ends the questions with a blank line.
