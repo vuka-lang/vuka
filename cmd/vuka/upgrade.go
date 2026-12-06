@@ -292,8 +292,10 @@ func upgradeSelf(target string, dry bool, stdout, stderr io.Writer) error {
 		return err
 	}
 	if target == "" {
+		// The command's own tags, not the set's: a command-only patch
+		// (cmd/vuka/vX.Y.Z on top of a set) is a release of the command.
 		if err := stepShow(stderr, "finding the latest release", "latest release found", "finding the latest release failed", func() error {
-			target, err = latestSet(tmp, []string{cmdModPath, webModPath})
+			target, err = latestSet(tmp, []string{cmdModPath})
 			return err
 		}); err != nil {
 			return err
@@ -313,8 +315,17 @@ func upgradeSelf(target string, dry bool, stdout, stderr io.Writer) error {
 	}
 	if dry {
 		fmt.Fprintf(stdout, "install %s and its vuka-engine into %s:\n", what, filepath.Dir(path))
-		for _, c := range append(cmds, engineCmds(tmp, target)...) {
+		for _, c := range cmds {
 			fmt.Fprintf(stdout, "  %s\n", strings.Join(c.Args, " "))
+		}
+		if target == mainTarget {
+			for _, c := range engineCmds(tmp, target) {
+				fmt.Fprintf(stdout, "  %s\n", strings.Join(c.Args, " "))
+			}
+		} else {
+			// The engine's version is the set the installed command compiles
+			// with, read from the binary — unknown until the install runs.
+			fmt.Fprintf(stdout, "  go install %s@<the set the %s command compiles with>\n", enginePkg, target)
 		}
 		fmt.Fprintln(stdout, "dry run: nothing changed")
 		return nil
@@ -339,7 +350,7 @@ func upgradeSelf(target string, dry bool, stdout, stderr io.Writer) error {
 		linked = "an unknown version"
 	}
 	fmt.Fprintf(stdout, "installed %s: cmd/vuka %s, compiling with vuka %s\n", path, commandVersion(bi), linked)
-	if err := installEngine(tmp, target, path, stdout, stderr); err != nil {
+	if err := installEngine(tmp, engineTarget(bi, target), path, stdout, stderr); err != nil {
 		return err
 	}
 	checkGOBIN(path, stderr)
