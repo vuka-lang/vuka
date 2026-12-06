@@ -120,7 +120,8 @@ func (p *Package[U]) App() *embed.App {
 }
 
 // Register implements laravel.Package: it builds the embedded engine from
-// the app's configuration and registers the /_vuka runtime routes. The
+// the app's configuration, registers the /_vuka runtime routes and adds
+// the vuka:check, vuka:islands, vuka:build and vuka:install commands. The
 // pages themselves are routed by the app (Page, Render), so the router
 // stays the app's.
 func (p *Package[U]) Register(r *laravel.Registrar) error {
@@ -135,6 +136,7 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 	r.Web(func(route *routing.Router, _ *config.Config) {
 		route.Handle("/_vuka/{path...}", p.app.Runtime())
 	})
+	r.Commands(p.commands()...)
 	if p.cfg.Map != nil {
 		// pages and the live socket read the signed-in user off the
 		// context, so the web stack authenticates U on every route —

@@ -223,6 +223,10 @@ The package follows the app's debug setting (`APP_DEBUG`). In debug mode:
 - a save that doesn't compile keeps the last good build serving, and the
   broken page shows the compiler's `file:line` error.
 
+With islands, run `laravel vuka:islands --watch` beside the app so a
+saved component rebuilds and remounts on open pages. `laravel vuka:check`
+compiles every page without starting the server.
+
 Go edits still restart the app through your usual watcher. Keep the pages
 out of that watcher, so a markup save doesn't rebuild the binary:
 
@@ -240,27 +244,45 @@ a running server.
 To fail at boot rather than on the first request when a page doesn't
 compile, call `Vuka.Ready(ctx)` from `main` after the app is built.
 
+## Commands
+
+The package adds four commands to your app's CLI, so you run them with
+`laravel` like the framework's own (`laravel list` shows them):
+
+| Command | What it does |
+|---|---|
+| `laravel vuka:check` | compiles every page and prints each error with its `file:line`; exits with status 1 when a page doesn't compile, so it fits a CI step |
+| `laravel vuka:islands` | builds the islands with your own Vite and `vite.islands.config.mjs`; `--watch` rebuilds on save, `--config` names another file |
+| `laravel vuka:build` | the step before `go build`: builds the islands when the config exists, then runs the check |
+| `laravel vuka:install` | writes the islands' Vite plugin to `vite/vuka-islands.mjs` and a starter `vite.islands.config.mjs`; it leaves existing files alone unless you pass `--force` |
+
+The commands run in the app's base path. `vuka:islands` uses the Vite in
+`node_modules/.bin` when it is installed, and otherwise runs it through
+the package manager your lockfile names (pnpm, yarn or bun), else `npx`.
+An app command with the same name replaces the package's.
+
 ## Islands: your own React components
 
 Pages can place the components your app already has, including the ones
 its Inertia pages use. Write `<island:Chart points={sales} />`, with one
 island per file, named by the file. Your **own Vite** builds them with the
-package's plugin, from a second, small config:
+package's plugin, from a second, small config. `laravel vuka:install`
+writes both files:
 
 ```js
 // vite.islands.config.mjs
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import vukaIslands from './vite/vuka-islands.mjs' // copied from embed/laravel/vite
+import vukaIslands from './vite/vuka-islands.mjs' // written by vuka:install
 export default defineConfig({ plugins: [react(), vukaIslands({
   dir: 'resources/js/islands',
   out: 'storage/vuka-islands',
 })] })
 ```
 
-Run `vite build -c vite.islands.config.mjs` to build them. Add `--watch`
-in development: a rebuilt island remounts on open pages. Then point the
-package at the build:
+Run `laravel vuka:islands` to build them. In development, run
+`laravel vuka:islands --watch` beside the app: a rebuilt island remounts
+on open pages. Then point the package at the build:
 
 ```go
 var VukaWithIslands = vukalaravel.New[User](vukalaravel.Config[User]{
@@ -272,9 +294,11 @@ var VukaWithIslands = vukalaravel.New[User](vukalaravel.Config[User]{
 ## One binary
 
 For production, embed the markup, the islands build and your `public/`
-files in the binary. Run `vite build` before `go build` so the embedded
-files are current. Give `Config.Pages` the embedded tree and also pass
-`embed.Dir`. With both set, the directory on disk is used whenever it
+files in the binary. Before `go build`, run your frontend's own `vite
+build` and `laravel vuka:build`. The second builds the islands and checks
+that every page compiles, so the embedded files are current and a broken
+page fails the build instead of the first request. Give `Config.Pages` the
+embedded tree and also pass `embed.Dir`. With both set, the directory on disk is used whenever it
 exists, so in your checkout saves still hot-reload. A deployed binary has
 no `resources/pages` folder, so it serves the embedded copy:
 
