@@ -1125,9 +1125,21 @@ func (p *proxy) syntaxOf(path string, buf []byte) (d *diagSet) {
 			d = &diagSet{text: buf, list: []any{lspFromError(lspRange{}, compilerPanic(path, r))}}
 		}
 	}()
+	d = &diagSet{text: buf}
+	if strings.HasSuffix(path, ".vuka.html") {
+		if root, ok := hostTemplateRoot(path, buf); ok {
+			for _, e := range hostCheck(root, path, buf) {
+				off := e.Pos.Offset
+				if off == 0 && e.Pos.Line > 1 {
+					off = offsetAt(buf, e.Pos.Line, e.Pos.Column)
+				}
+				d.list = append(d.list, lspFromError(lspRange{d.at(off), d.at(off + e.Len)}, e))
+			}
+			return d
+		}
+	}
 	src, hs := completableAt(path, buf, -1)
 	m := vfile{from: src, cur: buf, hunks: hs}
-	d = &diagSet{text: buf}
 	var others []transpile.File
 	if strings.HasSuffix(path, ".vuka.html") {
 		others = p.packageSources(path)
