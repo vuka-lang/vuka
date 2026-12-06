@@ -6,8 +6,6 @@ go 1.27
 
 replace github.com/vuka-lang/vuka/v2 => ../../..
 
-replace github.com/vuka-lang/vuka/embed/v2 => ../../../embed
-
 require (
 	github.com/vuka-lang/orm/v2 v2.26.0
 	github.com/vuka-lang/ui/v2 v2.28.0
