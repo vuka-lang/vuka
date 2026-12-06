@@ -10,7 +10,7 @@ const typescript = require('./typescript');
 const { formatRoute, moduleRoot } = require('./routes');
 const { extractCommand, nameProblem, extractArguments } = require('./refactor');
 const { organizeMiddleware } = require('./organize');
-const { createResolver } = require('./resolve');
+const { createResolver, isNative, readBytes } = require('./resolve');
 const { emmetCompletions, triggerCharacters: emmetTriggers } = require('./emmet');
 const embedded = require('./embedded');
 
@@ -103,11 +103,14 @@ async function start() {
 
 // goplsLink is a link named gopls to vuka, which run under that name is a
 // drop-in gopls that also knows .vuka files. Windows gets a hard link (or a
-// copy) named gopls.exe, refreshed while no gopls runs from it.
+// copy) named gopls.exe, refreshed while no gopls runs from it. The link
+// names the vuka binary itself, never a script that runs it (the vuka
+// Python package's command): a script's interpreter, not vuka, would see
+// the name gopls.
 async function goplsLink(context) {
   const dir = binDir(context);
-  const target = await vukaPath();
-  if (!path.isAbsolute(target)) {
+  const target = await tools.native(vscode.workspace.getConfiguration('vuka').get('path'), 'vuka');
+  if (!target) {
     return undefined;
   }
   fs.mkdirSync(dir, { recursive: true });
@@ -132,6 +135,28 @@ async function goplsLink(context) {
   } catch (_) {}
   fs.symlinkSync(target, link);
   return link;
+}
+
+// repairGoplsLink makes the gopls link again when it names a script or a
+// file that is gone, as links made before the extension told scripts from
+// binaries could.
+async function repairGoplsLink(context) {
+  const file = path.join(binDir(context), process.platform === 'win32' ? 'gopls.exe' : 'gopls');
+  try {
+    fs.lstatSync(file);
+  } catch (_) {
+    return; // never made: nothing to repair
+  }
+  if (isNative(readBytes(file)) || !(await goplsLink(context))) {
+    return;
+  }
+  const reload = await vscode.window.showInformationMessage(
+    'Vuka remade its gopls link, which named a script instead of the vuka binary. Reload the window for Go files to use it.',
+    'Reload',
+  );
+  if (reload === 'Reload') {
+    await vscode.commands.executeCommand('workbench.action.reloadWindow');
+  }
 }
 
 async function enableGoDropIn(context, ask) {
@@ -479,6 +504,7 @@ function activate(context) {
   );
   embedded.register(context);
   const config = vscode.workspace.getConfiguration('vuka');
+  repairGoplsLink(context).catch(() => {});
   if (config.get('offerGoDropIn')) {
     enableGoDropIn(context, true).catch(() => {});
   }
