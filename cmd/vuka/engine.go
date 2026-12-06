@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -66,10 +67,37 @@ func checkGOBIN(cmdPath string, stderr io.Writer) {
 	fmt.Fprintf(stderr, "note: %s (GOBIN, else GOPATH/bin) is not on PATH; add it so vuka and vuka-engine are found\n", dir)
 }
 
+// engineTarget is the version to install vuka-engine at for the command
+// whose build information is bi, installed at target: main stays main; a
+// release's engine is the set the command compiles with — its vuka
+// requirement, read from the installed binary (the command links no web
+// package, and a release tags vuka and web at one version). So a
+// command-only patch (cmd/vuka/vX.Y.Z on top of a set) keeps its set's
+// engine, which exists, rather than the patch's number, which the web
+// module never tagged.
+func engineTarget(bi *debug.BuildInfo, target string) string {
+	if target == mainTarget {
+		return target
+	}
+	if v := depVersion(bi, vukaModPath); releaseVersion.MatchString(v) && compareVersions(v, firstSetVersion) >= 0 {
+		return v
+	}
+	return target
+}
+
 // installEngine installs vuka-engine at target beside the command at
 // cmdPath, after upgradeSelf installed the command, and says which it
-// installed; a failure says the command is installed already.
+// installed; an engine already at target is kept, and a failure says the
+// command is installed already.
 func installEngine(dir, target, cmdPath string, stdout, stderr io.Writer) error {
+	if target != mainTarget {
+		if p := enginePath(cmdPath); fileExists(p) {
+			if v, err := engineVersionOf(p); err == nil && v == target {
+				fmt.Fprintf(stdout, "vuka-engine %s is installed already (%s)\n", target, p)
+				return nil
+			}
+		}
+	}
 	cmds := engineCmds(dir, target)
 	what := "vuka-engine " + target
 	if target == mainTarget {

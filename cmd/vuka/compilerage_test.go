@@ -142,7 +142,7 @@ func fakeSelf(t *testing.T, bi *debug.BuildInfo) *[][]string {
 		return bi, nil
 	}
 	latestSet = func(dir string, mods []string) (string, error) {
-		if !slices.Equal(mods, []string{cmdModPath, webModPath}) {
+		if !slices.Equal(mods, []string{cmdModPath}) {
 			t.Errorf("latest of %v", mods)
 		}
 		return "v2.17.0", nil
@@ -155,7 +155,7 @@ func fakeSelf(t *testing.T, bi *debug.BuildInfo) *[][]string {
 func TestUpgradeSelfRelease(t *testing.T) {
 	ran := fakeSelf(t, &debug.BuildInfo{
 		Main: debug.Module{Path: cmdModPath, Version: "v2.17.0"},
-		Deps: []*debug.Module{{Path: vukaModPath, Version: "v2.17.0"}},
+		Deps: []*debug.Module{{Path: vukaModPath, Version: "v2.17.0"}, {Path: webModPath, Version: "v2.17.0"}},
 	})
 	var out bytes.Buffer
 	if err := upgrade([]string{"-self"}, &out, &out); err != nil {

@@ -71,11 +71,11 @@ func fakeGOBIN(t *testing.T, fail string) (gobin string, ran *[][]string) {
 		if strings.HasPrefix(filepath.Base(p), engineName) {
 			return &debug.BuildInfo{Main: debug.Module{Path: webModPath, Version: v}}, nil
 		}
-		return &debug.BuildInfo{Main: debug.Module{Path: cmdModPath, Version: v}, Deps: []*debug.Module{{Path: vukaModPath, Version: v}}}, nil
+		return &debug.BuildInfo{Main: debug.Module{Path: cmdModPath, Version: v}, Deps: []*debug.Module{{Path: vukaModPath, Version: v}, {Path: webModPath, Version: v}}}, nil
 	}
 	latestSet = func(dir string, mods []string) (string, error) {
-		if !slices.Equal(mods, []string{cmdModPath, webModPath}) {
-			t.Errorf("latest of %v, want the command's and the engine's modules", mods)
+		if !slices.Equal(mods, []string{cmdModPath}) {
+			t.Errorf("latest of %v, want the command's own module", mods)
 		}
 		return "v2.17.0", nil
 	}
@@ -146,8 +146,82 @@ func TestUpgradeSelfMainInstallsEngine(t *testing.T) {
 	if err := upgrade([]string{"-self", "-n"}, &out, io.Discard); err != nil || *ran != nil {
 		t.Fatalf("dry run: %v, ran %v", err, *ran)
 	}
-	if !strings.Contains(out.String(), "go install "+enginePkg+"@v2.17.0\n") || !strings.Contains(out.String(), "and its vuka-engine into "+gobin) {
+	if !strings.Contains(out.String(), "go install "+enginePkg+"@<the set the v2.17.0 command compiles with>\n") || !strings.Contains(out.String(), "and its vuka-engine into "+gobin) {
 		t.Errorf("dry run:\n%s", out.String())
+	}
+}
+
+// A command-only patch release (cmd/vuka/vX.Y.Z on top of a set) installs
+// the command at the patch and the engine at the web version the command's
+// go.mod requires — never the patch's number, which web has no tag for.
+func TestUpgradeSelfCommandPatchDerivesEngine(t *testing.T) {
+	gobin, ran := fakeGOBIN(t, "")
+	oldInfo := installedInfo
+	t.Cleanup(func() { installedInfo = oldInfo })
+	installedInfo = func(p string) (*debug.BuildInfo, error) {
+		bi, err := oldInfo(p)
+		if err != nil || bi.Main.Path != cmdModPath {
+			return bi, err
+		}
+		web := bi.Main.Version
+		if web == "v2.28.1" { // the patch compiles with the set it was cut on
+			web = "v2.28.0"
+		}
+		return &debug.BuildInfo{Main: bi.Main, Deps: []*debug.Module{{Path: vukaModPath, Version: web}, {Path: webModPath, Version: web}}}, nil
+	}
+	var out, errb bytes.Buffer
+	if err := upgrade([]string{"-self", "v2.28.1"}, &out, &errb); err != nil {
+		t.Fatalf("%v\n%s", err, errb.String())
+	}
+	want := [][]string{{"go", "install", cmdModPath + "@v2.28.1"}, {"go", "install", enginePkg + "@v2.28.0"}}
+	if !slices.EqualFunc(*ran, want, slices.Equal) {
+		t.Errorf("ran %v", *ran)
+	}
+	for _, line := range []string{
+		"cmd/vuka v2.28.1, compiling with vuka v2.28.0\n",
+		"installed " + exe(filepath.Join(gobin, engineName)) + ": vuka-engine v2.28.0\n",
+	} {
+		if !strings.Contains(out.String(), line) {
+			t.Errorf("no %q in\n%s", line, out.String())
+		}
+	}
+
+	// With the set's engine installed already, the patch leaves it alone.
+	*ran = nil
+	out.Reset()
+	if err := upgrade([]string{"-self", "v2.28.1"}, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if want := [][]string{{"go", "install", cmdModPath + "@v2.28.1"}}; !slices.EqualFunc(*ran, want, slices.Equal) {
+		t.Errorf("ran %v", *ran)
+	}
+	if line := "vuka-engine v2.28.0 is installed already (" + exe(filepath.Join(gobin, engineName)) + ")\n"; !strings.Contains(out.String(), line) {
+		t.Errorf("no %q in\n%s", line, out.String())
+	}
+}
+
+// engineTarget derives a release command's engine from the web module it
+// compiles with, and leaves main alone.
+func TestEngineTarget(t *testing.T) {
+	patch := &debug.BuildInfo{Main: debug.Module{Path: cmdModPath, Version: "v2.28.1"}, Deps: []*debug.Module{{Path: vukaModPath, Version: "v2.28.0"}}}
+	for _, c := range []struct {
+		bi     *debug.BuildInfo
+		target string
+		want   string
+	}{
+		{patch, "v2.28.1", "v2.28.0"},
+		{patch, mainTarget, mainTarget},
+		// No vuka in the build information (a stripped or local build): the
+		// literal target stands.
+		{&debug.BuildInfo{Main: debug.Module{Path: cmdModPath, Version: "v2.28.1"}}, "v2.28.1", "v2.28.1"},
+		// A replace to a directory reports no version: the target stands.
+		{&debug.BuildInfo{Deps: []*debug.Module{{Path: vukaModPath, Version: "v2.28.0", Replace: &debug.Module{Path: "../vuka"}}}}, "v2.28.1", "v2.28.1"},
+		// Before set versions vuka and web were numbered apart: the target stands.
+		{&debug.BuildInfo{Deps: []*debug.Module{{Path: vukaModPath, Version: "v0.42.0"}}}, "v0.42.0", "v0.42.0"},
+	} {
+		if got := engineTarget(c.bi, c.target); got != c.want {
+			t.Errorf("engineTarget(web %v, %s) = %s, want %s", c.bi.Deps, c.target, got, c.want)
+		}
 	}
 }
 

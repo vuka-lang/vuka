@@ -1139,22 +1139,27 @@ main. A pseudo-version sorts below the next release, so `vuka upgrade` after it 
 app back to tags.
 
 `vuka upgrade -self [version | main]` installs the command into `GOBIN` (or
-`GOPATH/bin`) and changes no app: the newest release's by default, a named release's as
-released, or main's built against vuka's main as above. Use it, not `go install
-…/cmd/vuka/v2@main`, to run main's command: the compiler is in the vuka module, and a
-fix merged there reaches `cmd/vuka`'s go.mod pin only in a later commit. It prints the
-command's version and the vuka it compiles with; `-n` prints the go commands instead.
+`GOPATH/bin`) and changes no app: the command's newest release by default — the command
+can be patched on its own, as `cmd/vuka/vX.Y.Z` on top of a set, and such a patch counts —
+a named release's as released, or main's built against vuka's main as above. Use it, not
+`go install …/cmd/vuka/v2@main`, to run main's command: the compiler is in the vuka
+module, and a fix merged there reaches `cmd/vuka`'s go.mod pin only in a later commit. It
+prints the command's version and the vuka it compiles with; `-n` prints the go commands
+instead.
 
 `-self` installs `vuka-engine` beside the command, into the same directory and at the
 matching version, so the two never drift (a host SDK starts the engine; a stale one serves
-pages the command's compiler no longer describes): with no version, the newest release both
-the command and the web module have; a named release's
-`github.com/vuka-lang/web/v2/cmd/vuka-engine@vX.Y.Z` as released; main's built from web's
-main in the same temporary module as main's command, so both compile against vuka's main.
-Modules are fetched as for the command, with `GOPROXY=direct`. An engine that fails to
-install fails the upgrade and says so (the command is installed; run it again). Without the
-go command on `PATH` it stops before doing anything, and it notes when `GOBIN` (else
-`GOPATH/bin`) is not on `PATH`.
+pages the command's compiler no longer describes): a release command's engine is the set
+the command compiles with — its vuka requirement, read from the installed binary (a
+release tags vuka and web at one version) — so a command-only patch installs the command
+at the patch (say v2.28.1) and `github.com/vuka-lang/web/v2/cmd/vuka-engine` at the set it
+compiles with (v2.28.0), which the web module tagged; an engine already at that version is
+kept, and the upgrade says so.
+Main's engine is built from web's main in the same temporary module as main's command, so
+both compile against vuka's main. Modules are fetched as for the command, with
+`GOPROXY=direct`. An engine that fails to install fails the upgrade and says so (the
+command is installed; run it again). Without the go command on `PATH` it stops before
+doing anything, and it notes when `GOBIN` (else `GOPATH/bin`) is not on `PATH`.
 
 ### In a Python project {#upgrade-python}
 
