@@ -1389,6 +1389,8 @@ type lockedImporter struct {
 	imp      types.Importer
 	expanded map[*types.Package]bool
 	types    map[types.Type]bool
+	// instances are the generic instances expanded, by spelling (#714)
+	instances map[string]bool
 }
 
 func (l *lockedImporter) Import(path string) (*types.Package, error) {
@@ -1453,8 +1455,30 @@ func (l *lockedImporter) expandType(t types.Type) {
 		l.expandTypeList(t.TypeArgs())
 		l.expandTypeParams(t.TypeParams())
 	case *types.Named:
+		// An instantiation's underlying and methods are substituted
+		// lazily, and each substitution can mint fresh type identities:
+		// a generic method instantiating its own type with its own type
+		// parameter (Map[U] returning *Paginator[U]) mints a fresh U and
+		// with it a fresh Paginator[U] on every expansion, so the visited
+		// set above never sees the same type twice and the walk recurses
+		// until the stack limit (#714). The instance itself must still be
+		// unpacked here, under the lock — concurrent checkers sharing it
+		// would otherwise unpack it lazily at once — so instances are
+		// visited once per spelling: a re-minted Paginator[U] spells the
+		// same and stops the walk.
+		if orig := t.Origin(); orig != t {
+			key := types.TypeString(t, nil)
+			if l.instances[key] {
+				return
+			}
+			if l.instances == nil {
+				l.instances = map[string]bool{}
+			}
+			l.instances[key] = true
+			l.expandType(orig)
+			l.expandTypeList(t.TypeArgs())
+		}
 		l.expandType(t.Underlying())
-		l.expandTypeList(t.TypeArgs())
 		l.expandTypeParams(t.TypeParams())
 		for i := 0; i < t.NumMethods(); i++ {
 			l.expandType(t.Method(i).Type())
