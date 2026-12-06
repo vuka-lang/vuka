@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/vuka-lang/ui/v2 v2.28.4
-	github.com/vuka-lang/vuka/v2 v2.28.4
+	github.com/vuka-lang/vuka/v2 v2.28.5-0.20261206194407-aad992a94dfb
 	github.com/vuka-lang/web/v2 v2.28.4
 )
 
