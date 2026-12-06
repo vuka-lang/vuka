@@ -21,6 +21,48 @@ Releases before v0.50.0 were tagged module by module; their headings name each
 module's version, and each states the **runtime** its generated code needs —
 the `github.com/vuka-lang/vuka` package your module requires.
 
+## v2.28.3 — 2026-12-06
+
+A patch release of the whole set; nothing to change in an app.
+
+### Fixes
+
+- **Host apps build through the `go` shim.** An app that uses vuka only
+  through `embed` keeps its pages' markup in a directory of its own —
+  `.vuka.html` files and nothing else, their structs in ordinary Go in
+  another package — and the engine compiles that markup at run time. The
+  package loader took such a directory for a Vuka package, so `go build`
+  and `go vet` through the shim, `vuka build`, `vuka vet` and `vuka lsp`
+  stopped on every page with [E0152](/errors/E0152) — and, before
+  v2.28.2, the same path could reach the loader's stack overflow that
+  release fixed. A directory with no `.go`, `.vuka` or `.templ` file whose
+  templates declare no Go is no longer a package. A directory with Go of
+  its own, or a template that declares Go, still is, so a template there
+  without its struct still reports E0152.
+
+### Embedding
+
+- **Console commands for Laravel-style apps.** `embed/laravel` registers
+  four commands on the host app's CLI (an app command of the same name
+  replaces one):
+  - `vuka:check` compiles every page the app's routes register and prints
+    each compile error with its `file:line`, exiting with status 1 on
+    failure, for CI. It compiles on an engine of its own with debug mode
+    off, so a broken page fails it even when the app runs with
+    `APP_DEBUG`.
+  - `vuka:islands [--watch] [--config file]` runs the app's own Vite with
+    `vite.islands.config.mjs`: `node_modules/.bin/vite`, else Vite+'s
+    `vp`, else the lockfile's package manager, else `npx`. Without the
+    config it says so and does nothing.
+  - `vuka:build` builds the islands (when configured), then runs the
+    check — the step before `go build`.
+  - `vuka:install [--force]` writes the islands Vite plugin and a starter
+    `vite.islands.config.mjs`, leaving existing files alone without
+    `--force`.
+
+  The islands plugin no longer copies the app's `public/` files into the
+  islands output. See [Laravel-Style Go Apps](/guide/laravel).
+
 ## v2.28.2 — 2026-12-06
 
 A patch release of the whole set; nothing to change in an app.
