@@ -40,4 +40,18 @@ for rev in $(sed -n 's/^rev = "\(.*\)"/\1/p' "$zed/extension.toml" | sort -u); d
 		status=1
 	fi
 done
+
+# Both languages are the server's on their files alone (a host app's embed
+# pages too: no vuka-app gate), and a save formats through it: no language
+# config names another formatter or code actions of its own.
+for lang in "Vuka" "Vuka HTML"; do
+	grep -q "^languages = .*\"$lang\"" "$zed/extension.toml" || { echo "extension.toml: the language server doesn't serve $lang"; status=1; }
+done
+for c in "$zed/languages"/*/config.toml; do
+	if grep -qE '^(formatter|code_actions_on_format|language_servers)\b' "$c"; then
+		echo "$c: a save formats through vuka lsp; name no other formatter or server"
+		status=1
+	fi
+done
+grep -q 'path_suffixes = \["vuka.html"\]' "$zed/languages/vuka-html/config.toml" || { echo "languages/vuka-html: .vuka.html isn't its suffix"; status=1; }
 exit $status
