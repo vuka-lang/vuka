@@ -237,6 +237,17 @@ func pagesApp() (*embed.App, error) {
 }
 ```
 
+## Editor support
+
+`vuka lsp` (the editor's language server, see [Editors](/tools/editors))
+pairs a page's markup with its struct the way the engine does — by the
+type's name, or `embed.File` — in any pages directory your Go names with
+`embed.Dir` (and in `pages/` or `resources/pages/`). In the markup you get
+completion of the struct's fields and methods and of `ctx.user` and
+`ctx.can`, hover, go-to-definition into the struct's Go, and the
+compiler's errors as you type, the same ones `App.Ready` reports. A page
+no struct pairs with gets a hint saying which name would.
+
 ## Islands
 
 Markup may place browser components — `<Chart points={sales} client:load />`

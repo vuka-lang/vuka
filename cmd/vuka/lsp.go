@@ -818,6 +818,7 @@ func (p *proxy) fromEditor() {
 			_ = p.gopls.write(body)
 			if m.Method == "textDocument/didSave" && strings.HasSuffix(path, ".go") {
 				p.schedule()
+				go p.republishEmbed()
 			}
 			continue
 		case "workspace/willRenameFiles":
@@ -1305,7 +1306,7 @@ func (p *proxy) vukaRequest(m *rpcMsg, path string) {
 		}
 		_ = p.editor.send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
 	}
-	if p.tsRequest(m, path) {
+	if p.tsRequest(m, path) || p.embedRequest(m, path) {
 		return
 	}
 	done, shapeNote := p.shapeRequest(m, path)
