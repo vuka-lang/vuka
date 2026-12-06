@@ -52,8 +52,8 @@ laravel.Run(laravel.Options{
 
 `.vuka.html` pages place browser components with `<island:Name …/>`. The
 app's **own Vite** builds them into the layout the engine serves, with the
-plugin in [`vite/vuka-islands.mjs`](vite/vuka-islands.mjs) (reference
-wiring — copy or vendor it) and a second, tiny Vite config:
+plugin in [`vite/vuka-islands.mjs`](vite/vuka-islands.mjs) and a second,
+tiny Vite config (`laravel vuka:install` writes both into the app):
 
 ```js
 // vite.islands.config.mjs
@@ -65,8 +65,9 @@ export default defineConfig({ plugins: [react(), vukaIslands({
 })] })
 ```
 
-`vite build -c vite.islands.config.mjs` (with `--watch` in development)
-emits `manifest.json` + chunks under `i/`; point the package at it:
+`laravel vuka:islands` (with `--watch` in development) runs the app's Vite
+with that config and emits `manifest.json` + chunks under `i/`; point the
+package at it:
 
 ```go
 vukalaravel.Config[models.User]{ Islands: "storage/vuka-islands", IslandSources: "resources/js/islands", … }
@@ -76,5 +77,22 @@ vukalaravel.Config[models.User]{ Islands: "storage/vuka-islands", IslandSources:
 components' own types. In development the engine follows the directory: a
 rebuilt island remounts on open pages. Components shared with an Inertia
 setup work as-is — one file per island, named by the file.
+
+## Commands
+
+The package adds commands to the app's own CLI:
+
+- `laravel vuka:check` compiles every page and prints each error with its
+  `file:line`; it exits with status 1 on failure (a CI step).
+- `laravel vuka:islands [--watch] [--config file]` builds the islands with
+  the app's Vite (`node_modules/.bin/vite`, else Vite+'s `vp`, else
+  through the lockfile's package manager, else `npx`); without a `vite.islands.config.mjs` it
+  says so and does nothing.
+- `laravel vuka:build` is the step before `go build`: the islands (when
+  configured), then the check.
+- `laravel vuka:install [--force]` writes `vite/vuka-islands.mjs` and a
+  starter `vite.islands.config.mjs`, never overwriting without `--force`.
+
+An app command with the same name replaces the package's.
 
 A runnable app lives in [`example/`](example/).
