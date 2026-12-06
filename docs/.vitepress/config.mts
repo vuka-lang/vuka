@@ -60,6 +60,7 @@ export default defineConfig({
           { text: 'Examples', link: '/examples' },
           { text: 'Python Apps', link: 'https://vuka-lang.github.io/python/' },
           { text: 'Embedding in a Go App', link: '/guide/embedding' },
+          { text: 'Laravel-Style Go Apps', link: '/guide/laravel' },
           { text: 'LLMs & AI Assistants', link: '/guide/llms' },
         ],
       },

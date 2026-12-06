@@ -1,0 +1,351 @@
+# Laravel-Style Go Apps
+
+A [Laravel-style Go app](https://go.laravel.com) already has its router,
+its middleware, its session auth and its service container. The
+`github.com/vuka-lang/vuka/embed/laravel/v2` package adds `.vuka.html` live
+pages to it as **one entry in `Options.Packages`**. The pages:
+
+- run on the app's own router;
+- read the app's signed-in user as `ctx.user`;
+- receive the app's services in their fields.
+
+You write no `embed.Provide` lines and start no second process: everything
+ships in the app's one binary.
+
+It is a thin layer over [Embedding in a Go App](/guide/embedding): every page
+feature there works here too. This page covers what the package does for
+you.
+
+```sh
+go get github.com/vuka-lang/vuka/embed/laravel/v2
+```
+
+<!-- go:context
+import (
+	vukalaravel "github.com/vuka-lang/vuka/embed/laravel/v2"
+	embed "github.com/vuka-lang/vuka/embed/v2"
+	laravel "go.laravel.com"
+	lauth "go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
+)
+
+type User struct {
+	ID    int
+	Name  string
+	Email string
+}
+
+func (u *User) Perms() []string { return nil }
+
+type OrderStore struct{}
+
+func (s *OrderStore) Get(id int) string { return "" }
+
+type Services struct{ Orders *OrderStore }
+
+var _ = lauth.User[User]
+var _ = config.From
+var _ *routing.Router
+-->
+
+## 1. Declare the package
+
+Put the package value in a package of its own, such as `pages`. The routes
+file and the bootstrap file both import it, and `bootstrap` already
+imports `routes`. Declaring it in either of those two would create an
+import cycle.
+
+```go
+// pages/vuka.go
+var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
+    // which of your user's fields vuka's gates and ctx.user need
+    Map: func(u *User) vukalaravel.Identity {
+        return vukalaravel.Identity{ID: strconv.Itoa(u.ID), Name: u.Name, Perms: u.Perms()}
+    },
+    // pages' injected fields come from your service container
+    Services: vukalaravel.ServicesOf[*Services](),
+})
+```
+
+`User` is your app's user model (`models.User` in a scaffolded app), and
+`Services` is the type your `laravel.BuildServices` constructor returns.
+
+## 2. Add it once
+
+```go
+// bootstrap/app.go
+func Options() laravel.Options {
+    return laravel.Options{
+        // … your routes, middleware, drivers, migrations …
+        Packages: []laravel.Package{Vuka},
+    }
+}
+```
+
+When the app boots, the package:
+
+- starts the embedded engine;
+- registers the `/_vuka/*` runtime routes (the live socket, the runtime
+  scripts and uploads);
+- appends the session guard for `User` to the `web` middleware group, so
+  `ctx.user` works without further wiring;
+- finds the markup in `resources/pages`, or in `pages/` when
+  `resources/pages` doesn't exist.
+
+Nothing else mounts by itself: every page route is yours.
+
+## 3. Write a page
+
+A page is a Go struct that embeds `embed.Page`. Its exported fields are
+state and its exported methods are events. The markup is found from the
+type's name: `Counter` uses `resources/pages/counter.vuka.html`.
+
+```go
+// pages/counter.go
+type Counter struct {
+    embed.Page
+    Count int
+}
+
+func (c *Counter) Add(ctx context.Context, n int) error {
+    c.Count += n
+    return nil
+}
+```
+
+```html
+<!-- resources/pages/counter.vuka.html -->
+<main>
+  <p class="count">{Count}</p>
+  <button onClick={Add(1)}>+1</button>
+  if ctx.user {
+    <p>signed in as {ctx.user.name}</p>
+  }
+</main>
+```
+
+## 4. Route it
+
+`Vuka.Page` returns an ordinary `http.Handler`, so you register it on your
+router like any other handler. Declare a page's path parameters with
+`embed.Route`:
+
+```go
+// routes/web.go
+func Web(route *routing.Router, cfg *config.Config) {
+    route.Handle("/counter", Vuka.Page(&Counter{}))
+    route.Handle("GET /orders/{id}", Vuka.Page(&Orders{}, embed.Route("/orders/{id}")))
+}
+```
+
+Inside any ordinary handler, `Vuka.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})`
+renders a page with preset props.
+
+## Services in pages
+
+A page field or event parameter whose type is a pointer or an interface is
+a dependency. The package resolves it from your service container on every
+call, using that call's context:
+
+```go
+type Orders struct {
+    embed.Page
+    ID     embed.Url[int] // bound from {id}
+    Item   string
+    Orders *OrderStore    // from Services — no Provide anywhere
+}
+
+func (o *Orders) Mount(ctx context.Context) error {
+    o.Item = o.Orders.Get(o.ID.Get())
+    return nil
+}
+```
+
+The resolver checks the services value itself first. If that isn't the
+wanted type, it looks through the value's fields, including embedded
+structs, and uses the first one of that type.
+
+## The framework's ctx calls work inside pages
+
+A page's `Mount` runs on the request's own context, after your middleware
+chain has run. A live event runs on a context that carries the values from
+the socket's upgrade request. So the framework's ctx-based calls work in
+both:
+
+```go
+func (o *Orders) Cancel(ctx context.Context) error {
+    user := lauth.User[User](ctx)                     // the signed-in user
+    svc := laravel.ServicesOf[*Services](ctx)         // the service container
+    _, _ = user, svc
+    return nil
+}
+```
+
+There is one limit. Anything tied to a single HTTP exchange, such as a
+per-request transaction or a helper that writes the response, ends with
+the upgrade request. A live event can't use it.
+
+## Auth
+
+You sign users in with the framework's own auth; vuka only reads the
+result. Two things decide what pages see:
+
+- **`Map`** takes your user record and returns its vuka identity: the ID
+  and permissions that gates and guards match, and the name that
+  `{ctx.user.name}` renders. The whole record also travels with the
+  identity, so `{ctx.user.email}` renders your user's own fields.
+- **`Users`** (optional) loads a user by ID when the engine needs to check
+  a visitor again. A live page uses it to notice a sign-out, for example.
+  Without it, the package remembers the users it has seen on requests.
+
+```go
+var VukaWithUsers = vukalaravel.New[User](vukalaravel.Config[User]{
+    Map: func(u *User) vukalaravel.Identity {
+        return vukalaravel.Identity{ID: strconv.Itoa(u.ID), Name: u.Name}
+    },
+    Users: func(ctx context.Context, id string) (*User, error) {
+        return nil, nil // e.g. your users table by primary key
+    },
+})
+```
+
+To restrict a page, use guards: `embed.Guards("auth")` on the page, with
+`embed.GuardFunc` passed in `Config.Options` to define the rule. See
+[Your auth, vuka's pages](/guide/embedding#your-auth-vuka-s-pages).
+
+## Development
+
+The package follows the app's debug setting (`APP_DEBUG`). In debug mode:
+
+- saving a `.vuka.html` file recompiles it in process, and open pages
+  reconnect;
+- a save that doesn't compile keeps the last good build serving, and the
+  broken page shows the compiler's `file:line` error.
+
+Go edits still restart the app through your usual watcher. Keep the pages
+out of that watcher, so a markup save doesn't rebuild the binary:
+
+```toml
+# .air.toml
+[build]
+exclude_dir = ["resources/pages", "storage", "node_modules"]
+```
+
+When the watcher stops the app, the package closes open live pages on
+SIGINT and SIGTERM, so the restart doesn't wait for long-lived connections.
+This needs vuka v2.28.2 or later; earlier versions could leave air without
+a running server.
+
+To fail at boot rather than on the first request when a page doesn't
+compile, call `Vuka.Ready(ctx)` from `main` after the app is built.
+
+## Islands: your own React components
+
+Pages can place the components your app already has, including the ones
+its Inertia pages use. Write `<island:Chart points={sales} />`, with one
+island per file, named by the file. Your **own Vite** builds them with the
+package's plugin, from a second, small config:
+
+```js
+// vite.islands.config.mjs
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import vukaIslands from './vite/vuka-islands.mjs' // copied from embed/laravel/vite
+export default defineConfig({ plugins: [react(), vukaIslands({
+  dir: 'resources/js/islands',
+  out: 'storage/vuka-islands',
+})] })
+```
+
+Run `vite build -c vite.islands.config.mjs` to build them. Add `--watch`
+in development: a rebuilt island remounts on open pages. Then point the
+package at the build:
+
+```go
+var VukaWithIslands = vukalaravel.New[User](vukalaravel.Config[User]{
+    Islands:       "storage/vuka-islands", // the built manifest.json + chunks
+    IslandSources: "resources/js/islands", // props checked against the components' types
+})
+```
+
+## One binary
+
+For production, embed the markup, the islands build and your `public/`
+files in the binary. Run `vite build` before `go build` so the embedded
+files are current. Give `Config.Pages` the embedded tree and also pass
+`embed.Dir`. With both set, the directory on disk is used whenever it
+exists, so in your checkout saves still hot-reload. A deployed binary has
+no `resources/pages` folder, so it serves the embedded copy:
+
+```go
+import stdembed "embed" // the standard library's, beside vuka's embed package
+
+//go:embed all:pages
+var pagesFS stdembed.FS // in package resources: resources/pages
+
+//go:embed all:vuka-islands
+var islandsFS stdembed.FS // in package storage: storage/vuka-islands
+
+func mustSub(f fs.FS, dir string) fs.FS {
+    sub, err := fs.Sub(f, dir)
+    if err != nil {
+        panic(err)
+    }
+    return sub
+}
+
+var VukaOneBinary = vukalaravel.New[User](vukalaravel.Config[User]{
+    Pages: mustSub(pagesFS, "pages"),
+    Options: []embed.Option{
+        embed.Dir("resources/pages"),                        // preferred while it exists on disk
+        embed.IslandsFS(mustSub(islandsFS, "vuka-islands")), // v2.28.2 and later
+    },
+})
+```
+
+`//go:embed` can't reach outside its own package's directory. Put each
+directive in a small Go file inside the directory it embeds:
+`resources/pages.go`, and a `storage` package for the islands. The sample
+above declares them side by side for brevity.
+
+Your app's other static files, such as the frontend build and the
+favicon, stay yours to serve. Serving them from another `go:embed` makes
+the binary self-contained even for routes that aren't vuka pages:
+
+```go
+import stdembed "embed"
+
+//go:embed all:build
+var publicFS stdembed.FS // in package public: public/build
+
+func PublicAssets() http.Handler {
+    files := http.FileServerFS(publicFS)
+    return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        if strings.HasPrefix(r.URL.Path, "/build/") { // hashed build output
+            w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+        }
+        files.ServeHTTP(w, r)
+    })
+}
+
+func StaticRoutes(route *routing.Router, cfg *config.Config) {
+    route.Handle("/build/", PublicAssets())
+}
+```
+
+## Configuration reference
+
+| `Config` field | Default | What it does |
+|---|---|---|
+| `Map` | none (visitors are anonymous) | your user → vuka identity (ID, name, permissions) |
+| `Services` | none | the service container that pages' pointer and interface fields resolve from; `ServicesOf[*S]()` |
+| `Users` | in-memory cache of users seen on requests | loads a user by ID when the engine needs to recheck a visitor |
+| `Pages` | unset | the markup tree as an `fs.FS` (for example a `go:embed`) |
+| `Dir` | `resources/pages`, else `pages` | the markup directory used when `Pages` is unset |
+| `Islands` | none | the islands build directory (`manifest.json` + chunks) |
+| `IslandSources` | none | the island component sources, for compile-time checks |
+| `Options` | none | further `embed` options, applied after the package's own (`embed.IslandsFS`, `embed.GuardFunc`, …) |
+
+A runnable app lives in
+[`embed/laravel/example`](https://github.com/vuka-lang/vuka/tree/main/embed/laravel/example).
