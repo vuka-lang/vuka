@@ -94,9 +94,10 @@ var (
 
 const newUsage = `Usage: vuka new <dir> [module path] [flags]
 
-Start an app: answer a few questions (or give them as flags; --yes takes
-the defaults for the rest) and get a project that runs, its tests passing.
-Without a terminal, the defaults and flags are used.
+Start an app: answer a few questions — the language first, then that
+language's — or give them as flags (a flag's question isn't asked; --yes
+takes the defaults for the rest) and get a project that runs, its tests
+passing. Without a terminal, the defaults and flags are used.
 
 Flags:
   --lang=go|python                  the app's language (default go); see Python apps below
@@ -159,7 +160,8 @@ func parseNewArgs(args []string) (newArgs, error) {
 	return a, nil
 }
 
-// newProject is vuka new: it asks what no flag says, then writes the app.
+// newProject is vuka new: it asks what no flag says — the language first,
+// then that language's questions — and writes the app.
 func newProject(args []string, stdin io.Reader, stdout io.Writer) error {
 	a, err := parseNewArgs(args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -169,13 +171,7 @@ func newProject(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%v\n\n%s", err, strings.TrimRight(newUsage, "\n"))
 	}
-	if lang, err := newLang(a.given); err != nil {
-		return err
-	} else if lang == "python" {
-		return newPython(a, stdin, stdout)
-	}
-	s := a.s
-	if err := checkTarget(s.Dir, a.force); err != nil {
+	if err := checkTarget(a.s.Dir, a.force); err != nil {
 		return err
 	}
 	var p *prompter
@@ -186,7 +182,26 @@ func newProject(args []string, stdin io.Reader, stdout io.Writer) error {
 			defer restore()
 		}
 	}
-	err = s.answer(a.given, p)
+	lang, err := askLang(a.given, p)
+	if err != nil {
+		if p != nil {
+			p.close()
+		}
+		return err
+	}
+	if lang == "python" {
+		return newPython(a, p, stdout)
+	}
+	return newGo(a, p, stdout)
+}
+
+// newGo is vuka new for a Go app: the questions, the plan, the files.
+func newGo(a newArgs, p *prompter, stdout io.Writer) error {
+	s := a.s
+	err := s.answer(a.given, p)
+	if err == nil && p != nil {
+		p.plan(s.what(), s.flagLine())
+	}
 	if p != nil {
 		p.close()
 	}
@@ -198,6 +213,26 @@ func newProject(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	s.summary(stdout)
 	return nil
+}
+
+// flagLine is the vuka new command that answers every question as the
+// answers did: the plan shows it so the flags teach themselves.
+func (s *scaffold) flagLine() string {
+	parts := []string{"vuka", "new", s.Dir}
+	if s.Module != filepath.Base(filepath.Clean(s.Dir)) {
+		parts = append(parts, s.Module)
+	}
+	parts = append(parts, "--lang=go", "--ui="+s.UI, "--db="+s.DB,
+		"--mail="+yesNo(s.Mail), "--auth="+yesNo(s.Auth),
+		"--frontend="+s.Frontend, "--islands="+yesNo(s.Islands))
+	return strings.Join(parts, " ")
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
 }
 
 // create writes the app and fetches its dependencies.
@@ -612,7 +647,8 @@ func displayName(dir string) string {
 	return strings.Join(words, " ")
 }
 
-func (s *scaffold) summary(w io.Writer) {
+// what is the app in a phrase: the plan before the files, the summary after.
+func (s *scaffold) what() string {
 	what := map[string]string{"live": "live pages", "templ": "templ views", "api": "a JSON API"}[s.UI]
 	if s.DB != "none" {
 		what += ", " + map[string]string{"sqlite": "SQLite", "postgres": "PostgreSQL", "mysql": "MySQL"}[s.DB]
@@ -629,7 +665,11 @@ func (s *scaffold) summary(w io.Writer) {
 	if s.Islands {
 		what += ", a Vue island at /island"
 	}
-	fmt.Fprintf(w, "\nCreated %s (module %s): %s.\n", s.Dir, s.Module, what)
+	return what
+}
+
+func (s *scaffold) summary(w io.Writer) {
+	fmt.Fprintf(w, "\nCreated %s (module %s): %s.\n", s.Dir, s.Module, s.what())
 	if s.Auth {
 		fmt.Fprintf(w, "\nThe first admin, created when the app first starts (the password is kept in\n.env, which git ignores):\n\n\temail     %s\n\tpassword  %s\n", s.AdminEmail, s.AdminPassword)
 	}

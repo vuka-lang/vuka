@@ -62,17 +62,19 @@ line. [Getting started](/web/getting-started) walks through what it makes.
 You can name the module path and answer questions with flags:
 
 ```sh
-vuka new shop                       # asks five questions
+vuka new shop                       # asks the language, then its questions
 vuka new shop example.com/shop      # a module path other than the directory's name
 vuka new shop --db=postgres --frontend=react --yes
 ```
 
 ### Answering the Questions
 
-It asks, with the arrow keys (or the item's number) and Enter:
+It asks, with the arrow keys (or the item's number) and Enter — the
+language first, then that language's questions:
 
 | Question | Choices (first is the default) | Flag |
 |---|---|---|
+| Language | Go · Python ([a Python app](#new-python)) | `--lang=go\|python` |
 | UI | Live pages + Tailwind · templ views + Tailwind · API only | `--ui=live\|templ\|api` |
 | Database | SQLite · PostgreSQL · MySQL · none | `--db=sqlite\|postgres\|mysql\|none` |
 | Mail | logged in development, SMTP in production · none | `--mail=yes\|no` |
@@ -82,8 +84,11 @@ It asks, with the arrow keys (or the item's number) and Enter:
 A flag answers its question; `--yes` (`-y`) takes the default for every
 question no flag answers. Without a terminal — a pipe, CI — nothing is
 asked: the flags and the defaults are used, and the command never waits
-for input. `--name` is the app's name as people read it (`APP_NAME`; the
-directory's name, capitalised, by default).
+for input. After the last question it shows what the answers make and the
+`vuka new` command that says the same with flags, so a script can repeat
+the choice. `--name` is the app's name as people read it (`APP_NAME`; the
+directory's name, capitalised, by default). `NO_COLOR` turns the colors
+off.
 
 ### What It Sets Up
 
@@ -112,7 +117,8 @@ steps. `vuka test ./...` passes in the new app as it is.
 
 ### A Python App {#new-python}
 
-`--lang=python` writes a Python app whose pages the vuka engine serves:
+`--lang=python` — or Python at the Language question — writes a Python
+app whose pages the vuka engine serves:
 
 ```sh
 vuka new shop --lang=python

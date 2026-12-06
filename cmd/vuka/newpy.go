@@ -187,42 +187,74 @@ func renderPython(root string, tags map[string]bool, data any) (map[string][]byt
 	return files, err
 }
 
-// newLang is --lang's language: go (the default) or python.
+// langChoices are the Language question's choices, one per scaffold the
+// CLI ships (scaffold/app is Go's, scaffold/python is Python's): a new
+// language added here is asked about by itself. Each key is --lang's value;
+// langSynonym maps the spellings people also write.
+var langChoices = []choice{
+	{"go", "Go", "modules, ORM, UI kit"},
+	{"python", "Python", "pages the vuka engine serves"},
+}
+
+// newLang is --lang's language, one of langChoices' keys; go when the
+// flag isn't given.
 func newLang(given map[string]string) (string, error) {
-	switch l := strings.ToLower(given["lang"]); l {
-	case "", "go", "golang":
+	l := langSynonym(strings.ToLower(given["lang"]))
+	if l == "" {
 		return "go", nil
-	case "python", "py":
-		return "python", nil
-	default:
-		return "", fmt.Errorf("--lang=%s: one of go, python", given["lang"])
 	}
+	var keys []string
+	for _, c := range langChoices {
+		if c.key == l {
+			return l, nil
+		}
+		keys = append(keys, c.key)
+	}
+	return "", fmt.Errorf("--lang=%s: one of %s", given["lang"], strings.Join(keys, ", "))
+}
+
+// langSynonym is the language a --lang spelling means.
+func langSynonym(l string) string {
+	switch l {
+	case "golang":
+		return "go"
+	case "py":
+		return "python"
+	}
+	return l
+}
+
+// askLang is the Language question: --lang's value when given, else the
+// answer, else the first choice (go) — the flow every question follows.
+func askLang(given map[string]string, p *prompter) (string, error) {
+	if given["lang"] != "" || p == nil {
+		return newLang(given)
+	}
+	i, err := p.choose("Language", langChoices, 0)
+	if err != nil {
+		return "", err
+	}
+	return langChoices[i].key, nil
 }
 
 // newPython is vuka new --lang python: it asks what no flag says, then
 // writes the app.
-func newPython(a newArgs, stdin io.Reader, stdout io.Writer) error {
+func newPython(a newArgs, p *prompter, stdout io.Writer) error {
 	s := &pyScaffold{Dir: a.s.Dir, Name: a.s.Name}
-	for _, k := range []string{"ui", "mail", "frontend"} {
-		if a.given[k] != "" {
-			return fmt.Errorf("--%s is for Go apps: a Python app's pages are pages/*.vuka.html, styled by app.css", k)
+	err := func() error {
+		for _, k := range []string{"ui", "mail", "frontend"} {
+			if a.given[k] != "" {
+				return fmt.Errorf("--%s is for Go apps: a Python app's pages are pages/*.vuka.html, styled by app.css", k)
+			}
 		}
-	}
-	if a.s.Module != filepath.Base(filepath.Clean(a.s.Dir)) {
-		return errors.New("vuka new --lang python takes a directory alone: a module path is a Go app's")
-	}
-	if err := checkTarget(s.Dir, a.force); err != nil {
-		return err
-	}
-	var p *prompter
-	if !a.yes && interactive(stdin, stdout) {
-		restore, err := rawTerminal(stdin)
-		p = newPrompter(stdin, stdout, err == nil)
-		if err == nil {
-			defer restore()
+		if a.s.Module != filepath.Base(filepath.Clean(a.s.Dir)) {
+			return errors.New("vuka new --lang python takes a directory alone: a module path is a Go app's")
 		}
+		return s.answer(a.given, p)
+	}()
+	if err == nil && p != nil {
+		p.plan(s.what(), s.flagLine())
 	}
-	err := s.answer(a.given, p)
 	if p != nil {
 		p.close()
 	}
@@ -310,7 +342,8 @@ func (s *pyScaffold) answer(given map[string]string, p *prompter) error {
 	return nil
 }
 
-func (s *pyScaffold) summary(w io.Writer) {
+// what is the app in a phrase: the plan before the files, the summary after.
+func (s *pyScaffold) what() string {
 	what := "live pages"
 	if s.DB != "" {
 		what += ", " + s.DBName() + " with Alembic migrations"
@@ -321,7 +354,22 @@ func (s *pyScaffold) summary(w io.Writer) {
 	if s.Islands {
 		what += ", an island in the home page"
 	}
-	fmt.Fprintf(w, "\nCreated %s (Python): %s.\n", s.Dir, what)
+	return what
+}
+
+// flagLine is the vuka new command that answers every question as the
+// answers did: the plan shows it so the flags teach themselves.
+func (s *pyScaffold) flagLine() string {
+	db := s.DB
+	if db == "" {
+		db = "none"
+	}
+	return strings.Join([]string{"vuka", "new", s.Dir, "--lang=python",
+		"--db=" + db, "--auth=" + yesNo(s.Auth), "--islands=" + yesNo(s.Islands)}, " ")
+}
+
+func (s *pyScaffold) summary(w io.Writer) {
+	fmt.Fprintf(w, "\nCreated %s (Python): %s.\n", s.Dir, s.what())
 	if s.DB == "postgres" || s.DB == "mysql" {
 		fmt.Fprintf(w, "\nCreate the database [db] url names in vuka.toml before the first run.\n")
 	}
