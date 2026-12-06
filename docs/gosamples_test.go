@@ -257,6 +257,7 @@ func vetSamples(t *testing.T, all [][]sample) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	mod = bytes.Replace(mod, []byte("=> ../../../embed"), []byte("=> "+filepath.Join(root, "embed")), 1)
 	mod = bytes.Replace(mod, []byte("=> ../../.."), []byte("=> "+root), 1)
 	// A generated page package backs the copyable main.go samples. Its shape
 	// is read from the actual guide, so startup is checked against a real node.

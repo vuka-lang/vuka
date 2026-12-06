@@ -238,13 +238,61 @@ func pagesApp() (*embed.App, error) {
 
 ## Islands
 
-Markup may place browser components — `<island:Chart …/>` — built by your
-app's **own bundler** into the layout the engine serves (`manifest.json` +
-chunks under `i/`, what `vuka islands` emits): `embed.Islands(dir)` names
-the built directory, `embed.IslandSources(dir)` names the component sources
-(.tsx/.jsx/.vue/.svelte) so placements and props are checked at compile. In
-development the engine follows the directory: a rebuilt island remounts on
-open pages.
+Markup may place browser components — `<Chart points={sales} client:load />`
+— built by your app's **own bundler** into the layout the engine serves
+(`manifest.json` + chunks under `i/`, what `vuka islands` emits):
+`embed.Islands(dir)` names the built directory, `embed.IslandSources(dir)`
+names the component sources (.tsx/.jsx/.vue/.svelte) so placements and
+props are checked at compile. In development the engine follows the
+directory: a rebuilt island remounts on open pages.
+
+`embed.IslandsFS(fsys)` is the same build read from an `fs.FS` — a
+`go:embed` of the build output ships the islands inside the binary, served
+exactly as the directory form (see **One binary** below). An FS is
+immutable, so under `Dev()` islands don't live-reload (the app says so
+once; pages still hot-swap) — point `embed.Islands` at the build directory
+while you work on islands.
+
+## One binary
+
+Everything the pages need can ride the program's own binary — the engine's
+runtime JS is already compiled in (nothing to copy at deploy), the markup
+tree is any `fs.FS`, and the islands build embeds too:
+
+```go
+import stdembed "embed"   // the standard library's embed, aliased beside the module
+
+//go:embed pages
+var pagesFS stdembed.FS   // the markup tree: pages, components/, layouts/, errors/
+
+//go:embed islands/dist
+var islandsFS stdembed.FS // the islands build: manifest.json + chunks under i/
+
+func oneBinaryApp() (*embed.App, error) {
+    return embed.New(
+        embed.Pages(mustSub(pagesFS, "pages")),
+        embed.Dir("pages"),    // development: preferred while the tree is on disk
+        embed.IslandsFS(mustSub(islandsFS, "islands/dist")),
+        embed.Dev(),           // markup hot-swaps from pages/ where it exists
+    )
+}
+```
+
+One wiring serves both lives of the program:
+
+- **Development** (running in the checkout): `embed.Dir("pages")` beside
+  `embed.Pages` prefers the disk tree while it exists, so `Dev()` watches
+  it and a `.vuka.html` save recompiles in process.
+- **Production** (the built binary, run anywhere): no `pages/` on disk, so
+  the `go:embed` copy serves. No hand-rolled `if`.
+
+Islands from `embed.IslandsFS` serve as the directory form does — the
+chunks immutable and content-named. They are fixed for the life of the
+binary (an embedded FS can't change), so a rebuilt island ships with the
+next binary; keep `embed.Islands(dir)` while iterating on island code.
+Your app's other static files stay yours: the program's router owns every
+route, so serve them however it already does (`http.FileServerFS` over
+another `go:embed` works).
 
 ## What embedded mode doesn't do (v1)
 

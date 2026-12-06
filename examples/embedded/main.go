@@ -12,7 +12,9 @@ package main
 
 import (
 	"context"
+	stdembed "embed" // the standard library's embed, aliased beside the module
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -22,6 +24,16 @@ import (
 
 	"github.com/vuka-lang/vuka/embed/v2"
 )
+
+// The production copy of the markup, inside the binary: beside embed.Dir
+// below, the checked-out pages/ serves (and hot-swaps) while it exists —
+// running from this directory — and the go:embed copy serves where it
+// doesn't, so the built binary runs anywhere with no pages/ on disk. An
+// islands build embeds the same way: //go:embed islands/dist +
+// embed.IslandsFS (this example places none).
+//
+//go:embed pages
+var pagesFS stdembed.FS
 
 // OrderStore is the app's own service, injected into pages.
 type OrderStore struct {
@@ -38,8 +50,13 @@ func (s *OrderStore) Get(id int) string {
 func main() {
 	store := &OrderStore{orders: map[int]string{1: "a desk lamp", 2: "a standing desk", 7: "a mechanical keyboard"}}
 
+	pages, err := fs.Sub(pagesFS, "pages")
+	if err != nil {
+		log.Fatal(err)
+	}
 	app, err := embed.New(
-		embed.Dir("pages"),
+		embed.Dir("pages"), // development: preferred while the tree is on disk
+		embed.Pages(pages), // production: the embedded copy, one binary
 		embed.Provide(store),
 		embed.Dev(),
 		// the app's own auth middleware decides who is signed in; vuka

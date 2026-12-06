@@ -23,6 +23,7 @@ type config struct {
 	users     func(ctx context.Context, id string) (*User, error)
 	guards    map[string]any
 	islands   string
+	islandsFS fs.FS
 	islandSrc string
 	store     string
 	relay     string
@@ -37,6 +38,11 @@ type config struct {
 // for every page's <head>), errors/. Any fs.FS serves — an embed.FS of
 // the program's binary, or os.DirFS; Dir is os.DirFS plus live reloads
 // under Dev.
+//
+// With BOTH Pages and Dir, the directory serves when it exists and the
+// FS is the fallback — one wiring for development (the checked-out tree,
+// hot-swapped under Dev) and production (the go:embed copy, where no
+// tree is checked out).
 func Pages(fsys fs.FS) Option {
 	return func(c *config) error {
 		c.pages = fsys
@@ -45,7 +51,8 @@ func Pages(fsys fs.FS) Option {
 }
 
 // Dir is Pages(os.DirFS(path)) that Dev can watch: a .vuka.html save
-// recompiles in process.
+// recompiles in process. Alone, the directory must exist; beside Pages
+// it is preferred while it does (see Pages).
 func Dir(path string) Option {
 	return func(c *config) error {
 		c.pagesDir = path
@@ -138,6 +145,23 @@ func GuardFunc(name string, fn any) Option {
 func Islands(dir string) Option {
 	return func(c *config) error {
 		c.islands = dir
+		return nil
+	}
+}
+
+// IslandsFS is Islands over an fs.FS: the same built layout
+// (manifest.json, chunks under i/) read from the FS — a go:embed of the
+// islands build output ships them in the program's binary. The engine
+// serves them exactly as Islands' directory. An FS is immutable, so
+// under Dev islands don't live-reload (Dev says so once; pages still
+// hot-swap) — point Islands at the build directory for island reloads.
+// Pass one of Islands and IslandsFS, not both.
+func IslandsFS(fsys fs.FS) Option {
+	return func(c *config) error {
+		if fsys == nil {
+			return fmt.Errorf("embed.IslandsFS(nil)")
+		}
+		c.islandsFS = fsys
 		return nil
 	}
 }

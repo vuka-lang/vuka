@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -18,10 +19,11 @@ import (
 type App struct {
 	cfg config
 
-	mu     sync.Mutex
-	decls  []*decl
-	built  atomic.Pointer[build]
-	closed bool
+	mu         sync.Mutex
+	decls      []*decl
+	built      atomic.Pointer[build]
+	closed     bool
+	islandsDir string // IslandsFS unpacked, once per App
 
 	devWatch sync.Once
 }
@@ -53,6 +55,9 @@ func New(opts ...Option) (*App, error) {
 	}
 	if a.cfg.pages == nil && a.cfg.pagesDir == "" {
 		return nil, fmt.Errorf("embed: no pages: pass embed.Pages (an fs.FS) or embed.Dir (a directory)")
+	}
+	if a.cfg.islands != "" && a.cfg.islandsFS != nil {
+		return nil, fmt.Errorf("embed: both Islands and IslandsFS: pass one")
 	}
 	return a, nil
 }
@@ -199,7 +204,13 @@ func (a *App) ready(ctx context.Context) (*build, error) {
 	}
 	a.built.Store(b)
 	if a.cfg.dev && a.cfg.pagesDir != "" {
-		a.devWatch.Do(func() { go a.watchPages() })
+		a.devWatch.Do(func() {
+			if a.pagesDisk() != "" {
+				go a.watchPages()
+				return
+			}
+			a.logf("embed: Dev: pages directory %q isn't there — serving the embedded FS; markup reloads are off", a.cfg.pagesDir)
+		})
 	}
 	return b, nil
 }
@@ -289,7 +300,11 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	if err != nil {
 		return nil, err
 	}
-	mb, err := buildManifest(&a.cfg, t, schemas, islands)
+	islandsDir, err := a.islandsDirLocked()
+	if err != nil {
+		return nil, err
+	}
+	mb, err := buildManifest(&a.cfg, t, schemas, islands, islandsDir)
 	if err != nil {
 		return nil, err
 	}
@@ -356,6 +371,15 @@ func fillRoute(s *pageSchema, pv reflect.Value) string {
 
 func pathOnly(r *http.Request) string {
 	return r.URL.Path
+}
+
+// logf writes to the configured log, or stderr.
+func (a *App) logf(format string, args ...any) {
+	if a.cfg.log != nil {
+		a.cfg.log.Printf(format, args...)
+		return
+	}
+	fmt.Fprintf(os.Stderr, format+"\n", args...)
 }
 
 // serveBuildError renders a failed build: the compiler's file:line

@@ -119,8 +119,9 @@ func (t *tree) fileFor(name string) (string, error) {
 const ambiguous = "\x00"
 
 // buildManifest compiles the tree and assembles the manifest of the
-// registered pages.
-func buildManifest(c *config, t *tree, schemas []*pageSchema, islands []transpile.HostIsland) ([]byte, error) {
+// registered pages. islandsDir is where the engine serves built islands
+// from: Islands' directory, or IslandsFS unpacked.
+func buildManifest(c *config, t *tree, schemas []*pageSchema, islands []transpile.HostIsland, islandsDir string) ([]byte, error) {
 	hctx := &transpile.HostContext{State: map[string][]string{}}
 	var templates []transpile.HostTemplate
 	for _, s := range schemas {
@@ -231,8 +232,8 @@ func buildManifest(c *config, t *tree, schemas []*pageSchema, islands []transpil
 	if c.identity != nil {
 		m["identity"] = map[string]any{}
 	}
-	if c.islands != "" {
-		m["islands"] = map[string]any{"dir": c.islands}
+	if islandsDir != "" {
+		m["islands"] = map[string]any{"dir": islandsDir}
 	}
 	return json.Marshal(m)
 }
