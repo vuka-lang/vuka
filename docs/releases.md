@@ -63,6 +63,25 @@ A patch release of the whole set; nothing to change in an app.
   The islands plugin no longer copies the app's `public/` files into the
   islands output. See [Laravel-Style Go Apps](/guide/laravel).
 
+### Pages in Other Languages
+
+- **Python 0.2.3** carries this set's engine and compiler, and its `vuka`
+  command now works as a drop-in gopls: it passes the bundled binary the
+  name it was run under, so a link named `gopls` to it serves Go files
+  instead of printing vuka's usage.
+
+### Editors
+
+- **VS Code extension 0.14.1** links its gopls to the Go-built `vuka`
+  binary, never to a script. With the Python package's `vuka` command
+  first on PATH, the link named that script and the Go extension's gopls
+  exited at once with vuka's usage. The extension now takes the first
+  `vuka` on PATH that is a binary, then the Go bin directories, then the
+  binary the Python package bundles, and remakes a link that names a
+  script or a missing file when it starts. It is also the first
+  release carrying the completion of `ctx` and the app's context
+  processors in Python pages' markup, described under v2.28.0.
+
 ## v2.28.2 — 2026-12-06
 
 A patch release of the whole set; nothing to change in an app.
