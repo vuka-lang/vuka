@@ -3,6 +3,8 @@ package transpile_test
 import (
 	"strings"
 	"testing"
+
+	"github.com/vuka-lang/vuka/v2/transpile"
 )
 
 const ordersGo = `package main
@@ -104,5 +106,21 @@ func TestScriptFileErrors(t *testing.T) {
 	_, err = compileShapes(map[string]string{"orders.vuka.html": "<h1>x</h1>\n", "main.go": "package main\n"})
 	if want := "declare the struct it renders in orders.go beside it, or in a <script lang=\"go\"> above its markup"; err == nil || !strings.Contains(codes(err), want) {
 		t.Errorf("no %q in %v", want, err)
+	}
+}
+
+func TestMarkupAlone(t *testing.T) {
+	for src, want := range map[string]bool{
+		"<main>{Count}</main>\n":                                  true,
+		"<!-- a page -->\n\n<p>{N}</p>\n":                         true,
+		"import \"example.com/app/fmtx\"\n\n<p>{fmtx.N(N)}</p>\n": true,
+		"package pages\n\n<p>{N}</p>\n":                           false,
+		"type Card struct{ N int }\n<p>{N}</p>\n":                 false,
+		"<script lang=\"go\">\npackage pages\n</script>\n<p/>\n":  false,
+		"<script lang=\"go\">\npackage pages\n<p/>\n":             false, // unclosed: E0156, still Go
+	} {
+		if got := transpile.MarkupAlone([]byte(src)); got != want {
+			t.Errorf("MarkupAlone(%q) = %v, want %v", src, got, want)
+		}
 	}
 }

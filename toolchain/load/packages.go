@@ -329,17 +329,20 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 		return nil, err
 	}
 	generated := map[string]bool{RouteGoName: true}
-	hasSource := false
+	hasSource, markupOnly := false, true
 	for _, e := range entries {
 		switch name := e.Name(); {
 		case e.IsDir():
 		case strings.HasSuffix(name, ".vuka") || strings.HasSuffix(name, ".vuka.html"):
 			hasSource = true
+			markupOnly = markupOnly && strings.HasSuffix(name, ".vuka.html")
 			generated[transpile.GoName(name)] = true
 			generated[transpile.CallsGoName] = true
 		case templ && isTempl(name):
-			hasSource = true
+			hasSource, markupOnly = true, false
 			generated[TemplGoName(name)] = true // a `templ generate` output; the fresh one replaces it
+		case strings.HasSuffix(name, ".go"):
+			markupOnly = false
 		}
 	}
 	if !hasSource && RouteMapped(root, dir) {
@@ -350,6 +353,15 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 	}
 	if !hasSource {
 		return nil, nil
+	}
+	if markupOnly {
+		// No Go here, and no template declaring any: the markup of a host
+		// app that compiles it at run time (the embed package), its structs
+		// in the app's Go elsewhere. Not a Vuka package; the go command
+		// sees nothing here either.
+		if ok, err := runtimeMarkup(dir, entries, read); err != nil || ok {
+			return nil, err
+		}
 	}
 	rel, err := filepath.Rel(root, dir)
 	if err != nil {
@@ -481,6 +493,24 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 		}
 	}
 	return pkgs, nil
+}
+
+// runtimeMarkup reports whether every .vuka.html file of dir, whose
+// entries hold no .go, .vuka or .templ file, is markup alone.
+func runtimeMarkup(dir string, entries []os.DirEntry, read ReadFunc) (bool, error) {
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".vuka.html") {
+			continue
+		}
+		src, err := read(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return false, err
+		}
+		if !transpile.MarkupAlone(src) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (p *Package) hasVuka() bool {

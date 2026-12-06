@@ -106,6 +106,19 @@ func ParseShapeScript(name string, src []byte, script File) (*Shape, *Error) {
 	return scriptShape(name, view, script)
 }
 
+// MarkupAlone reports whether the template file src declares no Go: no
+// <script lang="go">, no package clause, no Go header — its markup, and the
+// imports only that uses. Its struct is in the script file beside it, or,
+// in a directory with no Go of its own, the Go of a host app that compiles
+// the markup at run time (the embed package).
+func MarkupAlone(src []byte) bool {
+	if _, ok, err := scriptBlock(src); ok || err != nil {
+		return false
+	}
+	head := parseTemplateHead(src)
+	return head.Package == "" && !isShape(strings.SplitAfter(string(src), "\n"), head.Top)
+}
+
 // ScriptFileNames are the names of the files that may hold the script of the
 // template name, in the order the compiler looks: <stem>.go, <stem>.vuka.
 func ScriptFileNames(name string) []string {
