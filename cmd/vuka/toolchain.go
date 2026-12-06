@@ -18,10 +18,10 @@ import (
 // it's on the orm's own numbering. CI's cmd job points new apps at orm main
 // (VUKA_NEW_REPLACE), so a scaffold out of step with the orm fails there.
 const (
-	version     = "v2.28.2"
-	vukaVersion = "v2.28.2"
-	uiVersion   = "v2.28.2"
-	webVersion  = "v2.28.2"
+	version     = "v2.28.3"
+	vukaVersion = "v2.28.3"
+	uiVersion   = "v2.28.3"
+	webVersion  = "v2.28.3"
 	ormVersion  = "v2.26.0"
 )
 
