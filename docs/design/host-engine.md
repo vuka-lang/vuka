@@ -3193,8 +3193,69 @@ reads, and the manifest the database they read (vuka-lang/web#203):
   cached pages publishes on their tag (or calls `cache_purge`), as for
   any cached mount.
 - No cap: a manifest declaring `db`, `reads` or `mount` is refused by an
-  engine predating them, its strict decoding naming the field. Writes
-  stay the host's (python#37's `vuka.Db`).
+  engine predating them, its strict decoding naming the field. Simple
+  declared mutations are engine-run writes (below); writes with app
+  logic stay the host's (python#37's `vuka.Db`).
+
+## Engine-run writes
+
+The write-side sibling of engine-run reads (vuka-lang/web#251): the
+"archive this row", "increment this counter", "insert this form" class of
+event needs no host call either. A component may declare writes —
+mutations the engine runs against the same `db` when their events fire:
+
+```json
+"components": [{
+  "name": "Orders", …,
+  "writes": [{"name": "archive",
+              "sql": "update orders set status = 'done' where id = :id and owner = :me",
+              "params": {"id": {"arg": 0}, "me": {"visitor": "user.id"}},
+              "reread": ["orders"], "where": "pages/orders.vuka.html:9"}]
+}]
+```
+
+- **A write's name is the event it takes.** The IR binds it like any
+  event (`onClick={archive(o.id)}`); when the event arrives, the engine
+  runs the statement in the host's place — the host never hears it, and a
+  host event of the same name is a manifest error. The route's `auth`
+  gate and its `limit` (with `events`) run before the write, exactly
+  where they run for a host's events. Writes require the manifest's `db`,
+  as reads do.
+- **A write** is one `INSERT`, `UPDATE` or `DELETE` (anything else — a
+  `SELECT`, a `WITH`, DDL, a second statement, a `RETURNING` clause — is
+  a manifest error) whose parameters are `:name` placeholders, as a
+  read's: **always bound, never written into the SQL**. Beside a read's
+  three sources, a write's parameters bind the event: `{"arg": N}`, the
+  event's argument at that position; `{"form": f}`, the named field of a
+  submit's one form object. A `field` parameter must be URL-bound, with
+  its `default`; `visitor` and `config` are as a read's. A signed-out
+  visitor's `user.id` binds NULL, so an ownership test in the WHERE
+  clause (`owner = :me`) matches nothing: ownership stays declared and
+  enforced. An `arg` the event didn't send is the event's error
+  (`bad_args`); a `form` parameter without a form object likewise.
+- **`reread` chains the refresh**: it names reads of the component
+  (checked at manifest time; an unknown name refuses the manifest, unlike
+  the dynamic `reread` of a host's result, which stays `bad_result`). The
+  statement and the named reads run in **one read-write transaction**,
+  committed only when all succeed — a lone statement is the database's
+  own atomicity — so the event's reply renders the rows the write made.
+  The reads' pool stays read-only (SQLite's `query_only` untouched):
+  writes run on a writable pool — SQLite's one writer with the busy
+  timeout, the store's pattern; the shared pool on PostgreSQL and MySQL.
+- **At `ready`** every write is compiled without running, as a read is,
+  and a wrong table or column fails `ready` with the driver's message and
+  the write's `where`. The engine executes only statements prepared from
+  the manifest at `ready`: runtime carries the event's arguments, never
+  SQL text, and with `--manifest` pinned (production) the manifest itself
+  is fixed.
+- **Honest limits**: a write returns no rows (`RETURNING` refused; the
+  reread shows the new ones) and runs no host code. Anything with app
+  logic — branching, derived values, several statements, side effects —
+  stays an event handler on the host (`vuka.Db`). Writes bind events
+  only; endpoints keep their host handlers (their params are another
+  binding surface — a follow-up if wanted).
+- No cap, as for reads: strict decoding makes an older engine refuse the
+  `writes` key, naming it.
 
 ## Engine-side shape (vuka-lang/ui, vuka-lang/web)
 
@@ -3324,9 +3385,16 @@ page's `vuka.Url` field of that name unless `params=` names
 `self.reread(*names)` in a handler that wrote is the result's `reread`.
 A page with queries and no `mount`, no `update` and topics reading no
 field is declared `"mount"`: the engine serves it with no call. The SDK
-declares the database when a page has queries, the manifest's `db.dir`
-is the app's folder, and `vuka.db.use(url)` is the `url`'s declared
-default, so the engine resolves the URL the app's `vuka.Db` opens.
+declares the database when a page has queries or writes, the manifest's
+`db.dir` is the app's folder, and `vuka.db.use(url)` is the `url`'s
+declared default, so the engine resolves the URL the app's `vuka.Db`
+opens. A write is a class attribute, `archive =
+vuka.exec("update orders set status = 'done' where id = :id and owner = :me",
+params={"id": vuka.From.arg(0), "me": vuka.From.visitor("user.id")},
+reread="orders")`, taking the event of its name; `vuka.From.arg(i)` and
+`vuka.From.form(field)` bind the event's arguments and a submit's form
+(a query refuses them), and an unnamed `:name` binds the `vuka.Url`
+field of its name, as a query's.
 
 ## Milestones
 
