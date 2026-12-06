@@ -10,6 +10,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -84,6 +85,8 @@ type embedModule struct {
 	types   []*embedType
 	dirs    []string // the pages trees its Go names (embed.Dir, Config.Dir), and the defaults
 	islands []string // embed.IslandSources directories
+
+	embedDecls map[string]*embedDeclInfo // the embed package's, once (embedDecl)
 }
 
 type embedFile struct {
@@ -443,16 +446,29 @@ func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embe
 }
 
 // embedCandidate is the module root of the template at path, its text
-// src, when it may be a pages tree's: markup alone, in a directory with no
-// Go of its own (as load.Discover skips one), in a module; "" otherwise.
+// src, when it may be a pages tree's: runtime markup, in a module; ""
+// otherwise.
 func embedCandidate(path string, src []byte) string {
-	if !strings.HasSuffix(path, ".vuka.html") || !transpile.MarkupAlone(src) {
+	if !runtimeMarkup(path, src) {
 		return ""
+	}
+	return moduleRootOf(filepath.Dir(path))
+}
+
+// runtimeMarkup reports whether the template at path, its text src, is
+// runtime markup, as load.Discover's rule (#725) has it: markup alone, in a
+// directory with no .go, .vuka or .templ file whose every template is
+// markup alone. No Vuka package holds it (the embed package's engine
+// compiles it at run time), so it never gets a package clause, imports or
+// a script.
+func runtimeMarkup(path string, src []byte) bool {
+	if !strings.HasSuffix(path, ".vuka.html") || !transpile.MarkupAlone(src) {
+		return false
 	}
 	dir := filepath.Dir(path)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return ""
+		return false
 	}
 	for _, e := range entries {
 		n := e.Name()
@@ -460,15 +476,15 @@ func embedCandidate(path string, src []byte) string {
 			continue
 		}
 		if strings.HasSuffix(n, ".go") || strings.HasSuffix(n, ".vuka") || strings.HasSuffix(n, ".templ") {
-			return "" // a package of its own
+			return false // a package of its own
 		}
 		if strings.HasSuffix(n, ".vuka.html") && !sameFile(filepath.Join(dir, n), path) {
 			if b, err := os.ReadFile(filepath.Join(dir, n)); err == nil && !transpile.MarkupAlone(b) {
-				return "" // a template declaring Go makes it a package (load.Discover)
+				return false // a template declaring Go makes it a package (load.Discover)
 			}
 		}
 	}
-	return moduleRootOf(dir)
+	return true
 }
 
 // embedPageOf is the template at path, its text src, as a page tree's of a
@@ -883,7 +899,15 @@ func (pg *embedPage) hover(path string, src []byte, off int) any {
 	case parts[0] == "ctx" && len(parts) == 1:
 		return markdownHover(embedCtxDoc, src, start, end)
 	case parts[0] == "ctx" && len(parts) == 2 && parts[1] == "user":
-		return markdownHover(embedCtxUserDoc, src, start, end)
+		doc := "```go\nctx.user *embed.User\n```\n\n" + embedCtxUserDoc
+		if d := pg.mod.embedDecl("Page.User"); d != nil && d.doc != "" {
+			doc += "\n\n" + strings.TrimSpace(d.doc)
+		}
+		return markdownHover(doc, src, start, end)
+	case parts[0] == "ctx" && len(parts) == 2 && parts[1] == "can":
+		return markdownHover("```go\nctx.can(perm string) bool\n```\n\nWhether the signed-in visitor has the perm (embed.User.Perms; wildcards as the engine matches them).", src, start, end)
+	case parts[0] == "ctx" && len(parts) == 3 && parts[1] == "user":
+		return markdownHover(pg.mod.userMemberDoc(parts[2]), src, start, end)
 	case len(parts) == 1 && pg.typ != nil:
 		f, mt := pg.typ.member(parts[0])
 		where := "`" + pg.typ.name + "` (" + filepath.Base(pg.typ.file) + ")"
@@ -916,11 +940,22 @@ func (pg *embedPage) hover(path string, src []byte, off int) any {
 }
 
 func (pg *embedPage) definition(src []byte, off int) any {
-	if pg.typ == nil || !inCode(src, off) {
+	if !inCode(src, off) {
 		return nil
 	}
 	parts, _, _ := embedPath(src, off)
-	if len(parts) != 1 || parts[0] == "" {
+	if parts[0] == "ctx" && len(parts) >= 2 && parts[1] == "user" {
+		// ctx.user is the embedded Page's User; its members embed.User's
+		key := "Page.User"
+		if len(parts) == 3 {
+			key = "User." + embedUserFields[parts[2]]
+		}
+		if d := pg.mod.embedDecl(key); d != nil && len(parts) <= 3 {
+			return []any{embedLocation(d.pos, len(d.name))}
+		}
+		return nil
+	}
+	if pg.typ == nil || len(parts) != 1 || parts[0] == "" {
 		return nil
 	}
 	var pos token.Position
@@ -958,6 +993,97 @@ func (p *proxy) republishEmbed() {
 	for _, path := range open {
 		if embedPageOf(path, p.sourceText(path)) != nil {
 			p.publish(path)
+		}
+	}
+}
+
+// embedUserFields are ctx.user's members embed.User gives by name (the
+// record's others come from its Data, the host app's).
+var embedUserFields = map[string]string{"id": "ID", "name": "Name"}
+
+// userMemberDoc is the hover of ctx.user's member name.
+func (m *embedModule) userMemberDoc(name string) string {
+	f, ok := embedUserFields[name]
+	if !ok {
+		return "```go\nctx.user." + name + "\n```\n\nA member of the signed-in user's record: embed.User's Data, as the host app's identity fills it (its JSON keys)."
+	}
+	doc := "```go\nctx.user." + name + " string\n```\n\nThe signed-in user's " + strings.ToLower(f) + ": embed.User." + f + ", unless the user's Data has its own `" + name + "`."
+	if d := m.embedDecl("User." + f); d != nil && d.doc != "" {
+		doc += "\n\n" + strings.TrimSpace(d.doc)
+	}
+	return doc
+}
+
+// embedDeclInfo is a declaration of the embed package's source.
+type embedDeclInfo struct {
+	name, doc string
+	pos       token.Position
+}
+
+// embedDecl is the embed package's declaration key ("Page.User": a method,
+// "User.Name": a field) in the source the module builds with, found by
+// go list; nil when it isn't on disk.
+func (m *embedModule) embedDecl(key string) *embedDeclInfo {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.embedDecls == nil {
+		m.embedDecls = map[string]*embedDeclInfo{}
+		// the module's own view first; a workspace not holding it, off
+		for _, env := range [][]string{nil, {"GOWORK=off"}} {
+			cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", embedImport)
+			cmd.Dir = m.root
+			if env != nil {
+				cmd.Env = append(os.Environ(), env...)
+			}
+			if out, err := cmd.Output(); err == nil && len(bytes.TrimSpace(out)) > 0 {
+				readEmbedDecls(strings.TrimSpace(string(out)), m.embedDecls)
+				break
+			}
+		}
+	}
+	return m.embedDecls[key]
+}
+
+// readEmbedDecls reads the methods of Page and the fields of User from
+// the embed package's source in dir.
+func readEmbedDecls(dir string, into map[string]*embedDeclInfo) {
+	if dir == "" {
+		return
+	}
+	fset := token.NewFileSet()
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, n), nil, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			continue
+		}
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				if d.Recv != nil && len(d.Recv.List) == 1 && typeNameOf(d.Recv.List[0].Type) == "Page" {
+					into["Page."+d.Name.Name] = &embedDeclInfo{d.Name.Name, d.Doc.Text(), fset.Position(d.Name.Pos())}
+				}
+			case *ast.GenDecl:
+				for _, sp := range d.Specs {
+					ts, ok := sp.(*ast.TypeSpec)
+					if !ok || ts.Name.Name != "User" {
+						continue
+					}
+					st, ok := ts.Type.(*ast.StructType)
+					if !ok {
+						continue
+					}
+					for _, fl := range st.Fields.List {
+						for _, fn := range fl.Names {
+							into["User."+fn.Name] = &embedDeclInfo{fn.Name, or(fl.Doc.Text(), fl.Comment.Text()), fset.Position(fn.Pos())}
+						}
+					}
+				}
+			}
 		}
 	}
 }

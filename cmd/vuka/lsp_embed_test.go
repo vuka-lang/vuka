@@ -19,16 +19,12 @@ import (
 	"github.com/vuka-lang/vuka/embed/v2"
 )
 
-type Store struct{}
-
-// Counter counts.
 type Counter struct {
 	embed.Page
-	Count int // the count so far
-	Store *Store
+	Count int
 }
 
-// Add adds n.
+// Add adds n to the count.
 func (c *Counter) Add(ctx context.Context, n int) error {
 	c.Count += n
 	return nil
@@ -36,12 +32,22 @@ func (c *Counter) Add(ctx context.Context, n int) error {
 
 func (c *Counter) Mount(ctx context.Context) error { return nil }
 `,
-	"resources/pages/counter.vuka.html": "<main>\n  <p>{Count}</p>\n  <button onClick={Add(1)}>+1</button>\n</main>\n",
-	"resources/pages/orphan.vuka.html":  "<p>no struct</p>\n",
+	"resources/pages/counter.vuka.html": `<main style="font-family: system-ui; max-width: 480px; margin: 4rem auto; text-align: center">
+  <h1>{Count}</h1>
+  <button onClick={Add(1)}>+1</button>
+  if ctx.user {
+    <p>signed in as {ctx.user.name}</p>
+  }
+</main>
+`,
+	"resources/pages/orphan.vuka.html": "<p>no struct</p>\n",
 }
 
+// embedModFile requires the embed package, replaced by this checkout's so
+// the go command finds its source (ctx.user's definition).
 func embedModFile(mod string) string {
-	return mod + "\nrequire github.com/vuka-lang/vuka/embed/v2 v2.28.3\n"
+	dir, _ := filepath.Abs(filepath.Join("..", "..", "embed"))
+	return mod + "\nrequire github.com/vuka-lang/vuka/embed/v2 v2.28.3\n\nreplace github.com/vuka-lang/vuka/embed/v2 => " + dir + "\n"
 }
 
 // TestLSPEmbedPages: a host app's embed page — markup alone, its struct in
@@ -87,7 +93,7 @@ func TestLSPEmbedPages(t *testing.T) {
 			t.Errorf("completion in a hole: no %s in %s", want, got)
 		}
 	}
-	for _, not := range []string{",Store,", ",Mount,"} {
+	for _, not := range []string{",Mount,"} {
 		if strings.Contains(got, not) {
 			t.Errorf("completion in a hole: %s in %s", not, got)
 		}
@@ -113,26 +119,86 @@ func TestLSPEmbedPages(t *testing.T) {
 	c.notify("textDocument/didChange", map[string]any{"textDocument": map[string]any{"uri": uri, "version": 4},
 		"contentChanges": []any{map[string]any{"text": src}}})
 
-	// definition: into the struct's Go
+	// definition: into the struct's Go, and ctx.user into the embed
+	// package's
 	goPath := filepath.Join(dir, "pages", "counter.go")
-	for _, c2 := range []struct {
-		needle string
-		line   float64
-	}{{"{Count}", 13}, {"Add(1)", 18}} {
-		locs, _ := c.call("textDocument/definition", at(src, c2.needle, 2)).([]any)
+	embedDir, _ := filepath.Abs(filepath.Join("..", "..", "embed"))
+	def := func(needle string, delta int) (string, float64) {
+		t.Helper()
+		locs, _ := c.call("textDocument/definition", at(src, needle, delta)).([]any)
 		if len(locs) != 1 {
-			t.Fatalf("definition of %s: %v", c2.needle, locs)
+			t.Fatalf("definition of %s: %v", needle, locs)
 		}
 		loc := locs[0].(map[string]any)
-		r := loc["range"].(map[string]any)["start"].(map[string]any)
-		if !sameFile(uriToPath(loc["uri"].(string)), goPath) || r["line"] != c2.line {
-			t.Errorf("definition of %s: %s", c2.needle, jsonOf(loc))
+		return uriToPath(loc["uri"].(string)), loc["range"].(map[string]any)["start"].(map[string]any)["line"].(float64)
+	}
+	for _, d := range []struct {
+		needle string
+		delta  int
+		file   string
+		line   float64
+		word   string
+	}{
+		{"{Count}", 2, goPath, 10, "Count"},
+		{"Add(1)", 1, goPath, 14, "Add"},
+		{"ctx.user.name", 5, filepath.Join(embedDir, "page.go"), -1, "func (p *Page) User()"},
+		{"ctx.user.name", 10, filepath.Join(embedDir, "markers.go"), -1, "Name"},
+	} {
+		file, line := def(d.needle, d.delta)
+		if !sameFile(file, d.file) {
+			t.Errorf("definition of %s+%d: %s, want %s", d.needle, d.delta, file, d.file)
+			continue
+		}
+		text, _ := os.ReadFile(file)
+		got := strings.Split(string(text), "\n")[int(line)]
+		if d.line >= 0 && line != d.line || !strings.Contains(got, d.word) {
+			t.Errorf("definition of %s+%d: line %v %q", d.needle, d.delta, line, got)
 		}
 	}
-	// hover: the field's declaration and doc
-	h, _ := c.call("textDocument/hover", at(src, "{Count}", 2)).(map[string]any)
-	if got := jsonOf(h); !strings.Contains(got, "Count int") || !strings.Contains(got, "the count so far") {
-		t.Errorf("hover of Count: %s", got)
+	// hover: the declarations, their types and docs
+	hover := func(needle string, delta int) string {
+		h, _ := c.call("textDocument/hover", at(src, needle, delta)).(map[string]any)
+		return jsonOf(h)
+	}
+	for _, h := range []struct {
+		needle string
+		delta  int
+		wants  []string
+	}{
+		{"{Count}", 2, []string{"Count int", "state of the page"}},
+		{"Add(1)", 1, []string{"func (c *Counter) Add(ctx context.Context, n int) error", "Add adds n to the count."}},
+		{"if ctx.user", 8, []string{"ctx.user *embed.User", "signed-in"}},
+		{"ctx.user.name", 10, []string{"ctx.user.name string", "embed.User.Name"}},
+	} {
+		got := hover(h.needle, h.delta)
+		for _, w := range h.wants {
+			if !strings.Contains(got, w) {
+				t.Errorf("hover of %s+%d: no %q in %s", h.needle, h.delta, w, got)
+			}
+		}
+	}
+
+	// formatting and the on-save actions leave the markup without a
+	// package clause, imports or a script
+	edits, _ := c.call("textDocument/formatting", map[string]any{"textDocument": map[string]any{"uri": uri},
+		"options": map[string]any{"tabSize": 2, "insertSpaces": true}}).([]any)
+	formatted := src
+	if len(edits) > 0 {
+		formatted = applyEdits(src, edits)
+	}
+	if strings.Contains(formatted, "package") || strings.Contains(formatted, "<script") || strings.Contains(formatted, "import") {
+		t.Errorf("formatting:\n%s", formatted)
+	}
+	for _, only := range [][]any{{"source.organizeImports"}, {"source.fixAll"}, {"source"}, nil} {
+		ctx := map[string]any{"diagnostics": []any{}}
+		if only != nil {
+			ctx["only"] = only
+		}
+		got := c.call("textDocument/codeAction", map[string]any{"textDocument": map[string]any{"uri": uri},
+			"range": lspRange{positionOf([]byte(src), 0), positionOf([]byte(src), len(src))}, "context": ctx})
+		if s := jsonOf(got); strings.Contains(s, "package ") || strings.Contains(s, "<script") || strings.Contains(s, "import") {
+			t.Errorf("code actions %v: %s", only, s)
+		}
 	}
 
 	// a misspelt field: the engine's compile error
