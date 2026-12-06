@@ -21,6 +21,63 @@ Releases before v0.50.0 were tagged module by module; their headings name each
 module's version, and each states the **runtime** its generated code needs —
 the `github.com/vuka-lang/vuka` package your module requires.
 
+## v2.28.2 — 2026-12-06
+
+A patch release of the whole set; nothing to change in an app.
+
+### Fixes
+
+- **Generic dependencies no longer crash the toolchain.** A dependency
+  whose generic method instantiates its own type with its own type
+  parameter (`Map[U]` returning `*Paginator[U]`) sent the package loader
+  into unbounded recursion, crashing `vuka build`, `run`, `test` and `vet`
+  in any module that imported it. The loader now expands an instantiated
+  type through its origin and type arguments, a finite set, and still
+  prepares each instance before the compiler's concurrent checks read it.
+- **Embedded apps stop at once.** `embed/laravel` closes the engine when
+  the process is told to stop (SIGINT, SIGTERM): live pages unmount and
+  their streams end, so the framework's graceful shutdown drains
+  immediately instead of waiting out its timeout on a page pinned to the
+  event-stream transport — and a dev loop restarting the binary no longer
+  races the old process for the port.
+- **`vuka lsp` and host apps.** In a project whose pages are served by the
+  engine for another language, the language server now checks each
+  template the way the host build compiles it — layouts, the head,
+  components and pages — instead of reporting every file as markup with no
+  Go struct ([E0152](/errors/E0152)).
+- **The engine's requirements are released ones.** web requires ui
+  v2.28.2, the release carrying engine-run writes, so `go install
+  github.com/vuka-lang/web/v2/cmd/vuka-engine@v2.28.2` builds from a clean
+  module cache.
+- **`vuka upgrade -self` and command-only patches.** A patch released for
+  the `vuka` command alone (like v2.28.1) is now what bare `-self` installs,
+  and the engine installed beside it is the one from the command's set
+  rather than a version the engine was never tagged at.
+
+### Embedding
+
+- **One binary, islands included.** `embed.IslandsFS(fsys)` serves a built
+  islands directory from an `fs.FS`, so a `go:embed` of the build output
+  ships the islands inside the binary. `embed.Dir(path)` beside
+  `embed.Pages(fsys)` is one wiring for development and production: the
+  directory serves (and `Dev()` watches it) while it exists, and the
+  embedded copy serves where it doesn't. See
+  [Embedding in a Go App](/guide/embedding) and the new
+  [Laravel-Style Go Apps](/guide/laravel) guide.
+
+### Pages in Other Languages
+
+- **Engine-run writes.** A component may declare mutations — SQL with
+  parameters bound from the event's arguments, a submitted form, a URL
+  field, the visitor or the configuration — and the engine runs them
+  itself: the write and the reads it names rerun in one transaction, the
+  host process is never called, and the event's render shows the new rows.
+  The engine executes only statements prepared from the manifest at
+  startup. Python: `vuka.exec`.
+- **Python 0.2.2** carries this set's engine and compiler, plus
+  `vuka.graphql` (an app schema from decorated resolvers) and a `build`
+  that builds the app's islands.
+
 ## v2.28.0 — 2026-12-05
 
 ### Upgrading
