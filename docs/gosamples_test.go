@@ -258,6 +258,8 @@ func vetSamples(t *testing.T, all [][]sample) {
 		t.Fatal(err)
 	}
 	mod = bytes.Replace(mod, []byte("=> ../../.."), []byte("=> "+root), 1)
+	// the embed module's samples check against this repository's checkout
+	mod = append(mod, []byte("\nreplace github.com/vuka-lang/vuka/embed/v2 => "+filepath.Join(root, "embed")+"\n")...)
 	// A generated page package backs the copyable main.go samples. Its shape
 	// is read from the actual guide, so startup is checked against a real node.
 	mod = append(mod, []byte("\nrequire example.com/app v0.0.0\nreplace example.com/app => ./exampleapp\n")...)

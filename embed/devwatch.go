@@ -10,12 +10,28 @@ import (
 	"time"
 )
 
-// pagesFS is the markup tree: Dir's directory, else Pages' FS.
+// pagesFS is the markup tree: the disk directory when it serves (see
+// pagesDisk), else Pages' FS.
 func (a *App) pagesFS() fs.FS {
-	if a.cfg.pagesDir != "" {
-		return os.DirFS(a.cfg.pagesDir)
+	if d := a.pagesDisk(); d != "" {
+		return os.DirFS(d)
 	}
 	return a.cfg.pages
+}
+
+// pagesDisk is the pages directory that serves: Dir's path — and, when
+// Pages also hands an FS, only while the directory exists, so one wiring
+// serves the checked-out tree in development (watched under Dev) and the
+// embedded FS where no tree is on disk.
+func (a *App) pagesDisk() string {
+	d := a.cfg.pagesDir
+	if d == "" || a.cfg.pages == nil {
+		return d
+	}
+	if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return d
 }
 
 // watchPages follows the pages directory under Dev: a change recompiles
