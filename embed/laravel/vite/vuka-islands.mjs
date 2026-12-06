@@ -47,9 +47,12 @@ export default function vukaIslands({ dir = 'resources/js/islands', out = 'stora
         input[name] = prefix + name
       }
       return {
+        // only manifest.json + i/ belong in out: never the app's public/
+        publicDir: false,
         build: {
           outDir: out,
-          emptyOutDir: true,
+          emptyOutDir: true, // a rebuild leaves no stale chunks
+          copyPublicDir: false,
           manifest: false,
           rollupOptions: {
             input,

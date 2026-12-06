@@ -257,8 +257,10 @@ The package adds four commands to your app's CLI, so you run them with
 | `laravel vuka:install` | writes the islands' Vite plugin to `vite/vuka-islands.mjs` and a starter `vite.islands.config.mjs`; it leaves existing files alone unless you pass `--force` |
 
 The commands run in the app's base path. `vuka:islands` uses the Vite in
-`node_modules/.bin` when it is installed, and otherwise runs it through
-the package manager your lockfile names (pnpm, yarn or bun), else `npx`.
+`node_modules/.bin` when it is installed (or Vite+'s `vp`), and otherwise
+runs it through the package manager your lockfile names (pnpm, yarn or
+bun), else `npx`. Only `manifest.json` and the `i/` chunks land in the
+output directory; a rebuild empties it first.
 An app command with the same name replaces the package's.
 
 ## Islands: your own React components

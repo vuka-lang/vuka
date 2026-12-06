@@ -85,8 +85,8 @@ The package adds commands to the app's own CLI:
 - `laravel vuka:check` compiles every page and prints each error with its
   `file:line`; it exits with status 1 on failure (a CI step).
 - `laravel vuka:islands [--watch] [--config file]` builds the islands with
-  the app's Vite (`node_modules/.bin/vite`, else through the lockfile's
-  package manager, else `npx`); without a `vite.islands.config.mjs` it
+  the app's Vite (`node_modules/.bin/vite`, else Vite+'s `vp`, else
+  through the lockfile's package manager, else `npx`); without a `vite.islands.config.mjs` it
   says so and does nothing.
 - `laravel vuka:build` is the step before `go build`: the islands (when
   configured), then the check.

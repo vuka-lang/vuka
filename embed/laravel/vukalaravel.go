@@ -35,6 +35,7 @@ import (
 	"os"
 	"os/signal"
 	"reflect"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -105,6 +106,15 @@ type Package[U any] struct {
 	once sync.Once
 	app  *embed.App
 	err  error
+
+	// pages are the Page calls, replayed by check on an engine of its own
+	mu    sync.Mutex
+	pages []pageCall
+}
+
+type pageCall struct {
+	proto any
+	opts  []embed.PageOption
 }
 
 // New builds the package for the app's user type U.
@@ -152,51 +162,78 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 // build makes the embedded app once.
 func (p *Package[U]) build(dev bool) {
 	p.once.Do(func() {
-		opts := []embed.Option{}
-		switch {
-		case p.cfg.Pages != nil:
-			opts = append(opts, embed.Pages(p.cfg.Pages))
-		case p.cfg.Dir != "":
-			opts = append(opts, embed.Dir(p.cfg.Dir))
-		default:
-			dir := "resources/pages"
-			if _, err := os.Stat(dir); err != nil {
-				dir = "pages"
-			}
-			opts = append(opts, embed.Dir(dir))
-		}
-		if dev {
-			opts = append(opts, embed.Dev())
-		}
-		if p.cfg.Map != nil {
-			opts = append(opts, embed.Identity(func(r *http.Request) *embed.User {
-				return p.user(r.Context())
-			}))
-		}
-		if p.cfg.Users != nil {
-			opts = append(opts, embed.Users(func(ctx context.Context, id string) (*embed.User, error) {
-				u, err := p.cfg.Users(ctx, id)
-				if err != nil || u == nil {
-					return nil, err
-				}
-				return p.identity(u), nil
-			}))
-		}
-		if p.cfg.Services != nil {
-			opts = append(opts, embed.Resolve(p.resolve))
-		}
-		if p.cfg.Islands != "" {
-			opts = append(opts, embed.Islands(p.cfg.Islands))
-		}
-		if p.cfg.IslandSources != "" {
-			opts = append(opts, embed.IslandSources(p.cfg.IslandSources))
-		}
-		opts = append(opts, p.cfg.Options...)
-		p.app, p.err = embed.New(opts...)
+		p.app, p.err = embed.New(p.options(dev)...)
 		if p.err == nil {
 			go p.closeOnStop()
 		}
 	})
+}
+
+// options are the embed options the package's configuration makes.
+func (p *Package[U]) options(dev bool) []embed.Option {
+	opts := []embed.Option{}
+	switch {
+	case p.cfg.Pages != nil:
+		opts = append(opts, embed.Pages(p.cfg.Pages))
+	case p.cfg.Dir != "":
+		opts = append(opts, embed.Dir(p.cfg.Dir))
+	default:
+		dir := "resources/pages"
+		if _, err := os.Stat(dir); err != nil {
+			dir = "pages"
+		}
+		opts = append(opts, embed.Dir(dir))
+	}
+	if dev {
+		opts = append(opts, embed.Dev())
+	}
+	if p.cfg.Map != nil {
+		opts = append(opts, embed.Identity(func(r *http.Request) *embed.User {
+			return p.user(r.Context())
+		}))
+	}
+	if p.cfg.Users != nil {
+		opts = append(opts, embed.Users(func(ctx context.Context, id string) (*embed.User, error) {
+			u, err := p.cfg.Users(ctx, id)
+			if err != nil || u == nil {
+				return nil, err
+			}
+			return p.identity(u), nil
+		}))
+	}
+	if p.cfg.Services != nil {
+		opts = append(opts, embed.Resolve(p.resolve))
+	}
+	if p.cfg.Islands != "" {
+		opts = append(opts, embed.Islands(p.cfg.Islands))
+	}
+	if p.cfg.IslandSources != "" {
+		opts = append(opts, embed.IslandSources(p.cfg.IslandSources))
+	}
+	opts = append(opts, p.cfg.Options...)
+	return opts
+}
+
+// check compiles every page the app's routes registered on an engine of
+// its own, outside debug mode: the app's engine, in debug mode, keeps a
+// compile error for the broken page's requests instead of failing.
+func (p *Package[U]) check(ctx context.Context) error {
+	p.build(false)
+	if p.err != nil {
+		return p.err
+	}
+	app, err := embed.New(p.options(false)...)
+	if err != nil {
+		return err
+	}
+	defer app.Close(context.WithoutCancel(ctx))
+	p.mu.Lock()
+	pages := slices.Clone(p.pages)
+	p.mu.Unlock()
+	for _, pg := range pages {
+		app.Page(pg.proto, pg.opts...)
+	}
+	return app.Ready(ctx)
 }
 
 // closeGrace bounds the engine's graceful close when the process is told to
@@ -303,6 +340,9 @@ func fieldOf(sv reflect.Value, t reflect.Type) (any, bool) {
 //	route.Handle("GET /orders/{id}", pkg.Page(&pages.Orders{}, embed.Route("/orders/{id}")))
 func (p *Package[U]) Page(proto any, opts ...embed.PageOption) http.Handler {
 	p.build(false)
+	p.mu.Lock()
+	p.pages = append(p.pages, pageCall{proto: proto, opts: opts})
+	p.mu.Unlock()
 	return p.app.Page(proto, opts...)
 }
 

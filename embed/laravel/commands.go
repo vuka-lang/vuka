@@ -29,9 +29,9 @@ var islandsPlugin []byte
 // CLI: laravel vuka:check, vuka:islands, vuka:build and vuka:install.
 func (p *Package[U]) commands() []laravel.Command {
 	return []laravel.Command{
-		&checkCommand{ready: p.Ready},
+		&checkCommand{ready: p.check},
 		&islandsCommand{},
-		&buildCommand{ready: p.Ready},
+		&buildCommand{ready: p.check},
 		&installCommand{},
 	}
 }
@@ -104,18 +104,22 @@ func islands(ctx context.Context, c *console.Console, file string, watch bool) (
 }
 
 // viteCommand is the command line that runs the app's own Vite: its
-// installed binary, else through the package manager its lockfile names.
+// installed vite (or Vite+'s vp) binary, else through the package manager
+// its lockfile names.
 func viteCommand(base, file string, watch bool) (string, []string) {
 	args := []string{"build", "-c", file}
 	if watch {
 		args = append(args, "--watch")
 	}
-	bin := filepath.Join("node_modules", ".bin", "vite")
-	if runtime.GOOS == "windows" {
-		bin += ".cmd"
-	}
-	if _, err := os.Stat(filepath.Join(base, bin)); err == nil {
-		return filepath.Join(base, bin), args
+	// vite, else Vite+'s vp, which takes the same build arguments
+	for _, name := range []string{"vite", "vp"} {
+		bin := filepath.Join(base, "node_modules", ".bin", name)
+		if runtime.GOOS == "windows" {
+			bin += ".cmd"
+		}
+		if _, err := os.Stat(bin); err == nil {
+			return bin, args
+		}
 	}
 	for _, m := range []struct {
 		lock    string
