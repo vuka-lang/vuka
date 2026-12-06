@@ -1453,8 +1453,21 @@ func (l *lockedImporter) expandType(t types.Type) {
 		l.expandTypeList(t.TypeArgs())
 		l.expandTypeParams(t.TypeParams())
 	case *types.Named:
+		// An instantiation's underlying and methods are substituted
+		// lazily, and each substitution can mint fresh type identities:
+		// a generic method instantiating its own type with its own type
+		// parameter (Map[U] returning *Paginator[U]) mints a fresh U and
+		// with it a fresh Paginator[U] on every expansion, so the visited
+		// set above never sees the same type twice and the walk recurses
+		// until the stack limit (#714). Everything an instance reaches is
+		// substituted from its origin and type arguments, so expanding
+		// those reads the same export data, and the origins are finite.
+		if orig := t.Origin(); orig != t {
+			l.expandType(orig)
+			l.expandTypeList(t.TypeArgs())
+			return
+		}
 		l.expandType(t.Underlying())
-		l.expandTypeList(t.TypeArgs())
 		l.expandTypeParams(t.TypeParams())
 		for i := 0; i < t.NumMethods(); i++ {
 			l.expandType(t.Method(i).Type())
