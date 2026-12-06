@@ -21,6 +21,24 @@ Releases before v0.50.0 were tagged module by module; their headings name each
 module's version, and each states the **runtime** its generated code needs —
 the `github.com/vuka-lang/vuka` package your module requires.
 
+## v2.28.4 — 2026-12-06
+
+A patch release of the whole set. An app using `embed/laravel` moves to it
+with `go get github.com/vuka-lang/vuka/embed/laravel/v2@v2.28.4`, then
+`laravel vuka:install --force` to refresh its copy of the islands Vite
+plugin; nothing else changes.
+
+### Embedding
+
+- **Islands build with no islands yet.** An app that had run
+  `vuka:install` but had no islands — the islands directory missing or
+  empty — failed `vuka:islands` and `vuka:build`: the plugin gave Vite an
+  empty input, which both Rollup and Rolldown reject. The build now writes
+  an empty manifest (`{"islands": {}}`) and no chunks, and `--watch` picks
+  up islands as they are added or removed, including the islands directory
+  being created. A build with islands writes the same output as before.
+  See [Laravel-Style Go Apps](/guide/laravel).
+
 ## v2.28.3 — 2026-12-06
 
 A patch release of the whole set; nothing to change in an app.
