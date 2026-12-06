@@ -7,8 +7,8 @@ require (
 	github.com/a-h/templ v0.3.1020
 	github.com/andybalholm/brotli v1.2.7
 	github.com/evanw/esbuild v0.28.2
-	github.com/vuka-lang/ui/v2 v2.28.3
-	github.com/vuka-lang/vuka/v2 v2.28.3
+	github.com/vuka-lang/ui/v2 v2.28.4
+	github.com/vuka-lang/vuka/v2 v2.28.4
 	golang.org/x/mod v0.42.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/tools v0.52.0
