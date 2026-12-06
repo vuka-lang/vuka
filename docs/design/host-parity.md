@@ -70,6 +70,8 @@ once.
 | Named routes: names, links in markup (`route`, `routePath`), reverse in handlers | 🔧 web#189 | 🔧 web#189 (`vuka.url`) | manifest + IR (`url`) + `base` |
 | Plain endpoints | 🔧 web#165 | 🔧 web#165 | one call |
 | Rate limits (routes, endpoints, API/raw prefixes, app-wide; 429 + Retry-After, engine-enforced) | 🔧 web#229 (manifest `limit`, `[server.ratelimit]`, store `Incr`) | 🔧 web#229 (`vuka.Limit`) | manifest (free) |
+| Engine-run reads (declared queries, engine mount, `reread`) | ✅ web#203 (manifest `db`, `reads`, `mount`) | ✅ web#203 (`vuka.query`, `vuka.From`, `self.reread`) | manifest (free) |
+| Engine-run writes (declared mutations take their events; `arg`/`form` sources, chained reread, one transaction) | 🔧 web#251 (manifest `writes`, corpus group `writes`) | 🔧 web#251 (`vuka.exec`, `vuka.From.arg/form`) | manifest (free) |
 | Deferred fields, Suspense, load when seen | 🔧 web#185 | 🔧 web#185 | manifest/IR + one call |
 | Crons (Go's scheduler, toolbar, `run_cron`) | 🔧 web#187 | 🔧 web#187 | manifest + one call |
 | Background jobs (engine-held queue over the store: enqueue, retries, unique, progress, cancel; schedules ride the crons) | 🔧 web#230 (cap `jobs`) | 🔧 web#230 (`@vuka.job`, `vuka.jobs`) | manifest + six calls |
