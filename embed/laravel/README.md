@@ -66,8 +66,9 @@ export default defineConfig({ plugins: [react(), vukaIslands({
 ```
 
 `laravel vuka:islands` (with `--watch` in development) runs the app's Vite
-with that config and emits `manifest.json` + chunks under `i/`; point the
-package at it:
+with that config and emits `manifest.json` + chunks under `i/` (an app
+with no islands yet gets an empty manifest, and `--watch` picks up the
+first one added); point the package at it:
 
 ```go
 vukalaravel.Config[models.User]{ Islands: "storage/vuka-islands", IslandSources: "resources/js/islands", … }
