@@ -33,8 +33,11 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"os/signal"
 	"reflect"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/vuka-lang/vuka/embed/v2"
 	laravel "go.laravel.com"
@@ -188,7 +191,42 @@ func (p *Package[U]) build(dev bool) {
 		}
 		opts = append(opts, p.cfg.Options...)
 		p.app, p.err = embed.New(opts...)
+		if p.err == nil {
+			go p.closeOnStop()
+		}
 	})
+}
+
+// closeGrace bounds the engine's graceful close when the process is told to
+// stop: well inside the framework's own shutdown timeout, so the server's
+// drain isn't what runs out.
+const closeGrace = 5 * time.Second
+
+// closeOnStop closes the engine when the process gets the signals the
+// framework's serve command stops on (SIGINT, SIGTERM). The framework's
+// graceful shutdown waits for every request in flight, and a live page on
+// the event-stream fallback transport is one that never returns on its own —
+// left open, it holds the whole shutdown until the server's timeout cuts it
+// off, and a dev loop restarting the binary then races the old process for
+// the port. A Package has no shutdown hook to ride, so the package watches
+// the signals itself and closes the engine: live pages close and unmount,
+// their streams and sockets end, and the server's shutdown drains at once.
+//
+// The watch stops at the first signal, so a second signal gets the process's
+// default handling back (in a laravel.Run process the framework already ends
+// the process on the second signal). A process that runs the application
+// through App.Call installs no signal handlers of its own; with this package
+// installed, its first SIGINT or SIGTERM closes the engine instead of ending
+// the process — such a program handles its own signals, as App.Call's
+// documentation has it stop by canceling ctx.
+func (p *Package[U]) closeOnStop() {
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
+	<-ch
+	signal.Stop(ch)
+	ctx, cancel := context.WithTimeout(context.Background(), closeGrace)
+	defer cancel()
+	p.app.Close(ctx)
 }
 
 // user is the request's (or a live call's) signed-in identity, read from
