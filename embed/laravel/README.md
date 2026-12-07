@@ -97,6 +97,16 @@ writes a `vite.islands.config.mjs` with `out: 'storage/vuka-islands'`, and
 `laravel vuka:islands [--watch]` builds it (name that directory in
 `Islands`).
 
+## Realtime: the app's broadcasts
+
+`Subscribe("private-orders.7")` in a page listens on the app's own channel,
+authorised by the app's `Routes.Channels` callbacks for the visitor whose
+page asks; `Info(ctx, msg)` gets each broadcast with `msg.Event` and its
+payload. The package listens to the app's Reverb server (`BROADCAST_CONNECTION=reverb`)
+for the channels pages follow, so one `event.Dispatch` reaches Echo tabs and
+vuka pages on every replica, with no vuka relay. Presence channels aren't
+supported yet. See the guide's "Realtime" section.
+
 ## Commands
 
 The package adds commands to the app's own CLI:
