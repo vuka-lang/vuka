@@ -90,6 +90,7 @@ var boardFS = fstest.MapFS{
 	"board.vuka.html": {Data: []byte(
 		`<main><p class="item">{Item}</p><p class="who">{Who}</p><button class="probe" onClick={Probe()}>go</button></main>`,
 	)},
+	"settings.vuka.html": {Data: []byte(`<main><form class="plain" method="post" action="/save-profile"><input name="name"/><textarea name="note"></textarea><button>save</button></form><form class="search" method="get" action="/board"><input name="q"/></form></main>`)},
 	"profile.vuka.html": {Data: []byte(`<main>
   <p class="shared">{ctx.shared.name}</p>
   for _, o := range Orders {
@@ -176,6 +177,7 @@ func newCountedApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *P
 			}))
 			route.Middleware(counted).Handle("/board", pkg.Page(&Board{}, embed.Route("/board")))
 			route.Handle("/profile", pkg.Page(&Profile{}, embed.Route("/profile")))
+			route.Handle("/settings", pkg.Page(&Settings{}, embed.Route("/settings")))
 			route.Get("/flash", func(r *web.Request) *web.Response {
 				r.Session().Flash("status", "welcome back")
 				return web.Redirect("/profile")
@@ -191,6 +193,12 @@ func newCountedApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *P
 					return web.Fail(err)
 				}
 				return web.Redirect("/profile")
+			})
+			route.Post("/save-settings", func(r *web.Request) *web.Response {
+				if _, err := r.Validate[ProfileForm](); err != nil {
+					return web.Fail(err)
+				}
+				return web.Redirect("/settings")
 			})
 			route.Get("/login-as-grace", func(r *web.Request) *web.Response {
 				u, _ := users.Find(r.Context(), "8")

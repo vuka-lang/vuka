@@ -636,7 +636,9 @@ var Config = vukalaravel.Config[User]{
   leaves the errors and the old input in the session. The vuka page it
   lands on shows them once, as after a failed event: the error summary and
   each message beside its control (`name="title"`), and the old input in the
-  controls that carry no value of their own: text inputs, checkboxes and
+  controls that carry no value of their own (a plain
+  `<form method="post" action={route("x")}>` with named controls gets them as
+  a form with a submit binding does, and stays the browser's to submit): text inputs, checkboxes and
   radios (checked when their value was sent), empty textareas. Passwords and
   files are never filled, a `<select>` isn't filled yet, and a control
   with a `value=` of its own keeps it. The page's next submit replaces them.
