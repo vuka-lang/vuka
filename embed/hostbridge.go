@@ -398,6 +398,9 @@ func (b *bridge) identitySync(ctx context.Context, cc *callState) *host.SessionW
 		b.mu.Unlock()
 		cc.user = u // this call already sees the app's user
 	}
+	if b.app.cfg.sessions != nil {
+		return nil // the framework's session is the one session: nothing to mirror
+	}
 	switch {
 	case u != nil && engineID != u.ID:
 		return &host.SessionWrite{SignIn: &host.SignIn{User: u.ID}}

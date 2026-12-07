@@ -526,3 +526,61 @@ func TestStoreDBUsesTheProgramsHandle(t *testing.T) {
 		t.Fatal("StoreDB(nil) is accepted")
 	}
 }
+
+// fwSession is a framework's session: an id off a request header.
+type fwSession struct{}
+
+type fwKey struct{}
+
+func (fwSession) ID(ctx context.Context) string { s, _ := ctx.Value(fwKey{}).(string); return s }
+func (f fwSession) Token(ctx context.Context) string {
+	if f.ID(ctx) == "" {
+		return ""
+	}
+	return "csrf-" + f.ID(ctx)
+}
+func (fwSession) Values(ctx context.Context) map[string]any                   { return nil }
+func (fwSession) Put(ctx context.Context, _ map[string]any, _ []string) error { return nil }
+
+// SessionStore: the engine sets no cookie, the page carries the framework's
+// CSRF token, identity is read per request with nothing mirrored into an
+// engine session, and CloseSession ends a session's live pages.
+func TestSessionStoreIsTheFrameworksSession(t *testing.T) {
+	app := newCounterApp(t, SessionStore(fwSession{}), Identity(func(r *http.Request) *User {
+		if r.Header.Get("X-User") == "" {
+			return nil
+		}
+		return &User{ID: r.Header.Get("X-User"), Name: "ada"}
+	}))
+	mux := http.NewServeMux()
+	mux.Handle("/counter", app.Page(&Counter{}))
+	mux.Handle("/_vuka/", app.Runtime())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s := r.Header.Get("X-Session"); s != "" {
+			r = r.WithContext(context.WithValue(r.Context(), fwKey{}, s))
+		}
+		mux.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	req, _ := http.NewRequest("GET", srv.URL+"/counter", nil)
+	req.Header.Set("X-Session", "sess-1-aaaaaaaaaaaa")
+	req.Header.Set("X-User", "7")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || len(res.Cookies()) != 0 {
+		t.Fatalf("GET: %d, cookies %v\n%s", res.StatusCode, res.Cookies(), body)
+	}
+	if !strings.Contains(string(body), `data-vk-csrf="csrf-sess-1-aaaaaaaaaaaa"`) {
+		t.Fatalf("the page doesn't carry the framework's token:\n%s", body)
+	}
+	if n := app.CloseSession("sess-1-aaaaaaaaaaaa"); n != 0 {
+		t.Fatalf("CloseSession closed %d pages with none joined", n)
+	}
+	if n := app.CloseUsers(func(context.Context, *User) bool { return true }); n != 0 {
+		t.Fatalf("CloseUsers closed %d pages with none joined", n)
+	}
+}

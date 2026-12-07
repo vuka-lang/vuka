@@ -28,6 +28,7 @@ type config struct {
 	islandSrc string
 	store     string
 	db        *sql.DB
+	sessions  Sessions
 	dbDialect string
 	relay     string
 	secure    bool
@@ -174,6 +175,40 @@ func IslandsFS(fsys fs.FS) Option {
 func Store(store string) Option {
 	return func(c *config) error {
 		c.store = store
+		return nil
+	}
+}
+
+// Sessions is a framework's own session, standing in for the engine's
+// visitor cookie (SessionStore). The ctx of every method carries the
+// request the framework's middleware ran on.
+//
+//   - ID is the session's id on that request, "" for none. The engine hashes
+//     it before a page or the markup ever sees it.
+//   - Token is the session's CSRF token: the runtime sends it with every
+//     POST, for the framework's own check.
+//   - Values, Put: what the engine keeps for a visitor (a host's session
+//     values) lives in the framework's session. Put may refuse where the
+//     session can no longer be written.
+type Sessions interface {
+	ID(ctx context.Context) string
+	Token(ctx context.Context) string
+	Values(ctx context.Context) map[string]any
+	Put(ctx context.Context, set map[string]any, del []string) error
+}
+
+// SessionStore makes the framework's session the engine's: no vk_visitor
+// cookie, one CSRF token (the framework's), one lifetime. The engine
+// reads who a request is from Identity on every request, so a page's
+// SignIn and SignOut are refused (sign in through the framework), and a
+// sign-out on the framework's side reaches pages at once when it calls
+// App.CloseSession. Without it the engine keeps its own cookie.
+func SessionStore(s Sessions) Option {
+	return func(c *config) error {
+		if s == nil {
+			return fmt.Errorf("embed.SessionStore(nil)")
+		}
+		c.sessions = s
 		return nil
 	}
 }
