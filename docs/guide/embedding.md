@@ -371,7 +371,7 @@ var Pages stdembed.FS
 app, err := embed.New(
     embed.Pages(sharedPages),                      // the root tree: shared components and layouts
     embed.Tree("users", usersPages,
-        embed.TreePrefix("/users"),                 // every page of the tree serves under it
+        embed.TreePrefix("/users"),                 // where its pages serve by default (Index: /users)
         embed.TreeGuards("staff")),                 // and runs this guard first
     embed.Tree("employers", employersPages),
 )
@@ -398,7 +398,8 @@ if err != nil {
     return err
 }
 for _, p := range pages {
-    mux.Handle("GET /users"+p.Route, app.Page(p.Proto, embed.Route(p.Route), embed.File(p.File)))
+    path := p.Under("/users")
+    mux.Handle("GET "+path, app.Page(p.Proto, embed.Route(path), embed.File(p.File)))
 }
 ```
 

@@ -174,7 +174,7 @@ func (Module) Register(r *laravel.Registrar) error {
     }
     r.Web(func(route *routing.Router, _ *config.Config) {
         route.Handle("GET /users", Vuka.Page(&Index{}))
-        route.Handle("GET /users/{id}/edit", Vuka.Page(&Edit{}, embed.Route("/{id}/edit")))
+        route.Handle("GET /users/{id}/edit", Vuka.Page(&Edit{}, embed.Route("/users/{id}/edit")))
     })
     return nil
 }

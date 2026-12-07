@@ -29,8 +29,10 @@ type TreeOption func(*treeCfg)
 // on disk, as Dir beside Pages.
 func TreeDir(path string) TreeOption { return func(t *treeCfg) { t.dir = path } }
 
-// TreePrefix is the path every page of the tree serves under: its
-// routes, default or declared, are relative to it.
+// TreePrefix is the path the tree's pages serve under by default: a
+// page's default route (the type's name, Index the root) is relative to
+// it. A page's Route is the pattern its router mounts it on, so it is
+// whole as declared.
 func TreePrefix(prefix string) TreeOption {
 	return func(t *treeCfg) { t.prefix = "/" + strings.Trim(prefix, "/") }
 }
@@ -304,6 +306,19 @@ type FolderPage struct {
 	Route string // the path under the tree's prefix: [id]/edit.vuka.html is /{id}/edit
 	File  string // the file's path without .vuka.html, for File
 	Proto any    // the page struct paired with it
+}
+
+// Under is the page's route under prefix: the tree's own, "/users" for
+// index.vuka.html and "/users/{id}/edit" for [id]/edit.vuka.html.
+func (p FolderPage) Under(prefix string) string {
+	prefix = strings.TrimRight(prefix, "/")
+	if p.Route == "/" {
+		if prefix == "" {
+			return "/"
+		}
+		return prefix
+	}
+	return prefix + p.Route
 }
 
 // Folder routes a tree's page files by their paths, each paired with the

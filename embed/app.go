@@ -292,9 +292,6 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			s.file = p + ext
 		}
 		s.route = d.d.route
-		if s.route == "" {
-			s.route = defaultRoute(s.typeName)
-		}
 		s.routeName = d.d.routeName
 		if s.routeName == "" && d.d.nameFn != nil {
 			s.routeName = d.d.nameFn()
@@ -306,7 +303,9 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		} else {
 			s.guards = d.d.guards
 		}
-		s.route = tcfg.routeOf(s.route)
+		if s.route == "" {
+			s.route = tcfg.routeOf(defaultRoute(s.typeName))
+		}
 		for _, g := range s.guards {
 			if _, ok := br.guards[g]; !ok {
 				return nil, fmt.Errorf("embed: %s names guard %q, which no embed.GuardFunc declares", s.name, g)

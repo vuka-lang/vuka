@@ -39,7 +39,7 @@ func treeApp(t *testing.T, opts ...embed.Option) (*embed.App, *httptest.Server) 
 	mux.Handle("/", app.Page(&shared.Home{}, embed.Route("/")))
 	mux.Handle("/shared", app.Page(&shared.Index{}, embed.Route("/shared")))
 	mux.Handle("/users", app.Page(&users.Index{}))
-	mux.Handle("/users/{id}/edit", app.Page(&users.Edit{}, embed.Route("/{id}/edit")))
+	mux.Handle("/users/{id}/edit", app.Page(&users.Edit{}, embed.Route("/users/{id}/edit")))
 	mux.Handle("/employers", app.Page(&employers.Index{}))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -277,6 +277,16 @@ func TestFileRoute(t *testing.T) {
 	} {
 		if got := embed.FileRoute(file); got != want {
 			t.Errorf("%s: %s, want %s", file, got, want)
+		}
+	}
+}
+
+func TestFolderPageUnder(t *testing.T) {
+	for _, c := range []struct{ route, prefix, want string }{
+		{"/", "/users", "/users"}, {"/{id}/edit", "/users", "/users/{id}/edit"}, {"/", "", "/"}, {"/a", "/x/", "/x/a"},
+	} {
+		if got := (embed.FolderPage{Route: c.route}).Under(c.prefix); got != c.want {
+			t.Errorf("%s under %q: %s, want %s", c.route, c.prefix, got, c.want)
 		}
 	}
 }
