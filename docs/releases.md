@@ -41,6 +41,18 @@ the `github.com/vuka-lang/vuka` package your module requires.
   The editor reads both spellings. See [Embedding in a Go
   App](/guide/embedding#upgrading).
 
+- **Typed components.** `vuka.Components(&PageHeader{}, …)` (and
+  `vukalaravel.Config.Components`) pairs a struct embedding `vuka.Component`
+  with the template `components/page-header.vuka.html` of its name: the
+  struct's exported fields are the component's props, with their Go types.
+  A tag names a prop in any case (`noBack` is `NoBack`), leaves out what it
+  doesn't pass as the type's zero value, and the compiler refuses a bool
+  given a string, a misspelt prop (naming the field meant) and a template
+  that reads a field the struct lacks. A component with no struct keeps the
+  props its template reads. The markup's location decides what a struct is:
+  one that pairs with a page file and a component file is an error naming
+  both.
+
 ## v2.28.4 — 2026-12-06
 
 A patch release of the whole set. An app using `embed/laravel` moves to it

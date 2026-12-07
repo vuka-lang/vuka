@@ -21,6 +21,7 @@ type config struct {
 	trees      []*treeCfg
 	dev        bool
 	provides   []any
+	components []any
 	resolve    func(ctx context.Context, t reflect.Type) (any, bool)
 	identity   func(*http.Request) *User
 	users      func(ctx context.Context, id string) (*User, error)

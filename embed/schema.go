@@ -52,18 +52,19 @@ const (
 )
 
 type fieldInfo struct {
-	name     string // the state key: the field's name as written
-	idx      []int
-	kind     fieldKind
-	wire     string // "string", "int", "float", "bool", "any"
-	url      string // kindURL: the parameter it binds from
-	debounce time.Duration
-	key      string // kindStream
-	limit    int
-	group    string // the deferred group the field loads in
-	visible  bool
-	initial  any // kindSignal
-	depType  reflect.Type
+	name      string // the state key: the field's name as written
+	idx       []int
+	kind      fieldKind
+	wire      string // "string", "int", "float", "bool", "any"
+	paramType string // what a component's prop is declared as: wire, "list" or "object"
+	url       string // kindURL: the parameter it binds from
+	debounce  time.Duration
+	key       string // kindStream
+	limit     int
+	group     string // the deferred group the field loads in
+	visible   bool
+	initial   any // kindSignal
+	depType   reflect.Type
 }
 
 type methodInfo struct {
@@ -264,6 +265,7 @@ func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 	default:
 		fi.kind = kindPlain
 		fi.wire = wireOf(t)
+		fi.paramType = paramType(t)
 	}
 	if tag := f.Tag.Get("defer"); tag != "" {
 		if fi.kind != kindPlain {

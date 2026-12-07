@@ -171,6 +171,10 @@ type Config[U any] struct {
 	// is set.
 	NoInertia bool
 
+	// Components are the structs behind the pages tree's components (see
+	// vuka.Components): props with Go types, and live components.
+	Components []any
+
 	// Options are extra embed options applied after the package's own.
 	Options []vuka.Option
 }
@@ -396,6 +400,9 @@ func (p *Package[U]) options(dev bool) []vuka.Option {
 		opts = append(opts, vuka.IslandSources(p.abs(p.cfg.IslandSources)))
 	}
 	opts = append(opts, vuka.ExternalRoutes(p.external))
+	if len(p.cfg.Components) > 0 {
+		opts = append(opts, vuka.Components(p.cfg.Components...))
+	}
 	opts = append(opts, p.cfg.Options...)
 	return opts
 }

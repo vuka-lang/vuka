@@ -1,0 +1,4 @@
+E0380 components/page-header.vuka.html:2:8: title: title is no field of the component's struct; did you mean Title?
+E0380 components/page-header.vuka.html:3:7: Heading: Heading is no field of the component's struct; declare the field on the struct paired with this file, or read one of its fields: Count, Items, NoBack, Title
+E0380 components/page-header.vuka.html:4:3: Count is ranged over, and the struct's Count is a number (int)
+E0380 components/page-header.vuka.html:7:7: Title.name reads a member of Title, which the struct declares a string

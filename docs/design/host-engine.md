@@ -434,6 +434,15 @@ component renders them; `{children}` inside a call's own `children`
 forwards the enclosing component's content. A `key` on a component tag
 that a loop's body renders is the item's key, as on an element.
 
+**Declared params.** A host that knows a component's props (a Go struct's
+exported fields) passes them to the compiler with their types: `string`,
+`int`, `float`, `bool`, `list`, `object` or `any`. The params are then
+exactly those — the template reads them by their names and a read of another
+name is E0380 — a tag's attribute names one in any case, a literal that
+doesn't fit the type is E0366, and a param the tag leaves out is passed the
+type's zero value (`false`, `""`, `0`) rather than `null`. The IR a build
+emits is the same: `params` carry a name and a kind.
+
 Recursion is allowed when it can stop: a cycle of calls none of which is
 inside an `if`, a `for` or another call's `children` is E0368. The engine
 caps call depth (64 nested calls), failing the render with an error that

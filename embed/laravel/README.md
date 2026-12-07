@@ -126,6 +126,15 @@ writes a `vite.islands.config.mjs` with `out: 'storage/vuka-islands'`, and
 `laravel vuka:islands [--watch]` builds it (name that directory in
 `Islands`).
 
+## Components
+
+A file under `resources/pages/components/` is a component: `page-header.vuka.html`
+is `<components.PageHeader title="Dashboard" noBack />`. `Config.Components`
+gives it a Go struct (`[]any{&PageHeader{}}`, a struct embedding
+`vuka.Component` named like the file): its exported fields are the props, with
+their Go types, so `noBack="yes"` on a bool or a misspelt prop is a compile
+error.
+
 ## Realtime: the app's broadcasts
 
 `Subscribe("private-orders.7")` in a page listens on the app's own channel,

@@ -342,6 +342,9 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		}
 		br.schemas[s.name] = s
 	}
+	if _, err := a.componentSchemas(deps, t, schemas); err != nil {
+		return nil, err
+	}
 	if len(schemas) == 0 {
 		return nil, fmt.Errorf("embed: no pages registered: app.Page each page before the first request")
 	}
