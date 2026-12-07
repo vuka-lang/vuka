@@ -31,6 +31,9 @@ const islandsConfig = "vite.islands.config.mjs"
 //go:embed vite/vuka-islands.mjs
 var islandsPlugin []byte
 
+//go:embed vite/vuka-islands.d.mts
+var islandsTypes []byte
+
 //go:embed vue/Vuka.vue
 var vukaPage []byte
 
@@ -237,11 +240,14 @@ func (i *installCommand) Run(ctx context.Context, c *console.Console) error {
 	if err := i.install(c, base, plugin, islandsPlugin); err != nil {
 		return err
 	}
+	if err := i.install(c, base, filepath.Join("vite", "vuka-islands.d.mts"), islandsTypes); err != nil {
+		return err
+	}
 	if dir := inertiaPages(base); dir != "" {
 		if err := i.install(c, base, filepath.Join(dir, "Vuka.vue"), vukaPage); err != nil {
 			return err
 		}
-		c.Info("To show vuka pages in Inertia's document, set Presenter: vukainertia.Presenter{} in the package's Config and route pages with `route.Get(path, pkg.Handler(&Page{}))`.")
+		c.Info("To show vuka pages in Inertia's document, set Presenter: vukainertia.Presenter{} in the package's Config and route pages with `pkg.Routes(route).Get(path, &Page{})`.")
 	}
 	main := ""
 	for _, name := range viteConfigs {
