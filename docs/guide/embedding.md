@@ -279,6 +279,50 @@ live pages: nothing registers the name `sqlite` twice. The one place
 `embed` opens a database itself is the `vuka-engine` binary of host
 (Python) apps, which links its own drivers.
 
+## Events as requests
+
+By default a live page's events travel over its socket and run on the
+context the socket's upgrade request carried, once. `embed.HTTPEvents()`
+turns each event, form submit and upload into an ordinary HTTP request on
+the page's own URL, so your router and middleware run on every one of them:
+
+<!-- go:fragment -->
+```go
+app, err := embed.New(embed.Dir("pages"), embed.HTTPEvents())
+```
+
+The runtime keeps one event stream per page, for what the server pushes,
+and POSTs each event to the page's URL with the connection's id in a
+`Vk-Event` header. Mount the page where POSTs reach it (`mux.Handle("/counter", …)`
+has no method, so it does; a pattern naming `GET` only sends events to
+`Runtime`'s own route, which skips the page route's middleware, and the
+runtime says so once in the console). The event runs with the request's
+context, so its session, sign-in and request-scoped services are the
+event's, and the reply and later pushes come down the stream, in order.
+
+What your middleware answers shows in the page: a 401, 403, 419 or 429
+reaches the page as an error (`vk:error`) and a `vk:http-error` event
+(`detail.status`, `detail.message`) for you to act on. A request from
+another visitor than the page joined as — the session changed — closes the
+page, which loads again.
+
+## Template variables and flash from your framework
+
+`embed.Context(name, fn)` declares a template variable the app computes per
+render, with the request's context:
+
+<!-- go:fragment -->
+```go
+embed.Context("shared", func(ctx context.Context) (map[string]any, error) {
+    return map[string]any{"name": "Portal"}, nil // {shared.name} in any template
+})
+```
+
+`embed.FlashStore(read, write)` ties `{messages}` to your framework's flash:
+a page's first render shows what `read` returns, and a message an event
+leaves with `Page.Flash` just before it navigates away goes through `write`,
+so the page it lands on shows it.
+
 ## Development under your own watcher
 
 Run your usual air-style loop — rebuild and restart on Go edits — and leave

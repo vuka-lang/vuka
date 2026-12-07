@@ -362,6 +362,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		DB:              a.cfg.db,
 		DBDialect:       a.cfg.dbDialect,
 		Sessions:        sessionsOf(a.cfg.sessions),
+		HTTPEvents:      a.cfg.httpEvents,
 		Relay:           a.cfg.relay,
 		Log:             a.cfg.log,
 		ShutdownTimeout: a.cfg.shutdown,
@@ -372,12 +373,23 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	return &build{e: e, handler: e.Handler(), schemas: byType, manifest: mb, br: br}, nil
 }
 
-// sessionsOf is s as the engine's interface; a nil stays nil.
+// sessionsOf is s as the engine's interface; a nil stays nil. The sign-in
+// is the one Identity read off the request.
 func sessionsOf(s Sessions) engine.Sessions {
 	if s == nil {
 		return nil
 	}
-	return s
+	return engineSessions{s}
+}
+
+type engineSessions struct{ Sessions }
+
+func (engineSessions) User(ctx context.Context) *engine.SessionUser {
+	u, _ := ctx.Value(userCtxKey).(*User)
+	if u == nil {
+		return nil
+	}
+	return &engine.SessionUser{ID: u.ID, Perms: u.Perms, Record: userRecord(u)}
 }
 
 // CloseSession closes the live pages of the framework's session id (a

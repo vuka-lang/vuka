@@ -7,7 +7,7 @@ require (
 	github.com/glebarez/go-sqlite v1.21.2
 	github.com/vuka-lang/ui/v2 v2.28.4
 	github.com/vuka-lang/vuka/v2 v2.28.4
-	github.com/vuka-lang/web/v2 v2.28.5-0.20261207140057-d8d389902f64
+	github.com/vuka-lang/web/v2 v2.28.5-0.20261207142338-8f4c83593866
 )
 
 require (
