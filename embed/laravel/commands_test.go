@@ -499,3 +499,26 @@ func TestIslandSource(t *testing.T) {
 		})
 	}
 }
+
+// install writes the Inertia component that shows vuka pages where an
+// Inertia app's resolver finds its pages, spelt as the app spells the
+// directory, and writes it nowhere for an app without one.
+func TestInstallWritesTheInertiaComponent(t *testing.T) {
+	for _, dir := range []string{"pages", "Pages"} {
+		client, base := commandApp(t, boardFS)
+		if err := os.MkdirAll(filepath.Join(base, "resources", "js", dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		client.Command("vuka:install").AssertSuccessful()
+		b, err := os.ReadFile(filepath.Join(base, "resources", "js", dir, "Vuka.vue"))
+		if err != nil || !strings.Contains(string(b), "data-vk-host") {
+			t.Fatalf("the component beside %s: %v\n%s", dir, err, b)
+		}
+	}
+
+	client, base := commandApp(t, boardFS)
+	client.Command("vuka:install").AssertSuccessful()
+	if _, err := os.Stat(filepath.Join(base, "resources", "js")); err == nil {
+		t.Fatal("install made resources/js for an app with no Inertia pages")
+	}
+}

@@ -59,17 +59,29 @@ func (r *Routes[U]) with(route *routing.Router) *Routes[U] {
 // route:list. opts are the page's embed options.
 func (r *Routes[U]) Get(path string, page any, opts ...embed.PageOption) *routing.Route {
 	h := &pageHandler{}
-	route := r.router.Handle(http.MethodGet+" "+path, h)
+	var route *routing.Route
+	if r.pkg.cfg.Presenter != nil {
+		// a presenter answers in the app's own protocol, which takes the
+		// framework's response: the page is a framework handler
+		route = r.router.Get(path, h.serve)
+	} else {
+		route = r.router.Handle(http.MethodGet+" "+path, h)
+	}
 	uri := uriOf(route)
 	enginePath, fields, err := enginePath(uri)
 	if err != nil {
 		panic(fmt.Sprintf("vukalaravel: GET %s: %v", uri, err))
 	}
 	h.fields = fields
-	h.next = r.pkg.Page(page, append([]embed.PageOption{
+	pageOpts := append([]embed.PageOption{
 		embed.Route(enginePath),
 		embed.RouteNameFunc(func() string { return nameOf(r.router, uri) }),
-	}, opts...)...)
+	}, opts...)
+	if r.pkg.cfg.Presenter != nil {
+		h.web = r.pkg.Handler(page, pageOpts...)
+	} else {
+		h.next = r.pkg.Page(page, pageOpts...)
+	}
 	r.pkg.routed(pageRoute{page: page, uri: uri, route: route, router: r.router})
 	return route
 }
@@ -120,6 +132,7 @@ func (p *Package[U]) routed(pr pageRoute) {
 // request in its context, for Request.
 type pageHandler struct {
 	next   http.Handler
+	web    web.Handler
 	fields map[string]string
 }
 
@@ -128,6 +141,12 @@ type routedKey struct{}
 type routed struct {
 	r      *http.Request
 	fields map[string]string
+}
+
+// serve is the page as a framework handler, with a Presenter.
+func (h *pageHandler) serve(r *web.Request) *web.Response {
+	ctx := context.WithValue(r.Context(), routedKey{}, &routed{r: r.Request, fields: h.fields})
+	return h.web(r.WithContext(ctx))
 }
 
 func (h *pageHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

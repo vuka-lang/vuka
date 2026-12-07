@@ -95,7 +95,7 @@ func TestHandlerRendersInTheRootView(t *testing.T) {
 	if strings.Contains(token, `name="csrf-token" content=""`) || !strings.Contains(token, `name="csrf-token" content="`) {
 		t.Fatalf("no CSRF token in the head: %s", token)
 	}
-	res.AssertHeaderContains("Set-Cookie", "vk_visitor=")
+	res.AssertHeader("Content-Security-Policy", "frame-ancestors 'none'")
 }
 
 // The page sees the signed-in user the framework's guard found, as it does

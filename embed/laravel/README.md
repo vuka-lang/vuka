@@ -142,6 +142,34 @@ supported yet. See the guide's "Realtime" section.
 event is a request through the app's router, so middleware, policies and
 validation run. See the guide's "Testing pages".
 
+## One document with the app's other pages
+
+`pkg.Handler(&pages.Orders{}, embed.Route("/orders/{id}"))` is the page's
+framework handler (`route.Get(...)`): the page renders **inside the app's
+root view**, with its Vite assets, the title template, the head metadata
+and the CSRF token, instead of as a document of its own. `Config.RootView`
+names the view (`app` by default) and also moves the pages given to
+`pkg.Page` into it. The view prints `{{.Head}}` and `{{.Body}}` as
+Inertia's root view does, so one view serves both kinds of page. A page
+sets its title and metadata with a `Head() head.Head` method (run after
+`Mount`) or `head.Merge` in `Mount`.
+
+**With Inertia**, set `Presenter: vukainertia.Presenter{}`
+(`github.com/vuka-lang/vuka/embed/laravel/v2/inertia`, which only apps that
+import it link). An Inertia visit to a vuka page then gets a page object,
+`component: "Vuka"`, and the component that `laravel vuka:install` writes
+beside the app's Inertia pages (`resources/js/pages/Vuka.vue`) puts the
+markup in the document and starts the live runtime on it, in its hosted
+mode. Moving between Inertia and vuka pages never reloads the document;
+Inertia's history, scroll, progress bar, partial reloads and head keep
+working; links in a vuka page are Inertia visits (`data-vk-reload` opts one
+out). Pages routed with `pkg.Routes(route).Get(...)` take part too. Without
+the presenter an Inertia visit gets a `409` with `X-Inertia-Location`.
+
+`Shared: vukainertia.Shared(share)` makes the `Share` function the app gives
+`inertia.Middleware` the page's `ctx.shared` too, so one function feeds both
+kinds of page.
+
 ## Commands
 
 The package adds commands to the app's own CLI:
@@ -156,8 +184,9 @@ The package adds commands to the app's own CLI:
   configured), then the check.
 - `laravel vuka:install [--force] [--separate]` writes `resources/pages.go`, the Tailwind
   `@source` line and `vite/vuka-islands.mjs`, and adds the plugin to the app's
-  `vite.config` (`--separate`: a starter `vite.islands.config.mjs` instead);
-  files are never overwritten without `--force`, and `pages.go` never.
+  `vite.config` (`--separate`: a starter `vite.islands.config.mjs` instead),
+  and, in an Inertia app, the component that shows vuka pages
+  (`resources/js/pages/Vuka.vue`); files are never overwritten without `--force`, and `pages.go` never.
 
 An app command with the same name replaces the package's.
 

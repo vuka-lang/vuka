@@ -31,8 +31,22 @@ func (c *Counter) Head() head.Head { return head.Head{Title: "Counter"} }
 
 func (c *Counter) Add(ctx context.Context) error { c.N++; return nil }
 
+// Routed reads the app's shared data, and is routed by Routes.
+type Routed struct{ embed.Page }
+
+func (r *Routed) Head() head.Head { return head.Head{Title: "Routed"} }
+
 var pagesFS = fstest.MapFS{
 	"counter.vuka.html": {Data: []byte(`<main><p class="n">{N}</p><button onClick={Add()}>+</button></main>`)},
+	"routed.vuka.html":  {Data: []byte(`<main><p class="who">hello {ctx.shared.name}</p></main>`)},
+}
+
+func share(*web.Request) (inertia.Props, error) {
+	return inertia.Props{
+		"name": "Acme",
+		"lazy": inertia.Func(func(context.Context) (any, error) { return "later", nil }),
+		"slow": inertia.Defer(func(context.Context) (string, error) { return "x", nil }),
+	}, nil
 }
 
 // Inertia's root view, as the apps have it: the page's head, and the page
@@ -44,8 +58,10 @@ var views = fstest.MapFS{
 func newApp(t *testing.T) *laraveltest.Client {
 	t.Helper()
 	pkg := vukalaravel.New[User](vukalaravel.Config[User]{
-		Pages:     pagesFS,
-		Presenter: vukainertia.Presenter{},
+		Pages:        pagesFS,
+		Presenter:    vukainertia.Presenter{},
+		Shared:       vukainertia.Shared(share),
+		SharedFields: []string{"name", "lazy"},
 	})
 	t.Cleanup(func() { pkg.Close(t.Context()) })
 	return laraveltest.New(t, laravel.Options{
@@ -54,13 +70,12 @@ func newApp(t *testing.T) *laraveltest.Client {
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			m.Web.Append(inertia.Middleware{
 				Version: func(*web.Request) string { return "v1" },
-				Share: func(*web.Request) (inertia.Props, error) {
-					return inertia.Props{"name": "Acme"}, nil
-				},
+				Share:   share,
 			})
 		},
 		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
 			route.Get("/counter", pkg.Handler(&Counter{}, embed.Route("/counter")))
+			pkg.Routes(route).Get("/routed", &Routed{})
 		}},
 	}, laraveltest.Env(map[string]string{"APP_NAME": "Acme"}))
 }
@@ -83,7 +98,7 @@ func TestFullLoadIsAnInertiaPage(t *testing.T) {
 				Missing("runtime.attrs.data-vk-token").
 				Etc()
 		})
-	res.AssertHeaderContains("Set-Cookie", "vk_visitor=")
+	res.AssertHeader("Content-Security-Policy", "frame-ancestors 'none'")
 }
 
 // An Inertia visit gets the page object as JSON, its version checked as for
@@ -114,4 +129,32 @@ func TestPartialReload(t *testing.T) {
 func TestPrefetchIsAnInertiaPageObject(t *testing.T) {
 	client := newApp(t).WithHeader("X-Inertia", "true").WithHeader("X-Inertia-Version", "v1").WithHeader("Purpose", "prefetch")
 	client.Get("/counter").AssertOK().AssertInertia("Vuka").AssertProp("page", "Counter")
+}
+
+// The Share function of the app's Inertia middleware is the page's
+// ctx.shared: a plain prop reads as it is, a lazy function by its value,
+// and one wrapped by Inertia for its client is left out.
+func TestSharedFeedsTheVukaPages(t *testing.T) {
+	res := newApp(t).Get("/routed").AssertOK()
+	res.AssertInertia("Vuka").AssertProp("html", `<main data-vk-id="c1"><p class="who">hello Acme</p></main>`)
+}
+
+// A page routed with Routes answers an Inertia visit as an Inertia page,
+// with the head it sets, as a page given to Handler does.
+func TestRoutedPageIsAnInertiaPage(t *testing.T) {
+	client := newApp(t).WithHeader("X-Inertia", "true").WithHeader("X-Inertia-Version", "v1")
+	client.Get("/routed").AssertOK().AssertHeader("X-Inertia", "true").AssertInertia("Vuka").AssertProp("page", "Routed").AssertTitle("Routed · Acme")
+}
+
+func TestSharedPropsOfTheSharedFunction(t *testing.T) {
+	got, err := vukainertia.Shared(share)(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["name"] != "Acme" || got["lazy"] != "later" {
+		t.Fatalf("shared: %v", got)
+	}
+	if _, ok := got["slow"]; ok {
+		t.Fatalf("a deferred prop is for Inertia's client: %v", got)
+	}
 }

@@ -15,6 +15,7 @@ package vukainertia
 
 import (
 	"cmp"
+	"context"
 
 	"github.com/vuka-lang/vuka/embed/laravel/v2"
 	"go.laravel.com/inertia"
@@ -57,4 +58,45 @@ func runtimeProp(r vukalaravel.Runtime) map[string]any {
 		}
 	}
 	return map[string]any{"src": r.Src, "attrs": attrs}
+}
+
+// Shared makes the Share function an app gives inertia.Middleware the
+// source of its vuka pages' shared data, read as {ctx.shared.name}: one
+// function feeds both kinds of page.
+//
+//	share := func(r *web.Request) (inertia.Props, error) { ... }
+//	vukalaravel.Config[User]{
+//		Shared:       vukainertia.Shared(share),
+//		SharedFields: []string{"name", "status"},
+//	}
+//
+// A prop that is a plain value reads as it is, and a lazy function
+// (inertia.Func, or a func(context.Context) (any, error)) is called for
+// its value. A prop wrapped by Inertia's own helpers (Defer, Optional,
+// Merge, …) is for Inertia's client and isn't read.
+func Shared(share func(r *web.Request) (inertia.Props, error)) func(r *web.Request) (map[string]any, error) {
+	return func(r *web.Request) (map[string]any, error) {
+		props, err := share(r)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]any, len(props))
+		for key, value := range props {
+			switch v := value.(type) {
+			case *inertia.Prop:
+				continue
+			case inertia.Func:
+				if out[key], err = v(r); err != nil {
+					return nil, err
+				}
+			case func(context.Context) (any, error):
+				if out[key], err = v(r); err != nil {
+					return nil, err
+				}
+			default:
+				out[key] = value
+			}
+		}
+		return out, nil
+	}
 }

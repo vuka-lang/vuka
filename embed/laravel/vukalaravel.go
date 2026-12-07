@@ -585,26 +585,28 @@ func fieldOf(sv reflect.Value, t reflect.Type) (any, bool) {
 //
 //	route.Handle("GET /orders/{id}", pkg.Page(&pages.Orders{}, embed.Route("/orders/{id}")))
 //
-// With Config.RootView the page renders in that view.
+// With Config.RootView the page renders in that view. An Inertia visit to
+// it loads the page in full; Handler with a Presenter answers it as an
+// Inertia page.
 func (p *Package[U]) Page(proto any, opts ...embed.PageOption) http.Handler {
 	h := p.page(proto, opts...)
-	if p.cfg.RootView == "" {
-		return h
+	if p.cfg.RootView != "" {
+		h = p.inRootView(h, reflect.TypeOf(proto).Elem().Name())
 	}
-	return p.inRootView(h, reflect.TypeOf(proto).Elem().Name())
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !leaveInertia(w, r) {
+			h.ServeHTTP(w, r)
+		}
+	})
 }
 
+// page registers the page and is the engine's own handler for it.
 func (p *Package[U]) page(proto any, opts ...embed.PageOption) http.Handler {
 	p.build(false)
 	p.mu.Lock()
 	p.pages = append(p.pages, pageCall{proto: proto, opts: opts})
 	p.mu.Unlock()
-	page := p.app.Page(proto, opts...)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !leaveInertia(w, r) {
-			page.ServeHTTP(w, r)
-		}
-	})
+	return p.app.Page(proto, opts...)
 }
 
 // leaveInertia answers an Inertia visit to a vuka page the way the
