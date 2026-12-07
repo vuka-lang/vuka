@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,11 +38,13 @@ type decl struct {
 
 // build is one engine generation: swapped whole on a Dev reload.
 type build struct {
-	e       *engine.Engine
-	handler http.Handler
-	schemas map[reflect.Type]*pageSchema
-	err     error           // the build failed: Dev serves the diagnostic
-	broken  map[string]bool // Dev: routes of the pages a failed reload named
+	e        *engine.Engine
+	handler  http.Handler
+	schemas  map[reflect.Type]*pageSchema
+	err      error           // the build failed: Dev serves the diagnostic
+	broken   map[string]bool // Dev: routes of the pages a failed reload named
+	manifest []byte
+	br       *bridge
 }
 
 // New collects the app's options. The engine builds on the first request
@@ -53,8 +56,8 @@ func New(opts ...Option) (*App, error) {
 			return nil, err
 		}
 	}
-	if a.cfg.pages == nil && a.cfg.pagesDir == "" {
-		return nil, fmt.Errorf("embed: no pages: pass embed.Pages (an fs.FS) or embed.Dir (a directory)")
+	if a.cfg.pages == nil && a.cfg.pagesDir == "" && len(a.cfg.trees) == 0 {
+		return nil, fmt.Errorf("embed: no pages: pass embed.Pages (an fs.FS), embed.Dir (a directory) or embed.Tree")
 	}
 	if a.cfg.islands != "" && a.cfg.islandsFS != nil {
 		return nil, fmt.Errorf("embed: both Islands and IslandsFS: pass one")
@@ -203,13 +206,13 @@ func (a *App) ready(ctx context.Context) (*build, error) {
 		b = &build{err: err, handler: http.NotFoundHandler(), schemas: map[reflect.Type]*pageSchema{}}
 	}
 	a.built.Store(b)
-	if a.cfg.dev && a.cfg.pagesDir != "" {
+	if a.cfg.dev && (a.cfg.pagesDir != "" || a.hasTreeDir()) {
 		a.devWatch.Do(func() {
-			if a.pagesDisk() != "" {
+			if len(a.watched()) > 0 {
 				go a.watchPages()
 				return
 			}
-			a.logf("embed: Dev: pages directory %q isn't there — serving the embedded FS; markup reloads are off", a.cfg.pagesDir)
+			a.logf("embed: Dev: the pages directories aren't there — serving the embedded FS; markup reloads are off")
 		})
 	}
 	return b, nil
@@ -221,11 +224,20 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := readTree(a.pagesFS())
+	t, err := readTree(a.pagesFS(), "")
 	if err != nil {
 		return nil, err
 	}
-	br := &bridge{app: a, schemas: map[string]*pageSchema{}, deps: deps, guards: map[string]*guardFn{}, users: map[string]*User{}}
+	var trees []*tree
+	for _, tc := range a.cfg.trees {
+		dt, err := readTree(tc.source(), tc.name)
+		if err != nil {
+			return nil, fmt.Errorf("embed: tree %s: %w", tc.name, err)
+		}
+		dt.cfg = tc
+		trees = append(trees, dt)
+	}
+	br := &bridge{app: a, schemas: map[string]*pageSchema{}, aliases: map[string]*pageSchema{}, deps: deps, guards: map[string]*guardFn{}, users: map[string]*User{}}
 	for name, fn := range a.cfg.guards {
 		g, err := guardOf(fn, deps)
 		if err != nil {
@@ -235,6 +247,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	}
 	byType := map[reflect.Type]*pageSchema{}
 	var schemas []*pageSchema
+	var declOf []*decl
 	for _, d := range a.decls {
 		if _, ok := byType[d.typ]; ok {
 			continue // one schema per type; the first Page's options win
@@ -243,13 +256,36 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		if err != nil {
 			return nil, err
 		}
+		byType[d.typ] = s
+		schemas = append(schemas, s)
+		declOf = append(declOf, d)
+	}
+	qualifyNames(schemas)
+	bare := map[string]int{}
+	for _, s := range schemas {
+		bare[s.typeName]++
+	}
+	for i, s := range schemas {
+		d := declOf[i]
+		if bare[s.typeName] == 1 {
+			br.aliases[s.typeName] = s
+		}
+		pt, err := pageTree(t, trees, s, d.d.tree)
+		if err != nil {
+			return nil, err
+		}
+		s.tree = pt
+		pageTree := t
+		if pt != nil {
+			pageTree = pt
+		}
 		if d.d.file != "" {
-			s.file = d.d.file + ext
-			if _, ok := t.src[s.file]; !ok {
-				return nil, fmt.Errorf("embed: %s: no %s in the pages tree", s.name, s.file)
+			s.file = pageTree.pinned(d.d.file)
+			if _, ok := pageTree.src[s.file]; !ok {
+				return nil, fmt.Errorf("embed: %s: no %s in %s", s.name, s.file, pageTree.describe())
 			}
 		} else {
-			p, err := t.fileFor(s.name)
+			p, err := pageTree.fileFor(s.typeName)
 			if err != nil {
 				return nil, err
 			}
@@ -257,22 +293,29 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		}
 		s.route = d.d.route
 		if s.route == "" {
-			s.route = defaultRoute(s.name)
+			s.route = defaultRoute(s.typeName)
 		}
 		s.routeName = d.d.routeName
 		if s.routeName == "" && d.d.nameFn != nil {
 			s.routeName = d.d.nameFn()
 		}
-		s.guards = d.d.guards
+		var tcfg *treeCfg
+		if pt != nil {
+			tcfg = pt.cfg
+			s.guards = append(slices.Clone(tcfg.guards), d.d.guards...)
+		} else {
+			s.guards = d.d.guards
+		}
+		s.route = tcfg.routeOf(s.route)
 		for _, g := range s.guards {
 			if _, ok := br.guards[g]; !ok {
 				return nil, fmt.Errorf("embed: %s names guard %q, which no embed.GuardFunc declares", s.name, g)
 			}
 		}
 		if d.d.hasLayouts {
-			s.layouts = d.d.layouts
-		} else if _, ok := t.layouts["app"]; ok {
-			s.layouts = []string{"app"}
+			s.layouts = layoutsOf(pt, t, d.d.layouts)
+		} else {
+			s.layouts = defaultLayouts(pt, t)
 		}
 		if _, ok := br.schemas[s.name]; ok {
 			return nil, fmt.Errorf("embed: two pages named %s", s.name)
@@ -294,8 +337,6 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			}
 		}
 		br.schemas[s.name] = s
-		byType[d.typ] = s
-		schemas = append(schemas, s)
 	}
 	if len(schemas) == 0 {
 		return nil, fmt.Errorf("embed: no pages registered: app.Page each page before the first request")
@@ -308,7 +349,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	if err != nil {
 		return nil, err
 	}
-	mb, err := buildManifest(&a.cfg, t, schemas, islands, islandsDir)
+	mb, err := buildManifest(&a.cfg, t, trees, schemas, islands, islandsDir)
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +369,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &build{e: e, handler: e.Handler(), schemas: byType}, nil
+	return &build{e: e, handler: e.Handler(), schemas: byType, manifest: mb, br: br}, nil
 }
 
 // withIdentity plants the request's signed-in user for the bridge.

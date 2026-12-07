@@ -20,21 +20,35 @@ func init() {
 	}
 }
 
-// tree is the pages FS, read once per build.
+// tree is a pages FS, read once per build: the root's, or a domain's.
 type tree struct {
+	name       string            // "" for the root tree
+	cfg        *treeCfg          // the domain's options; nil for the root
 	pages      map[string]string // path without .vuka.html → full path (top-level tree, not components/layouts/errors)
 	components []transpile.HostTemplate
 	layouts    map[string][]byte // name → source
 	errorPages map[string][]byte // "default" or a status → source
 	head       []byte
 	byPascal   map[string]string // PascalCase(path) → page path (sans ext)
+	byShort    map[string]string // the same without the path's [params]: [id]/edit pairs with Edit
 	src        map[string][]byte
 }
 
 const ext = ".vuka.html"
 
-func readTree(fsys fs.FS) (*tree, error) {
-	t := &tree{pages: map[string]string{}, layouts: map[string][]byte{}, errorPages: map[string][]byte{}, byPascal: map[string]string{}, src: map[string][]byte{}}
+// readTree reads the tree of fsys; a domain's (name set) keeps every
+// template under its name, so no two trees' files meet.
+func readTree(fsys fs.FS, name string) (*tree, error) {
+	t := &tree{name: name, pages: map[string]string{}, layouts: map[string][]byte{}, errorPages: map[string][]byte{}, byPascal: map[string]string{}, byShort: map[string]string{}, src: map[string][]byte{}}
+	if fsys == nil {
+		return t, nil
+	}
+	own := func(p string) string {
+		if name == "" {
+			return p
+		}
+		return treeFile(name, p)
+	}
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -54,24 +68,24 @@ func readTree(fsys fs.FS) (*tree, error) {
 		if err != nil {
 			return err
 		}
-		t.src[p] = b
-		name := strings.TrimSuffix(p, ext)
+		full := own(p)
+		t.src[full] = b
+		rel := strings.TrimSuffix(p, ext)
 		switch transpile.HostTreeRoleOf(p) {
 		case transpile.HostTreeHead:
 			t.head = b
 		case transpile.HostTreeLayout:
-			t.layouts[strings.TrimPrefix(name, "layouts/")] = b
+			t.layouts[strings.TrimPrefix(rel, "layouts/")] = b
 		case transpile.HostTreeComponent:
-			t.components = append(t.components, transpile.HostTemplate{Name: p, Src: b})
+			t.components = append(t.components, transpile.HostTemplate{Name: full, Src: b})
 		case transpile.HostTreeError:
-			t.errorPages[strings.TrimPrefix(name, "errors/")] = b
+			t.errorPages[strings.TrimPrefix(rel, "errors/")] = b
 		default:
-			t.pages[name] = p
-			key := pascalOf(name)
-			if _, dup := t.byPascal[key]; dup {
-				t.byPascal[key] = ambiguous
-			} else {
-				t.byPascal[key] = name
+			file := strings.TrimSuffix(full, ext)
+			t.pages[file] = full
+			index(t.byPascal, pascalOf(rel), file)
+			if short := shortOf(rel); short != "" {
+				index(t.byShort, short, file)
 			}
 		}
 		return nil
@@ -83,24 +97,48 @@ func readTree(fsys fs.FS) (*tree, error) {
 	return t, nil
 }
 
+func index(m map[string]string, key, file string) {
+	if _, dup := m[key]; dup {
+		m[key] = ambiguous
+	} else {
+		m[key] = file
+	}
+}
+
 // pascalOf normalizes a name for the struct ↔ file match
 // (transpile.HostPageKey, which the language server pairs by too).
 func pascalOf(p string) string { return transpile.HostPageKey(p) }
 
+// shortOf is the key of the path without its [param] segments, "" for a
+// path with none: the route's parameters are no part of what a page is
+// called ([id]/edit is Edit).
+func shortOf(p string) string { return transpile.HostPageShortKey(p) }
+
 // fileFor finds the markup of a page type named name.
 func (t *tree) fileFor(name string) (string, error) {
-	if p, ok := t.byPascal[pascalOf(name)]; ok {
-		if p == ambiguous {
-			return "", fmt.Errorf("embed: two files in the pages tree answer to page %s; embed.File pins one", name)
+	key := pascalOf(name)
+	for _, m := range []map[string]string{t.byPascal, t.byShort} {
+		if p, ok := m[key]; ok {
+			if p == ambiguous {
+				return "", fmt.Errorf("embed: two files in %s answer to page %s; embed.File pins one", t.describe(), name)
+			}
+			return p, nil
 		}
-		return p, nil
 	}
 	var all []string
 	for f := range t.pages {
 		all = append(all, f+ext)
 	}
 	sort.Strings(all)
-	return "", fmt.Errorf("embed: no markup for page %s: no %s%s in the pages tree (pages: %s); embed.File pins one", name, strings.ToLower(name), ext, strings.Join(all, ", "))
+	return "", fmt.Errorf("embed: no markup for page %s: no %s%s in %s (pages: %s); embed.File pins one", name, strings.ToLower(name), ext, t.describe(), strings.Join(all, ", "))
+}
+
+// describe names the tree in a message.
+func (t *tree) describe() string {
+	if t.name == "" {
+		return "the pages tree"
+	}
+	return "the " + t.name + " tree"
 }
 
 // ambiguous marks a normalized name two files share.
@@ -109,26 +147,103 @@ const ambiguous = "\x00"
 // buildManifest compiles the tree and assembles the manifest of the
 // registered pages. islandsDir is where the engine serves built islands
 // from: Islands' directory, or IslandsFS unpacked.
-func buildManifest(c *config, t *tree, schemas []*pageSchema, islands []transpile.HostIsland, islandsDir string) ([]byte, error) {
+func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, islands []transpile.HostIsland, islandsDir string) ([]byte, error) {
 	hctx := &transpile.HostContext{State: map[string][]string{}}
+	compiled := map[*pageSchema]json.RawMessage{}
+	// the root's pages and every component of the root, then each domain
+	// tree's pages against its own components over the root's
 	var templates []transpile.HostTemplate
 	for _, s := range schemas {
-		var fields, signals []string
-		for _, f := range s.fields {
-			switch f.kind {
-			case kindPlain, kindURL, kindBind, kindSignal, kindStream:
-				fields = append(fields, f.name)
-			}
-			if f.kind == kindSignal {
-				signals = append(signals, f.name)
-			}
+		if s.tree == nil {
+			templates = append(templates, pageTemplate(hctx, t, s))
 		}
-		hctx.State[s.file] = fields
-		templates = append(templates, transpile.HostTemplate{Name: s.file, Src: t.src[s.file], Signals: signals})
 	}
 	b, err := transpile.EmitHostContextIslands(templates, t.components, hctx, islands)
 	if err != nil {
 		return nil, err
+	}
+	for _, s := range schemas {
+		if s.tree != nil {
+			continue
+		}
+		if compiled[s], err = rawTree(b.Pages[s.file]); err != nil {
+			return nil, err
+		}
+	}
+	var tmpl []json.RawMessage
+	for _, comp := range b.Components {
+		raw, err := hostir.MarshalComponent(comp, "")
+		if err != nil {
+			return nil, err
+		}
+		tmpl = append(tmpl, raw)
+	}
+	var domainLayouts []map[string]any
+	for _, dt := range trees {
+		var own []*pageSchema
+		var pages []transpile.HostTemplate
+		for _, s := range schemas {
+			if s.tree == dt {
+				own = append(own, s)
+				pages = append(pages, pageTemplate(hctx, dt, s))
+			}
+		}
+		if len(own) == 0 {
+			continue
+		}
+		db, err := transpile.EmitHostContextIslands(pages, overlay(t, dt), hctx, islands)
+		if err != nil {
+			return nil, err
+		}
+		mine := map[string]bool{}
+		for _, c := range dt.components {
+			mine[transpile.HostComponentName(c.Name)] = true
+		}
+		rename := map[string]string{}
+		for n := range mine {
+			rename[n] = dt.name + "." + n
+		}
+		for _, s := range own {
+			ir, err := rawTree(db.Pages[s.file])
+			if err != nil {
+				return nil, err
+			}
+			if compiled[s], err = renameCalls(ir, rename); err != nil {
+				return nil, err
+			}
+		}
+		for _, comp := range db.Components {
+			if !mine[comp.Name] {
+				continue
+			}
+			raw, err := hostir.MarshalComponent(comp, "")
+			if err != nil {
+				return nil, err
+			}
+			if raw, err = renameCalls(raw, rename); err != nil {
+				return nil, err
+			}
+			var withName map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &withName); err != nil {
+				return nil, err
+			}
+			withName["name"], _ = json.Marshal(rename[comp.Name])
+			if raw, err = json.Marshal(withName); err != nil {
+				return nil, err
+			}
+			tmpl = append(tmpl, raw)
+		}
+		for _, lname := range sortedKeys(dt.layouts) {
+			lt, err := transpile.EmitLayoutIRContext("layouts/"+lname+ext, dt.layouts[lname], hctx)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", dt.describe(), err)
+			}
+			ir, err := rawTree(lt)
+			if err != nil {
+				return nil, err
+			}
+			domainLayouts = append(domainLayouts, map[string]any{"name": dt.name + treeSep + lname, "ir": ir})
+		}
 	}
 	name := c.name
 	if name == "" {
@@ -137,11 +252,7 @@ func buildManifest(c *config, t *tree, schemas []*pageSchema, islands []transpil
 	m := map[string]any{"v": 0, "name": name}
 	var routes, components []any
 	for _, s := range schemas {
-		ir, err := rawTree(b.Pages[s.file])
-		if err != nil {
-			return nil, err
-		}
-		comp := map[string]any{"name": s.name, "ir": ir, "state": stateOf(s), "events": eventNames(s)}
+		comp := map[string]any{"name": s.name, "ir": compiled[s], "state": stateOf(s), "events": eventNames(s)}
 		if s.onChange != nil {
 			comp["on_change"] = true
 		}
@@ -159,12 +270,8 @@ func buildManifest(c *config, t *tree, schemas []*pageSchema, islands []transpil
 		routes = append(routes, r)
 	}
 	m["routes"], m["components"] = routes, components
-	if len(b.Components) > 0 {
-		raw, err := hostir.MarshalComponents(b.Components, "")
-		if err != nil {
-			return nil, err
-		}
-		m["templates"] = json.RawMessage(raw)
+	if len(tmpl) > 0 {
+		m["templates"] = tmpl
 	}
 	var layouts []any
 	for _, lname := range sortedKeys(t.layouts) {
@@ -177,6 +284,9 @@ func buildManifest(c *config, t *tree, schemas []*pageSchema, islands []transpil
 			return nil, err
 		}
 		layouts = append(layouts, map[string]any{"name": lname, "ir": ir})
+	}
+	for _, l := range domainLayouts {
+		layouts = append(layouts, l)
 	}
 	if layouts != nil {
 		m["layouts"] = layouts
@@ -227,6 +337,22 @@ func buildManifest(c *config, t *tree, schemas []*pageSchema, islands []transpil
 		m["islands"] = map[string]any{"dir": islandsDir}
 	}
 	return json.Marshal(m)
+}
+
+// pageTemplate is a page's template, its state recorded for the compile.
+func pageTemplate(hctx *transpile.HostContext, t *tree, s *pageSchema) transpile.HostTemplate {
+	var fields, signals []string
+	for _, f := range s.fields {
+		switch f.kind {
+		case kindPlain, kindURL, kindBind, kindSignal, kindStream:
+			fields = append(fields, f.name)
+		}
+		if f.kind == kindSignal {
+			signals = append(signals, f.name)
+		}
+	}
+	hctx.State[s.file] = fields
+	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], Signals: signals}
 }
 
 func stateOf(s *pageSchema) map[string]any {

@@ -114,6 +114,13 @@ type Package[U any] struct {
 	// pages are the Page calls, replayed by check on an engine of its own
 	mu    sync.Mutex
 	pages []pageCall
+	trees []treeCall
+}
+
+type treeCall struct {
+	name string
+	fsys fs.FS
+	opts []embed.TreeOption
 }
 
 type pageCall struct {
@@ -256,7 +263,13 @@ func (p *Package[U]) check(ctx context.Context) error {
 	defer app.Close(context.WithoutCancel(ctx))
 	p.mu.Lock()
 	pages := slices.Clone(p.pages)
+	trees := slices.Clone(p.trees)
 	p.mu.Unlock()
+	for _, tr := range trees {
+		if err := app.Tree(tr.name, tr.fsys, tr.opts...); err != nil {
+			return err
+		}
+	}
 	for _, pg := range pages {
 		app.Page(pg.proto, pg.opts...)
 	}
@@ -396,6 +409,26 @@ func leaveInertia(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("X-Inertia-Location", scheme+"://"+r.Host+r.URL.RequestURI())
 	w.WriteHeader(http.StatusConflict)
 	return true
+}
+
+// Tree adds a domain's page tree: its markup beside its Go (a go:embed of
+// its pages directory), its pages named by their package, its components
+// and layouts resolved in the tree first and then in the app's own. A
+// domain's package registers its tree from its own Register, so the
+// domain owns its routes, policies and markup in one place. Add trees
+// before the first request.
+func (p *Package[U]) Tree(name string, fsys fs.FS, opts ...embed.TreeOption) error {
+	p.build(false)
+	if p.err != nil {
+		return p.err
+	}
+	if err := p.app.Tree(name, fsys, opts...); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	p.trees = append(p.trees, treeCall{name: name, fsys: fsys, opts: opts})
+	p.mu.Unlock()
+	return nil
 }
 
 // Render renders a page with pre-set props inside an ordinary handler.

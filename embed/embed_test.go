@@ -194,7 +194,7 @@ func TestSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.name != "Counter" {
+	if s.name != "embed.Counter" || s.typeName != "Counter" {
 		t.Fatalf("name %q", s.name)
 	}
 	byName := map[string]*fieldInfo{}

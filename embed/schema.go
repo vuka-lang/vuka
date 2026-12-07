@@ -14,7 +14,9 @@ import (
 // fields as the manifest's state, its methods as the event table.
 type pageSchema struct {
 	typ                                    reflect.Type // the struct type (not the pointer)
-	name                                   string       // the component's name: the type's
+	name                                   string       // the component's name: the package's and the type's (users.Index)
+	typeName                               string       // the type's name, for the markup pairing and the default route
+	tree                                   *tree        // the page tree its markup is in; nil is the root
 	file                                   string       // the markup's path in the pages FS
 	route                                  string       // the manifest route's path
 	routeName                              string       // its declared name; "" for the engine's
@@ -90,10 +92,11 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		return nil, fmt.Errorf("embed: a page is a non-nil pointer to a struct embedding embed.Page, not %T", proto)
 	}
 	t := pv.Elem().Type()
-	s := &pageSchema{typ: t, name: t.Name(), events: map[string]*methodInfo{}}
-	if s.name == "" {
+	s := &pageSchema{typ: t, typeName: t.Name(), events: map[string]*methodInfo{}}
+	if s.typeName == "" {
 		return nil, fmt.Errorf("embed: a page struct needs a name (an anonymous struct has none)")
 	}
+	s.name = qualified(t, 1)
 	embedded := false
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
@@ -391,4 +394,57 @@ func (s *pageSchema) emit(pv reflect.Value) (map[string]any, map[string][]stream
 		}
 	}
 	return state, streams
+}
+
+// qualified is the page type's name behind its package's last n path
+// elements (users.Index; n=2: admin.users.Index), a version element
+// (v2) counting with the one before it.
+func qualified(t reflect.Type, n int) string {
+	parts := strings.Split(t.PkgPath(), "/")
+	for len(parts) > 1 && isVersionElem(parts[len(parts)-1]) {
+		parts = parts[:len(parts)-1]
+	}
+	if n > len(parts) {
+		n = len(parts)
+	}
+	return strings.Join(parts[len(parts)-n:], ".") + "." + t.Name()
+}
+
+func isVersionElem(s string) bool {
+	if len(s) < 2 || s[0] != 'v' {
+		return false
+	}
+	for _, r := range s[1:] {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// pkgName is the page type's package, as its qualified name has it.
+func pkgName(t reflect.Type) string {
+	q := qualified(t, 1)
+	return q[:strings.LastIndex(q, ".")]
+}
+
+// qualifyNames widens the names two packages of one name share
+// (a.users.Index, b.users.Index), until each page's is its own.
+func qualifyNames(schemas []*pageSchema) {
+	for n := 2; ; n++ {
+		count := map[string]int{}
+		for _, s := range schemas {
+			count[s.name]++
+		}
+		widened := false
+		for _, s := range schemas {
+			if count[s.name] > 1 && qualified(s.typ, n) != s.name {
+				s.name = qualified(s.typ, n)
+				widened = true
+			}
+		}
+		if !widened {
+			return
+		}
+	}
 }
