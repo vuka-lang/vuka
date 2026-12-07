@@ -358,8 +358,8 @@ event.
 
 `{{.Body}}` is the page's markup in an element of its own,
 `<div id="vuka-page">`, followed by the live runtime's script, and the
-runtime keeps to that element. A link to another vuka page (`<a>`-style
-`ui.Link`, `PushNavigate`) loads it in place, over the connection, and
+runtime keeps to that element. A link to another vuka page
+(`ui.Link`, `PushNavigate`) loads it in place, over the connection, and
 patches the element only, so the nav and the footer around `{{.Body}}` stay
 the very elements the document had, across links, Back and Forward. The URL,
 history and scroll are the runtime's. The document's title follows the title

@@ -108,7 +108,7 @@ func TestHandlerRendersInTheRootView(t *testing.T) {
 func TestHandlerRendersForABrowserThatAcceptsCompression(t *testing.T) {
 	client := documentApp(t, Config[TUser]{}, rootViews)
 	client.WithHeader("Accept-Encoding", "gzip, br").Get("/big").AssertOK().
-		AssertSee(`<body class="shell"><main`).
+		AssertSee(`<body class="shell"><div id="vuka-page"><main`).
 		AssertSee(`<p class="big">a long page `)
 }
 
