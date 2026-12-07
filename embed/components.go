@@ -105,7 +105,7 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 			return nil, err
 		}
 		s.file = file
-		cs := &compSchema{pageSchema: s, template: file, live: liveReason(s) != "" || len(s.computed) > 0}
+		cs := &compSchema{pageSchema: s, template: file, live: liveReason(s) != ""}
 		if cs.live {
 			s.embedded = true
 			s.name = transpile.HostComponentName(file)
@@ -123,7 +123,7 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 
 // checkComponent refuses what a component can't hold. A component is live
 // when it declares a vuka.State field, an event method or Mount (liveReason),
-// or a computed method; otherwise it is stateless.
+// otherwise it is stateless.
 func checkComponent(s *pageSchema) error {
 	for _, f := range s.fields {
 		if f.group != "" {

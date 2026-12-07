@@ -27,7 +27,6 @@ type pageSchema struct {
 	mount, update, info, onChange, unmount *methodInfo
 	preset                                 map[string]any // the prototype's non-zero values (app.Page)
 	groups                                 map[string]*groupInfo
-	computed                               []*computedInfo
 	embedded                               bool // a live component: placed by a call, never routed
 }
 
@@ -38,16 +37,6 @@ type groupInfo struct {
 	fields  []string
 	visible bool // loads once its fallback is near the viewport, not at the join
 	loader  *methodInfo
-}
-
-// computedInfo is a value-returning method: its result is a state field
-// the markup reads by the method's name, recomputed after every call.
-type computedInfo struct {
-	name string
-	fn   reflect.Value
-	ctx  bool
-	wire string
-	kind string // the param type of its result
 }
 
 type fieldKind int
@@ -165,10 +154,6 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		if pageMethods[m.Name] || m.Name == "Head" {
 			continue // Head is the host framework's, read through OnMount: never an event
 		}
-		if c := computedOf(m); c != nil {
-			s.computed = append(s.computed, c)
-			continue
-		}
 		mi, err := methodOf(m, deps)
 		if err != nil {
 			return nil, fmt.Errorf("embed: %s.%s: %w", s.name, m.Name, err)
@@ -231,27 +216,6 @@ func (s *pageSchema) bindGroups() error {
 		delete(s.events, method)
 	}
 	return nil
-}
-
-// computedOf is the method m as a computed value, nil when it is none: it
-// takes a context at most and returns a value, or a value and an error;
-// the lifecycle names are never one.
-func computedOf(m reflect.Method) *computedInfo {
-	t := m.Type
-	if lifecycleNames[m.Name] || t.NumIn() > 2 || t.NumOut() == 0 || t.NumOut() > 2 {
-		return nil
-	}
-	if t.NumOut() == 1 && t.Out(0).Implements(errType) || t.NumOut() == 2 && !t.Out(1).Implements(errType) {
-		return nil
-	}
-	c := &computedInfo{name: m.Name, fn: m.Func, wire: wireOf(t.Out(0)), kind: paramType(t.Out(0))}
-	if t.NumIn() == 2 {
-		if t.In(1) != ctxType {
-			return nil
-		}
-		c.ctx = true
-	}
-	return c
 }
 
 func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
@@ -518,17 +482,6 @@ func (s *pageSchema) emit(ctx context.Context, pv reflect.Value) (map[string]any
 				streams[fi.name] = ops
 			}
 		}
-	}
-	for _, c := range s.computed {
-		args := []reflect.Value{pv}
-		if c.ctx {
-			args = append(args, reflect.ValueOf(ctx))
-		}
-		out := c.fn.Call(args)
-		if len(out) == 2 && !out[1].IsNil() {
-			return nil, nil, hostError(out[1].Interface().(error))
-		}
-		state[c.name] = jsonValue(out[0].Interface())
 	}
 	return state, streams, nil
 }

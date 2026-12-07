@@ -297,20 +297,15 @@ domain tree's components keep the props their markup reads.
 | plain exported fields | state | props, set by the tag | props |
 | `vuka.State[T]` | an error | — | its own state, per instance |
 | `vuka.URL[T]` | bound from the URL | an error | an error |
-| value-returning methods | computed | computed | computed |
 | event methods | events | — | its own events |
 | `Mount(ctx, deps…)` | on load | — | on first appearance |
 | `Update(ctx)` | — | — | when the tag passes new props |
 | pointer and interface fields | injected | injected | injected |
 
-A **value-returning method** — `func (c *T) Full() string`, or with a `ctx
-context.Context` first, or returning `(value, error)` — is read in the markup
-by its name, like a field, and recomputed after every call.
-
 A component is **stateless** when it is its props alone: its template compiles
 once and the engine renders it with no call into your Go. It is **live** when
 it declares a `vuka.State` field, an event method, `Mount`, or anything that
-needs your code to run — a computed method, an injected service.
+needs your code to run, such as an injected service.
 
 ## Live components
 

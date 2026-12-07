@@ -381,9 +381,6 @@ func pageTemplate(hctx *transpile.HostContext, t *tree, s *pageSchema) transpile
 			fields = append(fields, f.name)
 		}
 	}
-	for _, c := range s.computed {
-		fields = append(fields, c.name)
-	}
 	hctx.State[s.file] = fields
 	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file]}
 }
@@ -417,9 +414,6 @@ func stateOf(s *pageSchema) map[string]any {
 			}
 			state[f.name] = d
 		}
-	}
-	for _, c := range s.computed {
-		state[c.name] = map[string]any{"kind": c.wire}
 	}
 	return state
 }

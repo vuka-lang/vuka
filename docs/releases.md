@@ -54,14 +54,13 @@ the `github.com/vuka-lang/vuka` package your module requires.
   both.
 
 - **Live components.** A component struct with a `vuka.State[T]` field, an
-  event method, `Mount` — or a computed method or an injected service — is
+  event method, `Mount` — or an injected service — is
   live: each placement is an instance, identified by its tag's `key` (else
   its place), with its own state on the server. Its events run on that
   instance and patch only its part of the page, as requests through the
   page's route and its middleware; the page rendering again with the same
   props leaves its state, changed props run `Update`; it subscribes to
-  broadcasts as a page does. A value-returning method of a page or a
-  component is computed: markup reads it by its name like a field.
+  broadcasts as a page does.
   `vuka.State[T]` now means a live component's own state, so a page that
   declared it (the browser signal) is refused at build; a page keeps its
   state in plain fields. See [Embedding in a Go
