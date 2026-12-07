@@ -85,7 +85,7 @@ async function mount(fill: boolean) {
     const mine = ++run;
     if (fill || !el.hasChildNodes()) {
         if (props.html === undefined) {
-            router.reload({ preserveScroll: true, preserveState: true });
+            router.reload();
             return;
         }
         el.innerHTML = props.html;
