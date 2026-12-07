@@ -260,7 +260,11 @@ func (p *Package[U]) serve(r *web.Request, h http.Handler, name string) *web.Res
 func (p *Package[U]) render(r *web.Request, h http.Handler, name string) (rec *recorder, doc Document, ok bool) {
 	st := &pageState{}
 	rec = &recorder{header: http.Header{}}
-	h.ServeHTTP(rec, r.Request.WithContext(context.WithValue(r.Context(), pageStateKey{}, st)))
+	req := r.Request.WithContext(context.WithValue(r.Context(), pageStateKey{}, st))
+	// the engine would compress a reply this parses and writes again
+	req.Header = req.Header.Clone()
+	req.Header.Del("Accept-Encoding")
+	h.ServeHTTP(rec, req)
 	if rec.status == 0 {
 		rec.status = http.StatusOK
 	}
