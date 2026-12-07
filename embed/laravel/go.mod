@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/coder/websocket v1.8.15
-	github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207173829-2f7087af2961
+	github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207205008-f5f7920fe2b6
 	go.laravel.com v0.2.0
 	golang.org/x/net v0.62.0
 )
