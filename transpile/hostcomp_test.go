@@ -31,6 +31,17 @@ func TestHostComponents(t *testing.T) {
 			var pages, comps, layouts []transpile.HostTemplate
 			// params.json declares the typed components' params by file
 			declared := map[string][]transpile.HostParam{}
+			// live.json lists the live components' files
+			liveFiles := map[string]bool{}
+			if b, err := os.ReadFile(filepath.Join(dir, "live.json")); err == nil {
+				var files []string
+				if err := json.Unmarshal(b, &files); err != nil {
+					t.Fatal(err)
+				}
+				for _, f := range files {
+					liveFiles[f] = true
+				}
+			}
 			if b, err := os.ReadFile(filepath.Join(dir, "params.json")); err == nil {
 				var m map[string][][2]string
 				if err := json.Unmarshal(b, &m); err != nil {
@@ -52,7 +63,7 @@ func TestHostComponents(t *testing.T) {
 					t.Fatal(err)
 				}
 				rel, _ := filepath.Rel(dir, path)
-				tpl := transpile.HostTemplate{Name: filepath.ToSlash(rel), Src: src, Params: declared[filepath.ToSlash(rel)]}
+				tpl := transpile.HostTemplate{Name: filepath.ToSlash(rel), Src: src, Params: declared[filepath.ToSlash(rel)], Live: liveFiles[filepath.ToSlash(rel)]}
 				switch {
 				case strings.Contains("/"+tpl.Name, "/components/"):
 					comps = append(comps, tpl)

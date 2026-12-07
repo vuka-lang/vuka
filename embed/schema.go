@@ -27,6 +27,8 @@ type pageSchema struct {
 	mount, update, info, onChange, unmount *methodInfo
 	preset                                 map[string]any // the prototype's non-zero values (app.Page)
 	groups                                 map[string]*groupInfo
+	computed                               []*computedInfo
+	embedded                               bool // a live component: placed by a call, never routed
 }
 
 // groupInfo is a deferred group: the fields tagged defer:"name" and the
@@ -38,12 +40,22 @@ type groupInfo struct {
 	loader  *methodInfo
 }
 
+// computedInfo is a value-returning method: its result is a state field
+// the markup reads by the method's name, recomputed after every call.
+type computedInfo struct {
+	name string
+	fn   reflect.Value
+	ctx  bool
+	wire string
+	kind string // the param type of its result
+}
+
 type fieldKind int
 
 const (
 	kindPlain fieldKind = iota // string/int/float/bool/any: host state
 	kindURL
-	kindSignal
+	kindState // a live component's own state (State[T])
 	kindBind
 	kindStream
 	kindDep // a provided type: injected, never state
@@ -63,7 +75,7 @@ type fieldInfo struct {
 	limit     int
 	group     string // the deferred group the field loads in
 	visible   bool
-	initial   any // kindSignal
+	initial   any // kindState: the default tag's value
 	depType   reflect.Type
 }
 
@@ -138,11 +150,12 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 	for _, fi := range s.fields {
 		v := pv.Elem().FieldByIndex(fi.idx)
 		switch fi.kind {
-		case kindSignal:
-			fi.initial = v.Field(0).Interface() // State[T].Initial
-		case kindPlain, kindURL, kindBind:
-			if !v.IsZero() {
+		case kindPlain, kindURL, kindBind, kindState:
+			switch {
+			case !v.IsZero():
 				s.preset[fi.name] = jsonValue(fieldValue(v, fi))
+			case fi.initial != nil:
+				s.preset[fi.name] = fi.initial
 			}
 		}
 	}
@@ -151,6 +164,10 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		m := pt.Method(i)
 		if pageMethods[m.Name] || m.Name == "Head" {
 			continue // Head is the host framework's, read through OnMount: never an event
+		}
+		if c := computedOf(m); c != nil {
+			s.computed = append(s.computed, c)
+			continue
 		}
 		mi, err := methodOf(m, deps)
 		if err != nil {
@@ -216,6 +233,27 @@ func (s *pageSchema) bindGroups() error {
 	return nil
 }
 
+// computedOf is the method m as a computed value, nil when it is none: it
+// takes a context at most and returns a value, or a value and an error;
+// the lifecycle names are never one.
+func computedOf(m reflect.Method) *computedInfo {
+	t := m.Type
+	if lifecycleNames[m.Name] || t.NumIn() > 2 || t.NumOut() == 0 || t.NumOut() > 2 {
+		return nil
+	}
+	if t.NumOut() == 1 && t.Out(0).Implements(errType) || t.NumOut() == 2 && !t.Out(1).Implements(errType) {
+		return nil
+	}
+	c := &computedInfo{name: m.Name, fn: m.Func, wire: wireOf(t.Out(0)), kind: paramType(t.Out(0))}
+	if t.NumIn() == 2 {
+		if t.In(1) != ctxType {
+			return nil
+		}
+		c.ctx = true
+	}
+	return c
+}
+
 func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 	if f.Tag.Get("vuka") == "-" {
 		return nil, nil
@@ -240,7 +278,16 @@ func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 			fi.url = lowerFirst(f.Name)
 		}
 	case strings.HasPrefix(tn, "State[") && t.PkgPath() == pkgPath:
-		fi.kind = kindSignal
+		fi.kind = kindState
+		fi.wire = wireOf(t.Field(0).Type)
+		fi.paramType = paramType(t.Field(0).Type)
+		if d := f.Tag.Get("default"); d != "" {
+			var v any
+			if err := json.Unmarshal([]byte(d), &v); err != nil {
+				return nil, fmt.Errorf("default %q isn't JSON", d)
+			}
+			fi.initial = v
+		}
 	case strings.HasPrefix(tn, "Bind[") && t.PkgPath() == pkgPath:
 		fi.kind = kindBind
 		fi.wire = wireOf(t.Field(0).Type)
@@ -395,7 +442,7 @@ func lowerFirst(s string) string {
 // value.
 func fieldValue(v reflect.Value, fi *fieldInfo) any {
 	switch fi.kind {
-	case kindURL, kindBind:
+	case kindURL, kindBind, kindState:
 		return v.Field(0).Interface()
 	default:
 		return v.Interface()
@@ -427,7 +474,7 @@ func (s *pageSchema) hydrate(state map[string]any, dep func(reflect.Type) (refle
 				return reflect.Value{}, fmt.Errorf("%s.%s: %w", s.name, fi.name, err)
 			}
 			fv.Set(v)
-		case kindPlain, kindURL, kindBind:
+		case kindPlain, kindURL, kindBind, kindState:
 			raw, ok := state[fi.name]
 			if !ok {
 				continue
@@ -447,7 +494,7 @@ func setJSON(fv reflect.Value, fi *fieldInfo, raw any) error {
 	}
 	dst := fv
 	switch fi.kind {
-	case kindURL, kindBind:
+	case kindURL, kindBind, kindState:
 		dst = fv.Field(0)
 	}
 	return json.Unmarshal(b, dst.Addr().Interface())
@@ -455,13 +502,13 @@ func setJSON(fv reflect.Value, fi *fieldInfo, raw any) error {
 
 // emit is the instance's state after a call, and its streams' recorded
 // operations.
-func (s *pageSchema) emit(pv reflect.Value) (map[string]any, map[string][]streamOp) {
+func (s *pageSchema) emit(ctx context.Context, pv reflect.Value) (map[string]any, map[string][]streamOp, error) {
 	state := map[string]any{}
 	var streams map[string][]streamOp
 	for _, fi := range s.fields {
 		fv := pv.Elem().FieldByIndex(fi.idx)
 		switch fi.kind {
-		case kindPlain, kindURL, kindBind:
+		case kindPlain, kindURL, kindBind, kindState:
 			state[fi.name] = jsonValue(fieldValue(fv, fi))
 		case kindStream:
 			if ops := fv.Addr().Interface().(streamField).takeOps(); len(ops) > 0 {
@@ -472,7 +519,18 @@ func (s *pageSchema) emit(pv reflect.Value) (map[string]any, map[string][]stream
 			}
 		}
 	}
-	return state, streams
+	for _, c := range s.computed {
+		args := []reflect.Value{pv}
+		if c.ctx {
+			args = append(args, reflect.ValueOf(ctx))
+		}
+		out := c.fn.Call(args)
+		if len(out) == 2 && !out[1].IsNil() {
+			return nil, nil, hostError(out[1].Interface().(error))
+		}
+		state[c.name] = jsonValue(out[0].Interface())
+	}
+	return state, streams, nil
 }
 
 // qualified is the page type's name behind its package's last n path

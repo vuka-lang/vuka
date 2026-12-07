@@ -22,10 +22,23 @@ func (u URL[T]) Get() T { return u.V }
 func (u URL[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(u.V) }
 func (u *URL[T]) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.V) }
 
-// State is a browser signal: the browser keeps it, from the field's
-// value at registration (or the `default:"…"` tag), and the server
-// never sees it. Reads of it in markup stay in the browser.
-type State[T any] struct{ Initial T }
+// State is a live component's own state: a value each instance keeps on
+// the server between its events, which only the component's own methods
+// change. The tag `default:"3"` (a JSON value) is what a new instance
+// starts with, else the zero value or the registered struct's. It is for
+// live components; a page holds its state in plain fields.
+//
+//	Count vuka.State[int]   // c.Count.Get(), c.Count.Set(n); {Count} in markup
+type State[T any] struct{ V T }
+
+// Get is the current value.
+func (s State[T]) Get() T { return s.V }
+
+// Set changes the value the next render shows.
+func (s *State[T]) Set(v T) { s.V = v }
+
+func (s State[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(s.V) }
+func (s *State[T]) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &s.V) }
 
 // Bind is a field written by the markup's bind:value inputs: the browser
 // writes it as the visitor types, the server sees the written value in

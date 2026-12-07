@@ -34,10 +34,13 @@ func Components(protos ...any) Option {
 	}
 }
 
-// compSchema is a component struct resolved at the build.
+// compSchema is a component struct resolved at the build: stateless, a
+// template the engine renders alone, or live, an instance the engine keeps
+// state for.
 type compSchema struct {
 	*pageSchema
 	template string // its file's path in the tree
+	live     bool
 }
 
 // componentFile finds the file components/…/<name>.vuka.html of a struct
@@ -102,29 +105,36 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 			return nil, err
 		}
 		s.file = file
+		cs := &compSchema{pageSchema: s, template: file, live: liveReason(s) != "" || len(s.computed) > 0}
+		if cs.live {
+			s.embedded = true
+			s.name = transpile.HostComponentName(file)
+		}
 		for i := range t.components {
 			if t.components[i].Name == file {
 				t.components[i].Params = paramsOf(s)
+				t.components[i].Live = cs.live
 			}
 		}
-		out = append(out, &compSchema{s, file})
+		out = append(out, cs)
 	}
 	return out, nil
 }
 
-// checkComponent refuses what a component can't hold. A component is
-// stateless when it is its props alone.
+// checkComponent refuses what a component can't hold. A component is live
+// when it declares a vuka.State field, an event method or Mount (liveReason),
+// or a computed method; otherwise it is stateless.
 func checkComponent(s *pageSchema) error {
 	for _, f := range s.fields {
+		if f.group != "" {
+			return fmt.Errorf("embed: component %s.%s is deferred: defer:\"%s\" belongs to pages; a component loads in its Mount", s.name, f.name, f.group)
+		}
 		switch f.kind {
 		case kindURL:
 			return fmt.Errorf("embed: component %s.%s is a vuka.URL: the URL belongs to the page; pass its value as a prop", s.name, f.name)
 		case kindBind, kindStream:
-			return fmt.Errorf("embed: component %s.%s: a stateless component holds props only (a vuka.State field, an event method or Mount makes it live)", s.name, f.name)
+			return fmt.Errorf("embed: component %s.%s: a component holds props and vuka.State fields; Bind and Stream belong to pages", s.name, f.name)
 		}
-	}
-	if reason := liveReason(s); reason != "" {
-		return fmt.Errorf("embed: component %s is live (%s): live components aren't available in this build", s.name, reason)
 	}
 	return nil
 }
@@ -133,7 +143,7 @@ func checkComponent(s *pageSchema) error {
 // an event method or Mount — or "" when it is stateless.
 func liveReason(s *pageSchema) string {
 	for _, f := range s.fields {
-		if f.kind == kindSignal {
+		if f.kind == kindState {
 			return "the vuka.State field " + f.name
 		}
 	}

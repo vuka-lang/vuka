@@ -53,6 +53,20 @@ the `github.com/vuka-lang/vuka` package your module requires.
   one that pairs with a page file and a component file is an error naming
   both.
 
+- **Live components.** A component struct with a `vuka.State[T]` field, an
+  event method, `Mount` — or a computed method or an injected service — is
+  live: each placement is an instance, identified by its tag's `key` (else
+  its place), with its own state on the server. Its events run on that
+  instance and patch only its part of the page, as requests through the
+  page's route and its middleware; the page rendering again with the same
+  props leaves its state, changed props run `Update`; it subscribes to
+  broadcasts as a page does. A value-returning method of a page or a
+  component is computed: markup reads it by its name like a field.
+  `vuka.State[T]` now means a live component's own state, so a page that
+  declared it (the browser signal) is refused at build; a page keeps its
+  state in plain fields. See [Embedding in a Go
+  App](/guide/embedding#live-components).
+
 ## v2.28.4 — 2026-12-06
 
 A patch release of the whole set. An app using `embed/laravel` moves to it

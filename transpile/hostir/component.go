@@ -44,6 +44,9 @@ type Call struct {
 	Component string             `json:"component"`
 	Args      map[string]Operand `json:"args"`
 	Children  *Tree              `json:"children"`
+	// Key tells the instances of a live component's calls apart: a path
+	// or a literal. Only a call of a live component has one.
+	Key *Operand `json:"key,omitempty"`
 }
 
 // Children is the place a component's tree renders its caller's content:

@@ -41,6 +41,11 @@ type HostTemplate struct {
 	// and a tag's attributes name them in any case. nil: the params are
 	// the names the template reads (inferred).
 	Params []HostParam
+	// Live marks a live component: the engine keeps an instance of it per
+	// placement, with the state its markup reads (the build's context
+	// names it) and the events it sends. Params are its props; its tags
+	// pass props by name, leave the others unset, and take a key.
+	Live bool
 }
 
 // HostParam is a declared prop: its name, and its type as the host's
@@ -106,8 +111,34 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		declared[HostComponentName(c.Name)] = true
 	}
 	var units []*irWriter
+	live := map[string]bool{}
 	for _, c := range components {
 		name := HostComponentName(c.Name)
+		if c.Live {
+			w, t := emitTemplate(c.Name, c.Src, nil, false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params})
+			if w == nil {
+				continue
+			}
+			if prev, ok := decls[name]; ok {
+				errs.add("E0369", w.f.at(0), "%s declares component %s, which %s declares too: a component's name is its directory's and its file's", c.Name, name, w.prevFile(prev, units)).
+					Help = "rename one of the files, or move it to a directory of another name"
+				continue
+			}
+			d := &hostir.Component{Name: name}
+			for _, p := range c.Params {
+				d.Params = append(d.Params, hostir.Param{Name: p.Name, Kind: typeKind(p.Type)})
+			}
+			sort.Slice(d.Params, func(i, j int) bool { return d.Params[i].Name < d.Params[j].Name })
+			decls[name], live[name] = d, true
+			types[name] = map[string]HostParam{}
+			for _, p := range c.Params {
+				types[name][p.Name] = p
+			}
+			out.Pages[c.Name] = t
+			w.decl = d
+			units = append(units, w)
+			continue
+		}
 		w, t := emitTemplate(c.Name, c.Src, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params})
 		if w == nil {
 			continue
@@ -147,7 +178,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	}
 	for _, w := range units {
 		for _, c := range w.calls {
-			w.resolve(c, decls, types)
+			w.resolve(c, decls, types, live)
 		}
 	}
 	recursion(units, &errs)
@@ -181,7 +212,9 @@ type irCall struct {
 	off      int
 	attrs    map[string]*jsxAttr // the arguments' attributes
 	content  bool
-	guarded  bool // inside an if, a loop or another call's content: it may not render
+	key      *jsxAttr // its key attribute
+	keyTaken bool     // a loop took it as its item's key
+	guarded  bool     // inside an if, a loop or another call's content: it may not render
 	resolved *hostir.Component
 }
 
@@ -369,6 +402,18 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 	c := &irCall{node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0}
 	ok := true
 	for _, a := range el.attrs {
+		if a.name == "key" {
+			// a loop's item key, and the key of a live component's instance
+			c.key, c.keyTaken = a, w.keys[a]
+			n := len(*w.errs)
+			if !w.keyOperand(c) && !c.keyTaken {
+				ok = false
+			}
+			if c.keyTaken {
+				*w.errs = (*w.errs)[:n] // the loop reported what its key lacks
+			}
+			continue
+		}
 		if w.keys[a] {
 			continue
 		}
@@ -390,6 +435,32 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 	}
 	b.dyn(c.node)
 	w.calls = append(w.calls, c)
+}
+
+// keyOperand reads the key attribute of a call: a string literal or a state
+// path, the live component's instance key.
+func (w *irWriter) keyOperand(c *irCall) bool {
+	a := c.key
+	var op hostir.Operand
+	switch a.kind {
+	case 's':
+		op = hostir.Literal(a.val)
+	case 'e':
+		var ok bool
+		if op, ok = w.operand(a.expr, "a component's key"); !ok {
+			return false
+		}
+		if op.X != nil || op.If != nil || op.El != nil {
+			w.errs.add("E0366", w.f.at(a.off), "key on <%s> is a state path or a literal, not an expression", c.tag).
+				Help = "name the instance by a field: key={item.id}"
+			return false
+		}
+	default:
+		w.errs.add("E0366", w.f.at(a.off), "key on <%s> needs a value: key=\"a\" or key={item.id}", c.tag)
+		return false
+	}
+	c.node.Key = &op
+	return true
 }
 
 // arg writes an attribute of a component tag as an argument: a literal, or
@@ -441,7 +512,7 @@ func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 
 // resolve checks a call against the component it names: E0365 when there
 // is none, E0366 for its arguments, E0367 for content it can't take.
-func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types map[string]map[string]HostParam) {
+func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types map[string]map[string]HostParam, live map[string]bool) {
 	name := c.tag
 	if !strings.Contains(name, ".") {
 		name = w.pkg + "." + name
@@ -453,6 +524,16 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 	}
 	c.resolved = d
 	c.node.Component = d.Name
+	if isLive := live[d.Name]; c.key != nil && !isLive {
+		c.node.Key = nil
+		if !c.keyTaken {
+			w.unsupported(c.key.off, "a key outside a loop's item", "key goes on the element or component tag a for's body renders for each item: for _, it := range items { <"+c.tag+" key={it.id}/> }")
+		}
+	}
+	if live[d.Name] {
+		w.resolveLive(c, d, types[d.Name])
+		return
+	}
 	params := map[string]string{}
 	var names []string
 	for _, p := range d.Params {
@@ -532,6 +613,59 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 	if c.content && !d.Children {
 		w.errs.add("E0367", w.f.at(c.off), "<%s> has content, and %s has no {children} to render it", c.tag, d.Name).
 			Help = "write {children} in " + d.Name + "'s template where the content goes, or close the tag: <" + c.tag + "/>"
+	}
+}
+
+// resolveLive checks a call of a live component: its arguments are props, the
+// ones it leaves out stay unset, and it takes no content.
+func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]HostParam) {
+	names := make([]string, 0, len(typed))
+	for n := range typed {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for n, a := range c.attrs {
+		if _, ok := typed[n]; ok {
+			continue
+		}
+		if s := foldedName(n, names); s != "" && c.attrs[s] == nil {
+			delete(c.attrs, n)
+			c.attrs[s] = a
+			c.node.Args[s] = c.node.Args[n]
+			delete(c.node.Args, n)
+		}
+	}
+	argNames := make([]string, 0, len(c.attrs))
+	for n := range c.attrs {
+		argNames = append(argNames, n)
+	}
+	sort.Strings(argNames)
+	for _, n := range argNames {
+		a := c.attrs[n]
+		p, ok := typed[n]
+		if !ok {
+			e := w.errs.add("E0366", w.f.at(a.off), "<%s> has no prop %s", c.tag, n)
+			if s := closestName(n, names); s != "" {
+				e.Suggest = s
+			} else if len(names) == 0 {
+				e.Help = d.Name + " takes no props: its struct has no exported plain field"
+			} else {
+				e.Help = d.Name + "'s props are " + strings.Join(names, ", ")
+			}
+			continue
+		}
+		if why := litTypeFits(c.node.Args[n], p.Type); why != "" {
+			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, typeText(p.Type)).
+				Help = "pass " + typeHelp(p.Type, n)
+			continue
+		}
+		if why := litFits(c.node.Args[n], typeKind(p.Type)); why != "" {
+			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, kindText(typeKind(p.Type)))
+		}
+	}
+	if c.content {
+		w.errs.add("E0367", w.f.at(c.off), "<%s> has content, and a live component takes none: its markup is its own", c.tag).
+			Help = "close the tag: <" + c.tag + "/>, and pass what it shows as a prop"
 	}
 }
 

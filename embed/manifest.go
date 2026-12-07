@@ -147,7 +147,7 @@ const ambiguous = "\x00"
 // buildManifest compiles the tree and assembles the manifest of the
 // registered pages. islandsDir is where the engine serves built islands
 // from: Islands' directory, or IslandsFS unpacked.
-func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, islands []transpile.HostIsland, islandsDir string) ([]byte, error) {
+func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, comps []*compSchema, islands []transpile.HostIsland, islandsDir string) ([]byte, error) {
 	hctx := &transpile.HostContext{State: map[string][]string{}}
 	for _, v := range c.vars {
 		hctx.Vars = append(hctx.Vars, hostir.ContextVar{Name: v.name, Fields: v.fields, Personal: true})
@@ -161,6 +161,11 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 			templates = append(templates, pageTemplate(hctx, t, s))
 		}
 	}
+	for _, cs := range comps {
+		if cs.live {
+			pageTemplate(hctx, t, cs.pageSchema)
+		}
+	}
 	b, err := transpile.EmitHostLayouts(templates, layoutTemplates(t), t.components, hctx, islands)
 	if err != nil {
 		return nil, err
@@ -171,6 +176,13 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 		}
 		if compiled[s], err = rawTree(b.Pages[s.file]); err != nil {
 			return nil, err
+		}
+	}
+	for _, cs := range comps {
+		if cs.live {
+			if compiled[cs.pageSchema], err = rawTree(b.Pages[cs.template]); err != nil {
+				return nil, err
+			}
 		}
 	}
 	var tmpl []json.RawMessage
@@ -274,6 +286,11 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 		}
 		routes = append(routes, r)
 	}
+	for _, cs := range comps {
+		if cs.live {
+			components = append(components, map[string]any{"name": cs.name, "ir": compiled[cs.pageSchema], "state": stateOf(cs.pageSchema), "events": eventNames(cs.pageSchema), "embedded": true})
+		}
+	}
 	m["routes"], m["components"] = routes, components
 	if ext := externalOf(c, schemas); len(ext) > 0 {
 		m["external"] = ext
@@ -357,18 +374,18 @@ func layoutTemplates(t *tree) []transpile.HostTemplate {
 
 // pageTemplate is a page's template, its state recorded for the compile.
 func pageTemplate(hctx *transpile.HostContext, t *tree, s *pageSchema) transpile.HostTemplate {
-	var fields, signals []string
+	var fields []string
 	for _, f := range s.fields {
 		switch f.kind {
-		case kindPlain, kindURL, kindBind, kindSignal, kindStream:
+		case kindPlain, kindURL, kindBind, kindState, kindStream:
 			fields = append(fields, f.name)
 		}
-		if f.kind == kindSignal {
-			signals = append(signals, f.name)
-		}
+	}
+	for _, c := range s.computed {
+		fields = append(fields, c.name)
 	}
 	hctx.State[s.file] = fields
-	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], Signals: signals}
+	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file]}
 }
 
 func stateOf(s *pageSchema) map[string]any {
@@ -377,6 +394,9 @@ func stateOf(s *pageSchema) map[string]any {
 		switch f.kind {
 		case kindPlain, kindURL, kindBind:
 			d := map[string]any{"kind": f.wire}
+			if f.kind == kindPlain && s.embedded {
+				d["prop"] = true
+			}
 			if f.kind == kindURL {
 				d["url"] = f.url
 			}
@@ -388,12 +408,8 @@ func stateOf(s *pageSchema) map[string]any {
 				d["bind"] = bind
 			}
 			state[f.name] = d
-		case kindSignal:
-			d := map[string]any{"kind": "signal"}
-			if f.initial != nil {
-				d["initial"] = jsonValue(f.initial)
-			}
-			state[f.name] = d
+		case kindState:
+			state[f.name] = map[string]any{"kind": f.wire}
 		case kindStream:
 			d := map[string]any{"kind": "stream", "key": []string{f.key}}
 			if f.limit > 0 {
@@ -401,6 +417,9 @@ func stateOf(s *pageSchema) map[string]any {
 			}
 			state[f.name] = d
 		}
+	}
+	for _, c := range s.computed {
+		state[c.name] = map[string]any{"kind": c.wire}
 	}
 	return state
 }

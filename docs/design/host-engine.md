@@ -443,6 +443,38 @@ doesn't fit the type is E0366, and a param the tag leaves out is passed the
 type's zero value (`false`, `""`, `0`) rather than `null`. The IR a build
 emits is the same: `params` carry a name and a kind.
 
+### Embedded live components
+
+A manifest component with `"embedded": true` is not routed (a route naming it
+is an error); a call node places it. Its `state` fields may carry
+`"prop": true`: a plain string, int, float, bool or any field the parent sets.
+`prop` on a field of a component that is not embedded is an error. The call
+node `{"t":"call","component":"<name>","args":{…},"children":null,"key":<operand>}`
+gains an optional `key`, a path or literal (not an expression) that evaluates
+to a string or whole number; without it the instance is identified by its
+position. The engine resolves `component` first among embedded components,
+then templates, and a name may not be both. The compiler writes the call for
+a component it was told is live, with `key` where the tag has one; `key` on a
+call of a template that no loop's body keys is E0366.
+
+For an embedded target, `args` must be a subset of its props. An unknown arg
+or a field that is not a prop is an error with a did-you-mean. A non-null
+literal must fit the prop's kind. `children` is an error. Omitted props are
+not passed. An embedded component declares none of the following; each is an
+error at manifest check: broadcast `key`, `deferred`, `title`, `crumbs`,
+`reads`, `mount`, `writes`, and url, upload, presence or form fields.
+
+Each placement is an instance identified by (parent instance, call site, key
+or occurrence). A new instance gets a fresh session: `mount` carries
+`Component=<name>` and a state equal to the evaluated props, and the host
+returns the full state. When the parent renders again the instance keeps its
+state; if any prop changed since the last render, the new values are written
+over its state and `update` runs once (`Component`, `Session`, `State`, empty
+`Params`, the page URL); a host without update just takes the props. Events,
+`info` and subscribe/topics run on that instance's session and patch only its
+part. A duplicate key among siblings is the error `live: two <name> in one
+place share the key k`. A removed placement unmounts, and `unmount` is called.
+
 Recursion is allowed when it can stop: a cycle of calls none of which is
 inside an `if`, a `for` or another call's `children` is E0368. The engine
 caps call depth (64 nested calls), failing the render with an error that
