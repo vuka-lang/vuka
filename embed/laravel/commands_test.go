@@ -207,6 +207,9 @@ func TestInstallWritesOnce(t *testing.T) {
 	if err != nil || !strings.Contains(string(plugin), "vuka-islands") {
 		t.Fatalf("the plugin: %v\n%s", err, plugin)
 	}
+	if b, err := os.ReadFile(filepath.Join(base, "vite", "vuka-islands.d.mts")); err != nil || !strings.Contains(string(b), "export default function vukaIslands") {
+		t.Fatalf("the plugin's types, which vue-tsc needs to check vite.config.ts: %v\n%s", err, b)
+	}
 	cfg := filepath.Join(base, islandsConfig)
 	if b, err := os.ReadFile(cfg); err != nil || !strings.Contains(string(b), "./vite/vuka-islands.mjs") {
 		t.Fatalf("the config: %v\n%s", err, b)

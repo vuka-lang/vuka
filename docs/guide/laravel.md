@@ -511,7 +511,7 @@ The package adds six commands to your app's CLI, so you run them with
 | `laravel vuka:islands` | builds the islands with your own Vite and a separate `vite.islands.config.mjs`; `--watch` rebuilds on save, `--config` names another file. Not needed when the app's own config uses the plugin |
 | `laravel vuka:routes` | writes the typed `resources/js/routes.ts` of the app's named routes; `--out` names another file |
 | `laravel vuka:build` | the step before `go build`: builds the islands when there is a separate config, writes the typed routes when `resources/js` exists, then runs the check |
-| `laravel vuka:install` | writes `resources/pages.go` (the embedded pages, see [One binary](#one-binary)), adds `@source '../pages'` to your Tailwind 4 stylesheet, writes the islands' Vite plugin to `vite/vuka-islands.mjs` and adds it to the app's `vite.config`; `--separate` writes a starter `vite.islands.config.mjs` instead. It never overwrites `pages.go`, and leaves the other files alone unless you pass `--force` |
+| `laravel vuka:install` | writes `resources/pages.go` (the embedded pages, see [One binary](#one-binary)), adds `@source '../pages'` to your Tailwind 4 stylesheet, writes the islands' Vite plugin to `vite/vuka-islands.mjs` (with its `.d.mts` types, so `vue-tsc` checks `vite.config.ts`) and adds it to the app's `vite.config`; `--separate` writes a starter `vite.islands.config.mjs` instead. It never overwrites `pages.go`, and leaves the other files alone unless you pass `--force` |
 
 The commands run in the app's base path. `vuka:islands` uses the Vite in
 `node_modules/.bin` when it is installed (or Vite+'s `vp`), and otherwise
