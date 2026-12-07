@@ -132,6 +132,8 @@ github.com/vuka-lang/ui/v2 v2.28.5-0.20261207201006-f00b5c93fe5f h1:WQB4Giqjf/W5
 github.com/vuka-lang/ui/v2 v2.28.5-0.20261207201006-f00b5c93fe5f/go.mod h1:SSCF4DWnTs5dsjZBcW4UxC11rMJ9a+GXApe30T0jN9U=
 github.com/vuka-lang/ui/v2 v2.28.5-0.20261207205402-d8976821ba20 h1:gYSdQ6fIymlzM134tPmJwNN+q7PHDoHAlou2LFLgyoA=
 github.com/vuka-lang/ui/v2 v2.28.5-0.20261207205402-d8976821ba20/go.mod h1:SSCF4DWnTs5dsjZBcW4UxC11rMJ9a+GXApe30T0jN9U=
+github.com/vuka-lang/ui/v2 v2.28.5-0.20261207212025-32fa1d817512 h1:+NcOorIn5qdb7fRdBbVyV4xAmGxJicHDstiY9AJ3dpM=
+github.com/vuka-lang/ui/v2 v2.28.5-0.20261207212025-32fa1d817512/go.mod h1:SSCF4DWnTs5dsjZBcW4UxC11rMJ9a+GXApe30T0jN9U=
 github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.0 h1:q1ZXI3GghxUUp8sRmA5doZPswFvW8Wqm0ge+11BJ3eE=
 github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.0/go.mod h1:35u7yjbsX/nIKqViBWx4MVVV93Z2mRraouVwx5ApqRw=
 github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.2 h1:8DigWmaS9FpeLx4ypUoPs2TA79hi42tLEYpBCwsokwc=
@@ -201,6 +203,8 @@ github.com/vuka-lang/web/v2 v2.28.5-0.20261207183718-68d2eb866bbf h1:bY2fn9ecXoj
 github.com/vuka-lang/web/v2 v2.28.5-0.20261207183718-68d2eb866bbf/go.mod h1:hPmt9ybjURxZNuyz41sRjmyAcjQVYMH8qw9QDfrlfHw=
 github.com/vuka-lang/web/v2 v2.28.5-0.20261207184808-67782bda2e68 h1:u7cNnBnDVbplreazJcXrog9jlQOGFaVKLbNbX8zXvh0=
 github.com/vuka-lang/web/v2 v2.28.5-0.20261207184808-67782bda2e68/go.mod h1:hPmt9ybjURxZNuyz41sRjmyAcjQVYMH8qw9QDfrlfHw=
+github.com/vuka-lang/web/v2 v2.28.5-0.20261207223130-5d3da5b14f50 h1:I9HRUmvixak6doioGBZnNb0y335AsbRg0Nl9X+zf61g=
+github.com/vuka-lang/web/v2 v2.28.5-0.20261207223130-5d3da5b14f50/go.mod h1:TImYMQbHGJwNIqJ+zXvBtRPIEbhUzMCf7QKREQo+cUI=
 github.com/xyproto/randomstring v1.0.5 h1:YtlWPoRdgMu3NZtP45drfy1GKoojuR7hmRcnhZqKjWU=
 github.com/xyproto/randomstring v1.0.5/go.mod h1:rgmS5DeNXLivK7YprL0pY+lTuhNQW3iGxZ18UQApw/E=
 github.com/zeebo/xxh3 v1.1.0 h1:s7DLGDK45Dyfg7++yxI0khrfwq9661w9EN78eP/UZVs=
