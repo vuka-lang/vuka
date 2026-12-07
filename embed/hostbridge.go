@@ -284,6 +284,38 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 	return b.finish(ctx, s, pv, cc)
 }
 
+// Load runs a deferred group's loader on the page as the engine holds it
+// (its state when the load started): the engine takes the group's fields
+// from the state returned. The loader runs on a goroutine of its own, so
+// a panic is the group's error.
+func (b *bridge) Load(ctx context.Context, req host.LoadRequest) (res host.StateResult, err error) {
+	s, err := b.schema(req.Component)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	g, ok := s.groups[req.Group]
+	if !ok {
+		return host.StateResult{}, &host.Error{Code: "unknown_group", Message: s.name + " defers no group " + req.Group}
+	}
+	cc := callStateOf(req.Session, nil)
+	if u, ok := ctx.Value(userCtxKey).(*User); ok {
+		cc.user = u
+	}
+	pv, _, err := b.instance(ctx, s, req.State, cc)
+	if err != nil {
+		return host.StateResult{}, err
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			res, err = host.StateResult{}, &host.Error{Code: "error", Message: fmt.Sprintf("%s.%s: %v", s.name, g.loader.name, r)}
+		}
+	}()
+	if err := b.invoke(ctx, g.loader, pv, nil); err != nil {
+		return host.StateResult{}, hostError(err)
+	}
+	return b.stateResult(ctx, s, pv, cc), nil
+}
+
 // Info delivers a broadcast.
 func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResult, error) {
 	s, err := b.schema(req.Component)

@@ -259,6 +259,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 		if s.onChange != nil {
 			comp["on_change"] = true
 		}
+		if len(s.groups) > 0 {
+			comp["deferred"] = deferredOf(s)
+		}
 		components = append(components, comp)
 		r := map[string]any{"path": s.route, "component": s.name}
 		if s.routeName != "" {
@@ -396,6 +399,19 @@ func stateOf(s *pageSchema) map[string]any {
 		}
 	}
 	return state
+}
+
+// deferredOf is the manifest's deferred groups of a page.
+func deferredOf(s *pageSchema) map[string]any {
+	out := map[string]any{}
+	for name, g := range s.groups {
+		d := map[string]any{"fields": g.fields}
+		if g.visible {
+			d["when"] = "visible"
+		}
+		out[name] = d
+	}
+	return out
 }
 
 func eventNames(s *pageSchema) []string {

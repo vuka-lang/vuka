@@ -26,6 +26,16 @@ type pageSchema struct {
 	events                                 map[string]*methodInfo
 	mount, update, info, onChange, unmount *methodInfo
 	preset                                 map[string]any // the prototype's non-zero values (app.Page)
+	groups                                 map[string]*groupInfo
+}
+
+// groupInfo is a deferred group: the fields tagged defer:"name" and the
+// Load<Name> method that fills them after the first paint.
+type groupInfo struct {
+	name    string
+	fields  []string
+	visible bool // loads once its fallback is near the viewport, not at the join
+	loader  *methodInfo
 }
 
 type fieldKind int
@@ -50,6 +60,8 @@ type fieldInfo struct {
 	debounce time.Duration
 	key      string // kindStream
 	limit    int
+	group    string // the deferred group the field loads in
+	visible  bool
 	initial  any // kindSignal
 	depType  reflect.Type
 }
@@ -161,7 +173,46 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 	if s.info != nil && !s.info.msg {
 		return nil, fmt.Errorf("embed: %s.Info takes a trailing embed.Message", s.name)
 	}
+	if err := s.bindGroups(); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// bindGroups pairs each deferred group with its loader, Load<Group>,
+// which is no event: the browser can't call it.
+func (s *pageSchema) bindGroups() error {
+	for _, fi := range s.fields {
+		if fi.group == "" {
+			continue
+		}
+		g := s.groups[fi.group]
+		if g == nil {
+			if s.groups == nil {
+				s.groups = map[string]*groupInfo{}
+			}
+			g = &groupInfo{name: fi.group, visible: fi.visible}
+			s.groups[fi.group] = g
+		}
+		if g.visible != fi.visible {
+			return fmt.Errorf("embed: %s.%s: group %s loads on the join for one field and when seen for another", s.name, fi.name, g.name)
+		}
+		g.fields = append(g.fields, fi.name)
+	}
+	for _, name := range sortedKeys(s.groups) {
+		g := s.groups[name]
+		method := "Load" + strings.ToUpper(name[:1]) + name[1:]
+		mi, ok := s.events[method]
+		if !ok {
+			return fmt.Errorf("embed: %s defers group %s (%s) and has no %s(ctx) error method to load it%s", s.name, name, strings.Join(g.fields, ", "), method, didYouMean(method, eventNames(s)))
+		}
+		if len(mi.args) > 0 || mi.msg {
+			return fmt.Errorf("embed: %s.%s loads a group: it takes a context and dependencies, no arguments", s.name, method)
+		}
+		g.loader = mi
+		delete(s.events, method)
+	}
+	return nil
 }
 
 func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
@@ -214,7 +265,33 @@ func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 		fi.kind = kindPlain
 		fi.wire = wireOf(t)
 	}
+	if tag := f.Tag.Get("defer"); tag != "" {
+		if fi.kind != kindPlain {
+			return nil, fmt.Errorf("defer: only a plain state field loads after the first paint, not %s", tn)
+		}
+		name, when, _ := strings.Cut(tag, ",")
+		if !validGroup(name) {
+			return nil, fmt.Errorf("defer:%q: a group is a name: a letter, then letters and digits", tag)
+		}
+		switch when {
+		case "":
+		case "visible":
+			fi.visible = true
+		default:
+			return nil, fmt.Errorf("defer:%q: loads on the join, or `visible` once its fallback is seen", tag)
+		}
+		fi.group = name
+	}
 	return fi, nil
+}
+
+func validGroup(s string) bool {
+	for i, r := range s {
+		if !(r == '_' || r < unicode.MaxASCII && unicode.IsLetter(r) || i > 0 && '0' <= r && r <= '9') {
+			return false
+		}
+	}
+	return s != ""
 }
 
 const pkgPath = "github.com/vuka-lang/vuka/embed/v2"

@@ -571,6 +571,19 @@ The event runs on the request's context: `auth.User`, `auth.Authorize`,
 come down the page's event stream. `Config.SocketEvents` brings back the
 socket path, which skips the middleware.
 
+### Deferred parts
+
+A slow part of a page loads after the first paint: tag its fields
+`defer:"stats"`, write `LoadStats(ctx, deps…) error`, and wrap the part in
+`<ui.Await key="stats">` with a `<slot:pending>` (see
+[Embedding](embedding.md#deferred-parts)). The page's loader takes its
+dependencies from the framework's container like an event does. The route
+answers with the fallback, so the root view's document and the Inertia
+presenter's first paint (below) both hold it, and nothing waits on the
+query. The loader runs when the page's live connection joins, and the part
+fills in over the event stream; events that are HTTP requests keep what
+loaded.
+
 ## Shared data, abilities, flash and validation
 
 - **`Config.Shared`** is the function an Inertia app passes as its `Share`:

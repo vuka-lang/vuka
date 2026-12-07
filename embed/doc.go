@@ -31,6 +31,10 @@
 //
 //	func (c *Counter) Add(ctx context.Context, n int) error { c.Count += n; return nil }
 //
+// A slow part of a page loads after its first paint: tag its fields
+// `defer:"stats"`, write LoadStats(ctx) error, and show the part in
+// <ui.Await key="stats"> with a <slot:pending> fallback.
+//
 // The engine builds once, on the first request a handler serves or on an
 // explicit Ready; in development (Dev) a markup edit recompiles in
 // process and open pages remount, and a save that doesn't compile keeps

@@ -155,6 +155,21 @@ func (c *Counter) Add(ctx context.Context, n int) error {               // an ev
 - **Lifecycle by convention**: `Mount`, `Update` (a URL patch of the same
   route), `Info(ctx, msg embed.Message)` (a broadcast on a subscribed
   topic), `OnChange`, `Unmount`.
+- **Deferred parts**: a slow part of a page loads after the first paint, as
+  a full app's `@ui.Defer` does. Tag the part's fields `defer:"stats"` and
+  give the page a `LoadStats(ctx, deps…) error` method (`Load` plus the
+  group's name, first letter raised) that sets them; the loader is no event,
+  the browser can't call it. The markup shows the part in
+  `<ui.Await key="stats">`: the page paints at once with its
+  `<slot:pending>` in place, the live page runs the loader once it has
+  joined, and the part's content replaces the fallback; a loader that
+  returns an error shows its message in `<slot:error let={err}>`. Several
+  fields share a group and load together; groups load concurrently.
+  `defer:"stats,visible"` waits until the fallback is near the viewport. A
+  `<ui.Suspense for={Total, Names}>` boundary names the fields instead of the
+  group. The loader runs on the page's state as it was when the load started
+  and keeps only the group's fields; the part it loaded stays through later
+  events, over the socket or as HTTP events. See below.
 - **Validation**: returning `embed.Invalid{...}` from an event refuses a
   form's submit with per-field errors; any other error fails the call and
   the page keeps its state. Reflection runs once, at the build; the
@@ -176,6 +191,51 @@ conditionals, signals, JS chains, streams, bound inputs, layouts
 (`layouts/app.vuka.html` wraps pages; `layouts/head.vuka.html` is every
 page's `<head>`), components (`components/`), error pages (`errors/404.vuka.html`,
 `errors/default.vuka.html`), the ui kit, guards, broadcast/subscribe.
+
+## Deferred parts
+
+A dashboard whose totals take a slow query shouldn't hold the whole first
+render. Mark the fields the query fills, and write its loader:
+
+```go
+type Dashboard struct {
+    embed.Page
+    Name   string
+    Orders int      `defer:"stats"`
+    Latest []string `defer:"stats"`
+}
+
+func (d *Dashboard) LoadStats(ctx context.Context, db *sql.DB) error {
+    return db.QueryRowContext(ctx, `SELECT count(*) FROM orders`).Scan(&d.Orders)
+}
+```
+
+```html
+<main>
+  <h1>{Name}</h1>
+  <ui.Await key="stats">
+    <slot:pending><p>Loading…</p></slot:pending>
+    <slot:error let={err}><p role="alert">{err}</p></slot:error>
+    <p>{Orders} orders</p>
+    for _, o := range Latest { <li>{o}</li> }
+  </ui.Await>
+</main>
+```
+
+The GET renders the page with the fallback in place of the part, so
+`Mount` and the rest of the page answer at once; the part's fields stay at
+their zero values until its load finishes. Once the page's live socket (or
+event stream, with HTTP events) has joined, each group's `Load…` runs on its
+own goroutine and the part replaces its fallback. It is the same await the
+full apps use, with the same `wait`, `delay` and `minShow` timings on a
+`<ui.Suspense>`, and `defer:"stats,visible"` loads a group when its fallback
+scrolls near the viewport. A loader returning an error shows it in the
+`slot:error` part and leaves the rest of the page working; a panic in one is
+the same error. The loader gets the call's dependencies and the context the
+page's socket captured at its upgrade, so the program's ctx-based services
+work in it; `Page.User()` is the signed-in user the upgrade carried. A deferred
+field read outside an await shows its zero value on the first paint, so keep
+the reads inside it. A page with no `defer` tag is unchanged.
 
 ## The context is the contract
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"maps"
 	"net/http"
 	"os"
 	"reflect"
@@ -327,7 +328,11 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 					return nil, fmt.Errorf("embed: %s.%s needs a %s, and nothing provides it: embed.Provide it (or install a framework adapter's embed.Resolve)", s.name, fi.name, fi.depType)
 				}
 			}
-			for name, mi := range s.events {
+			loaders := maps.Clone(s.events)
+			for _, g := range s.groups {
+				loaders[g.loader.name] = g.loader
+			}
+			for name, mi := range loaders {
 				for _, dt := range mi.deps {
 					if !deps.has(dt) {
 						return nil, fmt.Errorf("embed: %s.%s needs a %s, and nothing provides it: embed.Provide it (or install a framework adapter's embed.Resolve)", s.name, name, dt)
