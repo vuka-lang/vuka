@@ -160,9 +160,6 @@ type Tally struct {
 // Inc adds one.
 func (t *Tally) Inc(ctx context.Context) error { return nil }
 
-// Doubled is the total twice.
-func (t *Tally) Doubled() int { return t.Total.Get() * 2 }
-
 type Room struct {
 	vuka.Component
 	// ID is the room's.
@@ -170,7 +167,7 @@ type Room struct {
 }
 `
 	files["resources/pages/components/page-header.vuka.html"] = "<header>\n  <h1>{Title}</h1>\n  if !NoBack {\n    <a href={Home}>back</a>\n  }\n</header>\n"
-	files["resources/pages/components/tally.vuka.html"] = "<div>\n  <b>{Label}: {Total}</b>\n  <i>{Doubled}</i>\n  <button onClick={Inc()}>+</button>\n</div>\n"
+	files["resources/pages/components/tally.vuka.html"] = "<div>\n  <b>{Label}: {Total}</b>\n  <button onClick={Inc()}>+</button>\n</div>\n"
 	files["resources/pages/counter.vuka.html"] = "<components.PageHeader title=\"Counter\" noBack />\n<components.Tally key=\"a\" label=\"a\" />\n<h1>{Count}</h1>\n"
 	files["resources/pages/room.vuka.html"] = "<p>{ID}</p>\n"
 	return files
@@ -257,7 +254,6 @@ func TestLSPEmbedTypedComponents(t *testing.T) {
 	})
 	mustHave("hover on state", hover(tally, tsrc, "Total}", 1), "Total vuka.State[int]", "own state", "live component")
 	mustHave("hover on a prop", hover(tally, tsrc, "Label}", 1), "a prop", "Label names the counter")
-	mustHave("hover on a computed value", hover(tally, tsrc, "Doubled}", 1), "computed value", "Doubled is the total twice")
 	mustHave("hover on an event", hover(tally, tsrc, "Inc()", 1), "an event of the live component")
 	locs, _ = c.call("textDocument/definition", at(tally, tsrc, "Total}", 1)).([]any)
 	if len(locs) != 1 || uriToPath(locs[0].(map[string]any)["uri"].(string)) != header {
@@ -266,7 +262,7 @@ func TestLSPEmbedTypedComponents(t *testing.T) {
 	open2 := "<div>{}</div>\n"
 	c.notify("textDocument/didChange", map[string]any{"textDocument": map[string]any{"uri": tally, "version": 2}, "contentChanges": []any{map[string]any{"text": open2}}})
 	got = labels(c.call("textDocument/completion", at(tally, open2, "{}", 1)))
-	for _, want := range []string{",Label,", ",Total,", ",Doubled,", ",Inc,"} {
+	for _, want := range []string{",Label,", ",Total,", ",Inc,"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("a live component's names have no %s: %s", want, got)
 		}

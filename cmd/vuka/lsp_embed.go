@@ -84,7 +84,6 @@ type embedField struct {
 type embedMethod struct {
 	name, sig, doc string
 	pos            token.Position
-	computed       bool // returns a value: read in markup by its name
 }
 
 // lifecycle methods are a page's calls, never events.
@@ -446,7 +445,7 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 			sig.Body, sig.Doc = nil, nil
 			var b bytes.Buffer
 			_ = printer.Fprint(&b, fset, &sig)
-			f.methods[recv] = append(f.methods[recv], embedMethod{name: d.Name.Name, sig: b.String(), doc: d.Doc.Text(), pos: fset.Position(d.Name.Pos()), computed: computedMethod(d)})
+			f.methods[recv] = append(f.methods[recv], embedMethod{name: d.Name.Name, sig: b.String(), doc: d.Doc.Text(), pos: fset.Position(d.Name.Pos())})
 		case *ast.GenDecl:
 			if d.Tok == token.VAR {
 				for _, s := range d.Specs {
@@ -648,19 +647,6 @@ func typeNameOf(e ast.Expr) string {
 			return ""
 		}
 	}
-}
-
-// computedMethod reports whether a method returns a value — one that isn't
-// an error, and then at most an error — and takes a context at most: the
-// engine computes it after every call and markup reads it by its name.
-func computedMethod(d *ast.FuncDecl) bool {
-	if embedLifecycle[d.Name.Name] || d.Type.Results == nil || d.Type.Results.NumFields() == 0 || d.Type.Results.NumFields() > 2 {
-		return false
-	}
-	if id, ok := d.Type.Results.List[0].Type.(*ast.Ident); ok && id.Name == "error" {
-		return false
-	}
-	return d.Type.Params.NumFields() == 0 || d.Type.Params.NumFields() == 1 && strings.HasSuffix(typeNameOf(d.Type.Params.List[0].Type), "Context")
 }
 
 // paramTypeOf is the type a component's prop of Go type e is declared as.
@@ -934,17 +920,12 @@ func (pg *embedPage) components() []transpile.HostTemplate {
 }
 
 // state is the names the markup of the struct's file reads: its state
-// fields and its computed methods.
+// fields.
 func (t *embedType) state() []string {
 	var fields []string
 	for _, f := range t.fields {
 		if f.state {
 			fields = append(fields, f.name)
-		}
-	}
-	for _, m := range t.methods {
-		if m.computed {
-			fields = append(fields, m.name)
 		}
 	}
 	return fields
@@ -962,7 +943,7 @@ func (t *embedType) params() []transpile.HostParam {
 }
 
 // live reports whether a component of this struct is live — it declares a
-// State field, an event method, Mount, a computed method or an injected
+// State field, an event method, Mount or an injected
 // dependency — and why.
 func (t *embedType) live() (bool, string) {
 	for _, f := range t.fields {
@@ -977,8 +958,6 @@ func (t *embedType) live() (bool, string) {
 		switch {
 		case m.name == "Mount", m.name == "Update", m.name == "Info", m.name == "OnChange", m.name == "Unmount":
 			return true, m.name
-		case m.computed:
-			return true, "the computed " + m.name
 		case m.name != "Head":
 			return true, "the event " + m.name
 		}
@@ -1264,9 +1243,7 @@ func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) a
 			for _, mt := range pg.typ.methods {
 				switch {
 				case embedLifecycle[mt.name]:
-				case mt.computed && !event:
-					item(mt.name, 5, mt.sig, mt.doc, mt.name, false)
-				case !mt.computed:
+				default:
 					item(mt.name, 2, mt.sig, mt.doc, mt.name, false)
 				}
 			}
@@ -1623,8 +1600,6 @@ func (pg *embedPage) fieldRole(f *embedField) string {
 func (pg *embedPage) methodRole(m *embedMethod) string {
 	thing := pg.thing()
 	switch {
-	case m.computed:
-		return "a computed value, read by its name and recomputed after every call, of the " + thing
 	case embedLifecycle[m.name]:
 		return "of the " + thing
 	}
