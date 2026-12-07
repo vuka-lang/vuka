@@ -322,6 +322,8 @@ import (
 //go:embed all:pages
 var Pages stdembed.FS
 
+func Register(app *embed.App) error { return app.Tree("users", Pages) }
+
 type Index struct {
 	embed.Page
 	Names []string
@@ -342,6 +344,8 @@ import (
 
 //go:embed all:pages
 var Pages stdembed.FS
+
+func Register(app *embed.App) error { return app.Tree("employers", Pages) }
 
 type Index struct {
 	embed.Page
@@ -449,5 +453,68 @@ func TestLSPEmbedDomainTrees(t *testing.T) {
 		if filepath.Base(filepath.Dir(file)) != strings.Split(name, "/")[1] {
 			t.Errorf("%s: definition in %s", name, file)
 		}
+	}
+}
+
+// lspEmbedRootTree is the layout vuka:install writes: the root tree
+// embedded by resources/pages.go and passed as Config.Pages, its structs in
+// another package. The //go:embed names no domain tree.
+var lspEmbedRootTree = map[string]string{
+	"resources/pages.go": `package resources
+
+import (
+	"embed"
+	"io/fs"
+)
+
+//go:embed all:pages
+var pagesFiles embed.FS
+
+var Pages, _ = fs.Sub(pagesFiles, "pages")
+`,
+	"main.go": `package main
+
+import (
+	vukalaravel "github.com/vuka-lang/vuka/embed/laravel/v2"
+
+	"example.com/app/resources"
+)
+
+var cfg = vukalaravel.Config{Pages: resources.Pages}
+
+func main() {}
+`,
+}
+
+func TestLSPEmbedRootTree(t *testing.T) {
+	files := map[string]string{}
+	for k, v := range lspEmbedApp {
+		files[k] = v
+	}
+	for k, v := range lspEmbedRootTree {
+		files[k] = v
+	}
+	c, dir, _ := startLSPWithMod(t, files, embedModFile)
+	name := "resources/pages/counter.vuka.html"
+	uri := pathToURI(filepath.Join(dir, name))
+	src := files[name]
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{"uri": uri, "languageId": "vuka-html", "version": 1, "text": src}})
+	for _, w := range []string{"Add", "Count"} {
+		at := positionOf([]byte(src), strings.Index(src, "{"+w)+1)
+		hover, _ := c.call("textDocument/hover", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": at}).(map[string]any)
+		if !strings.Contains(jsonOf(hover), "Counter") {
+			t.Errorf("hover on %s: %s", w, jsonOf(hover))
+		}
+		locs, _ := c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": at}).([]any)
+		if len(locs) != 1 || filepath.Base(uriToPath(locs[0].(map[string]any)["uri"].(string))) != "counter.go" {
+			t.Errorf("definition of %s: %v", w, locs)
+		}
+	}
+	m := embedModuleOf(dir)
+	m.mu.Lock()
+	trees := len(m.trees)
+	m.mu.Unlock()
+	if trees != 0 {
+		t.Errorf("a go:embed alone made %d domain trees", trees)
 	}
 }

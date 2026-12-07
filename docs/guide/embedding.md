@@ -410,7 +410,10 @@ func pagesApp() (*embed.App, error) {
 `vuka lsp` (the editor's language server, see [Editors](/tools/editors))
 pairs a page's markup with its struct the way the engine does — by the
 type's name, or `embed.File` — in any pages directory your Go names with
-`embed.Dir` (and in `pages/` or `resources/pages/`). In the markup you get
+`embed.Dir` (and in `pages/` or `resources/pages/`), or the FS you pass
+as `embed.Pages` or `Config.Pages`. A directory is a domain tree only when
+your Go registers it with `Tree` or `embed.TreeDir`; a `//go:embed` alone
+is not one. In the markup you get
 completion of the struct's fields and methods and of `ctx.user` and
 `ctx.can`, hover, go-to-definition into the struct's Go, and the
 compiler's errors as you type, the same ones `App.Ready` reports. A page

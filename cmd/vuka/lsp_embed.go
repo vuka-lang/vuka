@@ -11,8 +11,10 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	pathpkg "path"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -34,10 +36,12 @@ import (
 // engine does, and answers completion, hover and definition from the
 // struct's fields and methods.
 //
-// A domain package may hold a tree of its own: the directory its Go embeds
-// (//go:embed all:pages, or embed.TreeDir). Its pages pair with that
-// package's structs, [id]/edit.vuka.html with Edit or IDEdit, and its
-// components resolve in the tree first, then in the root tree.
+// A domain package may hold a tree of its own: the directory its Go
+// registers with Tree (the embedded FS it passes) or embed.TreeDir. Its
+// pages pair with that package's structs, [id]/edit.vuka.html with Edit or
+// IDEdit, and its components resolve in the tree first, then in the root
+// tree. A //go:embed alone makes no tree: the FS passed as Pages (the
+// resources/pages that vuka:install embeds) is the root tree.
 
 const (
 	embedImport        = "github.com/vuka-lang/vuka/embed/v2"
@@ -109,6 +113,28 @@ type embedFile struct {
 	dirs    []string
 	trees   []embedTree
 	islands []string
+
+	pkg      string              // the package clause
+	vars     map[string][]string // package-level variables → the directories their go:embed names
+	subs     map[string]string   // variables set by fs.Sub → the directory
+	treeRefs []embedRef          // the FS arguments of Tree calls
+	rootRefs []embedRef          // the FS passed as Pages
+}
+
+// embedRef names a package-level variable a call passes as an FS: one of
+// the calling file's package (pkgs empty), or of a package it imports
+// under one of pkgs.
+type embedRef struct {
+	dir  string
+	pkgs []string
+	name string
+}
+
+// embedVar is a package-level variable holding a tree's FS: the
+// directories it embeds, in the package declaring it.
+type embedVar struct {
+	dir, pkg string
+	dirs     []string
 }
 
 // embedTree is a domain's page tree: the directory its package embeds
@@ -202,8 +228,41 @@ func (m *embedModule) assemble() {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
+	vars := map[string][]embedVar{}
 	for _, p := range paths {
 		f := m.files[p]
+		for n, ds := range f.vars {
+			vars[n] = append(vars[n], embedVar{f.dir, f.pkg, ds})
+		}
+		for n, d := range f.subs {
+			vars[n] = append(vars[n], embedVar{f.dir, f.pkg, []string{d}})
+		}
+	}
+	resolve := func(r embedRef) []embedVar {
+		var out []embedVar
+		for _, v := range vars[r.name] {
+			if len(r.pkgs) == 0 && v.dir == r.dir || len(r.pkgs) > 0 && slices.Contains(r.pkgs, v.pkg) {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	for _, p := range paths {
+		f := m.files[p]
+		for _, r := range f.treeRefs {
+			for _, v := range resolve(r) {
+				for _, d := range v.dirs {
+					trees[embedTree{dir: d, owner: v.dir}] = true
+				}
+			}
+		}
+		for _, r := range f.rootRefs {
+			for _, v := range resolve(r) {
+				for _, d := range v.dirs {
+					dirs[filepath.ToSlash(d)] = true
+				}
+			}
+		}
 		for recv, ms := range f.methods {
 			methods[f.dir+"\x00"+recv] = append(methods[f.dir+"\x00"+recv], ms...)
 		}
@@ -262,20 +321,28 @@ func (m *embedModule) assemble() {
 // interfaces, embed.File pins and the pages trees it names.
 func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 	f := &embedFile{mod: info.ModTime(), size: info.Size(), dir: filepath.Dir(path),
-		methods: map[string][]embedMethod{}, ifaces: map[string]bool{}, pins: map[string]string{}}
+		methods: map[string][]embedMethod{}, ifaces: map[string]bool{}, pins: map[string]string{},
+		vars: map[string][]string{}, subs: map[string]string{}}
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, nil, parser.ParseComments|parser.SkipObjectResolution)
 	if file == nil {
 		return f
 	}
 	_ = err // a file mid-edit still gives what parsed
+	f.pkg = file.Name.Name
 	var embedName, laravelName string
+	imported := map[string]string{} // the name a file spells an import by → its package's
 	for _, im := range file.Imports {
 		p, _ := strconv.Unquote(im.Path.Value)
 		name := ""
 		if im.Name != nil {
 			name = im.Name.Name
 		}
+		base := pathpkg.Base(p)
+		if versionSuffix.MatchString(base) {
+			base = pathpkg.Base(pathpkg.Dir(p))
+		}
+		imported[or(name, base)] = base
 		switch p {
 		case embedImport:
 			embedName = or(name, "embed")
@@ -303,6 +370,17 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 		}
 		return "", false
 	}
+	ref := func(e ast.Expr) (embedRef, bool) {
+		switch x := e.(type) {
+		case *ast.Ident:
+			return embedRef{dir: f.dir, name: x.Name}, true
+		case *ast.SelectorExpr:
+			if q, ok := x.X.(*ast.Ident); ok {
+				return embedRef{dir: f.dir, pkgs: []string{q.Name, imported[q.Name]}, name: x.Sel.Name}, true
+			}
+		}
+		return embedRef{}, false
+	}
 	for _, d := range file.Decls {
 		switch d := d.(type) {
 		case *ast.FuncDecl:
@@ -316,6 +394,36 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 			_ = printer.Fprint(&b, fset, &sig)
 			f.methods[recv] = append(f.methods[recv], embedMethod{name: d.Name.Name, sig: b.String(), doc: d.Doc.Text(), pos: fset.Position(d.Name.Pos())})
 		case *ast.GenDecl:
+			if d.Tok == token.VAR {
+				for _, s := range d.Specs {
+					vs := s.(*ast.ValueSpec)
+					name := vs.Names[0].Name
+					for _, cg := range []*ast.CommentGroup{d.Doc, vs.Doc} {
+						if cg == nil {
+							continue
+						}
+						for _, c := range cg.List {
+							rest, ok := strings.CutPrefix(c.Text, "//go:embed ")
+							if !ok {
+								continue
+							}
+							for _, pat := range goEmbedPaths(rest) {
+								if !strings.ContainsAny(pat, "*?[") {
+									f.vars[name] = append(f.vars[name], filepath.Join(f.dir, filepath.FromSlash(pat)))
+								}
+							}
+						}
+					}
+					if len(vs.Values) == 1 {
+						if c, ok := vs.Values[0].(*ast.CallExpr); ok && isSel(c.Fun, "fs", "Sub") && len(c.Args) == 2 {
+							if sub, ok := str(c.Args[1]); ok {
+								f.subs[name] = filepath.Join(f.dir, filepath.FromSlash(sub))
+							}
+						}
+					}
+				}
+				continue
+			}
 			if d.Tok != token.TYPE {
 				continue
 			}
@@ -338,19 +446,6 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 			}
 		}
 	}
-	for _, cg := range file.Comments {
-		for _, c := range cg.List {
-			rest, ok := strings.CutPrefix(c.Text, "//go:embed ")
-			if !ok {
-				continue
-			}
-			for _, pat := range goEmbedPaths(rest) {
-				if !strings.ContainsAny(pat, "*?[") {
-					f.trees = append(f.trees, embedTree{dir: filepath.Join(f.dir, filepath.FromSlash(pat)), owner: f.dir})
-				}
-			}
-		}
-	}
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
@@ -358,6 +453,14 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 			case isSel(n.Fun, embedName, "TreeDir") && len(n.Args) == 1:
 				if s, ok := str(n.Args[0]); ok {
 					f.trees = append(f.trees, embedTree{dir: filepath.Join(f.dir, filepath.FromSlash(s)), owner: f.dir})
+				}
+			case isSel(n.Fun, embedName, "Pages") && len(n.Args) == 1:
+				if r, ok := ref(n.Args[0]); ok {
+					f.rootRefs = append(f.rootRefs, r)
+				}
+			case isTreeCall(n) && len(n.Args) >= 2:
+				if r, ok := ref(n.Args[1]); ok {
+					f.treeRefs = append(f.treeRefs, r)
 				}
 			case isSel(n.Fun, embedName, "Dir") && len(n.Args) == 1:
 				if s, ok := str(n.Args[0]); ok {
@@ -399,11 +502,19 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 				break
 			}
 			for _, e := range n.Elts {
-				if kv, ok := e.(*ast.KeyValueExpr); ok {
-					if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Dir" {
-						if s, ok := str(kv.Value); ok {
-							f.dirs = append(f.dirs, s)
-						}
+				kv, ok := e.(*ast.KeyValueExpr)
+				if !ok {
+					continue
+				}
+				switch k, _ := kv.Key.(*ast.Ident); {
+				case k == nil:
+				case k.Name == "Dir":
+					if s, ok := str(kv.Value); ok {
+						f.dirs = append(f.dirs, s)
+					}
+				case k.Name == "Pages":
+					if r, ok := ref(kv.Value); ok {
+						f.rootRefs = append(f.rootRefs, r)
 					}
 				}
 			}
@@ -412,6 +523,19 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 	})
 	return f
 }
+
+// isTreeCall reports a call of a function or method named Tree.
+func isTreeCall(c *ast.CallExpr) bool {
+	switch x := c.Fun.(type) {
+	case *ast.SelectorExpr:
+		return x.Sel.Name == "Tree"
+	case *ast.Ident:
+		return x.Name == "Tree"
+	}
+	return false
+}
+
+var versionSuffix = regexp.MustCompile(`^v[0-9]+$`)
 
 // goEmbedPaths are the paths of a //go:embed line, without a leading
 // all: and their quotes.
@@ -583,7 +707,7 @@ func embedPageOf(path string, src []byte) *embedPage {
 			if !filepath.IsAbs(d) {
 				d = filepath.Join(root, filepath.FromSlash(d))
 			}
-			if dirExists(d) && !sameFile(d, tree) {
+			if dirExists(d) && !sameFile(d, tree) && !slices.ContainsFunc(pg.base, func(b string) bool { return sameFile(b, d) }) {
 				pg.base = append(pg.base, d)
 			}
 		}
