@@ -246,3 +246,10 @@ func TestBuildWritesRoutesWhenTheJSDirectoryExists(t *testing.T) {
 	}
 	client.Command("vuka:build --routes=-").AssertSuccessful()
 }
+func TestFolderNeedsItsTree(t *testing.T) {
+	routesApp(t, func(vuka *Routes[TUser], route *routing.Router) {
+		if _, err := vuka.Folder("missing"); err == nil || !strings.Contains(err.Error(), `no tree "missing"`) {
+			t.Errorf("Folder of an unknown tree: %v", err)
+		}
+	})
+}

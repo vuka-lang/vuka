@@ -220,6 +220,66 @@ names another file. `laravel vuka:build` writes the file too when
 `resources/js` exists, so it is current before `vite build`; `--routes=-`
 leaves it out.
 
+## A package per domain
+
+An app with many pages keeps each domain in a package of its own, and each
+package is a `laravel.Package`: it registers its routes, its policies and
+its page tree in one place. Its markup sits beside its Go, in a tree of its
+own (`go:embed`), and its pages are named by their package, so
+`users.Index` and `employers.Index` never meet:
+
+<!-- go:context
+type Index struct{ embed.Page }
+
+type Edit struct{ embed.Page }
+
+type Export struct{ embed.Page }
+
+var Pages fs.FS
+-->
+
+```go
+// modules/users/module.go
+//
+//go:embed all:pages
+var Pages stdembed.FS
+
+type Module struct{}
+
+func (Module) Register(r *laravel.Registrar) error {
+    if err := Vuka.Tree("users", Pages, embed.TreePrefix("/users")); err != nil {
+        return err
+    }
+    r.Web(func(route *routing.Router, _ *config.Config) {
+        users := Vuka.Routes(route)
+        users.Folder("users", &Index{}, &Edit{})       // by file: /users, /users/{id}/edit
+        users.Get("/users/export", &Export{})          // by hand, in the same domain
+    })
+    return nil
+}
+```
+
+<!-- go:fragment -->
+```go
+// bootstrap/app.go: Options.Packages, with each domain's Module
+packages := []laravel.Package{Vuka, Module{}}
+_ = packages
+```
+
+List `Vuka` first: a domain's `Register` adds its tree to the engine it
+built. `pages/` is the root tree (shared layouts and components); a domain's
+components and layouts resolve in its own tree first, then in the root.
+`vuka:check` compiles every tree.
+
+`Folder` routes the tree's page files under its prefix (`pages/index.vuka.html`
+is `/users`, `pages/[id]/edit.vuka.html` is `/users/{id}/edit`), each paired
+with the struct of its name among the ones you list, and returns the
+framework's routes. It goes through `Get`, so `Name`, `Middleware` and
+`Prefix` on the wrapper apply to all of them and `route:list` shows them.
+A page you route by hand is left out of the list, so explicit and folder routes
+mix (see [Embedding](/guide/embedding#many-domains-names-trees-and-folder-routes)
+for the rules).
+
 ## Services in pages
 
 A page field or event parameter whose type is a pointer or an interface is

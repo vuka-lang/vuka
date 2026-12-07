@@ -76,6 +76,26 @@ laravel.Run(laravel.Options{
   debug mode on, a markup save reloads in process (keep `resources/pages`
   out of an air-style watcher's include list).
 
+## A package per domain
+
+A large app keeps each domain in a `laravel.Package` of its own: its markup
+beside its Go (`//go:embed all:pages`), its pages named by package so every
+domain can have an `Index`, and its routes and tree registered together:
+
+```go
+func (Module) Register(r *laravel.Registrar) error {
+	if err := Vuka.Tree("users", Pages, embed.TreePrefix("/users")); err != nil {
+		return err
+	}
+	r.Web(func(route *routing.Router, _ *config.Config) {
+		route.Handle("GET /users", Vuka.Page(&Index{}))
+	})
+	return nil
+}
+```
+
+List `Vuka` before the domains in `Packages`. See `internal/domains` for two.
+
 ## Islands: the app's own Vue or React components
 
 `.vuka.html` pages place browser components with `<Name … client:load />`:

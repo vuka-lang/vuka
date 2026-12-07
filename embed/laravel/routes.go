@@ -74,6 +74,33 @@ func (r *Routes[U]) Get(path string, page any, opts ...embed.PageOption) *routin
 	return route
 }
 
+// Folder routes a tree's page files (see embed.Folder) under its prefix,
+// each paired with the struct among protos its name finds, and returns
+// the framework's routes: Name and Middleware chain on the wrapper as for
+// Get. Explicit Get routes and a Folder mix; a page routed by hand is left
+// out of protos.
+//
+//	vuka.Prefix("/ajira").Middleware(staff).Folder("users", &Index{}, &Edit{})
+func (r *Routes[U]) Folder(tree string, protos ...any) ([]*routing.Route, error) {
+	info, ok := r.pkg.App().TreeInfo(tree)
+	if !ok {
+		return nil, fmt.Errorf("vukalaravel: no tree %q: Tree adds it before Folder routes it", tree)
+	}
+	found, err := embed.Folder(info.FS, protos...)
+	if err != nil {
+		return nil, fmt.Errorf("vukalaravel: tree %s: %w", tree, err)
+	}
+	group := r
+	if info.Prefix != "" {
+		group = r.Prefix(info.Prefix)
+	}
+	var routes []*routing.Route
+	for _, f := range found {
+		routes = append(routes, group.Get(f.Route, f.Proto, embed.InTree(tree), embed.File(f.File)))
+	}
+	return routes, nil
+}
+
 // pageRoute is a page the package routed: what a transport needs to
 // attach routes of its own beside the page's.
 type pageRoute struct {
