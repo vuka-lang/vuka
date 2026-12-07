@@ -36,6 +36,26 @@ type HostTemplate struct {
 	Name    string
 	Src     []byte
 	Signals []string
+	// Params are a component's declared props, the exported fields of the
+	// struct paired with its file: the template reads them by those names
+	// and a tag's attributes name them in any case. nil: the params are
+	// the names the template reads (inferred).
+	Params []HostParam
+}
+
+// HostParam is a declared prop: its name, and its type as the host's
+// language has it: "string", "int", "float", "bool", "list" (a slice),
+// "object" (a struct or a map) or "any".
+type HostParam struct {
+	Name string
+	Type string
+}
+
+// tplExtra is what a template is compiled with beyond its source: the
+// components the build declares, and a component's declared params.
+type tplExtra struct {
+	declared map[string]bool
+	params   []HostParam
 }
 
 // HostBuild is a host build's template IR: each page's tree by its file
@@ -80,17 +100,18 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	var errs ErrorList
 	out := &HostBuild{Pages: map[string]*hostir.Tree{}, Layouts: map[string]*hostir.Tree{}}
 	decls := map[string]*hostir.Component{}
+	types := map[string]map[string]HostParam{}
 	declared := map[string]bool{}
 	for _, c := range components {
 		declared[HostComponentName(c.Name)] = true
 	}
 	var units []*irWriter
 	for _, c := range components {
-		w, t := emitTemplate(c.Name, c.Src, nil, true, false, &errs, hc, isl, declared)
+		name := HostComponentName(c.Name)
+		w, t := emitTemplate(c.Name, c.Src, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params})
 		if w == nil {
 			continue
 		}
-		name := HostComponentName(c.Name)
 		if prev, ok := decls[name]; ok {
 			errs.add("E0369", w.f.at(0), "%s declares component %s, which %s declares too: a component's name is its directory's and its file's", c.Name, name, w.prevFile(prev, units)).
 				Help = "rename one of the files, or move it to a directory of another name"
@@ -98,12 +119,15 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		}
 		d := &hostir.Component{Name: name, Params: w.paramList(), Children: w.children, IR: *t}
 		decls[name] = d
+		if w.typed != nil {
+			types[name] = w.typed
+		}
 		out.Components = append(out.Components, d)
 		w.decl = d
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, declared)
+		w, t := emitTemplate(p.Name, p.Src, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, tplExtra{declared: declared})
 		if w == nil {
 			continue
 		}
@@ -114,7 +138,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		units = append(units, w)
 	}
 	for _, l := range layouts {
-		w, t := emitTemplate(l.Name, l.Src, nil, false, true, &errs, hc, isl, declared)
+		w, t := emitTemplate(l.Name, l.Src, nil, false, true, &errs, hc, isl, tplExtra{declared: declared})
 		if w == nil {
 			continue
 		}
@@ -123,7 +147,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	}
 	for _, w := range units {
 		for _, c := range w.calls {
-			w.resolve(c, decls)
+			w.resolve(c, decls, types)
 		}
 	}
 	recursion(units, &errs)
@@ -138,10 +162,11 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 // irCalls is what an irWriter keeps of a template's components: the calls
 // it writes, and, for a component's own template, its params.
 type irCalls struct {
-	comp     bool              // a component's template
-	pkg      string            // its package: its directory's name
-	params   map[string]string // a component's params, by name: their kinds
-	children bool              // a component's {children} is in its markup
+	comp     bool                 // a component's template
+	pkg      string               // its package: its directory's name
+	params   map[string]string    // a component's params, by name: their kinds
+	typed    map[string]HostParam // a component's declared params, by name; nil: inferred
+	children bool                 // a component's {children} is in its markup
 	calls    []*irCall
 	inCond   int               // inside an if's condition
 	guard    int               // the ifs, loops and call contents around what is written
@@ -169,11 +194,38 @@ func (w *irWriter) prevFile(d *hostir.Component, units []*irWriter) string {
 	return "another file"
 }
 
+// setTyped makes the component's params the declared ones.
+func (w *irWriter) setTyped(ps []HostParam) {
+	if ps == nil {
+		return
+	}
+	w.typed = make(map[string]HostParam, len(ps))
+	for _, p := range ps {
+		w.typed[p.Name] = p
+	}
+}
+
+// typeKind is the kind of param a declared type is.
+func typeKind(t string) string {
+	switch t {
+	case "list":
+		return hostir.KindList
+	case "object":
+		return hostir.KindObject
+	}
+	return hostir.KindAny
+}
+
 // paramList is a component's params, by name.
 func (w *irWriter) paramList() []hostir.Param {
-	out := make([]hostir.Param, 0, len(w.params))
+	out := make([]hostir.Param, 0, len(w.params)+len(w.typed))
 	for n, k := range w.params {
-		out = append(out, hostir.Param{Name: n, Kind: k})
+		if _, declared := w.typed[n]; !declared {
+			out = append(out, hostir.Param{Name: n, Kind: k})
+		}
+	}
+	for n, p := range w.typed {
+		out = append(out, hostir.Param{Name: n, Kind: typeKind(p.Type)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -209,6 +261,9 @@ func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
 			Help = "write {children} where the content goes; a value the caller passes is a param of another name"
 		return false
 	}
+	if w.typed != nil {
+		return w.readTyped(off, p, kind)
+	}
 	switch {
 	case len(p) > 1:
 		kind = hostir.KindObject
@@ -219,6 +274,65 @@ func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
 		w.params[p[0]] = kind
 	}
 	return true
+}
+
+// readTyped notes a read of p in a component whose params are declared:
+// it must read a declared param, as its type allows.
+func (w *irWriter) readTyped(off int, p hostir.Path, kind string) bool {
+	d, ok := w.typed[p[0]]
+	if !ok {
+		e := w.errs.add("E0380", w.f.at(off), "%s: %s is no field of the component's struct", strings.Join(p, "."), p[0])
+		names := make([]string, 0, len(w.typed))
+		for n := range w.typed {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		if s := foldedName(p[0], names); s != "" {
+			e.Suggest = s
+		} else if s := closestName(p[0], names); s != "" {
+			e.Suggest = s
+		} else {
+			e.Help = "declare the field on the struct paired with this file, or read one of its fields: " + strings.Join(names, ", ")
+		}
+		return false
+	}
+	switch {
+	case kind == hostir.KindList && d.Type != "list" && d.Type != "any":
+		w.errs.add("E0380", w.f.at(off), "%s is ranged over, and the struct's %s is %s", p[0], d.Name, typeText(d.Type))
+		return false
+	case len(p) > 1 && d.Type != "object" && d.Type != "any":
+		w.errs.add("E0380", w.f.at(off), "%s reads a member of %s, which the struct declares %s", strings.Join(p, "."), d.Name, typeText(d.Type))
+		return false
+	}
+	return true
+}
+
+// typeText is a declared type as a message says it.
+func typeText(t string) string {
+	switch t {
+	case "list":
+		return "a list"
+	case "object":
+		return "an object"
+	case "int", "float":
+		return "a number (" + t + ")"
+	}
+	return "a " + t
+}
+
+// foldedName is the name of names that p matches ignoring case, "" for none
+// or several.
+func foldedName(p string, names []string) string {
+	found := ""
+	for _, n := range names {
+		if strings.EqualFold(n, p) {
+			if found != "" {
+				return ""
+			}
+			found = n
+		}
+	}
+	return found
 }
 
 // bindable reports whether a loop may name its item name: in a component's
@@ -327,7 +441,7 @@ func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 
 // resolve checks a call against the component it names: E0365 when there
 // is none, E0366 for its arguments, E0367 for content it can't take.
-func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component) {
+func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types map[string]map[string]HostParam) {
 	name := c.tag
 	if !strings.Contains(name, ".") {
 		name = w.pkg + "." + name
@@ -349,6 +463,21 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component) {
 	}
 	if _, ok := params[hostir.ChildrenParam]; ok {
 		c.node.Args[hostir.ChildrenParam] = hostir.Literal(c.content)
+	}
+	typed := types[d.Name]
+	if typed != nil {
+		// a declared param is named in any case: noBack is NoBack
+		for n, a := range c.attrs {
+			if _, ok := typed[n]; ok {
+				continue
+			}
+			if s := foldedName(n, names); s != "" && c.attrs[s] == nil {
+				delete(c.attrs, n)
+				c.attrs[s] = a
+				c.node.Args[s] = c.node.Args[n]
+				delete(c.node.Args, n)
+			}
+		}
 	}
 	for n, a := range c.attrs {
 		// a param named after a Go keyword is read as name_ (type_, for_):
@@ -381,6 +510,13 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component) {
 			}
 			continue
 		}
+		if p, ok := typed[n]; ok {
+			if why := litTypeFits(c.node.Args[n], p.Type); why != "" {
+				w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, typeText(p.Type)).
+					Help = "pass " + typeHelp(p.Type, n)
+				continue
+			}
+		}
 		if why := litFits(c.node.Args[n], kind); why != "" {
 			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s: it takes a state path or nil there", n, c.tag, why, d.Name, n, kindText(kind)).
 				Help = "pass the " + kind + " from the state: " + n + "={" + n + "}"
@@ -390,7 +526,7 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component) {
 		// a param left out is null, as a Go component's field left out
 		// is its zero value
 		if c.attrs[n] == nil {
-			c.node.Args[n] = hostir.Literal(nil)
+			c.node.Args[n] = zeroArg(typed[n].Type)
 		}
 	}
 	if c.content && !d.Children {
@@ -451,6 +587,64 @@ func litFits(o hostir.Operand, kind string) string {
 		return "a bool"
 	}
 	return "a number"
+}
+
+// litTypeFits is why a literal argument can't be a param of the declared
+// type; "" when it can (a path is the caller's to fit).
+func litTypeFits(o hostir.Operand, typ string) string {
+	if o.P != nil || typ == "any" || typ == "" {
+		return ""
+	}
+	var v any
+	json.Unmarshal(o.Lit, &v)
+	switch v := v.(type) {
+	case nil:
+		return ""
+	case string:
+		if typ == "string" {
+			return ""
+		}
+		return "a string"
+	case bool:
+		if typ == "bool" {
+			return ""
+		}
+		return "a bool"
+	case float64:
+		switch {
+		case typ == "float", typ == "int" && v == float64(int64(v)):
+			return ""
+		case typ == "int":
+			return "a fractional number"
+		}
+		return "a number"
+	}
+	return ""
+}
+
+func typeHelp(typ, name string) string {
+	switch typ {
+	case "bool":
+		return "a bool: " + name + " (true), " + name + "={flag}, or leave it out for false"
+	case "int", "float":
+		return "a number: " + name + "={3}, or a state path"
+	case "string":
+		return `a string: ` + name + `="text", or a state path`
+	}
+	return "a state path: " + name + "={items}"
+}
+
+// zeroArg is what a param a tag leaves out is passed: its type's zero value.
+func zeroArg(typ string) hostir.Operand {
+	switch typ {
+	case "bool":
+		return hostir.Literal(false)
+	case "string":
+		return hostir.Literal("")
+	case "int", "float":
+		return hostir.Literal(0)
+	}
+	return hostir.Literal(nil)
 }
 
 func kindText(kind string) string {
@@ -537,6 +731,7 @@ type HostComponentInfo struct {
 	Name     string
 	File     string
 	Params   []hostir.Param
+	Typed    []HostParam // the declared params, in the struct's order; nil: inferred
 	Children bool
 }
 
@@ -552,11 +747,11 @@ func HostComponents(components []HostTemplate) []HostComponentInfo {
 	var out []HostComponentInfo
 	for _, c := range components {
 		var errs ErrorList
-		w, _ := emitTemplate(c.Name, c.Src, nil, true, false, &errs, nil, nil, declared)
+		w, _ := emitTemplate(c.Name, c.Src, nil, true, false, &errs, nil, nil, tplExtra{declared, c.Params})
 		if w == nil {
 			continue
 		}
-		info := HostComponentInfo{Name: HostComponentName(c.Name), File: c.Name, Children: w.children}
+		info := HostComponentInfo{Name: HostComponentName(c.Name), File: c.Name, Children: w.children, Typed: c.Params}
 		for _, p := range w.paramList() {
 			if p.Name == hostir.ChildrenParam {
 				info.Children = true

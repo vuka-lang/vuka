@@ -1,0 +1,169 @@
+{
+"components": [
+  {
+    "name": "components.PageHeader",
+    "params": [
+      {
+        "name": "Count",
+        "kind": "any"
+      },
+      {
+        "name": "Items",
+        "kind": "list"
+      },
+      {
+        "name": "NoBack",
+        "kind": "any"
+      },
+      {
+        "name": "Title",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<header><h1>",
+        "</h1>",
+        "<span>",
+        "</span>",
+        "</header>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "Title"
+          ],
+          "esc": "text",
+          "at": "components/page-header.vuka.html:2"
+        },
+        {
+          "t": "if",
+          "c": {
+            "op": "!",
+            "args": [
+              {
+                "p": [
+                  "NoBack"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "s": [
+              "<button>Back</button>"
+            ],
+            "d": []
+          },
+          "else": null
+        },
+        {
+          "t": "v",
+          "p": [
+            "Count"
+          ],
+          "esc": "text",
+          "at": "components/page-header.vuka.html:6"
+        },
+        {
+          "t": "for",
+          "over": [
+            "Items"
+          ],
+          "as": "it",
+          "key": null,
+          "tree": {
+            "s": [
+              "<i>",
+              "</i>"
+            ],
+            "d": [
+              {
+                "t": "v",
+                "p": [
+                  "it"
+                ],
+                "esc": "text",
+                "at": "components/page-header.vuka.html:8"
+              }
+            ]
+          },
+          "at": "components/page-header.vuka.html:7"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<div>",
+    "",
+    "",
+    "</div>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.PageHeader",
+      "args": {
+        "Count": {
+          "lit": 3
+        },
+        "Items": {
+          "lit": null
+        },
+        "NoBack": {
+          "lit": true
+        },
+        "Title": {
+          "lit": "Dashboard"
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "call",
+      "component": "components.PageHeader",
+      "args": {
+        "Count": {
+          "lit": 0
+        },
+        "Items": {
+          "p": [
+            "rows"
+          ]
+        },
+        "NoBack": {
+          "lit": false
+        },
+        "Title": {
+          "lit": "Other"
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "call",
+      "component": "components.PageHeader",
+      "args": {
+        "Count": {
+          "lit": 0
+        },
+        "Items": {
+          "lit": null
+        },
+        "NoBack": {
+          "lit": false
+        },
+        "Title": {
+          "lit": ""
+        }
+      },
+      "children": null
+    }
+  ]
+}
+}
+}

@@ -1,0 +1,184 @@
+package vuka
+
+import (
+	"fmt"
+	"path"
+	"reflect"
+	"sort"
+	"strings"
+
+	"github.com/vuka-lang/vuka/v2/transpile"
+)
+
+// Components registers the structs behind the tree's components: a struct
+// embedding Component pairs with the file components/<name>.vuka.html of
+// its name (PageHeader ↔ components/page-header.vuka.html), and its
+// exported fields are the component's props, with their Go types. A tag
+// <components.PageHeader title="x" noBack/> sets them — an attribute names
+// a field in any case — and one that misspells a prop, or gives a bool a
+// string, is a compile error. A component with no struct keeps the props
+// its template reads.
+//
+// The markup's location decides what a struct is: a file at the top of
+// the pages tree is a page, one under components/ a component. A struct
+// that pairs with both is an error.
+func Components(protos ...any) Option {
+	return func(c *config) error {
+		for _, p := range protos {
+			if p == nil {
+				return fmt.Errorf("vuka.Components(nil)")
+			}
+		}
+		c.components = append(c.components, protos...)
+		return nil
+	}
+}
+
+// compSchema is a component struct resolved at the build.
+type compSchema struct {
+	*pageSchema
+	template string // its file's path in the tree
+}
+
+// componentFile finds the file components/…/<name>.vuka.html of a struct
+// named name, by the normalised name; "" for none. Two files of the name
+// are an error.
+func (t *tree) componentFile(name string) (string, error) {
+	key := transpile.HostPageKey(name)
+	var found []string
+	for _, c := range t.components {
+		stem := strings.TrimSuffix(path.Base(c.Name), ext)
+		if transpile.HostPageKey(stem) == key {
+			found = append(found, c.Name)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", nil
+	case 1:
+		return found[0], nil
+	}
+	sort.Strings(found)
+	return "", fmt.Errorf("embed: two files in %s answer to component %s: %s", t.describe(), name, strings.Join(found, ", "))
+}
+
+// componentSchemas resolves the registered component structs and pairs
+// each with its file; the pages' structs are given so a struct that is both
+// is refused.
+func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*compSchema, error) {
+	var out []*compSchema
+	seen := map[reflect.Type]bool{}
+	for _, proto := range a.cfg.components {
+		s, err := schemaOf(proto, deps)
+		if err != nil {
+			return nil, err
+		}
+		if seen[s.typ] {
+			continue
+		}
+		seen[s.typ] = true
+		file, err := t.componentFile(s.typeName)
+		if err != nil {
+			return nil, err
+		}
+		page, pageErr := t.fileFor(s.typeName)
+		switch {
+		case file == "":
+			var names []string
+			for _, c := range t.components {
+				names = append(names, c.Name)
+			}
+			sort.Strings(names)
+			return nil, fmt.Errorf("embed: no markup for component %s: no components/%s%s in %s (components: %s)", s.name, strings.ToLower(s.typeName), ext, t.describe(), strings.Join(names, ", "))
+		case pageErr == nil:
+			return nil, fmt.Errorf("embed: %s pairs with the page %s and the component %s: a struct is one or the other; rename one of the files", s.name, page+ext, file)
+		}
+		for _, p := range pages {
+			if p.typ == s.typ {
+				return nil, fmt.Errorf("embed: %s is registered as a page (%s) and as a component (%s): a struct is one or the other", s.name, p.file, file)
+			}
+		}
+		if err := checkComponent(s); err != nil {
+			return nil, err
+		}
+		s.file = file
+		for i := range t.components {
+			if t.components[i].Name == file {
+				t.components[i].Params = paramsOf(s)
+			}
+		}
+		out = append(out, &compSchema{s, file})
+	}
+	return out, nil
+}
+
+// checkComponent refuses what a component can't hold. A component is
+// stateless when it is its props alone.
+func checkComponent(s *pageSchema) error {
+	for _, f := range s.fields {
+		switch f.kind {
+		case kindURL:
+			return fmt.Errorf("embed: component %s.%s is a vuka.URL: the URL belongs to the page; pass its value as a prop", s.name, f.name)
+		case kindBind, kindStream:
+			return fmt.Errorf("embed: component %s.%s: a stateless component holds props only (a vuka.State field, an event method or Mount makes it live)", s.name, f.name)
+		}
+	}
+	if reason := liveReason(s); reason != "" {
+		return fmt.Errorf("embed: component %s is live (%s): live components aren't available in this build", s.name, reason)
+	}
+	return nil
+}
+
+// liveReason is why a component is live — it declares a vuka.State field,
+// an event method or Mount — or "" when it is stateless.
+func liveReason(s *pageSchema) string {
+	for _, f := range s.fields {
+		if f.kind == kindSignal {
+			return "the vuka.State field " + f.name
+		}
+	}
+	for _, m := range []struct {
+		name string
+		mi   *methodInfo
+	}{{"Mount", s.mount}, {"Update", s.update}, {"Info", s.info}, {"OnChange", s.onChange}, {"Unmount", s.unmount}} {
+		if m.mi != nil {
+			return m.name
+		}
+	}
+	for _, f := range s.fields {
+		if f.kind == kindDep {
+			return "the injected " + f.name
+		}
+	}
+	if len(s.events) > 0 {
+		names := eventNames(s)
+		return "the event method " + names[0]
+	}
+	return ""
+}
+
+// paramsOf are a component's props: its plain exported fields, typed.
+func paramsOf(s *pageSchema) []transpile.HostParam {
+	ps := []transpile.HostParam{}
+	for _, f := range s.fields {
+		if f.kind == kindPlain {
+			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType})
+		}
+	}
+	return ps
+}
+
+// paramType is the type a prop is declared as: the compiler checks a
+// literal against it.
+func paramType(t reflect.Type) string {
+	switch t.Kind() {
+	case reflect.Slice, reflect.Array:
+		return "list"
+	case reflect.Map, reflect.Struct:
+		return "object"
+	}
+	if w := wireOf(t); w != "any" {
+		return w
+	}
+	return "any"
+}

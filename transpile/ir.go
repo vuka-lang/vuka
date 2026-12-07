@@ -57,7 +57,7 @@ func emitLayout(name string, src []byte, hc *hostContext) (*hostir.Tree, error) 
 	w, t := emitTemplate(name, src, nil, false, true, &errs, hc, nil)
 	if w != nil {
 		for _, c := range w.calls {
-			w.resolve(c, nil)
+			w.resolve(c, nil, nil)
 		}
 	}
 	if len(errs) > 0 {
@@ -70,7 +70,7 @@ func emitLayout(name string, src []byte, hc *hostContext) (*hostir.Tree, error) 
 // emitTemplate lowers one template: a page's, a layout's, or with comp a
 // component's, whose free reads are its params. Its errors go to errs; nil
 // when its markup didn't parse.
-func emitTemplate(name string, src []byte, signals []string, comp, layout bool, errs *ErrorList, hc *hostContext, isl *islandSet, declared ...map[string]bool) (*irWriter, *hostir.Tree) {
+func emitTemplate(name string, src []byte, signals []string, comp, layout bool, errs *ErrorList, hc *hostContext, isl *islandSet, ex ...tplExtra) (*irWriter, *hostir.Tree) {
 	n0 := len(*errs)
 	src, bad := hostScript(name, src)
 	if bad != nil {
@@ -95,8 +95,9 @@ func emitTemplate(name string, src []byte, signals []string, comp, layout bool, 
 	}
 	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: pkg, params: map[string]string{}},
 		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc}
-	if len(declared) > 0 {
-		w.declared = declared[0]
+	if len(ex) > 0 {
+		w.declared = ex[0].declared
+		w.setTyped(ex[0].params)
 	}
 	b := &irBuilder{}
 	kids := root.kids

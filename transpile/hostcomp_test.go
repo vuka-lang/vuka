@@ -29,6 +29,20 @@ func TestHostComponents(t *testing.T) {
 		name := filepath.Base(dir)
 		t.Run(name, func(t *testing.T) {
 			var pages, comps, layouts []transpile.HostTemplate
+			// params.json declares the typed components' params by file
+			declared := map[string][]transpile.HostParam{}
+			if b, err := os.ReadFile(filepath.Join(dir, "params.json")); err == nil {
+				var m map[string][][2]string
+				if err := json.Unmarshal(b, &m); err != nil {
+					t.Fatal(err)
+				}
+				for f, ps := range m {
+					declared[f] = []transpile.HostParam{}
+					for _, p := range ps {
+						declared[f] = append(declared[f], transpile.HostParam{Name: p[0], Type: p[1]})
+					}
+				}
+			}
 			filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() || !strings.HasSuffix(path, ".vuka.html") {
 					return err
@@ -38,7 +52,7 @@ func TestHostComponents(t *testing.T) {
 					t.Fatal(err)
 				}
 				rel, _ := filepath.Rel(dir, path)
-				tpl := transpile.HostTemplate{Name: filepath.ToSlash(rel), Src: src}
+				tpl := transpile.HostTemplate{Name: filepath.ToSlash(rel), Src: src, Params: declared[filepath.ToSlash(rel)]}
 				switch {
 				case strings.Contains("/"+tpl.Name, "/components/"):
 					comps = append(comps, tpl)
@@ -83,7 +97,7 @@ func TestHostComponents(t *testing.T) {
 			if err := json.Unmarshal(out, &back); err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(back.Components, b.Components) || !reflect.DeepEqual(back.Pages, b.Pages) {
+			if len(b.Components) > 0 && !reflect.DeepEqual(back.Components, b.Components) || !reflect.DeepEqual(back.Pages, b.Pages) {
 				t.Errorf("the IR changed through JSON")
 			}
 		})

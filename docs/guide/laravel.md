@@ -1030,7 +1030,8 @@ func StaticRoutes(route *routing.Router, cfg *config.Config) {
 | `RootView` | none (`Handler`: `app`) | the root view the pages given to `Page` render in; `Handler` always renders in one |
 | `Presenter` | none | answers `Handler`'s and `Routes`' pages in the app's own protocol; unset, a request that went through `inertia.Middleware` gets Inertia pages (`vukalaravel.InertiaPresenter{}` tunes them: `Layout`, `NoServerRender`) |
 | `NoInertia` | `false` | turns the Inertia detection off (`Presenter` still applies) |
-| `Options` | none | further `embed` options, applied after the package's own (`vuka.IslandsFS`, `vuka.GuardFunc`, …) |
+| `Components` | none | the structs behind `components/` templates: typed props, and live components (see [Components](/guide/embedding#components)) |
+| `Options` | none | further `vuka` options, applied after the package's own (`vuka.IslandsFS`, `vuka.GuardFunc`, …) |
 
 A runnable app lives in
 [`embed/laravel/example`](https://github.com/vuka-lang/vuka/tree/main/embed/laravel/example).

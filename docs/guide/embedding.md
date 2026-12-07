@@ -243,6 +243,60 @@ work in it; `Page.User()` is the signed-in user the upgrade carried. A deferred
 field read outside an await shows its zero value on the first paint, so keep
 the reads inside it. A page with no `defer` tag is unchanged.
 
+## Components
+
+A file under `components/` is a component, which pages and other components
+place as a tag: `components/page-header.vuka.html` is `<components.PageHeader/>`,
+or `<PageHeader/>` from another file of the directory. One with no Go struct
+takes as props the names its markup reads. Give it a struct and its props are
+the struct's exported fields, with their Go types:
+
+```go
+type PageHeader struct {
+    vuka.Component
+    Title  string
+    NoBack bool
+    Links  []Link
+}
+
+type Link struct{ Href, Label string }
+
+func headerApp() (*vuka.App, error) {
+    return vuka.New(vuka.Dir("pages"), vuka.Components(&PageHeader{}))
+}
+```
+
+```html
+<header>
+  <h1>{Title}</h1>
+  if !NoBack {
+    <a href="/">Back</a>
+  }
+  for _, l := range Links {
+    <a href={l.Href}>{l.Label}</a>
+  }
+</header>
+```
+
+```html
+<components.PageHeader title="Dashboard" noBack links={links}/>
+```
+
+A tag names a prop in any case (`noBack` is `NoBack`), a prop it leaves out is
+its type's zero value, and the compiler checks the tag against the struct:
+`noBack="yes"` on a bool, a string for an int, a misspelt prop (it says which
+field you meant), or a template that reads a name the struct doesn't declare
+is an error with its `file:line`. The markup's location decides what a
+struct is — a file at the top of the tree makes it a page, one under
+`components/` a component — and one that pairs with both is an error naming
+both files. `vuka.Components` is `vukalaravel.Config.Components` in the
+framework package. It takes the components of the root pages tree; a
+domain tree's components keep the props their markup reads.
+
+A struct holding its props alone is a **stateless** component: the template
+compiled once, rendered by the engine with no call into your Go. A component
+that holds state or runs events (a live component) comes in a later release.
+
 ## The context is the contract
 
 Whatever your middleware chain puts on the request context reaches a
