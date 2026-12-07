@@ -118,9 +118,13 @@ func newApp(t *testing.T) (*laravel.App, *Package[TUser]) {
 		Services: laravel.BuildServices(func(env *config.Env, app *laravel.App) Svc {
 			return Svc{Store: &OrderStore{Items: map[int]string{1: "a desk lamp", 2: "a keyboard"}}}
 		}),
-		Packages: []laravel.Package{pkg},
+		Packages:   []laravel.Package{pkg},
+		Middleware: func(m *laravel.Middleware, _ *config.Config) { m.Proxies = []string{"*"} },
 		Routes: laravel.Routes{Web: func(route *routing.Router, cfg *config.Config) {
 			route.Handle("GET /board", pkg.Page(&Board{}, embed.Route("/board")))
+			route.Handle("GET /rendered", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				pkg.Render(w, r, &Board{})
+			}))
 			route.Get("/login-as", func(r *web.Request) *web.Response {
 				u, _ := users.Find(r.Context(), "7")
 				if err := auth.Login(r, u, false); err != nil {
@@ -279,4 +283,54 @@ func mustURL(t *testing.T, s string) *url.URL {
 		t.Fatal(err)
 	}
 	return u
+}
+
+// An Inertia visit to a vuka page leaves client-side routing: 409 and the
+// absolute URL to load as a full page, through Page and through Render.
+func TestInertiaVisitGetsLocation(t *testing.T) {
+	app, _ := newApp(t)
+	for _, path := range []string{"/board?tab=2", "/rendered"} {
+		req := httptest.NewRequest("GET", "http://example.test"+path, nil)
+		req.Header.Set("X-Inertia", "true")
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("%s: status %d, want 409", path, rec.Code)
+		}
+		if got, want := rec.Header().Get("X-Inertia-Location"), "http://example.test"+path; got != want {
+			t.Errorf("%s: X-Inertia-Location %q, want %q", path, got, want)
+		}
+		if rec.Body.Len() != 0 {
+			t.Errorf("%s: a body came with the 409: %s", path, rec.Body)
+		}
+	}
+
+	req := httptest.NewRequest("GET", "http://example.test/board", nil)
+	req.Header.Set("X-Inertia", "true")
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	if got := rec.Header().Get("X-Inertia-Location"); got != "https://example.test/board" {
+		t.Errorf("behind a TLS proxy: %q", got)
+	}
+}
+
+func TestPlainVisitRendersPages(t *testing.T) {
+	app, _ := newApp(t)
+	for _, path := range []string{"/board", "/rendered"} {
+		for _, inertia := range []string{"", "false"} {
+			req := httptest.NewRequest("GET", path, nil)
+			if inertia != "" {
+				req.Header.Set("X-Inertia", inertia)
+			}
+			rec := httptest.NewRecorder()
+			app.ServeHTTP(rec, req)
+			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "a desk lamp") {
+				t.Errorf("%s (X-Inertia %q): %d\n%s", path, inertia, rec.Code, rec.Body)
+			}
+			if rec.Header().Get("X-Inertia-Location") != "" {
+				t.Errorf("%s: a plain visit got a location", path)
+			}
+		}
+	}
 }

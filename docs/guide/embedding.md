@@ -172,7 +172,7 @@ remains the fallback for types the container doesn't hold.
 
 For a Laravel-style Go framework there is a ready-made package —
 `github.com/vuka-lang/vuka/embed/laravel/v2` — that wires all of this
-(engine boot, the `/_vuka` routes, the identity bridge, the services
+(engine boot, the `/_vuka` routes, the embedded pages, the identity bridge, the services
 resolver, islands) as one entry in the app's package list; see
 [Laravel-Style Go Apps](/guide/laravel).
 

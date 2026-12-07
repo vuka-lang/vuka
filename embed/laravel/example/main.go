@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"sync"
 
+	"example.com/vukaboard/resources"
 	vukalaravel "github.com/vuka-lang/vuka/embed/laravel/v2"
 	"github.com/vuka-lang/vuka/embed/v2"
 	laravel "go.laravel.com"
@@ -72,8 +73,11 @@ func main() {
 	users := Users{byID: map[string]*User{"7": {ID: 7, Name: "ada", Email: "ada@example.test"}}}
 
 	vuka := vukalaravel.New[User](vukalaravel.Config[User]{
-		// resources/pages compiles at boot; in APP_DEBUG a markup save
-		// reloads in process (leave resources/pages out of the air watcher)
+		// the pages are embedded (resources/pages.go, from vuka:install);
+		// the directory on disk wins while it exists, so a markup save
+		// reloads in APP_DEBUG
+		Pages:    resources.Pages,
+		Options:  []embed.Option{embed.Dir("resources/pages")},
 		Services: vukalaravel.ServicesOf[*Services](),
 		Map: func(u *User) vukalaravel.Identity {
 			return vukalaravel.Identity{ID: strconv.Itoa(u.ID), Name: u.Name, Perms: []string{"orders.*"}}
