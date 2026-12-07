@@ -44,6 +44,15 @@ laravel.Run(laravel.Options{
 - The package appends the framework's session-auth guard for `U` to the
   web middleware group, so `ctx.user` works without app wiring; the app's
   own `Options.Middleware` still runs after and may replace it.
+- **One session, one token, one identity**: the engine sets no cookie of
+  its own. The visitor is the framework's session (values under `vuka.`),
+  the runtime sends the framework's CSRF token, identity is read per
+  request, and a sign-out, sign-in or password change closes the live pages
+  of the sessions it destroyed (`Config.EngineSession` opts out).
+- **Events are requests**: each event is a POST on the page's own route
+  and runs its middleware (`Config.SocketEvents` opts out); `Config.Shared`
+  feeds `{shared}`, `Config.Abilities` feeds `ctx.can`, flash reaches
+  `{messages}`, and `vukalaravel.Validate` returns field errors.
 - **Pages are embedded**: `laravel vuka:install` writes `resources/pages.go`
   (`//go:embed all:pages`, exported `Pages`; beside `resources/resources.go`
   when that exists, never over an existing `pages.go`); pass it as

@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/coder/websocket v1.8.15
-	github.com/vuka-lang/vuka/embed/v2 v2.28.4
+	github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207144149-19a7d23cc86a
 	go.laravel.com v0.2.0
 )
 
@@ -36,7 +36,7 @@ require (
 	github.com/vuka-lang/orm/v2 v2.18.0 // indirect
 	github.com/vuka-lang/ui/v2 v2.28.4 // indirect
 	github.com/vuka-lang/vuka/v2 v2.28.4 // indirect
-	github.com/vuka-lang/web/v2 v2.28.5-0.20261207130406-dc53e87f684d // indirect
+	github.com/vuka-lang/web/v2 v2.28.5-0.20261207142338-8f4c83593866 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -85,20 +86,60 @@ func (b *Board) Probe(ctx context.Context) error {
 	return nil
 }
 
-var boardFS = fstest.MapFS{"board.vuka.html": {Data: []byte(
-	`<main><p class="item">{Item}</p><p class="who">{Who}</p><button class="probe" onClick={Probe()}>go</button></main>`,
-)}}
+var boardFS = fstest.MapFS{
+	"board.vuka.html": {Data: []byte(
+		`<main><p class="item">{Item}</p><p class="who">{Who}</p><button class="probe" onClick={Probe()}>go</button></main>`,
+	)},
+	"profile.vuka.html": {Data: []byte(`<main>
+  <p class="shared">{shared.name}</p>
+  if ctx.can("posts.create") {
+    <p class="can">can create</p>
+  }
+  for _, m := range messages {
+    <p class="msg">{m.level}:{m.text}</p>
+  }
+  <p class="saved">{Saved}</p>
+  <button class="fill" onClick={Fill()}>fill</button>
+  <form class="save" onSubmit={Save()}><button>save</button></form>
+  <button class="del" onClick={Delete()}>delete</button>
+</main>`)},
+}
 
-func newApp(t *testing.T) (*laravel.App, *Package[TUser]) {
+// hits counts the requests the page route's own middleware saw.
+type hits struct{ n atomic.Int32 }
+
+func (h *hits) Handle(r *web.Request, next web.Next) *web.Response {
+	h.n.Add(1)
+	return next(r)
+}
+
+func newApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *Package[TUser]) {
+	app, pkg, _ := newCountedApp(t, mods...)
+	return app, pkg
+}
+
+func newCountedApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *Package[TUser], *hits) {
 	t.Helper()
 	users := memUsers{byID: map[string]*TUser{"7": {ID: 7, Name: "ada", Email: "ada@example.test"}}}
-	pkg := New[TUser](Config[TUser]{
+	cfg := Config[TUser]{
 		Pages:    boardFS,
 		Services: ServicesOf[*Svc](),
 		Map: func(u *TUser) Identity {
 			return Identity{ID: strconv.Itoa(u.ID), Name: u.Name, Perms: []string{"board.*"}}
 		},
-	})
+	}
+	cfg.Shared = func(r *web.Request) (map[string]any, error) {
+		return map[string]any{"name": "Portal of " + r.User[TUser]().Name}, nil
+	}
+	cfg.Abilities = map[string]func(context.Context, *TUser) error{
+		"posts.create": func(ctx context.Context, u *TUser) error { return nil },
+		"posts.delete": func(ctx context.Context, u *TUser) error { return errNoDelete },
+	}
+	for _, m := range mods {
+		m(&cfg)
+	}
+	pkg := New[TUser](cfg)
+	counted := &hits{}
 	app, err := laravel.New(laravel.Options{
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV":              "testing",
@@ -121,10 +162,21 @@ func newApp(t *testing.T) (*laravel.App, *Package[TUser]) {
 		Packages:   []laravel.Package{pkg},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) { m.Proxies = []string{"*"} },
 		Routes: laravel.Routes{Web: func(route *routing.Router, cfg *config.Config) {
-			route.Handle("GET /board", pkg.Page(&Board{}, embed.Route("/board")))
 			route.Handle("GET /rendered", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				pkg.Render(w, r, &Board{})
 			}))
+			route.Middleware(counted).Handle("/board", pkg.Page(&Board{}, embed.Route("/board")))
+			route.Handle("/profile", pkg.Page(&Profile{}, embed.Route("/profile")))
+			route.Get("/flash", func(r *web.Request) *web.Response {
+				r.Session().Flash("status", "welcome back")
+				return web.Redirect("/profile")
+			})
+			route.Post("/logout", func(r *web.Request) *web.Response {
+				if err := auth.Logout(r); err != nil {
+					return web.Fail(err)
+				}
+				return web.Redirect("/board")
+			})
 			route.Get("/login-as", func(r *web.Request) *web.Response {
 				u, _ := users.Find(r.Context(), "7")
 				if err := auth.Login(r, u, false); err != nil {
@@ -141,14 +193,14 @@ func newApp(t *testing.T) (*laravel.App, *Package[TUser]) {
 		pkg.Close(context.Background())
 		app.Close()
 	})
-	return app, pkg
+	return app, pkg, counted
 }
 
 // A ctx-based framework call works inside a live EVENT: the services
 // lookup resolves and the authenticated user is there, over a socket
 // opened after the page's HTTP render.
 func TestFrameworkContextInLiveEvent(t *testing.T) {
-	app, _ := newApp(t)
+	app, _ := newApp(t, func(c *Config[TUser]) { c.SocketEvents = true })
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	jar, _ := cookiejar.New(nil)
