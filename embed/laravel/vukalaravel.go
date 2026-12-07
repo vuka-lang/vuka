@@ -179,6 +179,7 @@ type Package[U any] struct {
 	app     *embed.App
 	err     error
 	appName string // the framework's app name: the title a page has none of
+	base    string // the framework's base path, which the package's relative directories are in
 
 	// pages are the Page calls, replayed by check on an engine of its own
 	mu     sync.Mutex
@@ -226,6 +227,7 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 	if c := r.Config(); c != nil {
 		dev = c.App.Debug
 		p.appName = c.App.Name
+		p.base = c.App.BasePath
 	}
 	if err := p.checkPages(dev); err != nil {
 		return err
@@ -313,7 +315,7 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 	if p.cfg.Pages != nil {
 		opts = append(opts, embed.Pages(p.cfg.Pages))
 	} else {
-		opts = append(opts, embed.Dir(p.dir()))
+		opts = append(opts, embed.Dir(p.abs(p.dir())))
 	}
 	if dev {
 		opts = append(opts, embed.Dev())
@@ -360,12 +362,12 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 		opts = append(opts, embed.Can(p.can))
 	}
 	if dir, fsys := p.islandSource(dev); dir != "" {
-		opts = append(opts, embed.Islands(dir))
+		opts = append(opts, embed.Islands(p.abs(dir)))
 	} else if fsys != nil {
 		opts = append(opts, embed.IslandsFS(fsys))
 	}
 	if p.cfg.IslandSources != "" {
-		opts = append(opts, embed.IslandSources(p.cfg.IslandSources))
+		opts = append(opts, embed.IslandSources(p.abs(p.cfg.IslandSources)))
 	}
 	opts = append(opts, embed.ExternalRoutes(p.external))
 	opts = append(opts, p.cfg.Options...)
@@ -377,10 +379,20 @@ func (p *Package[U]) dir() string {
 	if p.cfg.Dir != "" {
 		return p.cfg.Dir
 	}
-	if _, err := os.Stat("resources/pages"); err != nil {
+	if _, err := os.Stat(p.abs("resources/pages")); err != nil {
 		return "pages"
 	}
 	return "resources/pages"
+}
+
+// abs is a relative directory of the configuration in the framework's base
+// path, the directory of go.mod while developing, whichever directory the
+// app or its tests run from.
+func (p *Package[U]) abs(dir string) string {
+	if dir == "" || p.base == "" || filepath.IsAbs(dir) {
+		return dir
+	}
+	return filepath.Join(p.base, dir)
 }
 
 // checkPages fails the boot of a production app whose pages aren't
@@ -392,7 +404,7 @@ func (p *Package[U]) checkPages(dev bool) error {
 		return nil
 	}
 	dir := p.dir()
-	if st, err := os.Stat(dir); err == nil && st.IsDir() {
+	if st, err := os.Stat(p.abs(dir)); err == nil && st.IsDir() {
 		return nil
 	}
 	return fmt.Errorf("vukalaravel: the pages directory %q doesn't exist and Config.Pages is unset: "+
@@ -405,7 +417,7 @@ func (p *Package[U]) checkPages(dev bool) error {
 func (p *Package[U]) islandSource(dev bool) (dir string, fsys fs.FS) {
 	hot := cmp.Or(p.cfg.IslandsHot, filepath.Join("storage", "vuka-islands"))
 	switch {
-	case dev && fileExists(filepath.Join(hot, "manifest.json")):
+	case dev && fileExists(filepath.Join(p.abs(hot), "manifest.json")):
 		return hot, nil
 	case p.cfg.Islands != "":
 		return p.cfg.Islands, nil
