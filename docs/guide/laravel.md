@@ -742,9 +742,11 @@ export default defineConfig({
 
 - `vite dev` (or `vp dev`) serves the islands with hot reload. It writes
   their manifest, which names the dev server's URLs, to
-  `storage/vuka-islands/manifest.json` and removes it when it stops. An
-  app in debug mode that finds the file when it starts uses it, so start
-  Vite first. Editing a `.vue` file updates the island on the open page,
+  `storage/vuka-islands/manifest.json`, with the server's pid and origin,
+  and removes it when it stops. An app in debug mode that finds the file
+  when it starts uses it while that server is alive (its pid runs and its
+  origin answers), so start Vite first; a file a killed server left is
+  ignored and the embedded islands serve. Editing a `.vue` file updates the island on the open page,
   with no reload.
 - `vite build` builds the islands too, into `<outDir>/vuka`, with their
   own small build, so nothing the engine serves depends on the app's
@@ -773,6 +775,11 @@ var VukaWithIslands = vukalaravel.New[User](vukalaravel.Config[User]{
 `Islands` names a directory of built islands instead, for an app that
 doesn't embed them. `IslandsHot` moves the dev manifest's directory when
 the plugin's `hot` option does.
+
+Once the app's own config has the plugin, a `vite.islands.config.mjs` an
+earlier install wrote is obsolete: `vuka:islands` and `vuka:build` ignore
+it, `vuka:install` says so, and `vuka:install --force` removes it when it is
+still the starter (an edited one is only reported).
 
 A separate build stays available for an app that wants one: `laravel
 vuka:install --separate` writes `vite.islands.config.mjs` (with the Vue or
@@ -998,7 +1005,7 @@ func StaticRoutes(route *routing.Router, cfg *config.Config) {
 | `Dir` | `resources/pages`, else `pages` | the markup directory used when `Pages` is unset; outside debug it must exist |
 | `Islands` | none | the islands build directory (`manifest.json` + chunks) |
 | `IslandsFS` | none | the same layout as an `fs.FS`, for a `go:embed` of the build |
-| `IslandsHot` | `storage/vuka-islands` | where a running Vite dev server writes its islands' manifest; in debug the app follows it when it exists |
+| `IslandsHot` | `storage/vuka-islands` | where a running Vite dev server writes its islands' manifest; in debug the app follows it while the dev server that wrote it is alive |
 | `IslandSources` | none | the island component sources, for compile-time checks |
 | `RootView` | none (`Handler`: `app`) | the root view the pages given to `Page` render in; `Handler` always renders in one |
 | `Presenter` | none | answers `Handler`'s and `Routes`' pages in the app's own protocol: `vukainertia.Presenter{}` makes them Inertia pages |

@@ -201,7 +201,8 @@ The package adds commands to the app's own CLI:
   configured), then the check.
 - `laravel vuka:install [--force] [--separate]` writes `resources/pages.go`, the Tailwind
   `@source` line and `vite/vuka-islands.mjs`, and adds the plugin to the app's
-  `vite.config` (`--separate`: a starter `vite.islands.config.mjs` instead),
+  `vite.config` (`--separate`: a starter `vite.islands.config.mjs` instead; a leftover one is
+  reported as obsolete, and `--force` removes it when it is still the starter),
   and, in an Inertia app, the component that shows vuka pages
   (`resources/js/pages/Vuka.vue`); files are never overwritten without `--force`, and `pages.go` never.
 

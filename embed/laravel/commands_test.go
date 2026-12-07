@@ -480,7 +480,9 @@ func TestWirePlugin(t *testing.T) {
 
 func TestIslandSource(t *testing.T) {
 	hot := t.TempDir()
-	writeFile(t, filepath.Join(hot, "manifest.json"), `{"islands":{}}`)
+	writeFile(t, filepath.Join(hot, "manifest.json"), devManifest(t, os.Getpid(), listenOrigin(t)))
+	stale := t.TempDir()
+	writeFile(t, filepath.Join(stale, "manifest.json"), devManifest(t, 1<<22+7, closedOrigin(t)))
 	embedded := fstest.MapFS{"manifest.json": {Data: []byte(`{"islands":{}}`)}}
 	for name, tc := range map[string]struct {
 		cfg     Config[TUser]
@@ -491,6 +493,7 @@ func TestIslandSource(t *testing.T) {
 		"the dev server's manifest wins in debug": {Config[TUser]{IslandsHot: hot, IslandsFS: embedded, Islands: "built"}, true, false, hot},
 		"not in production":                       {Config[TUser]{IslandsHot: hot, IslandsFS: embedded}, false, true, ""},
 		"a directory over the embedded build":     {Config[TUser]{IslandsHot: hot, IslandsFS: embedded, Islands: "built"}, false, false, "built"},
+		"a manifest a dead server left":           {Config[TUser]{IslandsHot: stale, IslandsFS: embedded, Islands: "built"}, true, false, "built"},
 		"no dev server running":                   {Config[TUser]{IslandsHot: filepath.Join(hot, "none"), IslandsFS: embedded}, true, true, ""},
 		"no islands":                              {Config[TUser]{IslandsHot: filepath.Join(hot, "none")}, true, false, ""},
 	} {

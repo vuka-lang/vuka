@@ -412,12 +412,12 @@ func (p *Package[U]) checkPages(dev bool) error {
 }
 
 // islandSource is where the app's built islands are: a directory, or the
-// embedded build. In debug it is the Vite dev server's manifest when the
-// server is serving; else Islands, else IslandsFS.
+// embedded build. In debug it is the Vite dev server's manifest while the
+// server is alive; else Islands, else IslandsFS.
 func (p *Package[U]) islandSource(dev bool) (dir string, fsys fs.FS) {
 	hot := cmp.Or(p.cfg.IslandsHot, filepath.Join("storage", "vuka-islands"))
 	switch {
-	case dev && fileExists(filepath.Join(p.abs(hot), "manifest.json")):
+	case dev && devServing(p.abs(hot)):
 		return hot, nil
 	case p.cfg.Islands != "":
 		return p.cfg.Islands, nil

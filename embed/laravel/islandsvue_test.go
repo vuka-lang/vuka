@@ -115,7 +115,7 @@ const url = manifest.islands.Counter.module
 const res = await fetch(url)
 const body = await res.text()
 await server.close()
-console.log(JSON.stringify({ manifest, status: res.status, type: res.headers.get('content-type'), body, left: existsSync(hot) }))
+console.log(JSON.stringify({ pid: process.pid, manifest, status: res.status, type: res.headers.get('content-type'), body, left: existsSync(hot) }))
 `
 
 func TestIslandsPluginServesIslandsInDev(t *testing.T) {
@@ -132,7 +132,12 @@ export default { plugins: [vue(), vukaIslands()] }
 		t.Fatalf("node: %v\n%s", err, out)
 	}
 	var r struct {
+		PID      int `json:"pid"`
 		Manifest struct {
+			Dev struct {
+				PID    int    `json:"pid"`
+				Origin string `json:"origin"`
+			} `json:"dev"`
 			Islands map[string]map[string]string `json:"islands"`
 		} `json:"manifest"`
 		Status int    `json:"status"`
@@ -146,6 +151,9 @@ export default { plugins: [vue(), vukaIslands()] }
 	module := r.Manifest.Islands["Counter"]["module"]
 	if !strings.HasPrefix(module, "http://localhost:") || !strings.HasSuffix(module, "/@id/__x00__vuka-island:Counter") {
 		t.Fatalf("Counter's module %q, want the dev server's URL", module)
+	}
+	if dev := r.Manifest.Dev; dev.PID != r.PID || !strings.HasPrefix(dev.Origin, "http://localhost:") || !strings.HasPrefix(module, dev.Origin) {
+		t.Fatalf("the manifest's dev server: %+v, want pid %d and the origin of %s", dev, r.PID, module)
 	}
 	if r.Status != 200 || !strings.Contains(r.Type, "javascript") {
 		t.Fatalf("the island over HTTP: %d %s", r.Status, r.Type)
