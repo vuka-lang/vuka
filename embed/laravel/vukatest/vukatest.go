@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -128,7 +129,7 @@ func (p *Page) load(path string) {
 	res := p.client.Get(path)
 	p.mu.Lock()
 	p.status, p.refused, p.closed = res.Status, "", ""
-	p.doc = parse(res.Body)
+	p.doc = parse(unwrapInertia(res.Body))
 	p.mu.Unlock()
 	if res.Status != 200 {
 		p.t.Logf("vukatest: GET %s answered %d: %v", path, res.Status, res.Cause)
@@ -138,6 +139,48 @@ func (p *Page) load(path string) {
 	if p.token != "" {
 		p.connect()
 	}
+}
+
+// inertiaPage is the page object an Inertia document carries in its
+// data-page script.
+var inertiaPage = regexp.MustCompile(`(?s)<script data-page="[^"]*" type="application/json">(.*?)</script>`)
+
+// unwrapInertia is the document of a vuka page given through the Inertia
+// presenter: the page's markup and the script that starts its runtime sit
+// in the page object's props, which the Vuka component puts in the
+// document in a browser. Any other body is returned as it is.
+func unwrapInertia(body string) string {
+	m := inertiaPage.FindStringSubmatch(body)
+	if m == nil {
+		return body
+	}
+	var page struct {
+		Props struct {
+			HTML    string `json:"html"`
+			Token   string `json:"token"`
+			Runtime struct {
+				Src   string            `json:"src"`
+				Attrs map[string]string `json:"attrs"`
+			} `json:"runtime"`
+		} `json:"props"`
+	}
+	if json.Unmarshal([]byte(m[1]), &page) != nil || page.Props.HTML == "" {
+		return body
+	}
+	var b strings.Builder
+	b.WriteString("<html><body>" + page.Props.HTML)
+	if rt := page.Props.Runtime; rt.Src != "" {
+		b.WriteString(`<script src="` + html.EscapeString(rt.Src) + `"`)
+		if page.Props.Token != "" {
+			b.WriteString(` data-vk-token="` + html.EscapeString(page.Props.Token) + `"`)
+		}
+		for k, v := range rt.Attrs {
+			b.WriteString(" " + k + `="` + html.EscapeString(v) + `"`)
+		}
+		b.WriteString("></script>")
+	}
+	b.WriteString("</body></html>")
+	return b.String()
 }
 
 func (p *Page) close() {
