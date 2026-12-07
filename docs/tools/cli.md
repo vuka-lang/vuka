@@ -1053,6 +1053,7 @@ vuka fix routes ctx-vars     # two fixers
 | `hooks` | a live page's hook methods marked `@ui.Mount`, `@ui.OnChange`, `@ui.Loads` |
 | `attributes` | field tags (`bind:`, `url:`, `orm:`, …) written as attributes |
 | `orm-fields`, `queries`, `db-schema` | ORM renames between releases (see [Release Notes](/releases)) |
+| `embed-package` | the embedding package written under its name, `vuka`: `embed.Page` → `vuka.Component`, `embed.Url` → `vuka.URL`, the import's old `embed` alias dropped; a file that can't take the name keeps an alias ([Embedding](/guide/embedding#upgrading)) |
 | `ui-structs`, `ui`, `attr-of`, `static-names`, `runtime`, `orphans` | older releases' moves and renames |
 
 `vuka fix -h` lists every fixer with a line on what it rewrites.
