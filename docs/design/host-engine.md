@@ -378,6 +378,26 @@ composite literal stays E0318. Engines render attributes and styles
 through the Go renderer's own code (`ui.AttrHTML`), so the bytes match a
 Go page's.
 
+### Calls of the host's functions
+
+An expression may be a **call**, a function of the host's code run where
+the template renders: `{"call": "app/money.New", "args": [<expr>…],
+"then": [{"method": "Format", "args": [{"lit": "TZS"}]}, {"field": "Text"}]}`.
+The name is the host's (a Go host's is an import path and a member's name;
+a constant or a variable is a call of no args); `then` steps into the value
+the function returned, calling a method or reading a field, so the final
+value is the expression's. The expression stands wherever an operation does
+(a hole, a condition, an attribute, an operand), is the server's alone,
+and its arguments are expressions. The engine asks the host with the
+**`call`** call (cap `"call"`): `{"name", "args", "then"?, "visitor"?}` →
+`{"value"}`, the value as data (JSON), once per call in a render, and a
+render calling is personal: a cached page isn't shared. A host that didn't
+declare the cap fails the render naming the function. The Go embed package
+declares it and runs the call in process, through the registry of the
+packages a page's `<script lang="go">` imports; a
+Python host doesn't declare it, and the compiler emits a call only from a
+Go host's imports.
+
 ### Template components
 
 A host build's stateless template components are the templates under its

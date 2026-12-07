@@ -298,3 +298,22 @@ func TestTemplateDirectives(t *testing.T) {
 	src := "<script lang=\"go\">\npackage p\n\ntype Orders struct {\n\tAdmin bool\n\tNote  string\n}\n</script>\n\n<section>\n  <h1 vuka:if={Admin} class=\"title\">All orders</h1>\n  <Badge vuka:if={Admin && Note != \"\"} label={Note} />\n  if Admin {\n    <h1 class=\"title\">All orders</h1>\n  }\n  <p>#1 <b vuka:if={Admin}>paid</b></p>\n  <p vuka:if={Note != \"\"}>\n    {Note}\n  </p>\n</section>\n"
 	check(t, src, "", src, Options{})
 }
+
+// TestTemplateEmbedImports: an embed page's script holds imports alone; it is
+// formatted as Go (sorted, grouped), and no package clause is added, with or
+// without a package name to add.
+func TestTemplateEmbedImports(t *testing.T) {
+	src := "<script lang=\"go\">\n// the imports\nimport (\n\"strings\"\n   wf   \"app/workflow\"\n\"app/money\"\n)\n</script>\n<h1>{strings.ToUpper(Title)}</h1>\n"
+	want := "<script lang=\"go\">\n// the imports\nimport (\n\t\"app/money\"\n\twf \"app/workflow\"\n\t\"strings\"\n)\n</script>\n\n<h1>{strings.ToUpper(Title)}</h1>\n"
+	check(t, src, "", want, Options{})
+	// a name from the directory isn't added to it either: the caller gives
+	// none for runtime markup, and formatting never invents a clause
+	got, err := TemplateWith([]byte(src), "", Options{})
+	if err != nil || strings.Contains(string(got), "package") {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	// a single import, and a script with none
+	check(t, "<script lang=\"go\">\nimport   \"strings\"\n</script>\n<p>{strings.ToUpper(a)}</p>\n", "",
+		"<script lang=\"go\">\nimport \"strings\"\n</script>\n\n<p>{strings.ToUpper(a)}</p>\n", Options{})
+	check(t, "<script lang=\"go\">\n</script>\n<p>x</p>\n", "", "<script lang=\"go\">\n</script>\n\n<p>x</p>\n", Options{})
+}

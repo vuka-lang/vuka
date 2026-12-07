@@ -198,6 +198,19 @@ for (const needle of ['<main class', 'count}</p>', 'reset</button>']) {
 assert.ok(!scopesAt(script, 'vuka-html', 'package pages').includes('source.python'));
 
 // Every token has a reviewable expected scope, as in the .vuka fixtures.
+// An embed page's script: imports alone, no package clause; its Go is Go,
+// and its markup calls the imported packages.
+const imp = readFileSync(new URL('./fixtures-html/embed-imports.vuka.html', import.meta.url), 'utf8');
+expect(imp, 'vuka-html', 'import (', 'keyword.control.import');
+expect(imp, 'vuka-html', '"strings"', 'string.quoted.double.go');
+expect(imp, 'vuka-html', 'wf "app', 'entity.name.import');
+expect(imp, 'vuka-html', '"app/workflow"', 'source.go');
+expect(imp, 'vuka-html', '// the page', 'comment');
+expect(imp, 'vuka-html', 'ToUpper', 'entity.name.function');
+expect(imp, 'vuka-html', 'StatusLabel', 'entity.name.function');
+assert.ok(scopesAt(imp, 'vuka-html', '"strings"').includes('meta.embedded.block.go'), 'the script is a Go block');
+assert.ok(!imp.includes('package'), 'the fixture has no package clause');
+
 // Snapshot creation is explicit: a missing snapshot is a test failure.
 const dir = new URL('./fixtures-html/', import.meta.url);
 const update = process.argv.includes('--update');

@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/vuka-lang/vuka/v2/toolchain/embedimports"
+	"github.com/vuka-lang/vuka/v2/toolchain/load"
 	"github.com/vuka-lang/vuka/v2/transpile"
 	"github.com/vuka-lang/vuka/v2/transpile/hostir"
 )
@@ -713,7 +715,7 @@ func embedCandidate(path string, src []byte) string {
 // compiles it at run time), so it never gets a package clause, imports or
 // a script.
 func runtimeMarkup(path string, src []byte) bool {
-	if !strings.HasSuffix(path, ".vuka.html") || !transpile.MarkupAlone(src) {
+	if !strings.HasSuffix(path, ".vuka.html") || !markupOrImports(path, src) {
 		return false
 	}
 	dir := filepath.Dir(path)
@@ -730,12 +732,22 @@ func runtimeMarkup(path string, src []byte) bool {
 			return false // a package of its own
 		}
 		if strings.HasSuffix(n, ".vuka.html") && !sameFile(filepath.Join(dir, n), path) {
-			if b, err := os.ReadFile(filepath.Join(dir, n)); err == nil && !transpile.MarkupAlone(b) {
+			if b, err := os.ReadFile(filepath.Join(dir, n)); err == nil && !markupOrImports(filepath.Join(dir, n), b) {
 				return false // a template declaring Go makes it a package (load.Discover)
 			}
 		}
 	}
 	return true
+}
+
+// markupOrImports reports whether the template at path, its text src, is
+// markup alone, or, in an embed app, markup with a script of imports alone:
+// what the embed package compiles at run time.
+func markupOrImports(path string, src []byte) bool {
+	if transpile.MarkupAlone(src) {
+		return true
+	}
+	return transpile.ImportsOnlyScript(src) && load.UsesEmbed(moduleRootOf(filepath.Dir(path)))
 }
 
 // embedPageOf is the template at path, its text src, as a page tree's of a
@@ -747,6 +759,12 @@ func embedPageOf(path string, src []byte) *embedPage {
 	if root == "" {
 		return nil
 	}
+	return embedPageAt(root, path)
+}
+
+// embedPageAt is the template at path as a page tree's of the host app at
+// the module root, whatever its text.
+func embedPageAt(root, path string) *embedPage {
 	m := embedModuleOf(root)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -910,7 +928,10 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 				comps[i].Src, inComps = src, true
 			}
 		}
-		page := transpile.HostTemplate{Name: path, Src: src}
+		page := transpile.HostTemplate{Name: path, Src: src, GoHost: true, GoHome: pg.goHome(), Checker: pg.checker()}
+		for i := range comps {
+			comps[i].Checker = &embedimports.Checker{Root: pg.mod.root}
+		}
 		switch {
 		case pg.role == transpile.HostTreeError:
 			hctx = nil
@@ -1016,12 +1037,12 @@ func embedTypeName(name string) string {
 // hover and definition of them. False leaves the request to the rest.
 func (p *proxy) embedRequest(m *rpcMsg, path string) bool {
 	switch m.Method {
-	case "textDocument/completion", "textDocument/hover", "textDocument/definition", "textDocument/declaration":
+	case "textDocument/completion", "textDocument/hover", "textDocument/definition", "textDocument/declaration", "textDocument/signatureHelp":
 	default:
 		return false
 	}
 	src := p.sourceText(path)
-	if !strings.HasSuffix(path, ".vuka.html") || !transpile.MarkupAlone(src) {
+	if !strings.HasSuffix(path, ".vuka.html") || !markupOrImports(path, src) {
 		return false
 	}
 	var params struct {
@@ -1039,14 +1060,7 @@ func (p *proxy) embedRequest(m *rpcMsg, path string) bool {
 		var result any
 		if pg := embedPageOf(path, src); pg != nil {
 			off := offsetOf(src, params.Position)
-			switch m.Method {
-			case "textDocument/completion":
-				result = p.embedComplete(pg, path, src, off)
-			case "textDocument/hover":
-				result = pg.hover(path, src, off)
-			default:
-				result = pg.definition(src, off)
-			}
+			result = p.embedAnswer(pg, m.Method, path, src, off)
 		}
 		_ = p.editor.send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
 	}()
@@ -1443,7 +1457,7 @@ func (p *proxy) republishEmbed() {
 	p.mu.Lock()
 	var open []string
 	for path, buf := range p.bufs {
-		if strings.HasSuffix(path, ".vuka.html") && transpile.MarkupAlone(buf) {
+		if strings.HasSuffix(path, ".vuka.html") && markupOrImports(path, buf) {
 			open = append(open, path)
 		}
 	}
@@ -1544,4 +1558,45 @@ func readEmbedDecls(dir string, into map[string]*embedDeclInfo) {
 			}
 		}
 	}
+}
+
+// embedAnswer is the answer to a request at off on the embed page pg: what
+// an imported package's names are first (imports.go), then the page's own.
+func (p *proxy) embedAnswer(pg *embedPage, method, path string, src []byte, off int) any {
+	ic := pg.importsOf(path, src)
+	if ic != nil && ic.inScript(off) {
+		if method == "textDocument/completion" {
+			if items, ok := ic.importPathItems(off); ok {
+				return items
+			}
+		}
+		return nil // the script's Go is imports: no page member there
+	}
+	switch method {
+	case "textDocument/completion":
+		if ic != nil {
+			if items, ok := ic.memberItems(src, off); ok {
+				return items
+			}
+		}
+		return p.embedComplete(pg, path, src, off)
+	case "textDocument/signatureHelp":
+		if ic != nil {
+			return ic.signatureHelp(off)
+		}
+		return nil
+	case "textDocument/hover":
+		if ic != nil {
+			if h := ic.hover(off); h != nil {
+				return h
+			}
+		}
+		return pg.hover(path, src, off)
+	}
+	if ic != nil {
+		if d := ic.definition(off); d != nil {
+			return d
+		}
+	}
+	return pg.definition(src, off)
 }

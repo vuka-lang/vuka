@@ -197,12 +197,21 @@ working; links in a vuka page are Inertia visits (`data-vk-reload` opts one
 out). Pages routed with `pkg.Routes(route).Get(...)` take part too. Without
 Inertia an Inertia visit gets a `409` with `X-Inertia-Location`.
 
+## Go packages in markup
+
+A page's `<script lang="go">` may import packages (imports alone, no `package`),
+and its markup calls them: `{strings.ToUpper(Title)}`, `{money.New(Fee).Format("TZS")}`.
+Calls are type-checked as Go (`laravel vuka:check` and the editor report them),
+and run in process through a registry `vuka generate imports` writes beside the call of
+`vukalaravel.New` (`vuka_imports_gen.go`; vuka's go commands overlay it, commit it for a plain
+`go build`). See the guide's "Calling Go packages from markup".
+
 ## Commands
 
 The package adds commands to the app's own CLI:
 
-- `laravel vuka:check` compiles every page and prints each error with its
-  `file:line`; it exits with status 1 on failure (a CI step).
+- `laravel vuka:check` compiles every page, type-checks their calls of imported packages and
+  prints each error with its `file:line`; it exits with status 1 on failure (a CI step).
 - `laravel vuka:islands [--watch] [--config file]` builds the islands with
   the app's Vite (`node_modules/.bin/vite`, else Vite+'s `vp`, else
   through the lockfile's package manager, else `npx`); without a `vite.islands.config.mjs` it

@@ -53,6 +53,12 @@ func templateFixes(r actionRequest) []any {
 	if a := packageFix(r); a != nil {
 		add(*a)
 	}
+	for _, a := range embedImportFixes(r) {
+		add(a)
+	}
+	for _, a := range packageClauseFix(r) {
+		add(a)
+	}
 	f := readShape(r.path, r.src)
 	if f == nil {
 		return out

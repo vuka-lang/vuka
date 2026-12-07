@@ -25,6 +25,23 @@ check() { # grammar dir, language dir, sample file
 check vuka vuka transpile/testdata/golden/jsx_components.vuka
 check vuka_html vuka-html editors/vscode/test/fixtures-html/sales.vuka.html
 
+# An embed page's script is imports alone, with no package clause: its markup
+# parses as vuka-html, the injection hands its raw text to the vuka grammar,
+# which parses it clean (no ERROR or MISSING) and highlights the imports.
+embed=editors/vscode/test/fixtures-html/embed-imports.vuka.html
+body=$(mktemp).vuka
+sed -n '/<script lang="go">/,/<\/script>/p' "$embed" | sed '1d;$d' >"$body"
+for g in vuka_html:"$root/$embed" vuka:"$body"; do
+	out=$(cd "$grammars/${g%%:*}" && "$ts" parse "${g#*:}" 2>/dev/null) || true
+	if [ -z "$out" ] || printf '%s\n' "$out" | grep -qE 'ERROR|MISSING'; then
+		echo "$embed: ${g#*:} does not parse as ${g%%:*}"
+		status=1
+	fi
+done
+printf '%s\n' "$(cd "$grammars/vuka" && "$ts" query "$root/$zed/languages/vuka/highlights.scm" "$body" 2>/dev/null)" | grep -q 'keyword.*`import`' || { echo "$embed: the script's import isn't highlighted"; status=1; }
+grep -q '#set! injection.language "vuka"' "$zed/languages/vuka-html/injections.scm" || { echo "languages/vuka-html/injections.scm: <script lang=\"go\"> isn't injected as vuka"; status=1; }
+rm -f "$body" "${body%.vuka}"
+
 go_part() { sed '/^; Markup/,$d' "$1"; }
 if [ "$(go_part "$zed/languages/vuka/highlights.scm")" != "$(go_part "$zed/languages/vuka-html/highlights.scm")" ]; then
 	echo "the Go part of languages/vuka-html/highlights.scm differs from languages/vuka/highlights.scm"

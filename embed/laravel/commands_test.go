@@ -546,3 +546,21 @@ func TestInstallWritesTheInertiaComponent(t *testing.T) {
 		t.Fatal("install made resources/js for an app with no Inertia pages")
 	}
 }
+
+// vuka:check type-checks the calls a page's markup makes of the packages
+// its script imports, and fails when the generated registry doesn't hold
+// what it calls.
+func TestCheckTypeChecksImports(t *testing.T) {
+	page := func(expr string) fs.FS {
+		return fstest.MapFS{"board.vuka.html": {Data: []byte("<script lang=\"go\">\nimport \"strings\"\n</script>\n<main>\n  <p>{" + expr + "}</p>\n</main>")}}
+	}
+	client, _ := commandApp(t, page("strings.ToUpper(Item)"))
+	client.Command("vuka:check").AssertExitCode(1).AssertErrorOutputContains("vuka generate imports")
+
+	embed.RegisterImports(map[string]any{"strings.ToUpper": strings.ToUpper})
+	client, _ = commandApp(t, page("strings.ToUpper(Item)"))
+	client.Command("vuka:check").AssertSuccessful()
+
+	client, _ = commandApp(t, page("strings.ToUpper(1)"))
+	client.Command("vuka:check").AssertExitCode(1).AssertErrorOutputContains("board.vuka.html:5:")
+}

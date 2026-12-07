@@ -25,6 +25,9 @@ var organizeWait = 2 * time.Second
 // organizeActions is the organize imports action for the request's file,
 // when its imports change; none when working them out takes too long.
 func organizeActions(r actionRequest) []any {
+	if actions, ok := embedOrganizeActions(r); ok {
+		return actions // an embed page's script of imports (lsp_embedimports.go)
+	}
 	ch := make(chan *importEdit, 1)
 	go func() {
 		o, err := organizeImports(r.path, r.src, r.read, r.ctxVars)

@@ -77,7 +77,7 @@ func readTree(fsys fs.FS, name string) (*tree, error) {
 		case transpile.HostTreeLayout:
 			t.layouts[strings.TrimPrefix(rel, "layouts/")] = b
 		case transpile.HostTreeComponent:
-			t.components = append(t.components, transpile.HostTemplate{Name: full, Src: b})
+			t.components = append(t.components, transpile.HostTemplate{Name: full, Src: b, GoHost: true})
 		case transpile.HostTreeError:
 			t.errorPages[strings.TrimPrefix(rel, "errors/")] = b
 		default:
@@ -158,10 +158,10 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 	var templates []transpile.HostTemplate
 	for _, s := range schemas {
 		if s.tree == nil {
-			templates = append(templates, pageTemplate(hctx, t, s))
+			templates = append(templates, pageTemplate(c, hctx, t, s))
 		}
 	}
-	b, err := transpile.EmitHostLayouts(templates, layoutTemplates(t), t.components, hctx, islands)
+	b, err := transpile.EmitHostLayouts(templates, layoutTemplates(t), checked(c, t.components), hctx, islands)
 	if err != nil {
 		return nil, err
 	}
@@ -188,13 +188,13 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 		for _, s := range schemas {
 			if s.tree == dt {
 				own = append(own, s)
-				pages = append(pages, pageTemplate(hctx, dt, s))
+				pages = append(pages, pageTemplate(c, hctx, dt, s))
 			}
 		}
 		if len(own) == 0 {
 			continue
 		}
-		db, err := transpile.EmitHostLayouts(pages, layoutTemplates(dt), overlay(t, dt), hctx, islands)
+		db, err := transpile.EmitHostLayouts(pages, layoutTemplates(dt), checked(c, overlay(t, dt)), hctx, islands)
 		if err != nil {
 			return nil, err
 		}
@@ -356,7 +356,7 @@ func layoutTemplates(t *tree) []transpile.HostTemplate {
 }
 
 // pageTemplate is a page's template, its state recorded for the compile.
-func pageTemplate(hctx *transpile.HostContext, t *tree, s *pageSchema) transpile.HostTemplate {
+func pageTemplate(c *config, hctx *transpile.HostContext, t *tree, s *pageSchema) transpile.HostTemplate {
 	var fields, signals []string
 	for _, f := range s.fields {
 		switch f.kind {
@@ -368,7 +368,7 @@ func pageTemplate(hctx *transpile.HostContext, t *tree, s *pageSchema) transpile
 		}
 	}
 	hctx.State[s.file] = fields
-	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], Signals: signals}
+	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], Signals: signals, GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s)}
 }
 
 func stateOf(s *pageSchema) map[string]any {

@@ -16,36 +16,37 @@ import (
 type Option func(*config) error
 
 type config struct {
-	pages      fs.FS
-	pagesDir   string // Dir: the real path, watched under Dev
-	trees      []*treeCfg
-	dev        bool
-	provides   []any
-	components []any
-	resolve    func(ctx context.Context, t reflect.Type) (any, bool)
-	identity   func(*http.Request) *User
-	users      func(ctx context.Context, id string) (*User, error)
-	guards     map[string]any
-	islands    string
-	islandsFS  fs.FS
-	islandSrc  string
-	store      string
-	db         *sql.DB
-	sessions   Sessions
-	httpEvents bool
-	subscriber Subscriber
-	vars       []ctxVar
-	can        func(ctx context.Context, ability string, record any) (bool, error)
-	flash      *flashStore
-	feedback   func(ctx context.Context) (map[string][]string, map[string]any)
-	dbDialect  string
-	relay      string
-	secure     bool
-	log        *log.Logger
-	name       string
-	shutdown   time.Duration
-	onMount    func(ctx context.Context, page any)
-	external   func() []ExternalRoute
+	pages        fs.FS
+	pagesDir     string // Dir: the real path, watched under Dev
+	trees        []*treeCfg
+	dev          bool
+	checkImports bool // type-check the calls markup makes of imported packages (Dev, Check)
+	provides     []any
+	components   []any
+	resolve      func(ctx context.Context, t reflect.Type) (any, bool)
+	identity     func(*http.Request) *User
+	users        func(ctx context.Context, id string) (*User, error)
+	guards       map[string]any
+	islands      string
+	islandsFS    fs.FS
+	islandSrc    string
+	store        string
+	db           *sql.DB
+	sessions     Sessions
+	httpEvents   bool
+	subscriber   Subscriber
+	vars         []ctxVar
+	can          func(ctx context.Context, ability string, record any) (bool, error)
+	flash        *flashStore
+	feedback     func(ctx context.Context) (map[string][]string, map[string]any)
+	dbDialect    string
+	relay        string
+	secure       bool
+	log          *log.Logger
+	name         string
+	shutdown     time.Duration
+	onMount      func(ctx context.Context, page any)
+	external     func() []ExternalRoute
 }
 
 // Pages is the markup tree: pages at its root (orders.vuka.html,
@@ -110,6 +111,7 @@ func Provide(v any) Option {
 func Dev() Option {
 	return func(c *config) error {
 		c.dev = true
+		c.checkImports = true
 		return nil
 	}
 }
