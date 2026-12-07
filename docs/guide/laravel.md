@@ -318,6 +318,8 @@ var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
 })
 ```
 
+::: v-pre
+
 The view prints the page's head and body where Inertia's root view does, so
 one view serves both kinds of page:
 
@@ -359,6 +361,8 @@ page. The runtime's in-place navigation (`ui.Link`, `PushNavigate`) swaps the
 whole body with the next page's, so keep chrome shared between pages in a
 vuka layout, or in Inertia (below), or put `data-vk-reload` on the links
 that should load the next page in full.
+
+:::
 
 ## Inertia and vuka pages in one app
 
