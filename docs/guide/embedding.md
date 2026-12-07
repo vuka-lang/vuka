@@ -74,6 +74,14 @@ name, lowercased. `app.Runtime()` is the one hidden mount, at the same
 prefix as the pages (`http.StripPrefix` for a sub-path works for both —
 links, redirects and the socket follow the prefix per request).
 
+`embed.RouteName("orders.show")` names a page's route, so a page links to it
+by name in markup, `<a href={route("orders.show", o.ID)}>`. The name and the
+arguments are checked when the engine builds (`app.Ready`): a name no page
+has is an error naming the closest one. Without `RouteName` the engine names
+a route by its path, `/orders/{order}/edit` being `orders.edit`.
+`embed.RouteNameFunc` takes a function the engine calls once, at its build,
+for a router that names a route after registering it.
+
 The engine builds lazily, on the first request a handler serves; call
 `app.Ready(ctx)` at boot to fail fast on a page that doesn't compile, and
 `app.Close(ctx)` at shutdown so live pages close and unmount.

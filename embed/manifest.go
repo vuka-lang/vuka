@@ -159,6 +159,9 @@ func buildManifest(c *config, t *tree, schemas []*pageSchema, islands []transpil
 		}
 		components = append(components, comp)
 		r := map[string]any{"path": s.route, "component": s.name}
+		if s.routeName != "" {
+			r["name"] = s.routeName
+		}
 		if len(s.layouts) > 0 {
 			r["layouts"] = s.layouts
 		}

@@ -259,6 +259,10 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		if s.route == "" {
 			s.route = defaultRoute(s.name)
 		}
+		s.routeName = d.d.routeName
+		if s.routeName == "" && d.d.nameFn != nil {
+			s.routeName = d.d.nameFn()
+		}
 		s.guards = d.d.guards
 		for _, g := range s.guards {
 			if _, ok := br.guards[g]; !ok {
