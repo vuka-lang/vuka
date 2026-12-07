@@ -17,6 +17,15 @@ import embed "github.com/vuka-lang/vuka/embed/v2"
 
 var db *sql.DB
 
+type frameworkSession struct{}
+
+func (frameworkSession) ID(ctx context.Context) string             { return "" }
+func (frameworkSession) Token(ctx context.Context) string          { return "" }
+func (frameworkSession) Values(ctx context.Context) map[string]any { return nil }
+func (frameworkSession) Put(ctx context.Context, set map[string]any, del []string) error {
+	return nil
+}
+
 var mux = http.NewServeMux()
 
 var app *embed.App
@@ -222,12 +231,33 @@ embed.Identity(func(r *http.Request) *embed.User {
 your handlers get it back without a second query. Guards are plain
 functions — `embed.GuardFunc("auth", func(ctx context.Context, u *embed.User) error {...})`
 with `embed.Guards("auth")` on a Page; `embed.Redirect(url)` sends the
-visitor elsewhere. The engine keeps its own visitor cookie (`vk_visitor`),
-which coexists with your framework's session cookie: vuka only ever reads
-its own, and it mirrors your app's sign-in state (a sign-out on your side
-reaches vuka at the next page load, or immediately through an
-`embed.Users` loader). Live events see the identity the socket's upgrade
-request carried.
+visitor elsewhere. By default the engine keeps its own visitor cookie
+(`vk_visitor`), which coexists with your framework's session cookie: vuka
+only ever reads its own, and it mirrors your app's sign-in state (a
+sign-out on your side reaches vuka at the next page load, or immediately
+through an `embed.Users` loader). Live events see the identity the
+socket's upgrade request carried.
+
+### Using your framework's session
+
+`embed.SessionStore(s)` makes your framework's session the engine's, with
+no cookie, store or CSRF token of the engine's own. `s` is four methods,
+each given the context of the request your middleware ran on:
+
+<!-- go:fragment -->
+```go
+// ID is the session's id, Token its CSRF token; Values and Put are the
+// values the engine keeps in it.
+embed.SessionStore(frameworkSession{})
+```
+
+With it the visitor is your session (the engine hashes the ID), the
+runtime sends `Token` with every POST so your CSRF middleware passes, and
+the identity is `Identity(r)`'s on each request, with nothing mirrored into
+an engine session: a page's `SignIn` and `SignOut` are refused. Call
+`app.CloseSession(id)` when your framework destroys a session, and
+`app.CloseUsers(match)` for a user's other sessions, so no stale tab keeps
+running. The Laravel-style package does all of this for you.
 
 ## Where the engine keeps its state
 

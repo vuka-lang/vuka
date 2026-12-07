@@ -361,6 +361,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		Store:           a.cfg.store,
 		DB:              a.cfg.db,
 		DBDialect:       a.cfg.dbDialect,
+		Sessions:        sessionsOf(a.cfg.sessions),
 		Relay:           a.cfg.relay,
 		Log:             a.cfg.log,
 		ShutdownTimeout: a.cfg.shutdown,
@@ -369,6 +370,39 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		return nil, err
 	}
 	return &build{e: e, handler: e.Handler(), schemas: byType, manifest: mb, br: br}, nil
+}
+
+// sessionsOf is s as the engine's interface; a nil stays nil.
+func sessionsOf(s Sessions) engine.Sessions {
+	if s == nil {
+		return nil
+	}
+	return s
+}
+
+// CloseSession closes the live pages of the framework's session id (a
+// Sessions' ID): after its sign-out, so no stale tab keeps running. It
+// returns how many closed; they load again, and the framework answers.
+func (a *App) CloseSession(id string) int {
+	b := a.built.Load()
+	if b == nil || b.e == nil || id == "" {
+		return 0
+	}
+	return b.e.CloseSession(id)
+}
+
+// CloseUsers closes the live pages whose visitor match selects, with the
+// context of the page's join: ones signed in as a user whose other
+// sessions the framework ended, say.
+func (a *App) CloseUsers(match func(ctx context.Context, u *User) bool) int {
+	b := a.built.Load()
+	if b == nil || b.e == nil {
+		return 0
+	}
+	return b.e.CloseLive(func(ctx context.Context) bool {
+		u, _ := ctx.Value(userCtxKey).(*User)
+		return u != nil && match(ctx, u)
+	})
 }
 
 // withIdentity plants the request's signed-in user for the bridge.
