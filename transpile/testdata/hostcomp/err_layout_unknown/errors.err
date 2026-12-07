@@ -1,0 +1,1 @@
+E0365 layouts/app.vuka.html:1:6: <components.Icon> names no component of the host build; a component is a template under the build's components directory: components/card.vuka.html is <components.Card/>

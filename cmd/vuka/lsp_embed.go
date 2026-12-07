@@ -872,7 +872,7 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 	case transpile.HostTreeHead:
 		_, errs = transpile.EmitHeadIR(path, src)
 	case transpile.HostTreeLayout:
-		_, errs = transpile.EmitLayoutIRContext(path, src, hctx)
+		_, errs = transpile.EmitHostLayouts(nil, []transpile.HostTemplate{{Name: path, Src: src}}, pg.components(), hctx, nil)
 	default:
 		comps := pg.components()
 		var pages []transpile.HostTemplate
@@ -1074,6 +1074,8 @@ func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) a
 		switch {
 		case spot.kind == "tag":
 			return embedTagItems(pg, src, spot, off)
+		case spot.kind == "attr" && pg.componentNamed(spot.tag.name) != nil:
+			return pg.propItems(src, spot, off)
 		case isComponentTag(spot.tag.name) && (spot.kind == "attr" || spot.kind == "value"):
 			return empty
 		}
@@ -1163,6 +1165,132 @@ func embedTagItems(pg *embedPage, src []byte, spot jsxSpot, off int) any {
 	return map[string]any{"isIncomplete": false, "items": items}
 }
 
+// componentNamed is the component a tag names, as the engine resolves it:
+// package-qualified, or by its name alone in a layout or a component,
+// whose package is components.
+func (pg *embedPage) componentNamed(tag string) *transpile.HostComponentInfo {
+	if !strings.Contains(tag, ".") {
+		if pg.role == transpile.HostTreePage {
+			return nil
+		}
+		tag = "components." + tag
+	}
+	for _, c := range transpile.HostComponents(pg.components()) {
+		if c.Name == tag {
+			return &c
+		}
+	}
+	return nil
+}
+
+// embedComponentUse is a component tag's name, or one of its props, at
+// the cursor.
+type embedComponentUse struct {
+	comp       *transpile.HostComponentInfo
+	prop       string // the prop's name; "" for the tag's name
+	start, end int
+}
+
+// componentUse is the component tag, or the prop of one, whose name
+// holds off.
+func (pg *embedPage) componentUse(src []byte, off int) (embedComponentUse, bool) {
+	if t, ok := componentTagAt(src, off); ok {
+		if c := pg.componentNamed(t.name); c != nil {
+			return embedComponentUse{comp: c, start: t.nameStart, end: t.nameEnd}, true
+		}
+		return embedComponentUse{}, false
+	}
+	t, ok := tagAround(src, off)
+	if !ok || t.close || !isComponentTag(t.name) {
+		return embedComponentUse{}, false
+	}
+	c := pg.componentNamed(t.name)
+	if c == nil {
+		return embedComponentUse{}, false
+	}
+	for _, a := range t.attrs {
+		if off >= a.start && off <= a.end {
+			return embedComponentUse{comp: c, prop: a.name, start: a.start, end: a.end}, true
+		}
+	}
+	return embedComponentUse{}, false
+}
+
+// componentTagAt is the tag, opening or closing, whose name holds off
+// when it names a component.
+func componentTagAt(src []byte, off int) (jsxTag, bool) {
+	s := min(off, len(src))
+	for s > 0 && isNameByte(src[s-1]) {
+		s--
+	}
+	lt := s - 1
+	if lt > 0 && src[lt] == '/' {
+		lt--
+	}
+	if lt < 0 || src[lt] != '<' {
+		return jsxTag{}, false
+	}
+	t, ok := readTag(src, lt)
+	return t, ok && t.name != "" && isComponentTag(t.name) && off <= t.nameEnd
+}
+
+var embedKindText = map[string]string{"any": "a value", "object": "an object (its members are read)", "list": "a list (ranged over)"}
+
+func (r embedComponentUse) hover() string {
+	c := r.comp
+	file := filepath.ToSlash(c.File)
+	if i := strings.LastIndex(file, "/components/"); i >= 0 {
+		file = file[i+1:]
+	}
+	if r.prop != "" {
+		for _, p := range c.Params {
+			if p.Name == r.prop {
+				return "```go\n" + r.prop + " " + p.Kind + "\n```\n\nA prop of `" + c.Name + "`: " + embedKindText[p.Kind] + ", read in its markup (" + file + ")."
+			}
+		}
+		return "```go\n" + r.prop + "\n```\n\n`" + c.Name + "` has no prop " + r.prop + "."
+	}
+	var b strings.Builder
+	b.WriteString("```html\n<" + c.Name)
+	for _, p := range c.Params {
+		b.WriteString(" " + p.Name + "={…}")
+	}
+	b.WriteString(" />\n```\n\nA component (" + file + ").")
+	if len(c.Params) > 0 {
+		b.WriteString("\n\nProps:\n")
+		for _, p := range c.Params {
+			b.WriteString("\n- `" + p.Name + "` — " + embedKindText[p.Kind])
+		}
+	}
+	if c.Children {
+		b.WriteString("\n\nRenders the content between its tags.")
+	}
+	return b.String()
+}
+
+// propItems are the props of the component a tag names that the tag
+// doesn't give yet.
+func (pg *embedPage) propItems(src []byte, spot jsxSpot, off int) any {
+	c := pg.componentNamed(spot.tag.name)
+	typed := lspRange{positionOf(src, spot.from), positionOf(src, off)}
+	given := map[string]bool{}
+	for _, a := range spot.tag.attrs {
+		if off < a.start || off > a.end {
+			given[a.name] = true
+		}
+	}
+	var items []any
+	for i, p := range c.Params {
+		if given[p.Name] {
+			continue
+		}
+		items = append(items, map[string]any{"label": p.Name, "kind": 5, "detail": p.Kind + " prop of " + c.Name, "sortText": "0" + strconv.Itoa(1000+i),
+			"filterText": p.Name, "insertTextFormat": 2,
+			"textEdit": map[string]any{"range": typed, "newText": p.Name + "={$1}"}})
+	}
+	return map[string]any{"isIncomplete": false, "items": items}
+}
+
 // member is the page struct's field or method name.
 func (t *embedType) member(name string) (*embedField, *embedMethod) {
 	for i := range t.fields {
@@ -1179,6 +1307,9 @@ func (t *embedType) member(name string) (*embedField, *embedMethod) {
 }
 
 func (pg *embedPage) hover(path string, src []byte, off int) any {
+	if r, ok := pg.componentUse(src, off); ok {
+		return markdownHover(r.hover(), src, r.start, r.end)
+	}
 	if h := markupRequest("textDocument/hover", &vfile{source: path, from: src}, off); h != nil {
 		return h()
 	}
@@ -1236,6 +1367,9 @@ func (pg *embedPage) hover(path string, src []byte, off int) any {
 }
 
 func (pg *embedPage) definition(src []byte, off int) any {
+	if r, ok := pg.componentUse(src, off); ok {
+		return []any{map[string]any{"uri": pathToURI(r.comp.File), "range": lspRange{}}}
+	}
 	if !inCode(src, off) {
 		return nil
 	}

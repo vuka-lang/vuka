@@ -485,7 +485,52 @@ is not one. In the markup you get
 completion of the struct's fields and methods and of `ctx.user` and
 `ctx.can`, hover, go-to-definition into the struct's Go, and the
 compiler's errors as you type, the same ones `App.Ready` reports. A page
-no struct pairs with gets a hint saying which name would.
+no struct pairs with gets a hint saying which name would. A component tag
+in a page or a layout, `<components.PageHeader …/>`, hovers with the
+component's props, jumps to its file, and completes: its names after
+`<components.`, and its props, the ones the tag doesn't give yet, inside
+the tag.
+
+## Layouts and components
+
+A component is a template under `components/`
+(`components/nav-item.vuka.html` is `<components.NavItem/>`): its free reads
+are its params, `{children}` is the content between its tags, and a call
+passes each param a path, a literal, or an expression of them — an
+operation, `label={user.name + "!"}`, or a link, `href={route("users.index")}`.
+A component that tests whether it has content, `if children { … }` (or
+`if !children`), renders that branch by whether the call wrote any:
+
+<!-- go:fragment -->
+```html
+<!-- components/panel.vuka.html -->
+<section>
+  if children {
+    <div class="body">{children}</div>
+  } else {
+    <p>{empty}</p>
+  }
+</section>
+```
+
+A layout places the same components as a page does, the tree's first and
+then the root's for a domain's. In a layout the tag may leave out
+`components.`, since a layout, like a component, resolves its tags in the
+components package:
+
+<!-- go:fragment -->
+```html
+<!-- layouts/app.vuka.html -->
+<nav>
+  <components.NavItem href={route("dashboard")} icon="home" label="Home"/>
+  <NavItem href={route("users.index")} icon="users" label="Users"/>
+</nav>
+<main>{children}</main>
+```
+
+A layout is stateless, so a component it places binds no events and places
+no island; a tag naming no component of the tree is an error from
+`App.Ready` (and `vuka:check`), as it is in a page.
 
 ## Islands
 

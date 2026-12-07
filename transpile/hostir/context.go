@@ -61,6 +61,11 @@ var Builtins = []ContextVar{
 // loop's item or variable of the host's takes it (E0394).
 const CtxName = "ctx"
 
+// ChildrenParam is the param a component gets when its template tests
+// whether it has content, if children { … }: each call passes whether it
+// has some.
+const ChildrenParam = "__children"
+
 // CanOp is the operation ctx.can("perm") compiles to: {"op":"can",
 // "args":[<the perm>]}, the server's alone (a signal binding takes none).
 // With a record, ctx.can("update", order), it is {"op":"can",

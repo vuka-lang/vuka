@@ -8,7 +8,7 @@ replace github.com/vuka-lang/vuka/v2 => ../../..
 
 require (
 	github.com/vuka-lang/orm/v2 v2.26.0
-	github.com/vuka-lang/ui/v2 v2.28.5-0.20261207201006-f00b5c93fe5f
+	github.com/vuka-lang/ui/v2 v2.28.5-0.20261207205402-d8976821ba20
 	github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.5-0.20261207160122-4f1805d940fb
 	github.com/vuka-lang/vuka/v2 v2.28.5-0.20261207160122-4f1805d940fb
 	github.com/vuka-lang/web/v2 v2.28.5-0.20261207184808-67782bda2e68

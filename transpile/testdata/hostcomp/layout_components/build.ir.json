@@ -1,0 +1,169 @@
+{
+"components": [
+  {
+    "name": "components.Icon",
+    "params": [
+      {
+        "name": "cls",
+        "kind": "any"
+      },
+      {
+        "name": "name",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<svg class=\"",
+        "\"",
+        "></svg>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "cls"
+          ],
+          "esc": "attr",
+          "at": "components/icon.vuka.html:1"
+        },
+        {
+          "t": "attr",
+          "name": "data-icon",
+          "x": {
+            "p": [
+              "name"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "components.NavItem",
+    "params": [
+      {
+        "name": "href",
+        "kind": "any"
+      },
+      {
+        "name": "icon",
+        "kind": "any"
+      },
+      {
+        "name": "label",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<li><a",
+        ">",
+        "<span>",
+        "</span></a></li>"
+      ],
+      "d": [
+        {
+          "t": "attr",
+          "name": "href",
+          "x": {
+            "p": [
+              "href"
+            ]
+          }
+        },
+        {
+          "t": "call",
+          "component": "components.Icon",
+          "args": {
+            "cls": {
+              "lit": "h-5"
+            },
+            "name": {
+              "p": [
+                "icon"
+              ]
+            }
+          },
+          "children": null
+        },
+        {
+          "t": "v",
+          "p": [
+            "label"
+          ],
+          "esc": "text",
+          "at": "components/nav-item.vuka.html:1"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<h1>",
+    "</h1>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "title"
+      ],
+      "esc": "text",
+      "at": "pages/index.vuka.html:1"
+    }
+  ]
+}
+},
+"layouts": {
+"layouts/app.vuka.html": {
+  "s": [
+    "<div class=\"shell\"><nav><ul>",
+    "",
+    "</ul></nav><main>",
+    "</main></div>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.NavItem",
+      "args": {
+        "href": {
+          "lit": "/users"
+        },
+        "icon": {
+          "lit": "users"
+        },
+        "label": {
+          "lit": "Users"
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "call",
+      "component": "components.NavItem",
+      "args": {
+        "href": {
+          "url": "home"
+        },
+        "icon": {
+          "lit": "home"
+        },
+        "label": {
+          "lit": "Home"
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "slot"
+    }
+  ]
+}
+}
+}

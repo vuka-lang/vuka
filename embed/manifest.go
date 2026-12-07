@@ -161,7 +161,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 			templates = append(templates, pageTemplate(hctx, t, s))
 		}
 	}
-	b, err := transpile.EmitHostContextIslands(templates, t.components, hctx, islands)
+	b, err := transpile.EmitHostLayouts(templates, layoutTemplates(t), t.components, hctx, islands)
 	if err != nil {
 		return nil, err
 	}
@@ -194,7 +194,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 		if len(own) == 0 {
 			continue
 		}
-		db, err := transpile.EmitHostContextIslands(pages, overlay(t, dt), hctx, islands)
+		db, err := transpile.EmitHostLayouts(pages, layoutTemplates(dt), overlay(t, dt), hctx, islands)
 		if err != nil {
 			return nil, err
 		}
@@ -237,12 +237,11 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 			tmpl = append(tmpl, raw)
 		}
 		for _, lname := range sortedKeys(dt.layouts) {
-			lt, err := transpile.EmitLayoutIRContext("layouts/"+lname+ext, dt.layouts[lname], hctx)
+			ir, err := rawTree(db.Layouts["layouts/"+lname+ext])
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", dt.describe(), err)
+				return nil, err
 			}
-			ir, err := rawTree(lt)
-			if err != nil {
+			if ir, err = renameCalls(ir, rename); err != nil {
 				return nil, err
 			}
 			domainLayouts = append(domainLayouts, map[string]any{"name": dt.name + treeSep + lname, "ir": ir})
@@ -287,11 +286,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 	}
 	var layouts []any
 	for _, lname := range sortedKeys(t.layouts) {
-		lt, err := transpile.EmitLayoutIRContext("layouts/"+lname+ext, t.layouts[lname], hctx)
-		if err != nil {
-			return nil, err
-		}
-		ir, err := rawTree(lt)
+		ir, err := rawTree(b.Layouts["layouts/"+lname+ext])
 		if err != nil {
 			return nil, err
 		}
@@ -349,6 +344,15 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 		m["islands"] = map[string]any{"dir": islandsDir}
 	}
 	return json.Marshal(m)
+}
+
+// layoutTemplates are the tree's layouts, named by their files.
+func layoutTemplates(t *tree) []transpile.HostTemplate {
+	var out []transpile.HostTemplate
+	for _, lname := range sortedKeys(t.layouts) {
+		out = append(out, transpile.HostTemplate{Name: "layouts/" + lname + ext, Src: t.layouts[lname]})
+	}
+	return out
 }
 
 // pageTemplate is a page's template, its state recorded for the compile.
