@@ -9,7 +9,6 @@ import (
 	"testing/fstest"
 
 	"github.com/vuka-lang/vuka/embed/laravel/v2"
-	vukainertia "github.com/vuka-lang/vuka/embed/laravel/v2/inertia"
 	"github.com/vuka-lang/vuka/embed/laravel/v2/vukatest"
 	"github.com/vuka-lang/vuka/embed/v2"
 	laravel "go.laravel.com"
@@ -200,13 +199,12 @@ func TestMiddlewareRefusalsReachTheTest(t *testing.T) {
 	}
 }
 
-// A page given through the Inertia presenter is visited as a browser shows
+// A page of an app with inertia.Middleware is visited as a browser shows
 // it: its markup and runtime come out of the page object.
 func TestPageThroughTheInertiaPresenter(t *testing.T) {
 	pkg := vukalaravel.New[User](vukalaravel.Config[User]{
-		Pages:     pagesFS,
-		Presenter: vukainertia.Presenter{},
-		Map:       func(u *User) vukalaravel.Identity { return vukalaravel.Identity{ID: strconv.Itoa(u.ID), Name: u.Name} },
+		Pages: pagesFS,
+		Map:   func(u *User) vukalaravel.Identity { return vukalaravel.Identity{ID: strconv.Itoa(u.ID), Name: u.Name} },
 	})
 	t.Cleanup(func() { pkg.Close(context.Background()) })
 	app := laraveltest.New(t, laravel.Options{

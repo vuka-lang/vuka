@@ -250,7 +250,6 @@ func (i *installCommand) Run(ctx context.Context, c *console.Console) error {
 		if err := i.install(c, base, filepath.Join(dir, "Vuka.vue"), vukaPage); err != nil {
 			return err
 		}
-		c.Info("To show vuka pages in Inertia's document, set Presenter: vukainertia.Presenter{} in the package's Config and route pages with `pkg.Routes(route).Get(path, &Page{})`.")
 	}
 	main := ""
 	for _, name := range viteConfigs {

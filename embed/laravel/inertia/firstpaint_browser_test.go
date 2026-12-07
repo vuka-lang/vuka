@@ -110,10 +110,15 @@ func (c *PaintCounter) Add(ctx context.Context) error { c.N++; return nil }
 // site's delay.
 func paintSite(t *testing.T, dist string, presenter vukainertia.Presenter) *site {
 	t.Helper()
+	// the default presenter is none: the app's inertia.Middleware is detected
+	var pr vukalaravel.Presenter
+	if presenter != (vukainertia.Presenter{}) {
+		pr = presenter
+	}
 	vuka := vukalaravel.New[User](vukalaravel.Config[User]{
 		Pages: fstest.MapFS{"paintcounter.vuka.html": {Data: []byte(
 			`<main><p class="n">{N}</p><button class="add" onClick={Add()}>+</button><a id="to-welcome" href="/welcome">Welcome</a></main>`)}},
-		Presenter: presenter,
+		Presenter: pr,
 	})
 	s := &site{}
 	app, err := laravel.New(laravel.Options{

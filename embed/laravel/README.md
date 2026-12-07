@@ -163,9 +163,11 @@ not a `Head()` method's, so a link whose page keeps its `Head()` title is a
 `reload` link) following the page. A link to anything else is an ordinary
 navigation.
 
-**With Inertia**, set `Presenter: vukainertia.Presenter{}`
-(`github.com/vuka-lang/vuka/embed/laravel/v2/inertia`, which only apps that
-import it link). An Inertia visit to a vuka page then gets a page object,
+**With Inertia**, nothing is set: a request that went through
+`inertia.Middleware` gets vuka pages as Inertia pages
+(`Config.NoInertia` turns that off; `Config.Presenter` replaces it, and
+`vukalaravel.InertiaPresenter{Layout: true}` tunes it). The middleware's
+`Share` function feeds `ctx.shared`. An Inertia visit to a vuka page then gets a page object,
 `component: "Vuka"`, and the component that `laravel vuka:install` writes
 beside the app's Inertia pages (`resources/js/pages/Vuka.vue`) puts the
 markup in the document and starts the live runtime on it, in its hosted
@@ -177,18 +179,14 @@ it is in the response once (a visit carries it, as does a page with a layout
 or `NoServerRender`; a page restored by Back asks the server for it again).
 The render is Go's, so no Node SSR server is involved
 and the app's own, for its Vue pages, is left alone. A Vue layout around the
-vuka page can't be rendered in Go: set `Presenter{Layout: true}` and Vue
+vuka page can't be rendered in Go: set `Presenter: vukalaravel.InertiaPresenter{Layout: true}` and Vue
 mounts fresh over the painted content (the content still paints first, the
 layout appears when Vue loads); `NoServerRender: true` leaves the app element
 empty. Moving between Inertia and vuka pages never reloads the document;
 Inertia's history, scroll, progress bar, partial reloads and head keep
 working; links in a vuka page are Inertia visits (`data-vk-reload` opts one
 out). Pages routed with `pkg.Routes(route).Get(...)` take part too. Without
-the presenter an Inertia visit gets a `409` with `X-Inertia-Location`.
-
-`Shared: vukainertia.Shared(share)` makes the `Share` function the app gives
-`inertia.Middleware` the page's `ctx.shared` too, so one function feeds both
-kinds of page.
+Inertia an Inertia visit gets a `409` with `X-Inertia-Location`.
 
 ## Commands
 
