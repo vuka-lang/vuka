@@ -15,7 +15,9 @@
 // own container, and the head tags the page's layouts add. Inertia and Vue
 // then take the markup over (hydrating it, the way Inertia does a page its
 // SSR server rendered), the component starts the live runtime on it once,
-// and an Inertia visit gets the props alone as ever. The render is Go's, so
+// and an Inertia visit gets the props alone as ever. The page object of the
+// full load leaves the markup out, as it's in the document once already; an
+// Inertia visit, which paints nothing, carries it. The render is Go's, so
 // it needs no Node SSR server and leaves the app's own (for its Vue pages)
 // alone.
 //
@@ -59,12 +61,18 @@ type Presenter struct {
 // Present implements vukalaravel.Presenter.
 func (p Presenter) Present(r *web.Request, d vukalaravel.Document) (*web.Response, error) {
 	component := cmp.Or(p.Component, "Vuka")
+	props := Props(d)
 	if p.NoServerRender || r.Header.Get("X-Inertia") != "" {
-		return inertia.Render(component, Props(d)), nil
+		return inertia.Render(component, props), nil
 	}
-	// The markup is Go's: Inertia's SSR server isn't asked about it.
+	// The markup is Go's: Inertia's SSR server isn't asked about it, and
+	// the page object doesn't carry a second copy of what the app element
+	// holds. A layout makes Vue mount fresh, which needs the markup.
 	inertia.WithoutSSR(r)
-	return inertia.Render(component, Props(d)).Then(func(r *web.Request, res *web.Response) error {
+	if !p.Layout {
+		delete(props, "html")
+	}
+	return inertia.Render(component, props).Then(func(r *web.Request, res *web.Response) error {
 		res.Body = paint(res.Body, d, !p.Layout)
 		return nil
 	}), nil

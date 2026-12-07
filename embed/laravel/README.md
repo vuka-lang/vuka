@@ -172,7 +172,10 @@ markup in the document and starts the live runtime on it, in its hosted
 mode. A full load paints before any script runs: the response holds the
 page's markup in Inertia's app element (and its head tags in the head),
 which Inertia and Vue hydrate, and the component starts the runtime on those
-same elements, once. The render is Go's, so no Node SSR server is involved
+same elements, once; the page object of that load leaves the markup out, so
+it is in the response once (a visit carries it, as does a page with a layout
+or `NoServerRender`; a page restored by Back asks the server for it again).
+The render is Go's, so no Node SSR server is involved
 and the app's own, for its Vue pages, is left alone. A Vue layout around the
 vuka page can't be rendered in Go: set `Presenter{Layout: true}` and Vue
 mounts fresh over the painted content (the content still paints first, the
