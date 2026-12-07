@@ -33,6 +33,13 @@ func commandApp(t *testing.T, pages fs.FS) (*laraveltest.Client, string) {
 func appWith(t *testing.T, cfg Config[TUser], debug bool) (*laraveltest.Client, string) {
 	t.Helper()
 	base := t.TempDir()
+	return appAt(t, base, cfg, debug), base
+}
+
+// appAt is appWith with the base path given, for an app whose files exist
+// before it boots.
+func appAt(t *testing.T, base string, cfg Config[TUser], debug bool) *laraveltest.Client {
+	t.Helper()
 	cfg.Services = ServicesOf[*Svc]()
 	pkg := New[TUser](cfg)
 	t.Cleanup(func() { pkg.Close(t.Context()) })
@@ -45,7 +52,7 @@ func appWith(t *testing.T, cfg Config[TUser], debug bool) (*laraveltest.Client, 
 			route.Handle("GET /board", pkg.Page(&Board{}, embed.Route("/board")))
 		}},
 	}, laraveltest.Env(map[string]string{"APP_BASE_PATH": base, "APP_DEBUG": strconv.FormatBool(debug)}))
-	return client, base
+	return client
 }
 
 func touch(t *testing.T, name string) {
