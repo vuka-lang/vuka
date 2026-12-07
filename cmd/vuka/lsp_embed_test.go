@@ -307,3 +307,147 @@ func main() {
 		t.Errorf("reading an injected field: %v", errs)
 	}
 }
+
+// lspEmbedDomains is a host app of two domain packages, each with an
+// Index page in a tree of its own, beside a root tree of shared components.
+var lspEmbedDomains = map[string]string{
+	"modules/users/users.go": `package users
+
+import (
+	stdembed "embed"
+
+	"github.com/vuka-lang/vuka/embed/v2"
+)
+
+//go:embed all:pages
+var Pages stdembed.FS
+
+type Index struct {
+	embed.Page
+	Names []string
+}
+
+type Edit struct {
+	embed.Page
+	Reason string
+}
+`,
+	"modules/employers/employers.go": `package employers
+
+import (
+	stdembed "embed"
+
+	"github.com/vuka-lang/vuka/embed/v2"
+)
+
+//go:embed all:pages
+var Pages stdembed.FS
+
+type Index struct {
+	embed.Page
+	Companies []string
+}
+`,
+	"modules/users/pages/index.vuka.html":              "<main><p>{Names}</p><components.Badge/></main>\n",
+	"modules/users/pages/[id]/edit.vuka.html":          "<main><p>{Reason}</p></main>\n",
+	"modules/employers/pages/index.vuka.html":          "<main><p>{Companies}</p><components.Row name={Companies}/></main>\n",
+	"modules/employers/pages/components/row.vuka.html": "<p>{name}</p>\n",
+	"resources/pages/components/badge.vuka.html":       "<span>badge</span>\n",
+}
+
+// TestEmbedDomainTrees: a domain package's embedded pages directory is a
+// tree of its own — its pages pair with its package's structs (two Index
+// pages, one name), a [param] path with the struct the route's parameter
+// leaves, its components resolve in the tree first and then in the root's.
+func TestEmbedDomainTrees(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "go.mod"), "module example.com/app\n\ngo 1.24\n\nrequire github.com/vuka-lang/vuka/embed/v2 v2.28.3\n")
+	for name, src := range lspEmbedDomains {
+		writeFile(t, filepath.Join(dir, name), src)
+	}
+	of := func(name string) *embedPage {
+		p := filepath.Join(dir, name)
+		src, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return embedPageOf(p, src)
+	}
+	for _, c := range []struct{ file, typ, owner string }{
+		{"modules/users/pages/index.vuka.html", "Index", "users"},
+		{"modules/users/pages/[id]/edit.vuka.html", "Edit", "users"},
+		{"modules/employers/pages/index.vuka.html", "Index", "employers"},
+	} {
+		pg := of(c.file)
+		if pg == nil || pg.typ == nil {
+			t.Errorf("%s: unpaired (%+v)", c.file, pg)
+			continue
+		}
+		if filepath.Base(pg.typ.dir) != c.owner || pg.typ.name != c.typ {
+			t.Errorf("%s: paired with %s's %s, want %s's %s", c.file, filepath.Base(pg.typ.dir), pg.typ.name, c.owner, c.typ)
+		}
+	}
+	// each Index reads its own struct's state, and nothing else's
+	users := of("modules/users/pages/index.vuka.html")
+	if errs := users.check(filepath.Join(dir, "modules/users/pages/index.vuka.html"), []byte("<p>{Companies}</p>\n")); len(errs) != 1 || !strings.Contains(errs[0].Msg, "Companies is no field") {
+		t.Errorf("users.Index reading employers.Index's field: %v", errs)
+	}
+	employers := of("modules/employers/pages/index.vuka.html")
+	src, _ := os.ReadFile(filepath.Join(dir, "modules/employers/pages/index.vuka.html"))
+	if errs := employers.check(filepath.Join(dir, "modules/employers/pages/index.vuka.html"), src); len(errs) != 0 {
+		t.Errorf("employers.Index: %v", errs)
+	}
+	// the domain's components, then the root's
+	src, _ = os.ReadFile(filepath.Join(dir, "modules/users/pages/index.vuka.html"))
+	if errs := users.check(filepath.Join(dir, "modules/users/pages/index.vuka.html"), src); len(errs) != 0 {
+		t.Errorf("users.Index placing the root's Badge: %v", errs)
+	}
+	if errs := users.check(filepath.Join(dir, "modules/users/pages/index.vuka.html"), []byte("<components.Row name={Names}/>\n")); len(errs) == 0 {
+		t.Error("users.Index places employers' Row")
+	}
+	// a page no struct of the package pairs with
+	writeFile(t, filepath.Join(dir, "modules/users/pages/orphan.vuka.html"), "<p>x</p>\n")
+	if pg := of("modules/users/pages/orphan.vuka.html"); pg == nil || pg.typ != nil {
+		t.Errorf("an orphan: %+v", pg)
+	}
+	// the root tree's pages never pair with a domain's structs by accident
+	writeFile(t, filepath.Join(dir, "resources/pages/edit.vuka.html"), "<p>x</p>\n")
+	if pg := of("resources/pages/edit.vuka.html"); pg == nil || pg.own != "" || pg.typ == nil {
+		t.Errorf("the root tree's edit: %+v", pg)
+	}
+}
+
+// The editor answers inside a domain tree's pages: its own struct's fields.
+func TestLSPEmbedDomainTrees(t *testing.T) {
+	c, dir, _ := startLSPWithMod(t, lspEmbedDomains, embedModFile)
+	for name, field := range map[string]string{
+		"modules/users/pages/index.vuka.html":     "Names",
+		"modules/employers/pages/index.vuka.html": "Companies",
+	} {
+		path := filepath.Join(dir, name)
+		uri := pathToURI(path)
+		src := lspEmbedDomains[name]
+		c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{"uri": uri, "languageId": "vuka-html", "version": 1, "text": src}})
+		c.waitDiags(uri, func(ds []any) bool {
+			if len(ds) > 0 {
+				t.Errorf("%s: %s", name, jsonOf(ds))
+			}
+			return true
+		})
+		i := strings.Index(src, "{"+field+"}")
+		got, _ := c.call("textDocument/completion", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": positionOf([]byte(src), i+2)}).(map[string]any)
+		if !strings.Contains(jsonOf(got), `"`+field+`"`) {
+			t.Errorf("%s: completion lacks %s: %s", name, field, jsonOf(got))
+		}
+		// definition: into the package's own struct
+		locs, _ := c.call("textDocument/definition", map[string]any{"textDocument": map[string]any{"uri": uri}, "position": positionOf([]byte(src), i+2)}).([]any)
+		if len(locs) != 1 {
+			t.Errorf("%s: definition %v", name, locs)
+			continue
+		}
+		file := uriToPath(locs[0].(map[string]any)["uri"].(string))
+		if filepath.Base(filepath.Dir(file)) != strings.Split(name, "/")[1] {
+			t.Errorf("%s: definition in %s", name, file)
+		}
+	}
+}
