@@ -231,6 +231,7 @@ func TestPageThroughTheInertiaPresenter(t *testing.T) {
 func TestCtxUserShowsAfterTheJoin(t *testing.T) {
 	app, _ := newApp(t)
 	p := vukatest.Visit(t, app, "/counter", vukatest.As(&User{ID: 7, Name: "ada"}))
+	p.AssertSee("ctx user ada")
 	p.Click("+1")
 	p.AssertSee("count 1").AssertSee("ctx user ada")
 }
