@@ -99,11 +99,14 @@ func (i *islandsCommand) Run(ctx context.Context, c *console.Console) error {
 // the app has no such config.
 func islands(ctx context.Context, c *console.Console, file string, watch bool) (built bool, err error) {
 	base := basePath(ctx)
-	if _, err := os.Stat(filepath.Join(base, file)); err != nil {
-		if inMainConfig(base) {
-			c.Info("The app's own Vite config builds the islands (`vite build`), so there is no separate islands build.")
-			return false, nil
+	if file == islandsConfig && inMainConfig(base) {
+		c.Info("The app's own Vite config builds the islands (`vite build`), so there is no separate islands build.")
+		if _, err := os.Stat(filepath.Join(base, file)); err == nil {
+			c.Warnf("`%s` is obsolete and was not run. `vuka:install --force` removes it.", file)
 		}
+		return false, nil
+	}
+	if _, err := os.Stat(filepath.Join(base, file)); err != nil {
 		c.Infof("No `%s`, so there are no islands to build. `vuka:install` writes a starter one.", file)
 		return false, nil
 	}
@@ -257,13 +260,47 @@ func (i *installCommand) Run(ctx context.Context, c *console.Console) error {
 		}
 	}
 	if main != "" && !i.separate {
-		return wireConfig(c, filepath.Join(base, main), main)
+		if err := wireConfig(c, filepath.Join(base, main), main); err != nil {
+			return err
+		}
+		if inMainConfig(base) {
+			return i.dropSeparate(c, base)
+		}
+		return nil
 	}
 	pkg, mod := "react", "@vitejs/plugin-react"
 	if isVue(base) {
 		pkg, mod = "vue", "@vitejs/plugin-vue"
 	}
 	return i.install(c, base, islandsConfig, fmt.Appendf(nil, starterConfig, pkg, mod))
+}
+
+// dropSeparate deals with the islands config an earlier install wrote
+// beside the app's own, which the plugin in the app's config replaces:
+// --force removes it when it is still the starter, and an edited one is
+// left with a warning.
+func (i *installCommand) dropSeparate(c *console.Console, base string) error {
+	name := filepath.Join(base, islandsConfig)
+	have, err := os.ReadFile(name)
+	if err != nil {
+		return nil
+	}
+	if !i.force {
+		c.Warnf("`%s` is obsolete: the app's own Vite config builds the islands now, and the commands ignore it. `--force` removes it.", islandsConfig)
+		return nil
+	}
+	got := strings.ReplaceAll(string(have), "\r\n", "\n")
+	for _, f := range [][2]string{{"react", "@vitejs/plugin-react"}, {"vue", "@vitejs/plugin-vue"}} {
+		if got == fmt.Sprintf(starterConfig, f[0], f[1]) {
+			if err := os.Remove(name); err != nil {
+				return err
+			}
+			c.Successf("Removed the obsolete `%s`.", islandsConfig)
+			return nil
+		}
+	}
+	c.Warnf("`%s` is obsolete, but it isn't the starter vuka:install wrote, so it was left as it is. Delete it once nothing needs it.", islandsConfig)
+	return nil
 }
 
 // inertiaPages is the directory of the app's Inertia pages, which its

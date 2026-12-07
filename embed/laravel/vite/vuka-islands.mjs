@@ -240,7 +240,7 @@ function islandsInApp({ dir, dist, hot, plugins }) {
           islands[name] = { name, module: `${origin}@id/__x00__vuka-island:${name}` }
         }
         mkdirSync(dirname(manifest()), { recursive: true })
-        writeFileSync(manifest(), JSON.stringify({ islands }, null, 2) + '\n')
+        writeFileSync(manifest(), JSON.stringify({ dev: { pid: process.pid, origin }, islands }, null, 2) + '\n')
       }
       server.httpServer?.once('listening', write)
       // an island added or removed while serving: the manifest follows
