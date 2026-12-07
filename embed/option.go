@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"reflect"
+	"slices"
 	"time"
 )
 
@@ -33,7 +34,9 @@ type config struct {
 	httpEvents bool
 	subscriber Subscriber
 	vars       []ctxVar
+	can        func(ctx context.Context, ability string, record any) (bool, error)
 	flash      *flashStore
+	feedback   func(ctx context.Context) (map[string][]string, map[string]any)
 	dbDialect  string
 	relay      string
 	secure     bool
@@ -224,25 +227,66 @@ func SessionStore(s Sessions) Option {
 // for. The value is the visitor's own (a page reading it never shares a
 // broadcast render), so fn may read the request's session and sign-in.
 // Names are letters, digits and _, none one of the engine's (request,
-// csrfToken, messages, page, ctx) nor a page's field.
+// csrfToken, messages, page, ctx), the app's shared data's (shared: see
+// Shared) nor a page's field.
 func Context(name string, fn func(ctx context.Context) (map[string]any, error)) Option {
 	return func(c *config) error {
-		if fn == nil {
-			return fmt.Errorf("embed.Context(%q): no function", name)
+		if name == sharedName {
+			return fmt.Errorf("embed.Context(%q): the app's shared data is embed.Shared, read as ctx.shared", name)
 		}
-		for _, v := range c.vars {
-			if v.name == name {
-				return fmt.Errorf("embed.Context(%q) twice", name)
-			}
-		}
-		c.vars = append(c.vars, ctxVar{name, fn})
-		return nil
+		return c.addVar(name, fn, nil)
 	}
 }
 
+// sharedName is the template variable ctx.shared reads.
+const sharedName = "shared"
+
+// Shared declares the app's shared page data — what an Inertia app shares
+// with every page — for ctx.shared: a template reads {ctx.shared.appName},
+// and fn computes the object when a render reads it, with the context of
+// the request the render is for (its session, its sign-in). Listing the
+// fields types the reads: a member no field names is a compile error, and
+// without any every member reads.
+func Shared(fn func(ctx context.Context) (map[string]any, error), fields ...string) Option {
+	return func(c *config) error {
+		return c.addVar(sharedName, fn, fields)
+	}
+}
+
+func (c *config) addVar(name string, fn func(ctx context.Context) (map[string]any, error), fields []string) error {
+	if fn == nil {
+		return fmt.Errorf("embed.Context(%q): no function", name)
+	}
+	for _, v := range c.vars {
+		if v.name == name {
+			return fmt.Errorf("embed.Context(%q) twice", name)
+		}
+	}
+	c.vars = append(c.vars, ctxVar{name, fn, slices.Clone(fields)})
+	return nil
+}
+
 type ctxVar struct {
-	name string
-	fn   func(ctx context.Context) (map[string]any, error)
+	name   string
+	fn     func(ctx context.Context) (map[string]any, error)
+	fields []string
+}
+
+// Can answers a template's ctx.can("update", order): whether the visitor
+// may do the ability to the record, as the template holds it — the JSON
+// of the value it reads: an object's map, a number, a string. fn runs with
+// the context of the request the render is for, so the program's own
+// policies (its framework's gates) decide. A refusal is false; an error
+// fails the render. A perm alone, ctx.can("orders.read"), is matched
+// against the user's Perms and asks no one.
+func Can(fn func(ctx context.Context, ability string, record any) (bool, error)) Option {
+	return func(c *config) error {
+		if fn == nil {
+			return fmt.Errorf("embed.Can(nil)")
+		}
+		c.can = fn
+		return nil
+	}
 }
 
 // FlashMessage is one message of {messages}: its level (the app's own word:
@@ -262,6 +306,23 @@ type flashStore struct {
 func FlashStore(read func(ctx context.Context) []FlashMessage, write func(ctx context.Context, level, text string)) Option {
 	return func(c *config) error {
 		c.flash = &flashStore{read, write}
+		return nil
+	}
+}
+
+// Feedback gives a page's first render what a form's handler left for it
+// before redirecting back: the field errors (by control name, "" for the
+// form's own) and the input the visitor sent. read runs with the context
+// of the request the render is for, where the framework's session has
+// them; the page shows the errors beside its form's controls and in its
+// summary, as after a failed submit, and fills the controls that carry no
+// value of their own. The next submit replaces them.
+func Feedback(read func(ctx context.Context) (errors map[string][]string, old map[string]any)) Option {
+	return func(c *config) error {
+		if read == nil {
+			return fmt.Errorf("embed.Feedback(nil)")
+		}
+		c.feedback = read
 		return nil
 	}
 }

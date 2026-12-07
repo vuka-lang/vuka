@@ -139,6 +139,19 @@ func (b *bridge) Context(ctx context.Context, req host.ContextRequest) (host.Con
 	return host.ContextResult{}, &host.Error{Code: "unknown_context", Message: "no template variable " + req.Name}
 }
 
+// Can answers a template's ctx.can(ability, record) (embed.Can).
+func (b *bridge) Can(ctx context.Context, req host.CanRequest) (host.CanResult, error) {
+	fn := b.app.cfg.can
+	if fn == nil {
+		return host.CanResult{}, &host.Error{Code: "unknown_method", Message: "a template tests ability " + req.Ability + " on a record, and the app gave embed.Can no policies"}
+	}
+	ok, err := fn(ctx, req.Ability, req.Record)
+	if err != nil {
+		return host.CanResult{}, hostError(err)
+	}
+	return host.CanResult{Allowed: ok}, nil
+}
+
 // flashFor is the messages a call returns: the page's own, and on a first
 // render the framework's flash.
 func (b *bridge) flashFor(ctx context.Context, cc *callState, mount bool) []host.Flash {
@@ -224,6 +237,9 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 	}
 	outState, streams := s.emit(pv)
 	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, true)}
+	if fn := b.app.cfg.feedback; fn != nil {
+		res.Errors, res.Old = fn(ctx)
+	}
 	if cc.hasSubs {
 		res.Subscribe = cc.subscribe
 		if res.Subscribe == nil {

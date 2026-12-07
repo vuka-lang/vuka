@@ -1,0 +1,1 @@
+E0379 index.vuka.html:1:5: ctx.shared.appName: the host declares no shared data; a host giving ctx.shared declares the template variable shared in its context

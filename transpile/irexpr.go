@@ -169,16 +169,20 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 			return w.irLink(base, e, whole, where)
 		}
 		if isCtxCan(e) && !slices.Contains(w.loops, hostir.CtxName) {
-			if len(e.Args) != 1 || e.Ellipsis.IsValid() {
-				w.unfit(at, "E0318", "%s can't be compiled for a host build: ctx.can takes one perm, ctx.can(\"orders.read\")", whole).
+			if len(e.Args) < 1 || len(e.Args) > 2 || e.Ellipsis.IsValid() {
+				w.unfit(at, "E0318", "%s can't be compiled for a host build: ctx.can takes one perm, ctx.can(\"orders.read\"), or an ability and a record, ctx.can(\"update\", order)", whole).
 					Help = "test one perm per call: ctx.can(\"a\") && ctx.can(\"b\")"
 				return hostir.Expr{}, false
 			}
-			a, ok := w.irExpr(base, e.Args[0], where)
-			if !ok {
-				return hostir.Expr{}, false
+			args := make([]hostir.Expr, len(e.Args))
+			for i, arg := range e.Args {
+				a, ok := w.irExpr(base, arg, where)
+				if !ok {
+					return hostir.Expr{}, false
+				}
+				args[i] = a
 			}
-			return hostir.Operation(hostir.CanOp, a), true
+			return hostir.Operation(hostir.CanOp, args...), true
 		}
 		fn := w.exprText(base, e.Fun)
 		err := w.unfit(at, "E0318", "%s can't be compiled for a host build: %s calls %s, code of the host's; an expression of the IR is state paths and literals combined by %s", whole, where, fn, exprSet)

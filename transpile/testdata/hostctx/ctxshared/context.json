@@ -1,0 +1,4 @@
+{
+  "vars": [{"name": "shared", "fields": ["appName", "year"], "personal": true}],
+  "state": {"index.vuka.html": ["orders"]}
+}

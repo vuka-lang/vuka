@@ -588,20 +588,21 @@ func TestSessionStoreIsTheFrameworksSession(t *testing.T) {
 type Ctxpage struct{ Page }
 
 var ctxFS = fstest.MapFS{"ctxpage.vuka.html": {Data: []byte(`<main>
-  <p class="app">{shared.name}</p>
+  <p class="app">{ctx.shared.name}</p>
   for _, m := range messages {
     <p class="msg">{m.level}:{m.text}</p>
   }
 </main>`)}}
 
-// Context declares a template variable the app computes per render with the
-// request's context, and FlashStore puts the framework's flash in {messages}.
+// Shared declares the app's shared data, read as ctx.shared, computed per
+// render with the request's context, and FlashStore puts the framework's
+// flash in {messages}.
 func TestContextVariableAndFlashStore(t *testing.T) {
 	type key struct{}
 	app, err := New(Pages(ctxFS),
-		Context("shared", func(ctx context.Context) (map[string]any, error) {
+		Shared(func(ctx context.Context) (map[string]any, error) {
 			return map[string]any{"name": "app of " + fmt.Sprint(ctx.Value(key{}))}, nil
-		}),
+		}, "name"),
 		FlashStore(func(ctx context.Context) []FlashMessage {
 			return []FlashMessage{{"success", "saved"}}
 		}, nil))

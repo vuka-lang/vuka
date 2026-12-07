@@ -91,7 +91,14 @@ var boardFS = fstest.MapFS{
 		`<main><p class="item">{Item}</p><p class="who">{Who}</p><button class="probe" onClick={Probe()}>go</button></main>`,
 	)},
 	"profile.vuka.html": {Data: []byte(`<main>
-  <p class="shared">{shared.name}</p>
+  <p class="shared">{ctx.shared.name}</p>
+  for _, o := range Orders {
+    <p class="order">{o.ID}
+    if ctx.can("update", o) {
+      <a class="edit">edit {o.ID}</a>
+    }
+    </p>
+  }
   if ctx.can("posts.create") {
     <p class="can">can create</p>
   }
@@ -100,7 +107,7 @@ var boardFS = fstest.MapFS{
   }
   <p class="saved">{Saved}</p>
   <button class="fill" onClick={Fill()}>fill</button>
-  <form class="save" onSubmit={Save()}><button>save</button></form>
+  <form class="save" onSubmit={Save()}><input name="name"/><textarea name="note"></textarea><button>save</button></form>
   <button class="del" onClick={Delete()}>delete</button>
 </main>`)},
 }
@@ -120,7 +127,7 @@ func newApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *Package[
 
 func newCountedApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *Package[TUser], *hits) {
 	t.Helper()
-	users := memUsers{byID: map[string]*TUser{"7": {ID: 7, Name: "ada", Email: "ada@example.test"}}}
+	users := memUsers{byID: map[string]*TUser{"7": {ID: 7, Name: "ada", Email: "ada@example.test"}, "8": {ID: 8, Name: "grace", Email: "grace@example.test"}}}
 	cfg := Config[TUser]{
 		Pages:    boardFS,
 		Services: ServicesOf[*Svc](),
@@ -131,6 +138,8 @@ func newCountedApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *P
 	cfg.Shared = func(r *web.Request) (map[string]any, error) {
 		return map[string]any{"name": "Portal of " + r.User[TUser]().Name}, nil
 	}
+	cfg.SharedFields = []string{"name"}
+	cfg.Policies = map[string]Policy[TUser]{"update": PolicyFor(updateOrder)}
 	cfg.Abilities = map[string]func(context.Context, *TUser) error{
 		"posts.create": func(ctx context.Context, u *TUser) error { return nil },
 		"posts.delete": func(ctx context.Context, u *TUser) error { return errNoDelete },
@@ -173,6 +182,19 @@ func newCountedApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *P
 			})
 			route.Post("/logout", func(r *web.Request) *web.Response {
 				if err := auth.Logout(r); err != nil {
+					return web.Fail(err)
+				}
+				return web.Redirect("/board")
+			})
+			route.Post("/save-profile", func(r *web.Request) *web.Response {
+				if _, err := r.Validate[ProfileForm](); err != nil {
+					return web.Fail(err)
+				}
+				return web.Redirect("/profile")
+			})
+			route.Get("/login-as-grace", func(r *web.Request) *web.Response {
+				u, _ := users.Find(r.Context(), "8")
+				if err := auth.Login(r, u, false); err != nil {
 					return web.Fail(err)
 				}
 				return web.Redirect("/board")

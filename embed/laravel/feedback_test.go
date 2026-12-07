@@ -1,0 +1,79 @@
+package vukalaravel
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// ctx.can(ability, record) follows the framework's policy for the record:
+// true for its owner, false for anyone else.
+func TestCanOfARecordFollowsThePolicy(t *testing.T) {
+	app, _ := newApp(t)
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+
+	ada, _, _ := signedIn(t, srv)
+	page := fetch(t, ada, srv.URL+"/profile")
+	if !strings.Contains(page, "edit 1") || strings.Contains(page, "edit 2") {
+		t.Fatalf("the owner of order 1:\n%s", page)
+	}
+
+	grace, _, _ := signedInAs(t, srv, "/login-as-grace")
+	page = fetch(t, grace, srv.URL+"/profile")
+	if strings.Contains(page, "edit 1") || !strings.Contains(page, "edit 2") {
+		t.Fatalf("the owner of order 2:\n%s", page)
+	}
+}
+
+// An unknown ability is an error of the page, never a silent no.
+func TestCanWithoutAPolicyFails(t *testing.T) {
+	app, _ := newApp(t, func(c *Config[TUser]) { c.Policies = nil })
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+	client, _, _ := signedIn(t, srv)
+	res, err := client.Get(srv.URL + "/profile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode == 200 {
+		t.Fatal("a page asking for a record ability rendered with no policies")
+	}
+}
+
+// A Laravel handler validates a form and redirects back with the errors and
+// the old input flashed: the vuka page it lands on shows both, once.
+func TestValidationErrorsAndOldInputShowOnTheVukaPage(t *testing.T) {
+	app, _ := newApp(t)
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+	client, _, _ := signedIn(t, srv)
+	page := fetch(t, client, srv.URL+"/profile")
+	csrf := csrfOf(t, page)
+
+	req, _ := http.NewRequest("POST", srv.URL+"/save-profile", strings.NewReader(url.Values{"name": {""}, "note": {"a <draft> note"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-CSRF-TOKEN", csrf)
+	req.Header.Set("Referer", srv.URL+"/profile")
+	res, err := client.Do(req) // follows the redirect back to /profile
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readAll(t, res)
+	if res.StatusCode != 200 {
+		t.Fatalf("POST /save-profile: %d\n%s", res.StatusCode, body)
+	}
+	for _, w := range []string{"vk-summary", "The name field is required.", "aria-invalid", `>a &lt;draft&gt; note</textarea>`} {
+		if !strings.Contains(body, w) {
+			t.Errorf("missing %s\n%s", w, body)
+		}
+	}
+
+	// shown once: the next visit is clean
+	if again := fetch(t, client, srv.URL+"/profile"); strings.Contains(again, "vk-summary") || strings.Contains(again, "draft") {
+		t.Errorf("the errors survived a second visit\n%s", again)
+	}
+}

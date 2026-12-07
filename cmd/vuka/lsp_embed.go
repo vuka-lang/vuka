@@ -928,7 +928,8 @@ func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) a
 	switch {
 	case len(parts) == 2 && parts[0] == "ctx":
 		item("user", 5, "the signed-in visitor, null when anonymous", embedCtxUserDoc, "user", false)
-		item("can", 2, "ctx.can(perm) bool", "Whether the signed-in visitor has the perm.", `can("${1:perm}")`, true)
+		item("shared", 5, "the app's shared page data", embedCtxSharedDoc, "shared", false)
+		item("can", 2, "ctx.can(perm) bool", "Whether the signed-in visitor has the perm; ctx.can(ability, record) asks the app's policy for the record.", `can("${1:perm}")`, true)
 	case len(parts) == 3 && parts[0] == "ctx" && parts[1] == "user":
 		item("id", 5, "the user's id", "", "id", false)
 		item("name", 5, "the user's name", "", "name", false)
@@ -953,7 +954,7 @@ func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) a
 				}
 			}
 		}
-		item("ctx", 6, "the signed-in visitor: ctx.user, ctx.can(perm)", embedCtxDoc, "ctx", false)
+		item("ctx", 6, "the signed-in visitor: ctx.user, ctx.can(perm), ctx.shared", embedCtxDoc, "ctx", false)
 	default:
 		return empty
 	}
@@ -961,8 +962,9 @@ func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) a
 }
 
 const (
-	embedCtxDoc     = "The engine's template built-in: the signed-in visitor. `ctx.user` is the user (null when no one is signed in), `ctx.can(\"perm\")` tests a perm."
-	embedCtxUserDoc = "The signed-in user, as the host app's identity gives it: `ctx.user.name`, `ctx.user.id`; null when no one is signed in."
+	embedCtxDoc       = "The engine's template built-in: the signed-in visitor. `ctx.user` is the user (null when no one is signed in), `ctx.can(\"perm\")` tests a perm, and `ctx.shared.name` reads the app's shared data."
+	embedCtxSharedDoc = "The app's shared page data (embed.Shared): `ctx.shared.appName`; every page reads it, and it is read only as `ctx.shared`."
+	embedCtxUserDoc   = "The signed-in user, as the host app's identity gives it: `ctx.user.name`, `ctx.user.id`; null when no one is signed in."
 )
 
 // embedTagItems are the elements a tag may name, and the pages tree's
@@ -1024,8 +1026,10 @@ func (pg *embedPage) hover(path string, src []byte, off int) any {
 			doc += "\n\n" + strings.TrimSpace(d.doc)
 		}
 		return markdownHover(doc, src, start, end)
+	case parts[0] == "ctx" && len(parts) >= 2 && parts[1] == "shared":
+		return markdownHover("```go\nctx.shared\n```\n\n"+embedCtxSharedDoc, src, start, end)
 	case parts[0] == "ctx" && len(parts) == 2 && parts[1] == "can":
-		return markdownHover("```go\nctx.can(perm string) bool\n```\n\nWhether the signed-in visitor has the perm (embed.User.Perms; wildcards as the engine matches them).", src, start, end)
+		return markdownHover("```go\nctx.can(perm string) bool\nctx.can(ability string, record any) bool\n```\n\nWhether the signed-in visitor has the perm (embed.User.Perms; wildcards as the engine matches them), or may do the ability to the record (embed.Can).", src, start, end)
 	case parts[0] == "ctx" && len(parts) == 3 && parts[1] == "user":
 		return markdownHover(pg.mod.userMemberDoc(parts[2]), src, start, end)
 	case len(parts) == 1 && pg.typ != nil:

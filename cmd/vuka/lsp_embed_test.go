@@ -106,7 +106,7 @@ func TestLSPEmbedPages(t *testing.T) {
 	ctxSrc := strings.Replace(src, "{Count}", "{ctx.u}", 1)
 	c.notify("textDocument/didChange", map[string]any{"textDocument": map[string]any{"uri": uri, "version": 2},
 		"contentChanges": []any{map[string]any{"text": ctxSrc}}})
-	if got := labels(c.call("textDocument/completion", at(ctxSrc, "ctx.u", 5))); !strings.Contains(got, ",user,") || !strings.Contains(got, ",can,") {
+	if got := labels(c.call("textDocument/completion", at(ctxSrc, "ctx.u", 5))); !strings.Contains(got, ",user,") || !strings.Contains(got, ",can,") || !strings.Contains(got, ",shared,") {
 		t.Errorf("completion after ctx.: %s", got)
 	}
 	// markup completes as on any page: an element's attributes
