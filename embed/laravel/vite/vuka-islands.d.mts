@@ -1,4 +1,4 @@
-import type { Plugin } from 'vite'
+import type { Plugin, PluginOption } from 'vite'
 
 export interface VukaIslandsOptions {
   /** The islands' directory, one component per file. */
@@ -10,7 +10,7 @@ export interface VukaIslandsOptions {
   /** Where a running dev server writes the islands' manifest. */
   hot?: string
   /** Extra plugins for the islands' own build. */
-  plugins?: unknown[]
+  plugins?: PluginOption[]
 }
 
 export default function vukaIslands(options?: VukaIslandsOptions): Plugin
