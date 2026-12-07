@@ -1,0 +1,10 @@
+<section>
+  if children {
+    <div class="body">{children}</div>
+  } else {
+    <p>{empty}</p>
+  }
+  if !children && empty {
+    <i>none</i>
+  }
+</section>

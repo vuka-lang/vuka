@@ -64,6 +64,19 @@ func EmitHostContextIslands(pages, components []HostTemplate, ctx *HostContext, 
 	return emitHost(pages, components, ctx, hc, newIslandSet(islands))
 }
 
+// EmitHostLayouts is EmitHostContextIslands with the build's layouts
+// (layouts/app.vuka.html, named as the tree's files): each compiled with
+// the components the pages see, by HostBuild.Layouts. A layout's tag
+// without a package, <Icon/>, names a component of components/ as <components.Icon/>
+// does; a layout is stateless, so it places no island.
+func EmitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext, islands []HostIsland) (*HostBuild, error) {
+	hc, err := newHostContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return emitHostLayouts(pages, layouts, components, ctx, hc, newIslandSet(islands))
+}
+
 // newIslandSet is the islands a build's tags may place, by name; nil for
 // a build without an islands directory.
 func newIslandSet(islands []HostIsland) *islandSet {

@@ -84,6 +84,22 @@ func TestCheckReportsCompileErrors(t *testing.T) {
 	client.Command("vuka:check").AssertExitCode(1).AssertErrorOutputContains("board.vuka.html:2:7")
 }
 
+// A layout placing a component the tree lacks fails the check, as a page
+// does; one it has compiles.
+func TestCheckReportsLayoutComponentErrors(t *testing.T) {
+	pages := func(layout string) fstest.MapFS {
+		return fstest.MapFS{
+			"board.vuka.html":           {Data: []byte("<main>board</main>")},
+			"components/icon.vuka.html": {Data: []byte("<i></i>")},
+			"layouts/app.vuka.html":     {Data: []byte(layout)},
+		}
+	}
+	client, _ := commandApp(t, pages("<nav><components.Missing/></nav>\n<main>{children}</main>"))
+	client.Command("vuka:check").AssertExitCode(1).AssertErrorOutputContains("layouts/app.vuka.html:1:6")
+	client, _ = commandApp(t, pages("<nav><components.Icon/></nav>\n<main>{children}</main>"))
+	client.Command("vuka:check").AssertSuccessful()
+}
+
 // In debug mode the app's engine keeps a compile error for the broken
 // page's requests; the check still fails on it.
 func TestCheckFailsInDebugMode(t *testing.T) {

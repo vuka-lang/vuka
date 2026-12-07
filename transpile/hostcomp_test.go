@@ -28,7 +28,7 @@ func TestHostComponents(t *testing.T) {
 	for _, dir := range cases {
 		name := filepath.Base(dir)
 		t.Run(name, func(t *testing.T) {
-			var pages, comps []transpile.HostTemplate
+			var pages, comps, layouts []transpile.HostTemplate
 			filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() || !strings.HasSuffix(path, ".vuka.html") {
 					return err
@@ -39,14 +39,17 @@ func TestHostComponents(t *testing.T) {
 				}
 				rel, _ := filepath.Rel(dir, path)
 				tpl := transpile.HostTemplate{Name: filepath.ToSlash(rel), Src: src}
-				if strings.Contains("/"+tpl.Name, "/components/") {
+				switch {
+				case strings.Contains("/"+tpl.Name, "/components/"):
 					comps = append(comps, tpl)
-				} else {
+				case strings.Contains("/"+tpl.Name, "/layouts/"):
+					layouts = append(layouts, tpl)
+				default:
 					pages = append(pages, tpl)
 				}
 				return nil
 			})
-			b, err := transpile.EmitHost(pages, comps)
+			b, err := transpile.EmitHostLayouts(pages, layouts, comps, nil, nil)
 			if strings.HasPrefix(name, "err_") {
 				var list transpile.ErrorList
 				if !errors.As(err, &list) {
@@ -67,6 +70,9 @@ func TestHostComponents(t *testing.T) {
 			}
 			for n, p := range b.Pages {
 				checkAligned(t, n, *p)
+			}
+			for n, l := range b.Layouts {
+				checkAligned(t, n, *l)
 			}
 			out := marshalBuild(t, b)
 			compare(t, filepath.Join(dir, "build.ir.json"), out)
@@ -113,7 +119,29 @@ func marshalBuild(t *testing.T, b *transpile.HostBuild) []byte {
 		out.WriteString("\n" + string(q) + ": ")
 		out.Write(bytes.TrimSpace(p))
 	}
-	out.WriteString("\n}\n}\n")
+	out.WriteString("\n}")
+	if len(b.Layouts) > 0 {
+		out.WriteString(",\n\"layouts\": {")
+		names = names[:0]
+		for n := range b.Layouts {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for i, n := range names {
+			p, err := hostir.Marshal(b.Layouts[n], "  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i > 0 {
+				out.WriteString(",")
+			}
+			q, _ := json.Marshal(n)
+			out.WriteString("\n" + string(q) + ": ")
+			out.Write(bytes.TrimSpace(p))
+		}
+		out.WriteString("\n}")
+	}
+	out.WriteString("\n}\n")
 	return out.Bytes()
 }
 

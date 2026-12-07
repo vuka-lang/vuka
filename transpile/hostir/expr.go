@@ -139,6 +139,9 @@ func marshalOperandX(o Operand) ([]byte, error) {
 // ("if"); false for a plain path or literal.
 func (o *Operand) unmarshalOperandX(raw map[string]json.RawMessage, b []byte) (bool, error) {
 	_, op := raw["op"]
+	if _, link := raw["url"]; link {
+		op = true
+	}
 	cond, hasIf := raw["if"]
 	if !op && !hasIf {
 		return false, nil

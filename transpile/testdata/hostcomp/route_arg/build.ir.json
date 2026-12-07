@@ -1,0 +1,107 @@
+{
+"components": [
+  {
+    "name": "components.NavItem",
+    "params": [
+      {
+        "name": "href",
+        "kind": "any"
+      },
+      {
+        "name": "label",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<a",
+        ">",
+        "</a>"
+      ],
+      "d": [
+        {
+          "t": "attr",
+          "name": "href",
+          "x": {
+            "p": [
+              "href"
+            ]
+          }
+        },
+        {
+          "t": "v",
+          "p": [
+            "label"
+          ],
+          "esc": "text",
+          "at": "components/nav-item.vuka.html:1"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "",
+    "",
+    ""
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.NavItem",
+      "args": {
+        "href": {
+          "url": "users.show",
+          "args": [
+            {
+              "p": [
+                "user",
+                "id"
+              ]
+            }
+          ],
+          "query": {
+            "tab": {
+              "p": [
+                "tab"
+              ]
+            }
+          }
+        },
+        "label": {
+          "lit": "Profile"
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "call",
+      "component": "components.NavItem",
+      "args": {
+        "href": {
+          "url": "users.index"
+        },
+        "label": {
+          "op": "+",
+          "args": [
+            {
+              "p": [
+                "user",
+                "name"
+              ]
+            },
+            {
+              "lit": "!"
+            }
+          ]
+        }
+      },
+      "children": null
+    }
+  ]
+}
+}
+}

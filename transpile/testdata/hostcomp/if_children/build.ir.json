@@ -1,0 +1,142 @@
+{
+"components": [
+  {
+    "name": "components.Panel",
+    "params": [
+      {
+        "name": "__children",
+        "kind": "any"
+      },
+      {
+        "name": "empty",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<section>",
+        "",
+        "</section>"
+      ],
+      "d": [
+        {
+          "t": "if",
+          "c": [
+            "__children"
+          ],
+          "then": {
+            "s": [
+              "<div class=\"body\">",
+              "</div>"
+            ],
+            "d": [
+              {
+                "t": "children"
+              }
+            ]
+          },
+          "else": {
+            "s": [
+              "<p>",
+              "</p>"
+            ],
+            "d": [
+              {
+                "t": "v",
+                "p": [
+                  "empty"
+                ],
+                "esc": "text",
+                "at": "components/panel.vuka.html:5"
+              }
+            ]
+          }
+        },
+        {
+          "t": "if",
+          "c": {
+            "op": "&&",
+            "args": [
+              {
+                "op": "!",
+                "args": [
+                  {
+                    "p": [
+                      "__children"
+                    ]
+                  }
+                ]
+              },
+              {
+                "p": [
+                  "empty"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "s": [
+              "<i>none</i>"
+            ],
+            "d": []
+          },
+          "else": null
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "",
+    "",
+    ""
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Panel",
+      "args": {
+        "__children": {
+          "lit": true
+        },
+        "empty": {
+          "lit": "nothing"
+        }
+      },
+      "children": {
+        "s": [
+          "<b>",
+          "</b>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "title"
+            ],
+            "esc": "text",
+            "at": "pages/index.vuka.html:1"
+          }
+        ]
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Panel",
+      "args": {
+        "__children": {
+          "lit": false
+        },
+        "empty": {
+          "lit": "nothing"
+        }
+      },
+      "children": null
+    }
+  ]
+}
+}
+}

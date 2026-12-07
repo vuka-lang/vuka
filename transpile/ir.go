@@ -45,7 +45,8 @@ func EmitIR(name string, src []byte) (*hostir.Tree, error) {
 // slot node ({"t":"slot"}), once, between tags and outside any if or for
 // (E0319). A layout is stateless in template IR v0: it reads the state of
 // the page it wraps by bare paths, as the page does, and binds no events
-// (E0317). A component tag in it names a component of no build.
+// (E0317). A component tag in it names a component of no build; a layout
+// that places components compiles with EmitHostLayouts.
 func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 	return emitLayout(name, src, nil)
 }
@@ -88,7 +89,11 @@ func emitTemplate(name string, src []byte, signals []string, comp, layout bool, 
 	if root == nil {
 		return nil, nil
 	}
-	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: hostPackage(name), params: map[string]string{}},
+	pkg := hostPackage(name)
+	if layout {
+		pkg = "components"
+	}
+	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: pkg, params: map[string]string{}},
 		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc}
 	if len(declared) > 0 {
 		w.declared = declared[0]
@@ -1109,6 +1114,8 @@ func (w *irWriter) branch(b *irBuilder, n *jsxBlock, i int) {
 // cond is an if's condition: a path, or a path or literal compared with ==
 // or != to another.
 func (w *irWriter) cond(s span) (hostir.Cond, bool) {
+	w.inCond++
+	defer func() { w.inCond-- }()
 	text := w.text(s)
 	x, err := parser.ParseExpr(text)
 	if err != nil {

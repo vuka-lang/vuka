@@ -42,6 +42,7 @@ type HostTemplate struct {
 // name, and its components by name.
 type HostBuild struct {
 	Pages      map[string]*hostir.Tree
+	Layouts    map[string]*hostir.Tree
 	Components []*hostir.Component
 }
 
@@ -69,8 +70,15 @@ func EmitHost(pages, components []HostTemplate) (*HostBuild, error) {
 // (ctx, which gives the pages' fields), its tags placing the islands isl
 // (irisland.go): nil for a build without an islands directory.
 func emitHost(pages, components []HostTemplate, ctx *HostContext, hc *hostContext, isl *islandSet) (*HostBuild, error) {
+	return emitHostLayouts(pages, nil, components, ctx, hc, isl)
+}
+
+// emitHostLayouts is emitHost with the build's layouts too: each compiled
+// against the same components as the pages, its tags resolved in the
+// components package.
+func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext, hc *hostContext, isl *islandSet) (*HostBuild, error) {
 	var errs ErrorList
-	out := &HostBuild{Pages: map[string]*hostir.Tree{}}
+	out := &HostBuild{Pages: map[string]*hostir.Tree{}, Layouts: map[string]*hostir.Tree{}}
 	decls := map[string]*hostir.Component{}
 	declared := map[string]bool{}
 	for _, c := range components {
@@ -105,6 +113,14 @@ func emitHost(pages, components []HostTemplate, ctx *HostContext, hc *hostContex
 		out.Pages[p.Name] = t
 		units = append(units, w)
 	}
+	for _, l := range layouts {
+		w, t := emitTemplate(l.Name, l.Src, nil, false, true, &errs, hc, isl, declared)
+		if w == nil {
+			continue
+		}
+		out.Layouts[l.Name] = t
+		units = append(units, w)
+	}
 	for _, w := range units {
 		for _, c := range w.calls {
 			w.resolve(c, decls)
@@ -127,6 +143,7 @@ type irCalls struct {
 	params   map[string]string // a component's params, by name: their kinds
 	children bool              // a component's {children} is in its markup
 	calls    []*irCall
+	inCond   int               // inside an if's condition
 	guard    int               // the ifs, loops and call contents around what is written
 	decl     *hostir.Component // the component, once compiled
 	declared map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
@@ -184,8 +201,11 @@ func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
 	if !w.comp || slices.Contains(w.loops, p[0]) {
 		return true
 	}
-	if p[0] == "children" {
-		w.errs.add("E0367", w.f.at(off), "children is the component's content, which renders where {children} stands between tags; it is no value to read").
+	if p[0] == slotName && len(p) == 1 && w.inCond > 0 {
+		p[0] = hostir.ChildrenParam
+		kind = hostir.KindAny
+	} else if p[0] == slotName {
+		w.errs.add("E0367", w.f.at(off), "children is the component's content, which renders where {children} stands between tags; it is no value to read, only a condition, if children { … }").
 			Help = "write {children} where the content goes; a value the caller passes is a param of another name"
 		return false
 	}
@@ -292,7 +312,7 @@ func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 		op = hostir.Literal(a.val)
 	case 'e':
 		var ok bool
-		if op, ok = w.operand(a.expr, "a component's argument"); !ok {
+		if op, ok = w.exprOperand(a.expr, "a component's argument"); !ok {
 			return false
 		}
 	default:
@@ -323,7 +343,12 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component) {
 	var names []string
 	for _, p := range d.Params {
 		params[p.Name] = p.Kind
-		names = append(names, p.Name)
+		if p.Name != hostir.ChildrenParam {
+			names = append(names, p.Name)
+		}
+	}
+	if _, ok := params[hostir.ChildrenParam]; ok {
+		c.node.Args[hostir.ChildrenParam] = hostir.Literal(c.content)
 	}
 	for n, a := range c.attrs {
 		// a param named after a Go keyword is read as name_ (type_, for_):
@@ -503,4 +528,47 @@ func minName(names []string) string {
 func canonCycle(names []string) string {
 	i := slices.Index(names, minName(names))
 	return fmt.Sprint(append(slices.Clone(names[i:]), names[:i]...))
+}
+
+// HostComponentInfo is what a tag of a host build's component takes: the
+// component's name, the file declaring it, its params as its tags write
+// them, and whether it renders content between its tags.
+type HostComponentInfo struct {
+	Name     string
+	File     string
+	Params   []hostir.Param
+	Children bool
+}
+
+// HostComponents are the components of the templates given, as far as
+// each reads on its own: a component whose markup has an error of its
+// own, or calls one the build lacks, still gives its params, so an editor
+// can offer them. Sorted by name.
+func HostComponents(components []HostTemplate) []HostComponentInfo {
+	declared := map[string]bool{}
+	for _, c := range components {
+		declared[HostComponentName(c.Name)] = true
+	}
+	var out []HostComponentInfo
+	for _, c := range components {
+		var errs ErrorList
+		w, _ := emitTemplate(c.Name, c.Src, nil, true, false, &errs, nil, nil, declared)
+		if w == nil {
+			continue
+		}
+		info := HostComponentInfo{Name: HostComponentName(c.Name), File: c.Name, Children: w.children}
+		for _, p := range w.paramList() {
+			if p.Name == hostir.ChildrenParam {
+				info.Children = true
+				continue
+			}
+			if stem := strings.TrimSuffix(p.Name, "_"); stem != p.Name && token.IsKeyword(stem) {
+				p.Name = stem
+			}
+			info.Params = append(info.Params, p)
+		}
+		out = append(out, info)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
 }
