@@ -49,6 +49,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
+	"go.laravel.com/web"
 )
 
 // Identity is what Map derives from the app's user record: the id and
@@ -101,6 +102,37 @@ type Config[U any] struct {
 	// when it starts follows that manifest — islands served with hot
 	// reload — instead of Islands or IslandsFS.
 	IslandsHot string
+
+	// Shared computes the app's shared page data — what an Inertia app's
+	// Share function returns — for the template variable {shared}: a page
+	// reads {shared.name}, {shared.status}. fn runs per render, with the
+	// framework's request (its session, its sign-in), and its map is the
+	// variable's value. An Inertia package that already has a Share
+	// function plugs it in here, so one function feeds both kinds of page.
+	Shared func(r *web.Request) (map[string]any, error)
+
+	// Abilities names the framework's authorization abilities pages test
+	// with {ctx.can("posts.create")}: each is evaluated for the signed-in
+	// user per request with auth.Can, and the ones that pass are added to
+	// the user's perms. Per-object checks stay in Go: an event calls
+	// auth.Authorize(ctx, ability) itself, and its refusal is the event's
+	// error.
+	Abilities map[string]func(ctx context.Context, user *U) error
+
+	// SocketEvents has a live page's events go over its socket, as they
+	// did before. By default each event, form submit or upload is an HTTP
+	// request: a POST on the page's own route, which the framework's router
+	// and middleware (session, CSRF, auth, tenancy, throttling, tracing,
+	// transactions) run like any other. The socket skips all of them: its
+	// events run on the context of the socket's upgrade request, once.
+	SocketEvents bool
+
+	// EngineSession keeps the engine's own visitor cookie (vk_visitor) and
+	// session instead of the framework's. By default the engine has no
+	// session of its own: the visitor is the framework's session, the CSRF
+	// token its token, and a sign-out, a sign-in or a password change ends
+	// the pages of the sessions it destroyed.
+	EngineSession bool
 
 	// Options are extra embed options applied after the package's own.
 	Options []embed.Option
@@ -165,6 +197,11 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 		route.Handle("/_vuka/{path...}", p.app.Runtime())
 	})
 	r.Commands(p.commands()...)
+	if !p.cfg.EngineSession {
+		r.Middleware(func(m *laravel.Middleware) {
+			m.Web.Append(plant[U]{p})
+		})
+	}
 	if p.cfg.Map != nil {
 		// pages and the live socket read the signed-in user off the
 		// context, so the web stack authenticates U on every route —
@@ -214,6 +251,24 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 	}
 	if p.cfg.Services != nil {
 		opts = append(opts, embed.Resolve(p.resolve))
+	}
+	if !p.cfg.EngineSession {
+		opts = append(opts, embed.SessionStore(frameworkSession{}))
+	}
+	if !p.cfg.SocketEvents {
+		opts = append(opts, embed.HTTPEvents())
+	}
+	if !p.cfg.EngineSession {
+		opts = append(opts, embed.FlashStore(flashRead, flashWrite))
+	}
+	if p.cfg.Shared != nil {
+		opts = append(opts, embed.Context("shared", func(ctx context.Context) (map[string]any, error) {
+			r := requestOf(ctx)
+			if r == nil {
+				return map[string]any{}, nil
+			}
+			return p.cfg.Shared(r.WithContext(ctx)) // the render's context: the guard auth.Session added after the request was planted
+		}))
 	}
 	if dir, fsys := p.islandSource(dev); dir != "" {
 		opts = append(opts, embed.Islands(dir))
@@ -337,12 +392,28 @@ func (p *Package[U]) user(ctx context.Context) (eu *embed.User) {
 	if u == nil {
 		return nil
 	}
-	return p.identity(u)
+	eu = p.identity(u)
+	if len(p.cfg.Abilities) > 0 {
+		eu.Perms = append(slices.Clone(eu.Perms), p.abilities(ctx)...)
+	}
+	return eu
 }
 
 func (p *Package[U]) identity(u *U) *embed.User {
 	id := p.cfg.Map(u)
 	return &embed.User{ID: id.ID, Name: id.Name, Perms: id.Perms, Data: u}
+}
+
+// abilities are the configured abilities the user of ctx holds.
+func (p *Package[U]) abilities(ctx context.Context) []string {
+	var out []string
+	for name, a := range p.cfg.Abilities {
+		if ok, err := auth.Can[U](ctx, a); err == nil && ok {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // resolve answers an injected field or parameter from the app's services:

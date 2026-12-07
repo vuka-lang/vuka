@@ -137,7 +137,7 @@ router like any other handler. Declare a page's path parameters with
 // routes/web.go
 func Web(route *routing.Router, cfg *config.Config) {
     route.Handle("/counter", Vuka.Page(&Counter{}))
-    route.Handle("GET /orders/{id}", Vuka.Page(&Orders{}, embed.Route("/orders/{id}")))
+    route.Handle("/orders/{id}", Vuka.Page(&Orders{}, embed.Route("/orders/{id}")))
 }
 ```
 
@@ -188,26 +188,92 @@ There is one limit. Anything tied to a single HTTP exchange, such as a
 per-request transaction or a helper that writes the response, ends with
 the upgrade request. A live event can't use it.
 
+## One session, one token, one identity
+
+The engine has no session, cookie or CSRF token of its own under the
+framework. The framework's are the only ones:
+
+- **Session.** The page's visitor is the framework's session (the engine
+  hashes its ID before a page sees it), and what the engine keeps for a
+  visitor lives in that session under the `vuka.` key prefix. The engine
+  sets no `vk_visitor` cookie. Set `Config.EngineSession` to keep the
+  engine's own cookie and session instead.
+- **CSRF.** The runtime sends the framework's token with every request
+  it makes, so `ValidateCSRFToken` passes: the `X-XSRF-TOKEN` header from
+  the framework's `XSRF-TOKEN` cookie, else the page's `csrf-token` meta
+  tag, else the token the page was rendered with. The token is read as
+  each request goes out, because a sign-in rotates it.
+- **Identity.** Pages read the signed-in user from the request, as
+  `auth.User[U]` does, on every request. Nothing is copied into an engine
+  session, so a page's `SignIn` and `SignOut` are refused: sign in
+  through the framework. A sign-out, a sign-in or a password change that
+  destroys sessions closes the live pages of the sessions it destroyed, so
+  no stale tab keeps running.
+
+A page's `Mount` runs after the request's session middleware has finished,
+so a value it puts in the framework's session isn't saved. Writes that
+must stick belong in events.
+
+## Events are requests
+
+Each event, form submit and upload is an HTTP request: a POST on the page's
+own route, which runs the route's whole middleware stack (the web group's
+session, CSRF, auth, tenancy, throttling, and the route's own `Middleware`).
+Register the page with a pattern that takes POST: `route.Handle("/counter", …)`
+does, and one that names `GET` only doesn't (its events then reach the
+runtime's own `/_vuka` route, which skips the page route's middleware).
+
+A page's route takes its middleware from the router it is registered on
+(`route.Middleware(…).Handle(…)`, a group's, the web group's); the event's
+request runs the same chain.
+
+The event runs on the request's context: `auth.User`, `auth.Authorize`,
+`laravel.ServicesOf` and the session are the request's. A `419`, `401`,
+`403` or `429` reaches the page as an error. The reply and pushes still
+come down the page's event stream. `Config.SocketEvents` brings back the
+socket path, which skips the middleware.
+
+## Shared data, abilities, flash and validation
+
+- **`Config.Shared`** is the function an Inertia app passes as its `Share`:
+  `func(r *web.Request) (map[string]any, error)`. Its map is the template
+  variable `{shared}`: `{shared.name}`. Plug the same function into
+  both kinds of page.
+- **`Config.Abilities`** names abilities (`func(ctx, *User) error`); the ones
+  the signed-in user passes are added to their perms, so `ctx.can("posts.create")`
+  tests them. Per-object checks stay in Go: call `auth.Authorize(ctx, ability)`
+  in an event; its refusal is the event's error.
+- **Flash.** A message flashed in the framework's session (`status`, `info`,
+  `success`, `warning`, `error`) shows in `{messages}` on the page's first
+  render, and `Page.Flash` before a `PushNavigate` flashes into the session
+  for the page it lands on.
+- **Validation.** `vukalaravel.Validate(ctx, &form)` runs the framework's
+  rules and returns the failures as the form's field errors, the same map
+  an Inertia page gets; the form keeps what the visitor typed.
+
+```text
+func (p *Profile) Save(ctx context.Context, f SaveForm) error {
+    return vukalaravel.Validate(ctx, &f) // SaveForm has a Rules() method
+}
+```
+
 ## Auth
 
 You sign users in with the framework's own auth; vuka only reads the
-result. Two things decide what pages see:
+result. What pages see is decided by:
 
-- **`Map`** takes your user record and returns its vuka identity: the ID
-  and permissions that gates and guards match, and the name that
+- **`Map`**, which takes your user record and returns its vuka identity:
+  the ID and permissions that gates and guards match, and the name that
   `{ctx.user.name}` renders. The whole record also travels with the
   identity, so `{ctx.user.email}` renders your user's own fields.
-- **`Users`** (optional) loads a user by ID when the engine needs to check
-  a visitor again. A live page uses it to notice a sign-out, for example.
-  Without it, the package remembers the users it has seen on requests.
+
+`Config.Users`, which loaded a user by ID for the engine's own checks,
+isn't needed: the identity is read from each request. It stays accepted.
 
 ```go
 var VukaWithUsers = vukalaravel.New[User](vukalaravel.Config[User]{
     Map: func(u *User) vukalaravel.Identity {
         return vukalaravel.Identity{ID: strconv.Itoa(u.ID), Name: u.Name}
-    },
-    Users: func(ctx context.Context, id string) (*User, error) {
-        return nil, nil // e.g. your users table by primary key
     },
 })
 ```

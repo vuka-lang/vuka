@@ -1,0 +1,116 @@
+package vukalaravel
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/vuka-lang/vuka/embed/v2"
+	"go.laravel.com/auth"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+)
+
+type ProfileForm struct {
+	Name string `json:"name"`
+}
+
+func (f *ProfileForm) Rules() validation.Rules {
+	return validation.For(f, rule.Field(&f.Name, rule.Required))
+}
+
+type Profile struct {
+	embed.Page
+	Name  string
+	Saved string
+}
+
+func (p *Profile) Fill(ctx context.Context) error { return nil }
+
+func (p *Profile) Save(ctx context.Context, f ProfileForm) error {
+	if err := Validate(ctx, &f); err != nil {
+		return err
+	}
+	p.Saved = f.Name
+	p.Flash("success", "profile saved")
+	return nil
+}
+
+var errNoDelete = errors.New("may not delete")
+
+func (p *Profile) Delete(ctx context.Context) error {
+	return auth.Authorize(ctx, func(ctx context.Context, u *TUser) error { return errNoDelete })
+}
+
+func profileServer(t *testing.T) (*httptest.Server, *http.Client) {
+	t.Helper()
+	app, _ := newApp(t)
+	srv := httptest.NewServer(app)
+	t.Cleanup(srv.Close)
+	client, _, _ := signedIn(t, srv)
+	return srv, client
+}
+
+func fetch(t *testing.T, client *http.Client, url string) string {
+	t.Helper()
+	res, err := client.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("GET %s: %d\n%s", url, res.StatusCode, b)
+	}
+	return string(b)
+}
+
+// Config.Shared feeds {shared}, an ability the user holds is a perm for
+// ctx.can, and the framework's flash shows once in {messages}.
+func TestSharedAbilitiesAndFlashOnAPage(t *testing.T) {
+	srv, client := profileServer(t)
+	page := fetch(t, client, srv.URL+"/profile")
+	if !strings.Contains(page, "Portal of ada") || !strings.Contains(page, "can create") {
+		t.Fatalf("shared or ctx.can:\n%s", page)
+	}
+	page = fetch(t, client, srv.URL+"/flash") // redirects to /profile
+	if !strings.Contains(page, "info:welcome back") {
+		t.Fatalf("the framework's flash isn't in {messages}:\n%s", page)
+	}
+}
+
+// Validation failures come back as field errors, an event can authorize
+// with the framework's gate, and its Flash reaches {messages}.
+func TestEventsValidateAuthorizeAndFlash(t *testing.T) {
+	srv, client := profileServer(t)
+	page := fetch(t, client, srv.URL+"/profile")
+	token, csrf := tokenOf(t, page), csrfOf(t, page)
+	s := openEvents(t, client, srv.URL, token)
+	post(t, client, srv.URL+"/_vuka/live?c="+s.id, csrf, "", map[string]any{"type": "join", "ref": 1, "v": 1})
+	s.next(t)
+	var name string
+	ev := func(ref int, class string) string {
+		m := map[string]any{"type": "event", "ref": ref, "event": "click"}
+		if class == "save" {
+			m["event"], m["target"], m["form"] = "submit", attrOf(t, page, `class="save"`, "data-vk-on-submit"), map[string][]string{"name": {name}}
+		} else {
+			m["target"] = attrOf(t, page, `class="`+class+`"`, "data-vk-on-click")
+		}
+		post(t, client, srv.URL+"/profile", csrf, s.id, m)
+		return s.next(t)
+	}
+	if got := ev(2, "save"); !strings.Contains(got, "vk-summary") || !strings.Contains(strings.ToLower(got), "required") {
+		t.Fatalf("a failed validation isn't field errors: %s", got)
+	}
+	name = "ada"
+	if got := ev(4, "save"); !strings.Contains(got, "success:profile saved") || strings.Contains(strings.ToLower(got), "required") {
+		t.Fatalf("a passing save: %s", got)
+	}
+	if got := ev(5, "del"); !strings.Contains(got, "may not delete") && !strings.Contains(got, "not allowed") && !strings.Contains(got, "forbidden") {
+		t.Fatalf("auth.Authorize in an event: %s", got)
+	}
+}
