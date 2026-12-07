@@ -4,8 +4,8 @@
 `.vuka.html` live pages ([`vuka/embed`](../)) as a package of a
 Laravel-style Go framework (`go.laravel.com`): added once in
 `Options.Packages`, it boots the engine with the app's configuration,
-registers the `/_vuka` runtime routes itself, compiles `resources/pages`
-(`pages/` as the fallback), bridges the app's session auth into the pages'
+registers the `/_vuka` runtime routes itself, compiles the pages
+(`Config.Pages`, the embedded tree; else `resources/pages`, then `pages/`, from disk), bridges the app's session auth into the pages'
 `ctx.user`, and answers injected fields from the app's own services —
 **no `embed.Provide` anywhere**.
 
@@ -44,6 +44,16 @@ laravel.Run(laravel.Options{
 - The package appends the framework's session-auth guard for `U` to the
   web middleware group, so `ctx.user` works without app wiring; the app's
   own `Options.Middleware` still runs after and may replace it.
+- **Pages are embedded**: `laravel vuka:install` writes `resources/pages.go`
+  (`//go:embed all:pages`, exported `Pages`; beside `resources/resources.go`
+  when that exists, never over an existing `pages.go`); pass it as
+  `Config.Pages`. Outside debug mode, no `Pages` and no pages directory on
+  disk fails `Register` at boot, with the fix in the message.
+- **Inertia visits**: a request to a vuka page (`Page`, `Render`) with
+  `X-Inertia: true` gets `409` and `X-Inertia-Location: <absolute url>`, so
+  an Inertia link to it loads as a full page. No Inertia dependency.
+- **Tailwind 4**: `vuka:install` adds `@source '<relative>/pages'` to the
+  first `resources/css` stylesheet importing `tailwindcss`, once.
 - `Ready(ctx)` from `main` compiles the pages at boot; with the app's
   debug mode on, a markup save reloads in process (keep `resources/pages`
   out of an air-style watcher's include list).
@@ -91,8 +101,10 @@ The package adds commands to the app's own CLI:
   says so and does nothing.
 - `laravel vuka:build` is the step before `go build`: the islands (when
   configured), then the check.
-- `laravel vuka:install [--force]` writes `vite/vuka-islands.mjs` and a
-  starter `vite.islands.config.mjs`, never overwriting without `--force`.
+- `laravel vuka:install [--force]` writes `resources/pages.go`, the Tailwind
+  `@source` line, `vite/vuka-islands.mjs` and a starter
+  `vite.islands.config.mjs`; files are never overwritten without `--force`,
+  and `pages.go` never.
 
 An app command with the same name replaces the package's.
 

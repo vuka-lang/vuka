@@ -1,6 +1,7 @@
 package vukalaravel
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/vuka-lang/vuka/embed/v2"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/process"
 	"go.laravel.com/processtest"
@@ -220,5 +222,145 @@ func TestInstallWritesOnce(t *testing.T) {
 	client.Command("vuka:install --force").AssertSuccessful()
 	if b, _ := os.ReadFile(cfg); string(b) == "mine" {
 		t.Fatal("install --force left the config")
+	}
+}
+
+func TestInstallEmbedsThePages(t *testing.T) {
+	client, base := commandApp(t, boardFS)
+	client.Command("vuka:install").AssertSuccessful()
+	b, err := os.ReadFile(filepath.Join(base, "resources", "pages.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"package resources", "//go:embed all:pages", "var Pages, _ = fs.Sub(pagesFiles"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("pages.go lacks %q:\n%s", want, b)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(base, "resources", "pages", ".gitkeep")); err != nil {
+		t.Errorf("an empty tree can't be embedded: %v", err)
+	}
+
+	if err := os.WriteFile(filepath.Join(base, "resources", "pages.go"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("vuka:install --force").AssertSuccessful().AssertErrorOutputContains("already exists")
+	if b, _ := os.ReadFile(filepath.Join(base, "resources", "pages.go")); string(b) != "mine" {
+		t.Fatalf("install overwrote pages.go: %s", b)
+	}
+}
+
+func TestInstallBesideAnExistingResourcesPackage(t *testing.T) {
+	client, base := commandApp(t, boardFS)
+	dir := filepath.Join(base, "resources")
+	if err := os.MkdirAll(filepath.Join(dir, "pages"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	touch(t, filepath.Join(dir, "pages", "board.vuka.html"))
+	existing := "package assets\n\nimport \"embed\"\n\n//go:embed views\nvar files embed.FS\n"
+	if err := os.WriteFile(filepath.Join(dir, "resources.go"), []byte(existing), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("vuka:install").AssertSuccessful()
+	b, err := os.ReadFile(filepath.Join(dir, "pages.go"))
+	if err != nil || !strings.HasPrefix(string(b), "package assets\n") {
+		t.Fatalf("pages.go beside resources.go: %v\n%s", err, b)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "resources.go")); string(got) != existing {
+		t.Fatalf("resources.go changed:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pages", ".gitkeep")); err == nil {
+		t.Error("a tree with pages got a placeholder")
+	}
+
+	if err := os.Remove(filepath.Join(dir, "pages.go")); err != nil {
+		t.Fatal(err)
+	}
+	taken := existing + "\nvar Pages = 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "resources.go"), []byte(taken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("vuka:install").AssertSuccessful().AssertErrorOutputContains("already declares")
+	if _, err := os.Stat(filepath.Join(dir, "pages.go")); err == nil {
+		t.Error("pages.go was written over a declared Pages")
+	}
+}
+
+func TestInstallAddsTheTailwindSource(t *testing.T) {
+	client, base := commandApp(t, boardFS)
+	css := filepath.Join(base, "resources", "css", "app.css")
+	if err := os.MkdirAll(filepath.Dir(css), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		b, err := os.ReadFile(css)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	write := func(s string) {
+		if err := os.WriteFile(css, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write("@import 'tailwindcss';\n\n@source '../js';\n\n@theme {\n  --font-sans: x;\n}\n")
+	client.Command("vuka:install").AssertSuccessful()
+	want := "@import 'tailwindcss';\n\n@source '../pages';\n@source '../js';\n\n@theme {\n  --font-sans: x;\n}\n"
+	if got := read(); got != want {
+		t.Fatalf("css:\n%s\nwant:\n%s", got, want)
+	}
+	client.Command("vuka:install").AssertSuccessful()
+	if got := read(); got != want {
+		t.Fatalf("a second install changed the css:\n%s", got)
+	}
+
+	write("@import \"tailwindcss\";\n@theme {}\n")
+	client.Command("vuka:install").AssertSuccessful()
+	if got, want := read(), "@import \"tailwindcss\";\n\n@source '../pages';\n@theme {}\n"; got != want {
+		t.Fatalf("css without @source:\n%s", got)
+	}
+
+	other := filepath.Join(base, "resources", "css", "print.css")
+	if err := os.WriteFile(other, []byte("body{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("vuka:install").AssertSuccessful()
+	if b, _ := os.ReadFile(other); string(b) != "body{}\n" {
+		t.Errorf("a stylesheet without tailwind changed: %s", b)
+	}
+}
+
+func TestRegisterFailsWithoutPagesInProduction(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "nope")
+	boot := func(cfg Config[TUser], debug bool) error {
+		pkg := New[TUser](cfg)
+		defer pkg.Close(context.Background())
+		_, err := laravel.New(laravel.Options{
+			Env: config.NewEnv(map[string]string{
+				"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
+				"APP_DEBUG": strconv.FormatBool(debug), "SESSION_DRIVER": "memory",
+				"CACHE_STORE": "memory", "QUEUE_CONNECTION": "sync", "MAIL_MAILER": "log",
+				"BROADCAST_CONNECTION": "discard", "FEATURE_STORE": "memory", "WORKFLOW_STORE": "memory",
+				"OTEL_SDK_DISABLED": "true",
+			}),
+			Packages: []laravel.Package{pkg},
+		})
+		return err
+	}
+
+	err := boot(Config[TUser]{Dir: missing}, false)
+	if err == nil || !strings.Contains(err.Error(), "Config.Pages") || !strings.Contains(err.Error(), "vuka:install") {
+		t.Fatalf("a missing tree booted, or its error doesn't say the fix: %v", err)
+	}
+	if err := boot(Config[TUser]{Dir: missing}, true); err != nil {
+		t.Errorf("debug changed behaviour: %v", err)
+	}
+	if err := boot(Config[TUser]{Dir: missing, Pages: boardFS}, false); err != nil {
+		t.Errorf("an embedded tree failed: %v", err)
+	}
+	if err := boot(Config[TUser]{Dir: t.TempDir()}, false); err != nil {
+		t.Errorf("a tree on disk failed: %v", err)
 	}
 }

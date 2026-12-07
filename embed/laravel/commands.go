@@ -6,9 +6,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -165,7 +169,7 @@ type installCommand struct {
 
 func (*installCommand) Name() string { return "vuka:install" }
 func (*installCommand) Description() string {
-	return "Write the islands' Vite plugin and a starter " + islandsConfig
+	return "Embed the pages (resources/pages.go), add them to Tailwind's sources, and write the islands' Vite plugin and a starter " + islandsConfig
 }
 
 func (i *installCommand) Flags(flags *flag.FlagSet) {
@@ -184,6 +188,12 @@ export default defineConfig({ plugins: [react(), vukaIslands({
 
 func (i *installCommand) Run(ctx context.Context, c *console.Console) error {
 	base := basePath(ctx)
+	if err := installPages(c, base); err != nil {
+		return err
+	}
+	if err := tailwindSource(c, base); err != nil {
+		return err
+	}
 	for _, f := range []struct {
 		name string
 		data []byte
@@ -201,6 +211,136 @@ func (i *installCommand) Run(ctx context.Context, c *console.Console) error {
 			return err
 		}
 		c.Successf("Wrote `%s`.", shown)
+	}
+	return nil
+}
+
+const pagesFile = `package %s
+
+import (
+	"embed"
+	"io/fs"
+)
+
+//go:embed all:pages
+var pagesFiles embed.FS
+
+// Pages is the vuka markup tree embedded in the binary: Config.Pages.
+var Pages, _ = fs.Sub(pagesFiles, "pages")
+`
+
+// installPages writes resources/pages.go, which embeds resources/pages, in
+// the package the directory already has (resources by default). An
+// existing pages.go, or a package that already declares its names, is left
+// as it is.
+func installPages(c *console.Console, base string) error {
+	dir := filepath.Join(base, "resources")
+	pkg, taken := packageOf(dir)
+	if taken {
+		c.Warnf("`resources/pages.go` wasn't written: package %s already declares `Pages` or `pagesFiles`.", pkg)
+		return nil
+	}
+	err := write(filepath.Join(dir, "pages.go"), fmt.Appendf(nil, pagesFile, pkg), false)
+	if errors.Is(err, fs.ErrExist) {
+		c.Warnf("`resources/pages.go` already exists, so it was left as it is.")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// go:embed fails on a tree with no files, and a dotfile counts under all:
+	pages := filepath.Join(dir, "pages")
+	if entries, err := os.ReadDir(pages); err != nil || len(entries) == 0 {
+		if err := write(filepath.Join(pages, ".gitkeep"), nil, false); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+	}
+	c.Success("Wrote `resources/pages.go`. Set Config.Pages to resources.Pages to embed the pages in the binary.")
+	return nil
+}
+
+// packageOf is the package of the Go files in dir ("resources" when there
+// are none) and whether they already declare the names pages.go does.
+func packageOf(dir string) (pkg string, taken bool) {
+	pkg = "resources"
+	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	for _, f := range files {
+		if filepath.Base(f) == "pages.go" {
+			continue
+		}
+		af, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.SkipObjectResolution)
+		if err != nil {
+			continue
+		}
+		pkg = af.Name.Name
+		for _, d := range af.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, sp := range g.Specs {
+				if v, ok := sp.(*ast.ValueSpec); ok {
+					for _, n := range v.Names {
+						taken = taken || n.Name == "Pages" || n.Name == "pagesFiles"
+					}
+				}
+			}
+		}
+	}
+	return pkg, taken
+}
+
+// tailwindSource adds the pages tree to the sources of the app's Tailwind
+// entry: Tailwind 4 reads the classes of the files it can see, and a
+// Go app's markup isn't one it detects. The first resources/css stylesheet
+// importing tailwindcss gets `@source '<path to resources/pages>'`, once.
+func tailwindSource(c *console.Console, base string) error {
+	sheets, _ := filepath.Glob(filepath.Join(base, "resources", "css", "*.css"))
+	for _, f := range sheets {
+		b, err := os.ReadFile(f)
+		if err != nil || !strings.Contains(string(b), "tailwindcss") {
+			continue
+		}
+		rel, err := filepath.Rel(filepath.Dir(f), filepath.Join(base, "resources", "pages"))
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		shown, _ := filepath.Rel(base, f)
+		shown = filepath.ToSlash(shown)
+		if regexp.MustCompile(`@source\s+["']` + regexp.QuoteMeta(rel) + `/?["']`).Match(b) {
+			c.Infof("`%s` already has `@source '%s'`.", shown, rel)
+			return nil
+		}
+		// before the first @source, else right after the tailwindcss import
+		lines := strings.SplitAfter(string(b), "\n")
+		at, line := -1, "@source '"+rel+"';\n"
+		for i, l := range lines {
+			if strings.HasPrefix(l, "@source") {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			for i, l := range lines {
+				if strings.HasPrefix(l, "@import") && strings.Contains(l, "tailwindcss") {
+					at, line = i+1, "\n"+line
+					break
+				}
+			}
+		}
+		if at < 0 {
+			continue
+		}
+		if at > 0 && !strings.HasSuffix(lines[at-1], "\n") {
+			lines[at-1] += "\n"
+		}
+		out := strings.Join(lines[:at], "") + line + strings.Join(lines[at:], "")
+		if err := os.WriteFile(f, []byte(out), 0o644); err != nil {
+			return err
+		}
+		c.Successf("Added `@source '%s'` to `%s`.", rel, shown)
+		return nil
 	}
 	return nil
 }

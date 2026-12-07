@@ -90,8 +90,10 @@ When the app boots, the package:
   scripts and uploads);
 - appends the session guard for `User` to the `web` middleware group, so
   `ctx.user` works without further wiring;
-- finds the markup in `resources/pages`, or in `pages/` when
-  `resources/pages` doesn't exist.
+- finds the markup in `Config.Pages` (embedded), else in `resources/pages`,
+  or in `pages/` when `resources/pages` doesn't exist. Outside debug mode,
+  with no `Pages` and no such directory, boot fails; see
+  [One binary](#one-binary).
 
 Nothing else mounts by itself: every page route is yours.
 
@@ -262,7 +264,7 @@ The package adds four commands to your app's CLI, so you run them with
 | `laravel vuka:check` | compiles every page and prints each error with its `file:line`; exits with status 1 when a page doesn't compile, so it fits a CI step |
 | `laravel vuka:islands` | builds the islands with your own Vite and `vite.islands.config.mjs`; `--watch` rebuilds on save, `--config` names another file |
 | `laravel vuka:build` | the step before `go build`: builds the islands when the config exists, then runs the check |
-| `laravel vuka:install` | writes the islands' Vite plugin to `vite/vuka-islands.mjs` and a starter `vite.islands.config.mjs`; it leaves existing files alone unless you pass `--force` |
+| `laravel vuka:install` | writes `resources/pages.go` (the embedded pages, see [One binary](#one-binary)), adds `@source '../pages'` to your Tailwind 4 stylesheet, and writes the islands' Vite plugin to `vite/vuka-islands.mjs` and a starter `vite.islands.config.mjs`; it never overwrites `pages.go`, and leaves the other files alone unless you pass `--force` |
 
 The commands run in the app's base path. `vuka:islands` uses the Vite in
 `node_modules/.bin` when it is installed (or Vite+'s `vp`), and otherwise
@@ -307,10 +309,29 @@ For production, embed the markup, the islands build and your `public/`
 files in the binary. Before `go build`, run your frontend's own `vite
 build` and `laravel vuka:build`. The second builds the islands and checks
 that every page compiles, so the embedded files are current and a broken
-page fails the build instead of the first request. Give `Config.Pages` the
-embedded tree and also pass `embed.Dir`. With both set, the directory on disk is used whenever it
-exists, so in your checkout saves still hot-reload. A deployed binary has
-no `resources/pages` folder, so it serves the embedded copy:
+page fails the build instead of the first request.
+
+`laravel vuka:install` writes `resources/pages.go` for the markup: a file
+with `//go:embed all:pages` and an exported `Pages` filesystem, in the
+package your `resources` directory already has. If `resources/resources.go`
+exists, it is left alone and `pages.go` goes beside it. An existing
+`pages.go`, even with `--force`, is never replaced. Give the tree to
+`Config.Pages`:
+
+```text
+Pages: resources.Pages, // from vuka:install
+```
+
+An app that runs in production without `Pages` and without a pages
+directory on disk fails at boot, with a message that names this fix,
+rather than on the first request of each page. The check is off when
+`APP_DEBUG` is on. (`laravel vuka:install` itself is exempt, since it is
+what creates the tree.)
+
+To keep hot reload in your checkout, also pass `embed.Dir`. With both
+set, the directory on disk is used whenever it exists; a deployed binary
+has no `resources/pages` folder, so it serves the embedded copy. The
+sample below declares the embeds inline, with the islands:
 
 ```go
 import stdembed "embed" // the standard library's, beside vuka's embed package
@@ -342,6 +363,28 @@ var VukaOneBinary = vukalaravel.New[User](vukalaravel.Config[User]{
 directive in a small Go file inside the directory it embeds:
 `resources/pages.go`, and a `storage` package for the islands. The sample
 above declares them side by side for brevity.
+
+### Tailwind
+
+Tailwind 4 reads the class names in the files it can see, and the pages
+aren't among them. `laravel vuka:install` finds the first stylesheet in
+`resources/css` that imports `tailwindcss` and adds the pages to its
+sources, once, with the path relative to that file:
+
+```css
+@import 'tailwindcss';
+
+@source '../pages';
+```
+
+### Inertia links
+
+While an app has both Inertia pages and vuka pages, an Inertia link to a
+vuka page can't be answered with a page component. A request to a vuka
+page (`Page` or `Render`) that carries `X-Inertia: true` gets `409` and an
+`X-Inertia-Location` header with the page's absolute URL, which makes the
+Inertia client load it as a full page visit. The scheme follows the
+framework's trusted-proxy setting. Nothing here imports an Inertia package.
 
 Your app's other static files, such as the frontend build and the
 favicon, stay yours to serve. Serving them from another `go:embed` makes
@@ -375,8 +418,8 @@ func StaticRoutes(route *routing.Router, cfg *config.Config) {
 | `Map` | none (visitors are anonymous) | your user → vuka identity (ID, name, permissions) |
 | `Services` | none | the service container that pages' pointer and interface fields resolve from; `ServicesOf[*S]()` |
 | `Users` | in-memory cache of users seen on requests | loads a user by ID when the engine needs to recheck a visitor |
-| `Pages` | unset | the markup tree as an `fs.FS` (for example a `go:embed`) |
-| `Dir` | `resources/pages`, else `pages` | the markup directory used when `Pages` is unset |
+| `Pages` | unset | the markup tree as an `fs.FS`: `resources.Pages` from `vuka:install`; production needs it unless the directory exists on disk |
+| `Dir` | `resources/pages`, else `pages` | the markup directory used when `Pages` is unset; outside debug it must exist |
 | `Islands` | none | the islands build directory (`manifest.json` + chunks) |
 | `IslandSources` | none | the island component sources, for compile-time checks |
 | `Options` | none | further `embed` options, applied after the package's own (`embed.IslandsFS`, `embed.GuardFunc`, …) |

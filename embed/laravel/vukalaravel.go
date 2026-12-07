@@ -30,12 +30,14 @@ package vukalaravel
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
 	"os/signal"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -74,8 +76,10 @@ type Config[U any] struct {
 	// kept and answered from memory.
 	Users func(ctx context.Context, id string) (*U, error)
 
-	// Pages is the markup tree. Unset, the package serves
-	// resources/pages, else pages, from disk (reloaded live in debug).
+	// Pages is the markup tree, embedded in the binary: the
+	// resources.Pages that `vuka:install` writes. Unset, the package
+	// serves resources/pages, else pages, from disk (reloaded live in
+	// debug); outside debug, a missing directory fails Register.
 	Pages fs.FS
 	// Dir overrides the directory searched when Pages is unset.
 	Dir string
@@ -139,6 +143,9 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 	if c := r.Config(); c != nil {
 		dev = c.App.Debug
 	}
+	if err := p.checkPages(dev); err != nil {
+		return err
+	}
 	p.build(dev)
 	if p.err != nil {
 		return p.err
@@ -172,17 +179,10 @@ func (p *Package[U]) build(dev bool) {
 // options are the embed options the package's configuration makes.
 func (p *Package[U]) options(dev bool) []embed.Option {
 	opts := []embed.Option{}
-	switch {
-	case p.cfg.Pages != nil:
+	if p.cfg.Pages != nil {
 		opts = append(opts, embed.Pages(p.cfg.Pages))
-	case p.cfg.Dir != "":
-		opts = append(opts, embed.Dir(p.cfg.Dir))
-	default:
-		dir := "resources/pages"
-		if _, err := os.Stat(dir); err != nil {
-			dir = "pages"
-		}
-		opts = append(opts, embed.Dir(dir))
+	} else {
+		opts = append(opts, embed.Dir(p.dir()))
 	}
 	if dev {
 		opts = append(opts, embed.Dev())
@@ -212,6 +212,33 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 	}
 	opts = append(opts, p.cfg.Options...)
 	return opts
+}
+
+// dir is the pages directory read from disk when Pages is unset.
+func (p *Package[U]) dir() string {
+	if p.cfg.Dir != "" {
+		return p.cfg.Dir
+	}
+	if _, err := os.Stat("resources/pages"); err != nil {
+		return "pages"
+	}
+	return "resources/pages"
+}
+
+// checkPages fails the boot of a production app whose pages aren't
+// embedded and aren't on disk either, instead of every page's first
+// request. `vuka:install` is the one command that runs before the tree
+// exists, so it is let through.
+func (p *Package[U]) checkPages(dev bool) error {
+	if dev || p.cfg.Pages != nil || len(os.Args) > 1 && os.Args[1] == "vuka:install" {
+		return nil
+	}
+	dir := p.dir()
+	if st, err := os.Stat(dir); err == nil && st.IsDir() {
+		return nil
+	}
+	return fmt.Errorf("vukalaravel: the pages directory %q doesn't exist and Config.Pages is unset: "+
+		"run `laravel vuka:install` and set Config.Pages to resources.Pages, which embeds the tree in the binary", dir)
 }
 
 // check compiles every page the app's routes registered on an engine of
@@ -343,12 +370,38 @@ func (p *Package[U]) Page(proto any, opts ...embed.PageOption) http.Handler {
 	p.mu.Lock()
 	p.pages = append(p.pages, pageCall{proto: proto, opts: opts})
 	p.mu.Unlock()
-	return p.app.Page(proto, opts...)
+	page := p.app.Page(proto, opts...)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !leaveInertia(w, r) {
+			page.ServeHTTP(w, r)
+		}
+	})
+}
+
+// leaveInertia answers an Inertia visit to a vuka page the way the
+// protocol has an app leave its client-side routing: 409 with
+// X-Inertia-Location, which makes the client load the URL as a full page.
+// It reports whether it answered.
+func leaveInertia(w http.ResponseWriter, r *http.Request) bool {
+	w.Header().Add("Vary", "X-Inertia")
+	if !strings.EqualFold(r.Header.Get("X-Inertia"), "true") {
+		return false
+	}
+	scheme := "http"
+	if r.TLS != nil || strings.EqualFold(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]), "https") {
+		scheme = "https"
+	}
+	w.Header().Set("X-Inertia-Location", scheme+"://"+r.Host+r.URL.RequestURI())
+	w.WriteHeader(http.StatusConflict)
+	return true
 }
 
 // Render renders a page with pre-set props inside an ordinary handler.
 func (p *Package[U]) Render(w http.ResponseWriter, r *http.Request, page any) error {
 	p.build(false)
+	if leaveInertia(w, r) {
+		return nil
+	}
 	return p.app.Render(w, r, page)
 }
 
