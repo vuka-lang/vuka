@@ -20,12 +20,19 @@ vuka := vukalaravel.New[models.User](vukalaravel.Config[models.User]{
 laravel.Run(laravel.Options{
     Packages: []laravel.Package{vuka},
     Routes: laravel.Routes{Web: func(route *routing.Router, cfg *config.Config) {
-        route.Handle("GET /orders/{id}", vuka.Page(&pages.Orders{}, embed.Route("/orders/{id}")))
+        pages := vuka.Routes(route)
+        pages.Get("/orders/{order}", &pages.Orders{}).Name("orders.show")
     }},
 })
 ```
 
-- **The router stays the app's**: `vuka.Page` is an ordinary
+- **Pages are the framework's routes**: `vuka.Routes(route).Get(path, page)`
+  returns the framework's `*routing.Route`, so `.Name` and `.Middleware`
+  chain and `route:list` shows it; a page's `embed.Url` fields bind from
+  the route's `{params}`, `route("orders.show", id)` links by name in
+  markup, `model.FromRoute` works in `Mount` through
+  `vukalaravel.Request(ctx)`, and `laravel vuka:routes` writes a typed
+  `resources/js/routes.ts` for Vue. `vuka.Page` is still an ordinary
   `http.Handler` for `route.Handle`; `vuka.Render(w, r, &Orders{ID: …})`
   renders with pre-set props inside any handler. Only the `/_vuka/*`
   runtime mounts itself.

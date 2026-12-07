@@ -61,7 +61,7 @@ func touch(t *testing.T, name string) {
 func TestCommandsAreListed(t *testing.T) {
 	client, _ := commandApp(t, boardFS)
 	res := client.Command("list").AssertSuccessful()
-	for _, name := range []string{"vuka:check", "vuka:islands", "vuka:build", "vuka:install"} {
+	for _, name := range []string{"vuka:check", "vuka:islands", "vuka:routes", "vuka:build", "vuka:install"} {
 		res.AssertOutputContains(name)
 	}
 }

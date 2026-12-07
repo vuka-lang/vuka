@@ -21,6 +21,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/console"
 	"go.laravel.com/process"
+	"go.laravel.com/web"
 )
 
 // islandsConfig is the islands' Vite config the commands look for, in the
@@ -36,7 +37,8 @@ func (p *Package[U]) commands() []laravel.Command {
 	return []laravel.Command{
 		&checkCommand{ready: p.check},
 		&islandsCommand{},
-		&buildCommand{ready: p.check},
+		&routesCommand{routes: p.appRoutes},
+		&buildCommand{ready: p.check, routes: p.appRoutes},
 		&installCommand{},
 	}
 }
@@ -160,21 +162,31 @@ func viteCommand(base, file string, watch bool) (string, []string) {
 
 type buildCommand struct {
 	ready  func(ctx context.Context) error
+	routes func() []web.Route
 	config string
+	out    string
 }
 
 func (*buildCommand) Name() string { return "vuka:build" }
 func (*buildCommand) Description() string {
-	return "Build the vuka islands and compile the pages, before go build"
+	return "Build the vuka islands, write the typed routes and compile the pages, before go build"
 }
 
 func (b *buildCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&b.config, "config", islandsConfig, "The islands' Vite `file`, in the app's base path")
+	flags.StringVar(&b.out, "routes", defaultRoutesFile, "The typed routes `file` to write, or - for none")
 }
 
 func (b *buildCommand) Run(ctx context.Context, c *console.Console) error {
 	if _, err := islands(ctx, c, b.config, false); err != nil {
 		return err
+	}
+	if b.out != "-" {
+		if _, err := os.Stat(filepath.Join(basePath(ctx), filepath.Dir(b.out))); err == nil && b.routes != nil {
+			if err := writeRoutes(ctx, c, b.routes(), b.out); err != nil {
+				return err
+			}
+		}
 	}
 	return check(ctx, c, b.ready)
 }

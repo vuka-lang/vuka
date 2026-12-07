@@ -2,7 +2,7 @@
   <h1>Counter</h1>
   <p class="count">{Count}</p>
   <button onClick={Add(Step)}>+{Step}</button>
-  <p><a href="/orders/7">order 7</a> · <a href="/featured">featured</a> · <a href="/signin">sign in</a></p>
+  <p><a href={route("orders.show", 7)}>order 7</a> · <a href="/featured">featured</a> · <a href="/signin">sign in</a></p>
   if ctx.user {
     <p class="who">signed in as {ctx.user.name}</p>
   }
