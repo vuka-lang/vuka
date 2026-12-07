@@ -20,7 +20,7 @@ import (
 )
 
 type Tiles struct {
-	embed.Page
+	vuka.Component
 	Taps  int
 	Total int `defer:"stats"`
 }
