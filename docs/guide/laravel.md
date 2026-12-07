@@ -284,6 +284,144 @@ A page you route by hand is left out of the list, so explicit and folder routes
 mix (see [Embedding](/guide/embedding#many-domains-names-trees-and-folder-routes)
 for the rules).
 
+<!-- go:context
+import (
+	vukainertia "github.com/vuka-lang/vuka/embed/laravel/v2/inertia"
+	"go.laravel.com/head"
+	linertia "go.laravel.com/inertia"
+	"go.laravel.com/web"
+)
+
+func share(r *web.Request) (linertia.Props, error) { return linertia.Props{"name": "app"}, nil }
+
+var _ = vukainertia.Shared
+var _ head.Head
+-->
+
+## One document with the rest of your app
+
+By default a page is its own document: the engine writes `<title>app</title>`
+and none of your stylesheets, scripts or CSRF token. To make a vuka page look
+like the app's other pages, give it your **root view** (the
+`resources/views/app.html` Inertia uses). Two ways to ask:
+
+- `Vuka.Handler` is the page's framework handler. Register it with the
+  router's verbs: `route.Get("/counter", Vuka.Handler(&Counter{}))`. It
+  always renders in a root view, `app` unless `Config.RootView` names
+  another.
+- `Config.RootView` makes every page given to `Vuka.Page` render in that
+  view too, so existing routes keep working with one line of config.
+
+```go
+var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
+    RootView: "app",
+})
+```
+
+The view prints the page's head and body where Inertia's root view does, so
+one view serves both kinds of page:
+
+```text
+<!-- resources/views/app.html -->
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="csrf-token" content="{{csrfToken}}">
+        {{vite "resources/css/app.css" "resources/js/app.ts"}}
+        {{.Head}}
+    </head>
+    <body>{{.Body}}</body>
+</html>
+```
+
+`{{.Head}}` is the head Laravel renders (the title through your title
+template, the metadata, the defaults of `head.Config`) followed by the head
+tags the page's layouts add. `{{.Body}}` is the page's markup and the script
+of its live runtime. A vuka layout (`layouts/app.vuka.html`, which writes `{children}` where the
+page goes) renders inside `{{.Body}}`; the root view holds what every page of the app shares.
+
+A page sets its title and metadata with a `Head` method, which runs after
+`Mount`, or with `head.Merge` in `Mount`:
+
+```go
+func (c *Counter) Head() head.Head {
+    return head.Head{Title: "Counter", Description: "A counter"}
+}
+```
+
+The title above renders as `Counter · Portal Admin`, as any Laravel page's
+does. A page with no title is titled with the app's name. `Head` is never an
+event.
+
+A root view's chrome around `{{.Body}}` belongs to the document, not the
+page. The runtime's in-place navigation (`ui.Link`, `PushNavigate`) swaps the
+whole body with the next page's, so keep chrome shared between pages in a
+vuka layout, or in Inertia (below), or put `data-vk-reload` on the links
+that should load the next page in full.
+
+## Inertia and vuka pages in one app
+
+In an app that uses Inertia, a link from one kind of page to the other should
+never reload the document. Make vuka pages speak the Inertia protocol:
+
+```go
+import vukainertia "github.com/vuka-lang/vuka/embed/laravel/v2/inertia"
+
+var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
+    Presenter: vukainertia.Presenter{},
+})
+```
+
+```go
+func InertiaRoutes(route *routing.Router, cfg *config.Config) {
+    route.Get("/counter", Vuka.Handler(&Counter{}))
+}
+```
+
+Pages routed with `Vuka.Routes(route).Get(...)` or `.Folder(...)` take part
+too: with a presenter they answer Inertia visits the same way.
+
+`laravel vuka:install` writes the Inertia component that shows a vuka page,
+`resources/js/pages/Vuka.vue`, beside your other Inertia pages (in `Pages`
+when you spell it so). It writes nothing for an app with no such
+directory. Then:
+
+- an Inertia `<Link href="/counter">` or `router.visit` to a vuka page gets
+  an Inertia page object, `component: "Vuka"` with props `html`, `token`
+  and `runtime`, together with your shared props, the version check, partial
+  reloads and the `head` prop for `serverHead`;
+- `Vuka.vue` puts the markup in the document and starts the live runtime on
+  it, and stops it when the visit leaves. Inertia's history, scroll,
+  progress bar and head keep working, and the document is never reloaded;
+- a link in a vuka page (`<a href>` or `ui.Link`) to any page of the app is
+  an Inertia visit. `data-vk-reload`, `target` and `download` leave a link
+  to the browser;
+- a full load of a vuka page is Inertia's own root view, so the page needs
+  your Vite entries and nothing of its own.
+
+The app's `Share` function can feed the vuka pages' `ctx.shared` as well:
+`vukainertia.Shared` adapts it for `Config.Shared`. A plain prop reads as it
+is, a lazy function by its value, and a prop wrapped by Inertia's own
+helpers (`Defer`, `Optional`, `Merge`) is left out, as it is for Inertia's
+client:
+
+```go
+var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
+    Presenter:    vukainertia.Presenter{},
+    Shared:       vukainertia.Shared(share),
+    SharedFields: []string{"name", "status"},
+})
+```
+
+Without the presenter, an Inertia visit to a vuka page answers `409` with
+`X-Inertia-Location` and the browser loads the page in full.
+
+Vuka pages in this mode are rendered in the browser: the first paint waits
+for your scripts, as an Inertia page's does. `Vuka.vue` is for Vue; an app on
+React or Svelte writes the same thirty lines against the hosted runtime
+(`window.vuka.attach` and `window.vuka.detach`, described in the file).
+
 ## Services in pages
 
 A page field or event parameter whose type is a pointer or an interface is
@@ -803,6 +941,8 @@ func StaticRoutes(route *routing.Router, cfg *config.Config) {
 | `IslandsFS` | none | the same layout as an `fs.FS`, for a `go:embed` of the build |
 | `IslandsHot` | `storage/vuka-islands` | where a running Vite dev server writes its islands' manifest; in debug the app follows it when it exists |
 | `IslandSources` | none | the island component sources, for compile-time checks |
+| `RootView` | none (`Handler`: `app`) | the root view the pages given to `Page` render in; `Handler` always renders in one |
+| `Presenter` | none | answers `Handler`'s and `Routes`' pages in the app's own protocol: `vukainertia.Presenter{}` makes them Inertia pages |
 | `Options` | none | further `embed` options, applied after the package's own (`embed.IslandsFS`, `embed.GuardFunc`, …) |
 
 A runnable app lives in

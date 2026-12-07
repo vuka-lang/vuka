@@ -193,6 +193,14 @@ from a live event; and ctx values are a snapshot from the upgrade, so a
 sign-in change on the app's side reaches open sockets at their next
 reconnect.
 
+## What a page declares besides events
+
+`embed.OnMount(func(ctx context.Context, page any))` runs after each page's
+`Mount`, on the mount's own context, with the mounted page. A framework
+adapter uses it to read what a page declares beyond its events: a `Head`
+method, for one, is never an event, so an adapter can ask a page for its
+title and metadata. The Laravel package merges it into the request's head.
+
 ## A host framework's container, instead of Provide
 
 `embed.Provide` is the plain-`net/http` way. A framework adapter installs
