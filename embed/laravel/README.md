@@ -160,7 +160,15 @@ import it link). An Inertia visit to a vuka page then gets a page object,
 `component: "Vuka"`, and the component that `laravel vuka:install` writes
 beside the app's Inertia pages (`resources/js/pages/Vuka.vue`) puts the
 markup in the document and starts the live runtime on it, in its hosted
-mode. Moving between Inertia and vuka pages never reloads the document;
+mode. A full load paints before any script runs: the response holds the
+page's markup in Inertia's app element (and its head tags in the head),
+which Inertia and Vue hydrate, and the component starts the runtime on those
+same elements, once. The render is Go's, so no Node SSR server is involved
+and the app's own, for its Vue pages, is left alone. A Vue layout around the
+vuka page can't be rendered in Go: set `Presenter{Layout: true}` and Vue
+mounts fresh over the painted content (the content still paints first, the
+layout appears when Vue loads); `NoServerRender: true` leaves the app element
+empty. Moving between Inertia and vuka pages never reloads the document;
 Inertia's history, scroll, progress bar, partial reloads and head keep
 working; links in a vuka page are Inertia visits (`data-vk-reload` opts one
 out). Pages routed with `pkg.Routes(route).Get(...)` take part too. Without

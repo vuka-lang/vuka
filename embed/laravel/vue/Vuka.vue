@@ -24,6 +24,7 @@ const props = defineProps<{ html: string; token: string; page: string; runtime: 
 
 const host = ref<HTMLElement>();
 let loading: Promise<Vuka> | undefined;
+let run = 0;
 
 // The runtime's script loads once for the document, as a hosted one: it
 // leaves the URL and the history to Inertia.
@@ -45,14 +46,19 @@ function runtime(): Promise<Vuka> {
     return loading;
 }
 
-// The page's own head tags (the kit's stylesheet) join the document's.
+// The page's own head tags (the kit's stylesheet) join the document's; a
+// full load already has them, from the server.
+function key(el: Element) {
+    return el.tagName + (el.getAttribute('href') || el.getAttribute('src') || el.outerHTML);
+}
+
 function adopt(markup?: string) {
     if (!markup) return;
     const template = document.createElement('template');
     template.innerHTML = markup;
-    const have = new Set(Array.from(document.head.children, (el) => el.outerHTML));
+    const have = new Set(Array.from(document.head.children, key));
     for (const el of Array.from(template.content.children)) {
-        if (have.has(el.outerHTML)) continue;
+        if (have.has(key(el))) continue;
         if (el.tagName !== 'SCRIPT') {
             document.head.appendChild(el);
             continue;
@@ -64,13 +70,20 @@ function adopt(markup?: string) {
     }
 }
 
-async function mount() {
+// A full load has the page's markup from the server, in this container:
+// Vue hydrates the container and leaves its children alone, so the runtime
+// starts on the elements already painted. Any other time the container is
+// new and empty (a visit, or an app that mounts fresh over the server's
+// markup) and gets the markup; so does a container whose page changed.
+// Either way the runtime starts once per page shown.
+async function mount(fill: boolean) {
     const el = host.value;
     if (!el) return;
-    el.innerHTML = props.html;
+    const mine = ++run;
+    if (fill || !el.hasChildNodes()) el.innerHTML = props.html;
     adopt(props.assets);
     const vuka = await runtime();
-    if (host.value !== el) return;
+    if (mine !== run || host.value !== el) return;
     vuka.attach(el, {
         token: props.token,
         parts: props.runtime.attrs['data-vk-parts'],
@@ -80,6 +93,7 @@ async function mount() {
 }
 
 function unmount() {
+    run++;
     (window as unknown as { vuka?: Vuka }).vuka?.detach?.();
 }
 
@@ -107,13 +121,13 @@ function click(event: MouseEvent) {
     router.visit(url.pathname + url.search + url.hash, { replace: link.hasAttribute('data-vk-replace') });
 }
 
-onMounted(mount);
+onMounted(() => mount(false));
 onBeforeUnmount(unmount);
 watch(
     () => [props.token, props.html],
     () => {
         unmount();
-        void mount();
+        void mount(true);
     },
     { flush: 'post' },
 );

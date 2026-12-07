@@ -57,9 +57,14 @@ var views = fstest.MapFS{
 
 func newApp(t *testing.T) *laraveltest.Client {
 	t.Helper()
+	return newAppWith(t, vukainertia.Presenter{})
+}
+
+func newAppWith(t *testing.T, presenter vukainertia.Presenter) *laraveltest.Client {
+	t.Helper()
 	pkg := vukalaravel.New[User](vukalaravel.Config[User]{
 		Pages:        pagesFS,
-		Presenter:    vukainertia.Presenter{},
+		Presenter:    presenter,
 		Shared:       vukainertia.Shared(share),
 		SharedFields: []string{"name", "lazy"},
 	})
@@ -156,5 +161,58 @@ func TestSharedPropsOfTheSharedFunction(t *testing.T) {
 	}
 	if _, ok := got["slow"]; ok {
 		t.Fatalf("a deferred prop is for Inertia's client: %v", got)
+	}
+}
+
+// A full load paints the page: its markup is in the app element, in the
+// container the component renders, which Inertia's client hydrates; the
+// runtime is preloaded and its script left to the component.
+func TestFullLoadHoldsThePage(t *testing.T) {
+	res := newApp(t).Get("/counter").AssertOK()
+	body := res.Body
+	app := `<div data-server-rendered="true" id="app"><div data-vuka-page="Counter"><main data-vk-id="c1"><p class="n">0</p>`
+	if !strings.Contains(body, app) {
+		t.Fatalf("the app element:\n%s", body)
+	}
+	if strings.Contains(body, `<div id="app"></div>`) {
+		t.Fatalf("an empty app element is left:\n%s", body)
+	}
+	if !strings.Contains(body, `<link rel="preload" as="script" href="/_vuka/live.js`) {
+		t.Fatalf("the runtime isn't preloaded:\n%s", body)
+	}
+	if strings.Contains(body, `<script src="/_vuka/live.js`) {
+		t.Fatalf("the runtime starts itself:\n%s", body)
+	}
+	if i, j := strings.Index(body, `data-page="app"`), strings.Index(body, "data-vuka-page"); i < 0 || j < i {
+		t.Fatalf("the page object comes before the app element:\n%s", body)
+	}
+}
+
+// An Inertia visit and a partial reload answer the props alone.
+func TestVisitHoldsNoMarkup(t *testing.T) {
+	client := newApp(t).WithHeader("X-Inertia", "true").WithHeader("X-Inertia-Version", "v1")
+	res := client.Get("/counter").AssertOK().AssertHeader("X-Inertia", "true")
+	if body := res.Body; strings.Contains(body, "data-server-rendered") || strings.Contains(body, "preload") || strings.Contains(body, "<html") {
+		t.Fatalf("a visit's body:\n%s", body)
+	}
+	if body := client.WithHeader("X-Inertia-Partial-Component", "Vuka").WithHeader("X-Inertia-Partial-Data", "name").Get("/counter").Body; strings.Contains(body, "data-server-rendered") {
+		t.Fatalf("a partial reload's body:\n%s", body)
+	}
+}
+
+// With a Vue layout around the page the client mounts the markup fresh: it
+// isn't marked as server rendered, so Inertia doesn't hydrate it.
+func TestLayoutLeavesTheMarkupToVue(t *testing.T) {
+	body := newAppWith(t, vukainertia.Presenter{Layout: true}).Get("/counter").AssertOK().Body
+	if strings.Contains(body, "data-server-rendered") || !strings.Contains(body, `<div id="app"><div data-vuka-page="Counter"><main`) {
+		t.Fatalf("the app element:\n%s", body)
+	}
+}
+
+// NoServerRender leaves the app element empty for the component.
+func TestNoServerRender(t *testing.T) {
+	body := newAppWith(t, vukainertia.Presenter{NoServerRender: true}).Get("/counter").AssertOK().Body
+	if !strings.Contains(body, `<div id="app"></div>`) || strings.Contains(body, "data-vuka-page") {
+		t.Fatalf("the app element:\n%s", body)
 	}
 }

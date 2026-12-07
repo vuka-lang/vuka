@@ -10,12 +10,24 @@
 //		Presenter: vukainertia.Presenter{},
 //	})
 //
+// A full load of a vuka page paints before any script runs: the response
+// holds the page's markup in Inertia's app element, inside the component's
+// own container, and the head tags the page's layouts add. Inertia and Vue
+// then take the markup over (hydrating it, the way Inertia does a page its
+// SSR server rendered), the component starts the live runtime on it once,
+// and an Inertia visit gets the props alone as ever. The render is Go's, so
+// it needs no Node SSR server and leaves the app's own (for its Vue pages)
+// alone.
+//
 // Apps without Inertia don't import this package and link none of it.
 package vukainertia
 
 import (
 	"cmp"
 	"context"
+	"html"
+	"regexp"
+	"strings"
 
 	"github.com/vuka-lang/vuka/embed/laravel/v2"
 	"go.laravel.com/inertia"
@@ -29,11 +41,67 @@ type Presenter struct {
 	// Component is the Inertia component that shows a vuka page; "Vuka"
 	// (resources/js/pages/Vuka.vue) when unset.
 	Component string
+
+	// Layout is for an app that wraps its vuka pages in a Vue layout (a
+	// persistent one, or a default layout). The server can't render a Vue
+	// layout, so the markup it paints is left for Vue to mount fresh,
+	// rather than to hydrate: the page's content still paints first, and
+	// the layout appears around it when Vue loads, with no hydration
+	// mismatch. An app with its own createInertiaApp setup decides that
+	// itself.
+	Layout bool
+
+	// NoServerRender leaves a full load as an empty app element, filled
+	// by the component once the scripts have loaded.
+	NoServerRender bool
 }
 
 // Present implements vukalaravel.Presenter.
 func (p Presenter) Present(r *web.Request, d vukalaravel.Document) (*web.Response, error) {
-	return inertia.Render(cmp.Or(p.Component, "Vuka"), Props(d)), nil
+	component := cmp.Or(p.Component, "Vuka")
+	if p.NoServerRender || r.Header.Get("X-Inertia") != "" {
+		return inertia.Render(component, Props(d)), nil
+	}
+	// The markup is Go's: Inertia's SSR server isn't asked about it.
+	inertia.WithoutSSR(r)
+	return inertia.Render(component, Props(d)).Then(func(r *web.Request, res *web.Response) error {
+		res.Body = paint(res.Body, d, !p.Layout)
+		return nil
+	}), nil
+}
+
+var dataPage = regexp.MustCompile(`<script data-page="([^"]*)" type="application/json">`)
+
+// paint puts a vuka page into Inertia's root view as the response of a
+// full load: the page's head tags and the runtime's preload in the head,
+// and the component's container, markup inside it, in the app element.
+// The container is what Vuka.vue renders, so Vue's hydration finds what
+// it expects; hydrate says whether Inertia's client is told to hydrate it.
+func paint(root []byte, d vukalaravel.Document, hydrate bool) []byte {
+	doc := string(root)
+	found := dataPage.FindStringSubmatch(doc)
+	if found == nil {
+		return root
+	}
+	empty := `<div id="` + found[1] + `"></div>`
+	if !strings.Contains(doc, empty) {
+		return root
+	}
+	filled := `<div id="` + found[1] + `">`
+	if hydrate {
+		filled = `<div data-server-rendered="true" id="` + found[1] + `">`
+	}
+	filled += `<div data-vuka-page="` + html.EscapeString(d.Page) + `">` + string(d.Body) + `</div></div>`
+	doc = strings.Replace(doc, empty, filled, 1)
+
+	tags := string(d.Head)
+	if d.Runtime.Src != "" {
+		tags += `<link rel="preload" as="script" href="` + html.EscapeString(d.Runtime.Src) + `">`
+	}
+	if i := strings.Index(doc, "</head>"); i >= 0 && tags != "" {
+		doc = doc[:i] + tags + "\n" + doc[i:]
+	}
+	return []byte(doc)
 }
 
 // Props are the props of the component that shows the page: its markup, the
