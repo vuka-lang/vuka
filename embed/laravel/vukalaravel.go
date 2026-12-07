@@ -314,6 +314,11 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 	}
 	if p.cfg.Pages != nil {
 		opts = append(opts, embed.Pages(p.cfg.Pages))
+		if dev {
+			// the checked-out tree serves while it exists and reloads on
+			// a save: the embedded copy is the build's, never the edit's
+			opts = append(opts, embed.Dir(p.abs(p.dir())))
+		}
 	} else {
 		opts = append(opts, embed.Dir(p.abs(p.dir())))
 	}

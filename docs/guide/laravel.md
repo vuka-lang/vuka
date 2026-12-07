@@ -90,7 +90,9 @@ When the app boots, the package:
   scripts and uploads);
 - appends the session guard for `User` to the `web` middleware group, so
   `ctx.user` works without further wiring;
-- finds the markup in `Config.Pages` (embedded), else in `resources/pages`,
+- finds the markup in `Config.Pages` (embedded; in debug mode the directory
+  on disk is preferred while it exists, so a save is served at once), else
+  in `resources/pages`,
   or in `pages/` when `resources/pages` doesn't exist. Outside debug mode,
   with no `Pages` and no such directory, boot fails; see
   [One binary](#one-binary).
@@ -898,6 +900,10 @@ exists, it is left alone and `pages.go` goes beside it. An existing
 Pages: resources.Pages, // from vuka:install
 ```
 
+In debug mode the package also serves `resources/pages` (or `Dir`) from disk
+while it exists, and reloads a page on its save, so the embedded copy never
+hides an edit. Production serves the embedded tree.
+
 An app that runs in production without `Pages` and without a pages
 directory on disk fails at boot, with a message that names this fix,
 rather than on the first request of each page. The check is off when
@@ -994,8 +1000,8 @@ func StaticRoutes(route *routing.Router, cfg *config.Config) {
 | `Map` | none (visitors are anonymous) | your user → vuka identity (ID, name, permissions) |
 | `Services` | none | the service container that pages' pointer and interface fields resolve from; `ServicesOf[*S]()` |
 | `Users` | in-memory cache of users seen on requests | loads a user by ID when the engine needs to recheck a visitor |
-| `Pages` | unset | the markup tree as an `fs.FS`: `resources.Pages` from `vuka:install`; production needs it unless the directory exists on disk |
-| `Dir` | `resources/pages`, else `pages` | the markup directory used when `Pages` is unset; outside debug it must exist |
+| `Pages` | unset | the markup tree as an `fs.FS`: `resources.Pages` from `vuka:install`; production needs it unless the directory exists on disk; in debug the directory on disk is preferred while it exists |
+| `Dir` | `resources/pages`, else `pages` | the markup directory used when `Pages` is unset (in debug, also beside `Pages`); outside debug it must exist |
 | `Islands` | none | the islands build directory (`manifest.json` + chunks) |
 | `IslandsFS` | none | the same layout as an `fs.FS`, for a `go:embed` of the build |
 | `IslandsHot` | `storage/vuka-islands` | where a running Vite dev server writes its islands' manifest; in debug the app follows it when it exists |
