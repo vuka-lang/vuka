@@ -10,7 +10,7 @@ import (
 
 // Counter is the page.
 type Counter struct {
-	embed.Page
+	vuka.Component
 	Title string
 	Fee   int64
 	Names []string

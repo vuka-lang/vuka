@@ -557,7 +557,7 @@ func TestCheckTypeChecksImports(t *testing.T) {
 	client, _ := commandApp(t, page("strings.ToUpper(Item)"))
 	client.Command("vuka:check").AssertExitCode(1).AssertErrorOutputContains("vuka generate imports")
 
-	embed.RegisterImports(map[string]any{"strings.ToUpper": strings.ToUpper})
+	vuka.RegisterImports(map[string]any{"strings.ToUpper": strings.ToUpper})
 	client, _ = commandApp(t, page("strings.ToUpper(Item)"))
 	client.Command("vuka:check").AssertSuccessful()
 

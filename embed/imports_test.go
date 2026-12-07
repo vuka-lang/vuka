@@ -1,4 +1,4 @@
-package embed_test
+package vuka_test
 
 import (
 	"bytes"
@@ -79,9 +79,9 @@ import (
   <span class="dur">{time.Duration(90).String()}</span>
 </main>`
 
-func importsApp(t *testing.T, markup string, opts ...embed.Option) *embed.App {
+func importsApp(t *testing.T, markup string, opts ...vuka.Option) *vuka.App {
 	t.Helper()
-	app, err := embed.New(append([]embed.Option{embed.Pages(fstest.MapFS{"counter.vuka.html": {Data: []byte(markup)}})}, opts...)...)
+	app, err := vuka.New(append([]vuka.Option{vuka.Pages(fstest.MapFS{"counter.vuka.html": {Data: []byte(markup)}})}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,9 +94,9 @@ func importsApp(t *testing.T, markup string, opts ...embed.Option) *embed.App {
 	return app
 }
 
-func get(t *testing.T, app *embed.App, path string) (int, string) {
+func get(t *testing.T, app *vuka.App, path string) (int, string) {
 	t.Helper()
-	srv := httptest.NewServer(app.Page(&importstest.Counter{}, embed.Route("/counter")))
+	srv := httptest.NewServer(app.Page(&importstest.Counter{}, vuka.Route("/counter")))
 	defer srv.Close()
 	res, err := http.Get(srv.URL + path)
 	if err != nil {
