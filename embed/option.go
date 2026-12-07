@@ -2,6 +2,7 @@ package embed
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io/fs"
 	"log"
@@ -26,6 +27,8 @@ type config struct {
 	islandsFS fs.FS
 	islandSrc string
 	store     string
+	db        *sql.DB
+	dbDialect string
 	relay     string
 	secure    bool
 	log       *log.Logger
@@ -171,6 +174,21 @@ func IslandsFS(fsys fs.FS) Option {
 func Store(store string) Option {
 	return func(c *config) error {
 		c.store = store
+		return nil
+	}
+}
+
+// StoreDB keeps the engine's sessions and sign-ins in the program's own
+// database: the table vuka_store is made in db, over the program's own
+// driver, so the engine opens no connection and links no SQLite (or other)
+// driver of its own. dialect is db's: sqlite, postgres (pgsql) or mysql
+// (mariadb). The engine never closes db.
+func StoreDB(db *sql.DB, dialect string) Option {
+	return func(c *config) error {
+		if db == nil {
+			return fmt.Errorf("embed.StoreDB(nil)")
+		}
+		c.store, c.db, c.dbDialect = "db", db, dialect
 		return nil
 	}
 }

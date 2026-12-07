@@ -15,6 +15,8 @@ go get github.com/vuka-lang/vuka/embed/v2
 <!-- go:context
 import embed "github.com/vuka-lang/vuka/embed/v2"
 
+var db *sql.DB
+
 var mux = http.NewServeMux()
 
 var app *embed.App
@@ -218,6 +220,26 @@ its own, and it mirrors your app's sign-in state (a sign-out on your side
 reaches vuka at the next page load, or immediately through an
 `embed.Users` loader). Live events see the identity the socket's upgrade
 request carried.
+
+## Where the engine keeps its state
+
+The engine keeps each visitor's session and sign-in in a store: memory by
+default (`embed.Store("memory")`, lost at a restart, one per replica),
+`embed.Store("redis")` with `embed.Relay(url)`, or the **program's own
+database**:
+
+<!-- go:fragment -->
+```go
+embed.StoreDB(db, "postgres") // db is your *sql.DB; the table vuka_store is made in it
+```
+
+`StoreDB` takes the handle and the dialect (`sqlite`, `postgres`/`pgsql`,
+`mysql`/`mariadb`) and never closes the handle. The engine links **no
+database driver of its own**, so a program that links SQLite for something
+else (a Laravel-style framework's `db/sqlite`, say) builds and boots with
+live pages: nothing registers the name `sqlite` twice. The one place
+`embed` opens a database itself is the `vuka-engine` binary of host
+(Python) apps, which links its own drivers.
 
 ## Development under your own watcher
 

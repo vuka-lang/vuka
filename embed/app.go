@@ -319,6 +319,8 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		Dev:             a.cfg.dev,
 		SecureCookie:    a.cfg.secure,
 		Store:           a.cfg.store,
+		DB:              a.cfg.db,
+		DBDialect:       a.cfg.dbDialect,
 		Relay:           a.cfg.relay,
 		Log:             a.cfg.log,
 		ShutdownTimeout: a.cfg.shutdown,

@@ -17,7 +17,6 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/gertd/go-pluralize v0.2.1 // indirect
-	github.com/glebarez/go-sqlite v1.21.2 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-sql-driver/mysql v1.10.1 // indirect
@@ -37,7 +36,7 @@ require (
 	github.com/vuka-lang/orm/v2 v2.18.0 // indirect
 	github.com/vuka-lang/ui/v2 v2.28.4 // indirect
 	github.com/vuka-lang/vuka/v2 v2.28.4 // indirect
-	github.com/vuka-lang/web/v2 v2.28.4 // indirect
+	github.com/vuka-lang/web/v2 v2.28.5-0.20261207130406-dc53e87f684d // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect
