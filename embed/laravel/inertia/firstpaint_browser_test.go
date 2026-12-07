@@ -115,7 +115,7 @@ func paintSite(t *testing.T, dist string, presenter vukainertia.Presenter) *site
 	if presenter != (vukainertia.Presenter{}) {
 		pr = presenter
 	}
-	vuka := vukalaravel.New[User](vukalaravel.Config[User]{
+	pkg := vukalaravel.New[User](vukalaravel.Config[User]{
 		Pages: fstest.MapFS{"paintcounter.vuka.html": {Data: []byte(
 			`<main><p class="n">{N}</p><button class="add" onClick={Add()}>+</button><a id="to-welcome" href="/welcome">Welcome</a></main>`)}},
 		Presenter: pr,
