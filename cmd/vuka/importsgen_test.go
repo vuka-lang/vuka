@@ -18,7 +18,7 @@ var importsGenApp = map[string]string{
 
 import "github.com/vuka-lang/vuka/embed/v2"
 
-func main() { embed.New(embed.Dir("resources/pages")) }
+func main() { vuka.New(vuka.Dir("resources/pages")) }
 `,
 	"money/money.go":                    "package money\n\nfunc New(c int64) int64 { return c }\n\nfunc Unused() {}\n",
 	"resources/pages/counter.vuka.html": "<script lang=\"go\">\nimport (\n\t\"strings\"\n\n\t\"lsptest/money\"\n)\n</script>\n<p>{strings.ToUpper(Title)} {money.New(Fee)}</p>\n",

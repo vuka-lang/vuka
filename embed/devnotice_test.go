@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 )
 
 type devPage struct {
-	Page
+	Component
 	Title string
 }
 

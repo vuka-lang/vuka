@@ -22,7 +22,7 @@ import (
 )
 
 type Counter struct {
-	embed.Page
+	vuka.Component
 	Count int
 	Title string
 	Fee   int64
