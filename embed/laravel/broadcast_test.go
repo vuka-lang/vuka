@@ -317,7 +317,10 @@ func TestBroadcastReachesALivePage(t *testing.T) {
 	}
 
 	// the same channel through the app's own side reaches no one else
-	if n := pkg.broadcasts.counts["private-orders.7"]; n != 1 {
+	pkg.broadcasts.mu.Lock()
+	n := pkg.broadcasts.counts["private-orders.7"]
+	pkg.broadcasts.mu.Unlock()
+	if n != 1 {
 		t.Fatalf("pages following the channel: %d, want 1", n)
 	}
 }
