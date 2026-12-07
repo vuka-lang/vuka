@@ -42,7 +42,7 @@ require (
 	github.com/redis/go-redis/v9 v9.23.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rs/cors v1.11.1 // indirect
-	github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207173829-2f7087af2961 // indirect
+	github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207205008-f5f7920fe2b6 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect
