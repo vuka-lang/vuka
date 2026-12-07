@@ -103,13 +103,33 @@ jobs:
         env:
           GOFLAGS: -mod=mod
         run: go vet ./... && go test -race -timeout 15m ./...
+      # The framework package's browser tests: Vite with Vue and Inertia,
+      # and Chrome.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - id: chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: stable
+      - id: node-modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vuka/cmd/vuka/testdata/node/vite/node_modules
+          key: embed-node-${{ runner.os }}-node22-${{ hashFiles('vuka/cmd/vuka/testdata/node/vite/package-lock.json') }}
+      - name: The Vite install
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --prefix vuka/cmd/vuka/testdata/node/vite --no-audit --no-fund
       - name: The framework package (embed/laravel)
         working-directory: vuka/embed/laravel
         env:
           GOFLAGS: -mod=mod
+          VUKA_CHROME: ${{ steps.chrome.outputs.chrome-path }}
         run: |
+          # Ubuntu 24.04 keeps unprivileged user namespaces from Chrome's sandbox.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           go mod edit -replace github.com/vuka-lang/vuka/v2=../../ -replace github.com/vuka-lang/ui/v2=../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../vuka-web
-          go vet ./... && go test -race -timeout 10m .
+          go vet ./... && go test -race -timeout 10m ./...
       - name: The framework example builds
         working-directory: vuka/embed/laravel/example
         env:
