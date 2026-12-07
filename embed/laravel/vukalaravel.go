@@ -383,7 +383,9 @@ func (p *Package[U]) Page(proto any, opts ...embed.PageOption) http.Handler {
 // X-Inertia-Location, which makes the client load the URL as a full page.
 // It reports whether it answered.
 func leaveInertia(w http.ResponseWriter, r *http.Request) bool {
-	w.Header().Add("Vary", "X-Inertia")
+	if !slices.Contains(w.Header().Values("Vary"), "X-Inertia") {
+		w.Header().Add("Vary", "X-Inertia")
+	}
 	if !strings.EqualFold(r.Header.Get("X-Inertia"), "true") {
 		return false
 	}
