@@ -54,8 +54,9 @@ func (r *Routes[U]) with(route *routing.Router) *Routes[U] {
 	return &Routes[U]{pkg: r.pkg, router: route}
 }
 
-// Get routes a live page at path for GET and HEAD requests and returns the
-// framework's route: Name and Middleware chain on it, and it is listed by
+// Get routes a live page at path and returns the framework's route. The
+// page's events are POSTs to the same path, so the route takes them too and
+// they run its middleware: Name and Middleware chain on it, and it is listed by
 // route:list. opts are the page's embed options.
 func (r *Routes[U]) Get(path string, page any, opts ...embed.PageOption) *routing.Route {
 	h := &pageHandler{}
@@ -63,9 +64,9 @@ func (r *Routes[U]) Get(path string, page any, opts ...embed.PageOption) *routin
 	if r.pkg.cfg.Presenter != nil {
 		// a presenter answers in the app's own protocol, which takes the
 		// framework's response: the page is a framework handler
-		route = r.router.Get(path, h.serve)
+		route = r.router.Match([]string{http.MethodGet, http.MethodHead, http.MethodPost}, path, h.serve)
 	} else {
-		route = r.router.Handle(http.MethodGet+" "+path, h)
+		route = r.router.Handle(path, h)
 	}
 	uri := uriOf(route)
 	enginePath, fields, err := enginePath(uri)
@@ -197,7 +198,7 @@ func uriOf(route *routing.Route) string {
 // nameOf is the name the framework's router holds for the page's route.
 func nameOf(router *routing.Router, uri string) string {
 	for _, ri := range router.Routes() {
-		if ri.URI == uri && slices.Contains(ri.Methods, http.MethodGet) {
+		if ri.URI == uri && (len(ri.Methods) == 0 || slices.Contains(ri.Methods, http.MethodGet)) {
 			return ri.Name
 		}
 	}

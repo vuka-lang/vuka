@@ -212,7 +212,7 @@ func TestRoutesCommandWritesTypedRoutes(t *testing.T) {
 		`'orders.show': { 'order': string | number }`,
 		`'files': { 'path': string | number }`,
 		`'p': { 'page'?: string | number }`,
-		`'orders.show': { uri: '/orders/{order}', methods: ['GET', 'HEAD'] },`,
+		`'orders.show': { uri: '/orders/{order}', methods: [] },`,
 		`export function route<N extends RouteName>`,
 	} {
 		if !strings.Contains(ts, want) {
