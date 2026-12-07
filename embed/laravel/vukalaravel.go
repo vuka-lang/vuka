@@ -147,6 +147,18 @@ type Config[U any] struct {
 	// the pages of the sessions it destroyed.
 	EngineSession bool
 
+	// RootView names the view the pages given to Page render in, the one
+	// the app's other pages use: its {{.Head}} gets the head tags and its
+	// {{.Body}} the page (see Root). Handler always uses a root view, "app"
+	// when this is unset. A page sets its title and metadata with a
+	// Head() head.Head method, or head.Merge in Mount.
+	RootView string
+
+	// Presenter answers the pages given to Handler itself: the Inertia
+	// package's makes a vuka page an Inertia page, so Inertia's links
+	// reach it without a reload.
+	Presenter Presenter
+
 	// Options are extra embed options applied after the package's own.
 	Options []embed.Option
 }
@@ -163,9 +175,10 @@ func ServicesOf[S any]() func(ctx context.Context) any {
 type Package[U any] struct {
 	cfg Config[U]
 
-	once sync.Once
-	app  *embed.App
-	err  error
+	once    sync.Once
+	app     *embed.App
+	err     error
+	appName string // the framework's app name: the title a page has none of
 
 	// pages are the Page calls, replayed by check on an engine of its own
 	mu     sync.Mutex
@@ -212,6 +225,7 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 	dev := false
 	if c := r.Config(); c != nil {
 		dev = c.App.Debug
+		p.appName = c.App.Name
 	}
 	if err := p.checkPages(dev); err != nil {
 		return err
@@ -244,6 +258,11 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 		// option runs after packages and may still replace it)
 		r.Middleware(func(m *laravel.Middleware) {
 			m.Web.Append(auth.Session[U]{})
+		})
+	}
+	if p.cfg.RootView != "" && p.cfg.EngineSession {
+		r.Middleware(func(m *laravel.Middleware) {
+			m.Web.Append(capture{})
 		})
 	}
 	return nil
@@ -287,7 +306,10 @@ func (p *Package[U]) build(dev bool) {
 
 // options are the embed options the package's configuration makes.
 func (p *Package[U]) options(dev bool) []embed.Option {
-	opts := []embed.Option{}
+	opts := []embed.Option{embed.OnMount(onMount)}
+	if p.appName != "" {
+		opts = append(opts, embed.Name(p.appName))
+	}
 	if p.cfg.Pages != nil {
 		opts = append(opts, embed.Pages(p.cfg.Pages))
 	} else {
@@ -562,17 +584,29 @@ func fieldOf(sv reflect.Value, t reflect.Type) (any, bool) {
 // and the handler in one, as embed.App.Page:
 //
 //	route.Handle("GET /orders/{id}", pkg.Page(&pages.Orders{}, embed.Route("/orders/{id}")))
+//
+// With Config.RootView the page renders in that view. An Inertia visit to
+// it loads the page in full; Handler with a Presenter answers it as an
+// Inertia page.
 func (p *Package[U]) Page(proto any, opts ...embed.PageOption) http.Handler {
+	h := p.page(proto, opts...)
+	if p.cfg.RootView != "" {
+		h = p.inRootView(h, reflect.TypeOf(proto).Elem().Name())
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !leaveInertia(w, r) {
+			h.ServeHTTP(w, r)
+		}
+	})
+}
+
+// page registers the page and is the engine's own handler for it.
+func (p *Package[U]) page(proto any, opts ...embed.PageOption) http.Handler {
 	p.build(false)
 	p.mu.Lock()
 	p.pages = append(p.pages, pageCall{proto: proto, opts: opts})
 	p.mu.Unlock()
-	page := p.app.Page(proto, opts...)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !leaveInertia(w, r) {
-			page.ServeHTTP(w, r)
-		}
-	})
+	return p.app.Page(proto, opts...)
 }
 
 // leaveInertia answers an Inertia visit to a vuka page the way the
