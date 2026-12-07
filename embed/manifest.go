@@ -273,6 +273,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 		routes = append(routes, r)
 	}
 	m["routes"], m["components"] = routes, components
+	if ext := externalOf(c, schemas); len(ext) > 0 {
+		m["external"] = ext
+	}
 	if len(hctx.Vars) > 0 {
 		m["context"] = hctx.Vars
 	}
@@ -426,4 +429,27 @@ func defaultRoute(name string) string {
 		return "/"
 	}
 	return "/" + strings.ToLower(name)
+}
+
+// externalOf are the program's own named routes the manifest links to:
+// none at a page's path or under a page's name.
+func externalOf(c *config, schemas []*pageSchema) []map[string]string {
+	if c.external == nil {
+		return nil
+	}
+	taken := map[string]bool{}
+	for _, s := range schemas {
+		taken[s.route] = true
+		if s.routeName != "" {
+			taken[s.routeName] = true
+		}
+	}
+	var out []map[string]string
+	for _, x := range c.external() {
+		if x.Name == "" || taken[x.Name] || taken[x.Path] {
+			continue
+		}
+		out = append(out, map[string]string{"name": x.Name, "path": x.Path})
+	}
+	return out
 }

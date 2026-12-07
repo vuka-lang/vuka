@@ -101,6 +101,12 @@ a route by its path, `/orders/{order}/edit` being `orders.edit`.
 `embed.RouteNameFunc` takes a function the engine calls once, at its build,
 for a router that names a route after registering it.
 
+`embed.ExternalRoutes(fn)` adds the program's other named routes as link
+targets (`route("login")`): `fn` returns their names and `{param}` paths when
+the engine builds, and the engine serves nothing at them. A name or path a
+page has is left out. The Laravel package supplies them from the framework's
+route table.
+
 The engine builds lazily, on the first request a handler serves; call
 `app.Ready(ctx)` at boot to fail fast on a page that doesn't compile, and
 `app.Close(ctx)` at shutdown so live pages close and unmount.

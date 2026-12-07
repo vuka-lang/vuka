@@ -625,3 +625,47 @@ func TestContextVariableAndFlashStore(t *testing.T) {
 		t.Fatalf("GET: %d\n%s", res.StatusCode, body)
 	}
 }
+
+var externalFS = fstest.MapFS{
+	"home.vuka.html": {Data: []byte(`<main><a class="in" href={route("login")}>in</a><a class="u" href={route("users.show", 7)}>u</a></main>`)},
+}
+
+func TestExternalRoutesLink(t *testing.T) {
+	app, err := New(Pages(externalFS), ExternalRoutes(func() []ExternalRoute {
+		return []ExternalRoute{{"login", "/login"}, {"users.show", "/users/{user}"}, {"home", "/"}, {"", "/x"}}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	mux := http.NewServeMux()
+	mux.Handle("/{$}", app.Page(&Home{}, Route("/"), RouteName("home")))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	res, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	for _, want := range []string{`href="/login"`, `href="/users/7"`} {
+		if res.StatusCode != 200 || !strings.Contains(string(body), want) {
+			t.Fatalf("GET /: %d, no %s\n%s", res.StatusCode, want, body)
+		}
+	}
+}
+
+func TestExternalRouteUnknownFailsReady(t *testing.T) {
+	app, err := New(Pages(externalFS), ExternalRoutes(func() []ExternalRoute {
+		return []ExternalRoute{{"login", "/login"}}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	app.Page(&Home{}, Route("/"))
+	err = app.Ready(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "users.show") {
+		t.Fatalf("Ready = %v, want the unknown users.show named", err)
+	}
+}

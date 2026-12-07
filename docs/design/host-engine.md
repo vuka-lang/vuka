@@ -969,6 +969,14 @@ spaces, `/`, `?`, `#` or braces does too. Hosts send the names they
 resolved (an SDK computes the defaults by the same rule, so its reverse
 and the engine agree); the engine's are authoritative.
 
+**External routes.** A host that answers routes the engine doesn't serve (a
+sign-in page, a form's action, an Inertia page) lists them as
+`"external": [{"name": "login", "path": "/login"}, {"name": "users.show",
+"path": "/users/{user}"}]`. A link names one as it names a route's, with
+the path's parameters as arguments, and `ready` checks it the same way
+(an unknown name, a wrong number of arguments). The engine serves nothing
+at an external path, and a name a route or endpoint has can't be one.
+
 **In markup**, Go's builtins compile to a **url** expression:
 `route("orders.order", order.id, query{"tab": tab})` is
 
