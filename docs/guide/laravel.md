@@ -162,8 +162,9 @@ path: route the page at each. `Vuka.Routes` also has `Prefix`, `Name`,
 import "go.laravel.com/model"
 
 type Order struct {
-    ID   int
-    Item string
+    ID     int
+    Item   string
+    UserID int
 }
 
 func (o *Orders) Mount(ctx context.Context) error {
@@ -328,8 +329,6 @@ socket path, which skips the middleware.
   holds it) into the model the policy takes:
 
 ```go
-type Order struct{ ID, UserID int }
-
 func UpdateOrder(o *Order) lauth.Ability[User] {
 	return func(_ context.Context, u *User) error {
 		return lauth.Allow(u.ID == o.UserID)
