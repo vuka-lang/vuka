@@ -31,6 +31,9 @@ const islandsConfig = "vite.islands.config.mjs"
 //go:embed vite/vuka-islands.mjs
 var islandsPlugin []byte
 
+//go:embed vue/Vuka.vue
+var vukaPage []byte
+
 // commands are the package's console commands, run with the app's own
 // CLI: laravel vuka:check, vuka:islands, vuka:build and vuka:install.
 func (p *Package[U]) commands() []laravel.Command {
@@ -198,7 +201,7 @@ type installCommand struct {
 
 func (*installCommand) Name() string { return "vuka:install" }
 func (*installCommand) Description() string {
-	return "Embed the pages (resources/pages.go), add them to Tailwind's sources, write the islands' Vite plugin and wire it into the app's Vite config"
+	return "Embed the pages (resources/pages.go), add them to Tailwind's sources, write the islands' Vite plugin and wire it into the app's Vite config; with Inertia, the component that shows vuka pages"
 }
 
 func (i *installCommand) Flags(flags *flag.FlagSet) {
@@ -234,6 +237,12 @@ func (i *installCommand) Run(ctx context.Context, c *console.Console) error {
 	if err := i.install(c, base, plugin, islandsPlugin); err != nil {
 		return err
 	}
+	if dir := inertiaPages(base); dir != "" {
+		if err := i.install(c, base, filepath.Join(dir, "Vuka.vue"), vukaPage); err != nil {
+			return err
+		}
+		c.Info("To show vuka pages in Inertia's document, set Presenter: vukainertia.Presenter{} in the package's Config and route pages with `route.Get(path, pkg.Handler(&Page{}))`.")
+	}
 	main := ""
 	for _, name := range viteConfigs {
 		if _, err := os.Stat(filepath.Join(base, name)); err == nil {
@@ -249,6 +258,25 @@ func (i *installCommand) Run(ctx context.Context, c *console.Console) error {
 		pkg, mod = "vue", "@vitejs/plugin-vue"
 	}
 	return i.install(c, base, islandsConfig, fmt.Appendf(nil, starterConfig, pkg, mod))
+}
+
+// inertiaPages is the directory of the app's Inertia pages, which its
+// resolver maps component names to (Pages or pages, as the app spells
+// it); empty for an app without one.
+func inertiaPages(base string) string {
+	js := filepath.Join("resources", "js")
+	entries, err := os.ReadDir(filepath.Join(base, js))
+	if err != nil {
+		return ""
+	}
+	for _, dir := range []string{"pages", "Pages"} {
+		for _, e := range entries {
+			if e.Name() == dir && e.IsDir() {
+				return filepath.Join(js, dir)
+			}
+		}
+	}
+	return ""
 }
 
 // install writes one file, leaving an existing one as it is unless force.
