@@ -4,8 +4,9 @@ go 1.27
 
 require (
 	github.com/coder/websocket v1.8.15
-	github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207171314-ce26814d6230
+	github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207173829-2f7087af2961
 	go.laravel.com v0.2.0
+	golang.org/x/net v0.62.0
 )
 
 require (
@@ -48,7 +49,6 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/net v0.62.0
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/term v0.48.0 // indirect

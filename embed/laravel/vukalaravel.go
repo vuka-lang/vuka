@@ -345,6 +345,7 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 	if p.cfg.IslandSources != "" {
 		opts = append(opts, embed.IslandSources(p.cfg.IslandSources))
 	}
+	opts = append(opts, embed.ExternalRoutes(p.external))
 	opts = append(opts, p.cfg.Options...)
 	return opts
 }

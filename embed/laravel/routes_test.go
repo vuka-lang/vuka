@@ -3,6 +3,7 @@ package vukalaravel
 import (
 	"context"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -252,4 +253,65 @@ func TestFolderNeedsItsTree(t *testing.T) {
 			t.Errorf("Folder of an unknown tree: %v", err)
 		}
 	})
+}
+
+type RLinks struct{ embed.Page }
+
+var linksFS = fstest.MapFS{
+	"rlinks.vuka.html": {Data: []byte(`<main><a class="login" href={route("login")}>in</a><a class="user" href={route("users.show", 7)}>u</a><a class="files" href={route("files", "a")}>f</a><a class="me" href={route("links")}>me</a></main>`)},
+}
+
+func linksApp(t *testing.T, markup fs.FS) (*laravel.App, *Package[TUser]) {
+	t.Helper()
+	pkg := New[TUser](Config[TUser]{Pages: markup})
+	app, err := laravel.New(laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_DEBUG": "true",
+			"SESSION_DRIVER": "memory", "CACHE_STORE": "memory", "QUEUE_CONNECTION": "sync",
+			"MAIL_MAILER": "log", "BROADCAST_CONNECTION": "discard", "FEATURE_STORE": "memory",
+			"WORKFLOW_STORE": "memory", "BCRYPT_ROUNDS": "4", "OTEL_SDK_DISABLED": "true",
+		}),
+		Packages: []laravel.Package{pkg},
+		Routes: laravel.Routes{Web: func(route *routing.Router, cfg *config.Config) {
+			pkg.Routes(route).Get("/links", &RLinks{}).Name("links")
+			ok := func(r *web.Request) *web.Response { return web.Text("") }
+			route.Get("/login", ok).Name("login")
+			route.Get("/users/{user:slug}", ok).Name("users.show")
+			route.Get("/files/{path...}", ok).Name("files")
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		pkg.Close(context.Background())
+		app.Close()
+	})
+	return app, pkg
+}
+
+func TestRouteLinksToTheFrameworksOwnRoutes(t *testing.T) {
+	app, _ := linksApp(t, linksFS)
+	code, body := get(t, app, "/links")
+	if code != 200 {
+		t.Fatalf("GET /links: %d\n%s", code, body)
+	}
+	for _, want := range []string{`href="/login"`, `href="/users/7"`, `href="/files/a"`, `href="/links"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %s:\n%s", want, body)
+		}
+	}
+}
+
+func TestCheckRefusesAnUnknownRoute(t *testing.T) {
+	bad := fstest.MapFS{"rlinks.vuka.html": {Data: []byte(`<main><a href={route("nope")}>x</a></main>`)}}
+	_, pkg := linksApp(t, bad)
+	if err := pkg.check(context.Background()); err == nil || !strings.Contains(err.Error(), "no route is named") {
+		t.Fatalf("check = %v", err)
+	}
+	wrongCount := fstest.MapFS{"rlinks.vuka.html": {Data: []byte(`<main><a href={route("users.show")}>x</a></main>`)}}
+	_, pkg = linksApp(t, wrongCount)
+	if err := pkg.check(context.Background()); err == nil || !strings.Contains(err.Error(), "users.show") {
+		t.Fatalf("check = %v", err)
+	}
 }

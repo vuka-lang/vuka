@@ -198,7 +198,11 @@ A named route is a link target in markup, `route("name", args…)`:
 The arguments fill the path's parameters in order. The name and the number
 of arguments are checked when the engine builds, so `laravel vuka:check`
 and the app's boot report `no route is named orders.show`, with the closest
-name. A page links to the vuka pages routed with `Vuka.Routes`.
+name. The names are the framework's: a page links to any named route of
+the app, a vuka page, an Inertia page or a plain handler, as in
+`route("login")`. A route whose path has a parameter that isn't a plain
+name is left out, and an optional or wildcard parameter counts as one
+argument.
 
 ### Routes for Vue and Inertia
 
