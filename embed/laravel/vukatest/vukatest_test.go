@@ -9,11 +9,13 @@ import (
 	"testing/fstest"
 
 	"github.com/vuka-lang/vuka/embed/laravel/v2"
+	vukainertia "github.com/vuka-lang/vuka/embed/laravel/v2/inertia"
 	"github.com/vuka-lang/vuka/embed/laravel/v2/vukatest"
 	"github.com/vuka-lang/vuka/embed/v2"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/inertia"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
 	"go.laravel.com/validation"
@@ -193,4 +195,31 @@ func TestMiddlewareRefusalsReachTheTest(t *testing.T) {
 	if p.Failure() == "" {
 		t.Fatal("a refused event reports no failure")
 	}
+}
+
+// A page given through the Inertia presenter is visited as a browser shows
+// it: its markup and runtime come out of the page object.
+func TestPageThroughTheInertiaPresenter(t *testing.T) {
+	pkg := vukalaravel.New[User](vukalaravel.Config[User]{
+		Pages:     pagesFS,
+		Presenter: vukainertia.Presenter{},
+		Map:       func(u *User) vukalaravel.Identity { return vukalaravel.Identity{ID: strconv.Itoa(u.ID), Name: u.Name} },
+	})
+	t.Cleanup(func() { pkg.Close(context.Background()) })
+	app := laraveltest.New(t, laravel.Options{
+		Views:      fstest.MapFS{"app.html": {Data: []byte(`<!DOCTYPE html><html><head>{{.Head}}</head><body>{{.Body}}</body></html>`)}},
+		Users:      []laravel.UserProvider{laravel.Users[User](users{byID: map[string]*User{"7": {ID: 7, Name: "ada"}}})},
+		Packages:   []laravel.Package{pkg},
+		Middleware: func(m *laravel.Middleware, _ *config.Config) { m.Web.Append(inertia.Middleware{}) },
+		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
+			pkg.Routes(route).Get("/counter", &Counter{})
+		}},
+	}, laraveltest.Env(map[string]string{
+		"APP_ENV": "testing", "APP_DEBUG": "false", "SESSION_DRIVER": "memory", "CACHE_STORE": "memory",
+		"QUEUE_CONNECTION": "sync", "BROADCAST_CONNECTION": "discard", "BCRYPT_ROUNDS": "4", "OTEL_SDK_DISABLED": "true",
+	}))
+	p := vukatest.Visit(t, app, "/counter", vukatest.As(&User{ID: 7, Name: "ada"}))
+	p.AssertSee("count 0").AssertSee("for ada")
+	p.Click("+1")
+	p.AssertSee("count 1")
 }
