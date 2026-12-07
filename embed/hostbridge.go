@@ -235,6 +235,9 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 	if err := b.follow(ctx, cc); err != nil {
 		return host.MountResult{}, err
 	}
+	if fn := b.app.cfg.onMount; fn != nil {
+		fn(ctx, pv.Interface())
+	}
 	outState, streams := s.emit(pv)
 	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, true)}
 	if fn := b.app.cfg.feedback; fn != nil {

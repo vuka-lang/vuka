@@ -43,6 +43,7 @@ type config struct {
 	log        *log.Logger
 	name       string
 	shutdown   time.Duration
+	onMount    func(ctx context.Context, page any)
 }
 
 // Pages is the markup tree: pages at its root (orders.vuka.html,
@@ -402,6 +403,17 @@ func SecureCookie() Option {
 func Log(l *log.Logger) Option {
 	return func(c *config) error {
 		c.log = l
+		return nil
+	}
+}
+
+// OnMount runs fn after each page's Mount, on the mount's own context,
+// with the mounted page (a pointer to its struct): a framework adapter
+// reads what a page declares beyond events, such as a Head method. A page
+// method named Head is never an event.
+func OnMount(fn func(ctx context.Context, page any)) Option {
+	return func(c *config) error {
+		c.onMount = fn
 		return nil
 	}
 }
