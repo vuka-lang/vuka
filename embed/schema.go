@@ -17,6 +17,7 @@ type pageSchema struct {
 	name                                   string       // the component's name: the type's
 	file                                   string       // the markup's path in the pages FS
 	route                                  string       // the manifest route's path
+	routeName                              string       // its declared name; "" for the engine's
 	guards                                 []string
 	layouts                                []string
 	fields                                 []*fieldInfo

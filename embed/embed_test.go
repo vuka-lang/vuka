@@ -443,3 +443,53 @@ func TestMain(m *testing.M) {
 }
 
 var _ = fmt.Sprintf
+
+type Home struct{ Page }
+
+type OrderShow struct {
+	Page
+	Order Url[int]
+}
+
+var linkFS = fstest.MapFS{
+	"home.vuka.html":      {Data: []byte(`<main><a class="go" href={route("orders.show", 7)}>order</a></main>`)},
+	"ordershow.vuka.html": {Data: []byte(`<main><p>order {Order}</p></main>`)},
+}
+
+func TestRouteNameLinks(t *testing.T) {
+	name := ""
+	app, err := New(Pages(linkFS))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	mux := http.NewServeMux()
+	mux.Handle("/{$}", app.Page(&Home{}, Route("/")))
+	mux.Handle("/orders/{order}", app.Page(&OrderShow{}, Route("/orders/{order}"), RouteNameFunc(func() string { return name })))
+	name = "orders.show"
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	res, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), `href="/orders/7"`) {
+		t.Fatalf("GET /: %d\n%s", res.StatusCode, body)
+	}
+}
+
+func TestRouteNameUnknownFailsReady(t *testing.T) {
+	app, err := New(Pages(linkFS))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	app.Page(&Home{}, Route("/"))
+	app.Page(&OrderShow{}, Route("/orders/{order}"), RouteName("orders.view"))
+	err = app.Ready(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "orders.show") {
+		t.Fatalf("Ready = %v, want a link to an unknown route named", err)
+	}
+}

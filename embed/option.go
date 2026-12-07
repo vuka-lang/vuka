@@ -221,6 +221,8 @@ type PageOption func(*pageDecl)
 
 type pageDecl struct {
 	route      string
+	routeName  string
+	nameFn     func() string
 	file       string
 	guards     []string
 	layouts    []string
@@ -232,6 +234,15 @@ type pageDecl struct {
 // the page serves at "/" + its type's name, lowercased (Counter →
 // /counter; Index → /).
 func Route(path string) PageOption { return func(d *pageDecl) { d.route = path } }
+
+// RouteName names the page's route, the name route("name") links by in
+// markup. Without one the engine names it by its path (/orders/{order}/edit
+// is orders.edit).
+func RouteName(name string) PageOption { return func(d *pageDecl) { d.routeName = name } }
+
+// RouteNameFunc names the route lazily: fn runs once, when the engine
+// builds, for a router that names a route after registering it.
+func RouteNameFunc(fn func() string) PageOption { return func(d *pageDecl) { d.nameFn = fn } }
 
 // File pins the page's markup ("rooms/view" names rooms/view.vuka.html)
 // when the type's name doesn't find it.
