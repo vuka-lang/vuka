@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/vuka-lang/vuka/embed/v2"
 	"go.laravel.com/head"
+	"go.laravel.com/inertia"
 	"go.laravel.com/view"
 	"go.laravel.com/web"
 )
@@ -187,6 +189,50 @@ func onMount(ctx context.Context, page any) {
 	}
 }
 
+// presenter is what answers the page's request: Config.Presenter, else the
+// Inertia one for a request that went through inertia.Middleware, else
+// nothing, and the page renders in the root view.
+func (p *Package[U]) presenter(r *web.Request) Presenter {
+	switch {
+	case p.cfg.Presenter != nil:
+		return p.cfg.Presenter
+	case !p.cfg.NoInertia && hasInertia(r):
+		return InertiaPresenter{}
+	}
+	return nil
+}
+
+// shared is the function that computes ctx.shared: Config.Shared, else
+// the Share function of the app's inertia.Middleware, read for a request
+// that went through it; nil when neither can apply.
+func (p *Package[U]) shared() func(r *web.Request) (map[string]any, error) {
+	switch {
+	case p.cfg.Shared != nil:
+		return p.cfg.Shared
+	case p.cfg.NoInertia:
+		return nil
+	}
+	return func(r *web.Request) (map[string]any, error) {
+		m := p.middleware.Load()
+		if m == nil || !hasInertia(r) {
+			return nil, nil
+		}
+		for _, mw := range slices.Concat(m.Global, m.Web, m.API) {
+			var share func(*web.Request) (inertia.Props, error)
+			switch v := mw.(type) {
+			case inertia.Middleware:
+				share = v.Share
+			case *inertia.Middleware:
+				share = v.Share
+			}
+			if share != nil {
+				return InertiaShared(share)(r)
+			}
+		}
+		return nil, nil
+	}
+}
+
 // Handler is the page's handler for the app's router as a framework
 // handler: the page renders inside the app's root view with the head,
 // assets and CSRF token the app's views have, or through Config.Presenter.
@@ -194,8 +240,9 @@ func onMount(ctx context.Context, page any) {
 //	route.Get("/orders/{id}", pkg.Handler(&pages.Orders{}, embed.Route("/orders/{id}")))
 //
 // The page sets its title and metadata with a Head() head.Head method or
-// head.Merge in Mount. An Inertia visit to a page of an app with no
-// Presenter is answered with a full-load location, never HTML.
+// head.Merge in Mount. A request that went through inertia.Middleware gets
+// the page as an Inertia page (see Config.Presenter); an Inertia visit to
+// an app without it is answered with a full-load location, never HTML.
 func (p *Package[U]) Handler(proto any, opts ...embed.PageOption) web.Handler {
 	h := p.page(proto, opts...)
 	name := reflect.TypeOf(proto).Elem().Name()
@@ -237,8 +284,8 @@ func (p *Package[U]) serve(r *web.Request, h http.Handler, name string) *web.Res
 	if !ok {
 		return raw(rec)
 	}
-	if p.cfg.Presenter != nil {
-		res, err := p.cfg.Presenter.Present(r, doc)
+	if pr := p.presenter(r); pr != nil {
+		res, err := pr.Present(r, doc)
 		if err != nil {
 			return web.Fail(err)
 		}

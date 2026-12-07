@@ -42,6 +42,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -110,9 +111,12 @@ type Config[U any] struct {
 	// {ctx.shared.name}, {ctx.shared.status}. fn runs per render, with the
 	// framework's request (its session, its sign-in), and its map is the
 	// value. An Inertia package that already has a Share function plugs it
-	// in here, so one function feeds both kinds of page. SharedFields
-	// lists the keys it gives, which types the reads: a page naming
-	// another is a compile error. Without it every key reads.
+	// in here, so one function feeds both kinds of page; see InertiaShared.
+	// Unset, a request that went through inertia.Middleware reads the Share
+	// function of the middleware in the app's Global, Web or API stack
+	// (not one added to a route group). SharedFields lists the keys it
+	// gives, which types the reads: a page naming another is a compile
+	// error. Without it every key reads.
 	Shared       func(r *web.Request) (map[string]any, error)
 	SharedFields []string
 
@@ -154,10 +158,18 @@ type Config[U any] struct {
 	// Head() head.Head method, or head.Merge in Mount.
 	RootView string
 
-	// Presenter answers the pages given to Handler itself: the Inertia
-	// package's makes a vuka page an Inertia page, so Inertia's links
-	// reach it without a reload.
+	// Presenter answers the pages given to Handler, and the ones Routes
+	// routes, in the app's own protocol. A request that went through
+	// inertia.Middleware gets vuka pages as Inertia pages without one, so
+	// Inertia's links reach them without a reload (see InertiaPresenter);
+	// set Presenter for another protocol, or to tune the Inertia one
+	// (Layout, NoServerRender), and it wins.
 	Presenter Presenter
+
+	// NoInertia turns that detection off: a request that went through
+	// inertia.Middleware is answered as one that didn't, unless Presenter
+	// is set.
+	NoInertia bool
 
 	// Options are extra embed options applied after the package's own.
 	Options []embed.Option
@@ -191,6 +203,10 @@ type Package[U any] struct {
 	// broadcasts is the pages' subscriptions to the app's channels, set
 	// as the package registers
 	broadcasts *broadcasts
+
+	// middleware is the app's final middleware, whose stacks hold
+	// inertia.Middleware when the app has it
+	middleware atomic.Pointer[laravel.Middleware]
 }
 
 type treeCall struct {
@@ -252,6 +268,11 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 		r.Middleware(func(m *laravel.Middleware) {
 			m.Web.Append(plant[U]{p})
 		})
+	}
+	if !p.cfg.NoInertia {
+		// the app's own Middleware option runs after packages: what its
+		// stacks hold is read once a request comes
+		r.Middleware(func(m *laravel.Middleware) { p.middleware.Store(m) })
 	}
 	if p.cfg.Map != nil {
 		// pages and the live socket read the signed-in user off the
@@ -354,13 +375,13 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 	if !p.cfg.EngineSession {
 		opts = append(opts, embed.FlashStore(flashRead, flashWrite), embed.Feedback(feedbackRead))
 	}
-	if p.cfg.Shared != nil {
+	if shared := p.shared(); shared != nil {
 		opts = append(opts, embed.Shared(func(ctx context.Context) (map[string]any, error) {
 			r := requestOf(ctx)
 			if r == nil {
 				return map[string]any{}, nil
 			}
-			return p.cfg.Shared(r.WithContext(ctx)) // the render's context: the guard auth.Session added after the request was planted
+			return shared(r.WithContext(ctx)) // the render's context: the guard auth.Session added after the request was planted
 		}, p.cfg.SharedFields...))
 	}
 	if len(p.cfg.Policies) > 0 {
@@ -606,9 +627,14 @@ func fieldOf(sv reflect.Value, t reflect.Type) (any, bool) {
 // it loads the page in full; Handler with a Presenter answers it as an
 // Inertia page.
 func (p *Package[U]) Page(proto any, opts ...embed.PageOption) http.Handler {
-	h := p.page(proto, opts...)
+	return p.wrap(p.page(proto, opts...), reflect.TypeOf(proto).Elem().Name())
+}
+
+// wrap is the engine's handler for a page as Page serves it: in the root
+// view when there is one, and an Inertia visit left to a full load.
+func (p *Package[U]) wrap(h http.Handler, name string) http.Handler {
 	if p.cfg.RootView != "" {
-		h = p.inRootView(h, reflect.TypeOf(proto).Elem().Name())
+		h = p.inRootView(h, name)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !leaveInertia(w, r) {

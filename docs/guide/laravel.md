@@ -288,7 +288,6 @@ for the rules).
 
 <!-- go:context
 import (
-	vukainertia "github.com/vuka-lang/vuka/embed/laravel/v2/inertia"
 	"go.laravel.com/head"
 	linertia "go.laravel.com/inertia"
 	"go.laravel.com/web"
@@ -296,7 +295,6 @@ import (
 
 func share(r *web.Request) (linertia.Props, error) { return linertia.Props{"name": "app"}, nil }
 
-var _ = vukainertia.Shared
 var _ head.Head
 -->
 
@@ -381,15 +379,9 @@ history and head are Inertia's.
 ## Inertia and vuka pages in one app
 
 In an app that uses Inertia, a link from one kind of page to the other should
-never reload the document. Make vuka pages speak the Inertia protocol:
-
-```go
-import vukainertia "github.com/vuka-lang/vuka/embed/laravel/v2/inertia"
-
-var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
-    Presenter: vukainertia.Presenter{},
-})
-```
+never reload the document, and it needs no setup: a request that went
+through `inertia.Middleware` gets vuka pages as Inertia pages. Add the
+middleware as you do for your Inertia pages, and route the vuka page:
 
 ```go
 func InertiaRoutes(route *routing.Router, cfg *config.Config) {
@@ -398,7 +390,9 @@ func InertiaRoutes(route *routing.Router, cfg *config.Config) {
 ```
 
 Pages routed with `Vuka.Routes(route).Get(...)` or `.Folder(...)` take part
-too: with a presenter they answer Inertia visits the same way.
+too, and answer Inertia visits the same way. An app without Inertia renders
+as it does without this section. `Config.NoInertia` turns the detection off,
+and `Config.Presenter` (see below) replaces it.
 
 `laravel vuka:install` writes the Inertia component that shows a vuka page,
 `resources/js/pages/Vuka.vue`, beside your other Inertia pages (in `Pages`
@@ -420,21 +414,25 @@ directory. Then:
   your Vite entries and nothing of its own, and it paints before they load
   (see below).
 
-The app's `Share` function can feed the vuka pages' `ctx.shared` as well:
-`vukainertia.Shared` adapts it for `Config.Shared`. A plain prop reads as it
-is, a lazy function by its value, and a prop wrapped by Inertia's own
-helpers (`Defer`, `Optional`, `Merge`) is left out, as it is for Inertia's
-client:
+The `Share` function of the app's `inertia.Middleware` feeds the vuka pages'
+`ctx.shared` as well, with nothing to set: the package reads it from the
+middleware in the app's `Global`, `Web` or `API` stack (a middleware added
+to one route group isn't found; give `Config.Shared` then). A plain prop
+reads as it is, a lazy function by its value, and a prop wrapped by
+Inertia's own helpers (`Defer`, `Optional`, `Merge`) is left out, as it is
+for Inertia's client. `Config.Shared` wins when set
+(`vukalaravel.InertiaShared(share)` adapts an Inertia function for it).
+`SharedFields` stays optional: it types the reads, so a misspelt
+`ctx.shared.nmae` is a compile error, and a function's keys can't be read
+without calling it:
 
 ```go
 var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
-    Presenter:    vukainertia.Presenter{},
-    Shared:       vukainertia.Shared(share),
     SharedFields: []string{"name", "status"},
 })
 ```
 
-Without the presenter, an Inertia visit to a vuka page answers `409` with
+Without Inertia, a visit to a vuka page answers `409` with
 `X-Inertia-Location` and the browser loads the page in full.
 
 ### The first paint
@@ -461,11 +459,11 @@ without the first paint.
 A Vue layout around the vuka page (a `layout` on `Vuka.vue`, or a default
 layout for every page) can't be rendered in Go, so the server's markup has
 no layout in it, and hydrating it under one would mismatch (Vue warns in
-development and does not repair it in production). Tell the presenter:
+development and does not repair it in production). Name the presenter, which then replaces the detection:
 
 ```go
 var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
-    Presenter: vukainertia.Presenter{Layout: true},
+    Presenter: vukalaravel.InertiaPresenter{Layout: true},
 })
 ```
 
@@ -475,7 +473,7 @@ the same turn Vue mounts, and the layout appears around it when Vue loads.
 The page's elements are new ones, so what the visitor typed before then is
 lost. An app with its own `setup` in `createInertiaApp` decides itself
 whether to hydrate: the default setup does so exactly when the app element is
-marked as server rendered. `Presenter{NoServerRender: true}` leaves the app
+marked as server rendered. `InertiaPresenter{NoServerRender: true}` leaves the app
 element empty, as before, and the component fills it when the scripts load.
 
 `Vuka.vue` is for Vue; an app on React or Svelte writes the same thirty
@@ -1030,7 +1028,8 @@ func StaticRoutes(route *routing.Router, cfg *config.Config) {
 | `IslandsHot` | `storage/vuka-islands` | where a running Vite dev server writes its islands' manifest; in debug the app follows it while the dev server that wrote it is alive |
 | `IslandSources` | none | the island component sources, for compile-time checks |
 | `RootView` | none (`Handler`: `app`) | the root view the pages given to `Page` render in; `Handler` always renders in one |
-| `Presenter` | none | answers `Handler`'s and `Routes`' pages in the app's own protocol: `vukainertia.Presenter{}` makes them Inertia pages |
+| `Presenter` | none | answers `Handler`'s and `Routes`' pages in the app's own protocol; unset, a request that went through `inertia.Middleware` gets Inertia pages (`vukalaravel.InertiaPresenter{}` tunes them: `Layout`, `NoServerRender`) |
+| `NoInertia` | `false` | turns the Inertia detection off (`Presenter` still applies) |
 | `Options` | none | further `embed` options, applied after the package's own (`embed.IslandsFS`, `embed.GuardFunc`, …) |
 
 A runnable app lives in

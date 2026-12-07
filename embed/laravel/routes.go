@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -59,15 +60,8 @@ func (r *Routes[U]) with(route *routing.Router) *Routes[U] {
 // they run its middleware: Name and Middleware chain on it, and it is listed by
 // route:list. opts are the page's embed options.
 func (r *Routes[U]) Get(path string, page any, opts ...embed.PageOption) *routing.Route {
-	h := &pageHandler{}
-	var route *routing.Route
-	if r.pkg.cfg.Presenter != nil {
-		// a presenter answers in the app's own protocol, which takes the
-		// framework's response: the page is a framework handler
-		route = r.router.Match([]string{http.MethodGet, http.MethodHead, http.MethodPost}, path, h.serve)
-	} else {
-		route = r.router.Handle(path, h)
-	}
+	h := &pageHandler{presenting: func(req *web.Request) bool { return r.pkg.presenter(req) != nil }}
+	route := r.router.Any(path, h.serve)
 	uri := uriOf(route)
 	enginePath, fields, err := enginePath(uri)
 	if err != nil {
@@ -78,11 +72,10 @@ func (r *Routes[U]) Get(path string, page any, opts ...embed.PageOption) *routin
 		embed.Route(enginePath),
 		embed.RouteNameFunc(func() string { return nameOf(r.router, uri) }),
 	}, opts...)
-	if r.pkg.cfg.Presenter != nil {
-		h.web = r.pkg.Handler(page, pageOpts...)
-	} else {
-		h.next = r.pkg.Page(page, pageOpts...)
-	}
+	engine := r.pkg.page(page, pageOpts...)
+	name := reflect.TypeOf(page).Elem().Name()
+	h.web = func(req *web.Request) *web.Response { return r.pkg.serve(req, engine, name) }
+	h.next = web.WrapHandler(r.pkg.wrap(engine, name))
 	r.pkg.routed(pageRoute{page: page, uri: uri, route: route, router: r.router})
 	return route
 }
@@ -132,9 +125,11 @@ func (p *Package[U]) routed(pr pageRoute) {
 // pageHandler hands a request to the page's handler with the route's
 // request in its context, for Request.
 type pageHandler struct {
-	next   http.Handler
-	web    web.Handler
+	next   web.Handler // the page as the engine serves it
+	web    web.Handler // the page in the app's document, through a presenter
 	fields map[string]string
+
+	presenting func(r *web.Request) bool
 }
 
 type routedKey struct{}
@@ -144,15 +139,16 @@ type routed struct {
 	fields map[string]string
 }
 
-// serve is the page as a framework handler, with a Presenter.
+// serve is the page as a framework handler: through a presenter when the
+// app has one or the request went through inertia.Middleware, as the
+// engine serves it otherwise.
 func (h *pageHandler) serve(r *web.Request) *web.Response {
 	ctx := context.WithValue(r.Context(), routedKey{}, &routed{r: r.Request, fields: h.fields})
-	return h.web(r.WithContext(ctx))
-}
-
-func (h *pageHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	ctx := context.WithValue(r.Context(), routedKey{}, &routed{r: r, fields: h.fields})
-	h.next.ServeHTTP(w, r.WithContext(ctx))
+	r = r.WithContext(ctx)
+	if h.presenting(r) {
+		return h.web(r)
+	}
+	return h.next(r)
 }
 
 // Request is the route's request as model.FromRoute reads it, for a page's
