@@ -11,7 +11,7 @@ require (
 	github.com/vuka-lang/ui/v2 v2.28.5-0.20261207152032-da2e7ca2c5fa
 	github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.5-0.20261207160122-4f1805d940fb
 	github.com/vuka-lang/vuka/v2 v2.28.5-0.20261207160122-4f1805d940fb
-	github.com/vuka-lang/web/v2 v2.28.5-0.20261207153914-e46e39334228
+	github.com/vuka-lang/web/v2 v2.28.5-0.20261207183718-68d2eb866bbf
 	go.laravel.com v0.2.0
 )
 
