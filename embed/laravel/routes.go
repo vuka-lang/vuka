@@ -96,7 +96,7 @@ type pageHandler struct {
 	fields map[string]string
 }
 
-type requestKey struct{}
+type routedKey struct{}
 
 type routed struct {
 	r      *http.Request
@@ -104,7 +104,7 @@ type routed struct {
 }
 
 func (h *pageHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	ctx := context.WithValue(r.Context(), requestKey{}, &routed{r: r, fields: h.fields})
+	ctx := context.WithValue(r.Context(), routedKey{}, &routed{r: r, fields: h.fields})
 	h.next.ServeHTTP(w, r.WithContext(ctx))
 }
 
@@ -116,7 +116,7 @@ func (h *pageHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Its path values are the route's parameters. A context that isn't a
 // routed page's load, a live socket's event for one, has none.
 func Request(ctx context.Context) model.Request {
-	rt, _ := ctx.Value(requestKey{}).(*routed)
+	rt, _ := ctx.Value(routedKey{}).(*routed)
 	return &routedRequest{Context: ctx, routed: rt}
 }
 
