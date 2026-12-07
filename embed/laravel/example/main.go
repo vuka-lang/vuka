@@ -92,8 +92,9 @@ func main() {
 		Packages: []laravel.Package{vuka},
 		Routes: laravel.Routes{Web: func(route *routing.Router, cfg *config.Config) {
 			// live pages on the app's own router
-			route.Handle("GET /", vuka.Page(&Counter{}, embed.Route("/")))
-			route.Handle("GET /orders/{id}", vuka.Page(&Orders{}, embed.Route("/orders/{id}")))
+			pages := vuka.Routes(route)
+			pages.Get("/", &Counter{}).Name("home")
+			pages.Get("/orders/{id}", &Orders{}).Name("orders.show")
 			// an ordinary handler rendering a page with pre-set props
 			route.Get("/featured", web.WrapHandler(featured(vuka)))
 			// the app's own auth; the pages consume it as ctx.user

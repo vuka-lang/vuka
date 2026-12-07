@@ -129,20 +129,96 @@ func (c *Counter) Add(ctx context.Context, n int) error {
 
 ## 4. Route it
 
-`Vuka.Page` returns an ordinary `http.Handler`, so you register it on your
-router like any other handler. Declare a page's path parameters with
-`embed.Route`:
+`Vuka.Routes(route)` wraps the framework's router. Its `Get` routes a page
+and returns the framework's own `*routing.Route`, so `.Name`, `.Middleware`
+and the rest chain on it and the page is listed by `laravel route:list`:
 
 ```go
 // routes/web.go
+import "go.laravel.com/auth"
+
 func Web(route *routing.Router, cfg *config.Config) {
-    route.Handle("/counter", Vuka.Page(&Counter{}))
-    route.Handle("/orders/{id}", Vuka.Page(&Orders{}, embed.Route("/orders/{id}")))
+    vuka := Vuka.Routes(route)
+
+    vuka.Get("/counter", &Counter{}).Name("counter")
+
+    route.Prefix("/shop").Group(func(r *routing.Router) {
+        Vuka.Routes(r).Get("/orders/{order}", &Orders{}).Name("orders.show").Middleware(auth.Authenticate{})
+    })
 }
 ```
 
-Inside any ordinary handler, `Vuka.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})`
-renders a page with preset props.
+The path is the framework's, a group's prefix included, so you write it
+once. Its parameters (`{order}`) are the page's `embed.Url` fields, with no
+`embed.Route` beside it; `{post:slug}` is `{post}` to the page. An optional
+parameter (`{page?}`) is refused at registration, because a page has one
+path: route the page at each. `Vuka.Routes` also has `Prefix`, `Name`,
+`Middleware` and `Group`, each returning a wrapper over the framework's;
+`Router()` is the framework's router.
+
+`model.FromRoute` works in `Mount`, through `vukalaravel.Request(ctx)`:
+
+```go
+import "go.laravel.com/model"
+
+type Order struct {
+    ID     int
+    Item   string
+    UserID int
+}
+
+func (o *Orders) Mount(ctx context.Context) error {
+    order, err := model.FromRoute[Order](vukalaravel.Request(ctx), "order")
+    if err != nil {
+        return err
+    }
+    o.Item = order.Item
+    return nil
+}
+```
+
+A live event runs on the socket, whose request is not the page's: read the
+record you loaded from the page's fields there.
+
+`Vuka.Page` still returns an ordinary `http.Handler` for `route.Handle`, with
+`embed.Route` declaring the parameters, and the two forms mix freely in one
+app. Inside any ordinary handler,
+`Vuka.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})` renders a page with
+preset props.
+
+### Links by name
+
+A named route is a link target in markup, `route("name", args…)`:
+
+```html
+<a href={route("orders.show", o.ID)}>order {o.ID}</a>
+<a href={route("orders.show", o.ID, query{"tab": "items"})}>items</a>
+```
+
+The arguments fill the path's parameters in order. The name and the number
+of arguments are checked when the engine builds, so `laravel vuka:check`
+and the app's boot report `no route is named orders.show`, with the closest
+name. A page links to the vuka pages routed with `Vuka.Routes`.
+
+### Routes for Vue and Inertia
+
+`laravel vuka:routes` writes `resources/js/routes.ts` from the app's named
+routes, vuka pages and Inertia pages alike:
+
+```ts
+import { route } from '@/routes'
+
+route('orders.show', { order: 7 })              // '/orders/7'
+route('orders.show', { order: 7, tab: 'items' }) // '/orders/7?tab=items'
+route('home')                                    // '/'
+route('orders.show')                             // a type error: order is required
+```
+
+A name that no route has, and a missing or misspelled path parameter, are
+type errors. Parameters beyond the path's become the query string. `--out`
+names another file. `laravel vuka:build` writes the file too when
+`resources/js` exists, so it is current before `vite build`; `--routes=-`
+leaves it out.
 
 ## Services in pages
 
@@ -253,8 +329,6 @@ socket path, which skips the middleware.
   holds it) into the model the policy takes:
 
 ```go
-type Order struct{ ID, UserID int }
-
 func UpdateOrder(o *Order) lauth.Ability[User] {
 	return func(_ context.Context, u *User) error {
 		return lauth.Allow(u.ID == o.UserID)
@@ -364,14 +438,15 @@ same errors `laravel vuka:check` reports, as you type.
 
 ## Commands
 
-The package adds four commands to your app's CLI, so you run them with
+The package adds six commands to your app's CLI, so you run them with
 `laravel` like the framework's own (`laravel list` shows them):
 
 | Command | What it does |
 |---|---|
 | `laravel vuka:check` | compiles every page and prints each error with its `file:line`; exits with status 1 when a page doesn't compile, so it fits a CI step |
 | `laravel vuka:islands` | builds the islands with your own Vite and a separate `vite.islands.config.mjs`; `--watch` rebuilds on save, `--config` names another file. Not needed when the app's own config uses the plugin |
-| `laravel vuka:build` | the step before `go build`: builds the islands when there is a separate config, then runs the check |
+| `laravel vuka:routes` | writes the typed `resources/js/routes.ts` of the app's named routes; `--out` names another file |
+| `laravel vuka:build` | the step before `go build`: builds the islands when there is a separate config, writes the typed routes when `resources/js` exists, then runs the check |
 | `laravel vuka:install` | writes `resources/pages.go` (the embedded pages, see [One binary](#one-binary)), adds `@source '../pages'` to your Tailwind 4 stylesheet, writes the islands' Vite plugin to `vite/vuka-islands.mjs` and adds it to the app's `vite.config`; `--separate` writes a starter `vite.islands.config.mjs` instead. It never overwrites `pages.go`, and leaves the other files alone unless you pass `--force` |
 
 The commands run in the app's base path. `vuka:islands` uses the Vite in

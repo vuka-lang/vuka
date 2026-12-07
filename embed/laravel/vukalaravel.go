@@ -167,8 +167,10 @@ type Package[U any] struct {
 	err  error
 
 	// pages are the Page calls, replayed by check on an engine of its own
-	mu    sync.Mutex
-	pages []pageCall
+	mu     sync.Mutex
+	pages  []pageCall
+	routes []pageRoute
+	root   *routing.Router
 
 	// broadcasts is the pages' subscriptions to the app's channels, set
 	// as the package registers
@@ -194,7 +196,8 @@ func (p *Package[U]) App() *embed.App {
 
 // Register implements laravel.Package: it builds the embedded engine from
 // the app's configuration, registers the /_vuka runtime routes and adds
-// the vuka:check, vuka:islands, vuka:build and vuka:install commands. The
+// the vuka:check, vuka:islands, vuka:routes, vuka:build and vuka:install
+// commands. The
 // pages themselves are routed by the app (Page, Render), so the router
 // stays the app's.
 func (p *Package[U]) Register(r *laravel.Registrar) error {
@@ -213,6 +216,9 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 	r.Channels(func(channels *routing.Channels) { p.broadcasts.capture(channels) })
 	r.Web(func(route *routing.Router, _ *config.Config) {
 		route.Handle("/_vuka/{path...}", p.app.Runtime())
+		p.mu.Lock()
+		p.root = route
+		p.mu.Unlock()
 	})
 	r.Commands(p.commands()...)
 	if !p.cfg.EngineSession {
@@ -245,6 +251,17 @@ func (p *Package[U]) newBroadcasts(c *config.Config) *broadcasts {
 		b.appURL = c.App.URL
 	}
 	return b
+}
+
+// appRoutes are the app's routes, the framework's and the pages', once its
+// routes file has run.
+func (p *Package[U]) appRoutes() []web.Route {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.root == nil {
+		return nil
+	}
+	return p.root.Routes()
 }
 
 // build makes the embedded app once.
