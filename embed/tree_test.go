@@ -247,3 +247,36 @@ func TestTreeDirReloads(t *testing.T) {
 	}
 	t.Fatal("the tree's edit never landed")
 }
+
+func TestFolderPairsFilesWithStructs(t *testing.T) {
+	got, err := embed.Folder(users.Pages, &users.Edit{}, &users.Index{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var routes []string
+	for _, p := range got {
+		routes = append(routes, p.Route+"="+p.File)
+	}
+	if want := "/=index /{id}/edit=[id]/edit"; strings.Join(routes, " ") != want {
+		t.Fatalf("routes %v, want %s", routes, want)
+	}
+	if _, err := embed.Folder(users.Pages, &shared.Home{}); err == nil || !strings.Contains(err.Error(), "no markup for page Home") {
+		t.Fatalf("a struct with no file: %v", err)
+	}
+	// a file no struct pairs with is no route
+	only, err := embed.Folder(users.Pages, &users.Index{})
+	if err != nil || len(only) != 1 {
+		t.Fatalf("%v %v", only, err)
+	}
+}
+
+func TestFileRoute(t *testing.T) {
+	for file, want := range map[string]string{
+		"index": "/", "orders/index": "/orders", "orders/[id]": "/orders/{id}", "orders/[id]/edit": "/orders/{id}/edit",
+		"[...rest]": "/{rest...}", "about": "/about", "docs/[...path]": "/docs/{path...}",
+	} {
+		if got := embed.FileRoute(file); got != want {
+			t.Errorf("%s: %s, want %s", file, got, want)
+		}
+	}
+}

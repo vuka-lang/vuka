@@ -44,3 +44,6 @@ func QualifiedNames(protos ...any) []string {
 	}
 	return out
 }
+
+// FileRoute is the path a page file serves.
+func FileRoute(file string) string { return fileRoute(file) }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"reflect"
+	"sort"
 	"strings"
 
 	"github.com/vuka-lang/vuka/v2/transpile"
@@ -97,6 +99,11 @@ func (t *treeCfg) source() fs.FS {
 	if d := t.disk(); d != "" {
 		fsys = os.DirFS(d)
 	}
+	return unwrapPages(fsys)
+}
+
+// unwrapPages is the pages directory of a go:embed of it, else the FS.
+func unwrapPages(fsys fs.FS) fs.FS {
 	if !pagesBelow(fsys) {
 		return fsys
 	}
@@ -290,4 +297,60 @@ func (a *App) hasTreeDir() bool {
 		}
 	}
 	return false
+}
+
+// FolderPage is one page file of a tree, routed by its path.
+type FolderPage struct {
+	Route string // the path under the tree's prefix: [id]/edit.vuka.html is /{id}/edit
+	File  string // the file's path without .vuka.html, for File
+	Proto any    // the page struct paired with it
+}
+
+// Folder routes a tree's page files by their paths, each paired with the
+// struct among protos that its name (or File's pin of it) finds: index.vuka.html
+// is the tree's root, orders/index.vuka.html is /orders, [id]/edit.vuka.html
+// is /{id}/edit and [...rest].vuka.html is /{rest...}. A file no struct
+// pairs with is no route (a page routed by hand, or a partial); a struct
+// with no file is an error.
+func Folder(fsys fs.FS, protos ...any) ([]FolderPage, error) {
+	t, err := readTree(unwrapPages(fsys), "")
+	if err != nil {
+		return nil, err
+	}
+	var out []FolderPage
+	seen := map[string]string{}
+	for _, p := range protos {
+		s, err := schemaOf(p, &depSet{types: map[reflect.Type]reflect.Value{}})
+		if err != nil {
+			return nil, err
+		}
+		file, err := t.fileFor(s.typeName)
+		if err != nil {
+			return nil, err
+		}
+		if prev, dup := seen[file]; dup {
+			return nil, fmt.Errorf("embed: %s and %s both pair with %s%s", prev, s.name, file, ext)
+		}
+		seen[file] = s.name
+		out = append(out, FolderPage{Route: fileRoute(file), File: file, Proto: p})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Route < out[j].Route })
+	return out, nil
+}
+
+// fileRoute is the path a page file at file (no extension) serves.
+func fileRoute(file string) string {
+	var segs []string
+	for i, seg := range strings.Split(file, "/") {
+		switch {
+		case seg == "index" && i == strings.Count(file, "/"):
+			continue
+		case strings.HasPrefix(seg, "[...") && strings.HasSuffix(seg, "]"):
+			seg = "{" + seg[4:len(seg)-1] + "...}"
+		case strings.HasPrefix(seg, "[") && strings.HasSuffix(seg, "]"):
+			seg = "{" + seg[1:len(seg)-1] + "}"
+		}
+		segs = append(segs, seg)
+	}
+	return "/" + strings.Join(segs, "/")
 }
