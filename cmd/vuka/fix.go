@@ -66,6 +66,7 @@ var fixers = []fixer{
 	{"graphql-params", "write a GraphQL argument's attribute before its parameter: @graphql.AsInt(\"lastID\") above a function → func F(@graphql.AsInt lastID int) (W0803)", fixGraphQLParams},
 	{"graphql-args", "list the GraphQL arguments 2.14 makes required (a parameter of a value type is Int!), to make pointers of those a client may leave out; changes nothing; run only when named", fixGraphQLArgs},
 	{"config-schema", "name vuka.toml's JSON schema on its first line (#:schema …), as vuka new writes it, for the editor's completion and checks", fixConfigSchema},
+	{"embed-package", "write the embedding package (github.com/vuka-lang/vuka/embed/v2) as vuka: embed.Page → vuka.Component, embed.Url → vuka.URL, and the import without the alias that repeated the old name", fixEmbedPackage},
 	{"queries", "write queries made for orm.Query as the Manager's: vuka.Or of fields → orm.Or, fn.Lower → orm.Lower, fn.In → InQuery, an Option First → orm.Optional(…First(ctx)), Objects.Manager() → Objects", fixQueries},
 }
 

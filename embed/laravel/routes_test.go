@@ -21,11 +21,11 @@ import (
 	"go.laravel.com/web"
 )
 
-type RHome struct{ embed.Page }
+type RHome struct{ vuka.Component }
 
 type RShow struct {
-	embed.Page
-	Order embed.Url[int]
+	vuka.Component
+	Order vuka.URL[int]
 	Seen  string
 	Field string
 }
@@ -255,7 +255,7 @@ func TestFolderNeedsItsTree(t *testing.T) {
 	})
 }
 
-type RLinks struct{ embed.Page }
+type RLinks struct{ vuka.Component }
 
 var linksFS = fstest.MapFS{
 	"rlinks.vuka.html": {Data: []byte(`<main><a class="login" href={route("login")}>in</a><a class="user" href={route("users.show", 7)}>u</a><a class="files" href={route("files", "a")}>f</a><a class="me" href={route("links")}>me</a></main>`)},

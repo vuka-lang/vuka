@@ -237,13 +237,13 @@ func (p *Package[U]) shared() func(r *web.Request) (map[string]any, error) {
 // handler: the page renders inside the app's root view with the head,
 // assets and CSRF token the app's views have, or through Config.Presenter.
 //
-//	route.Get("/orders/{id}", pkg.Handler(&pages.Orders{}, embed.Route("/orders/{id}")))
+//	route.Get("/orders/{id}", pkg.Handler(&pages.Orders{}, vuka.Route("/orders/{id}")))
 //
 // The page sets its title and metadata with a Head() head.Head method or
 // head.Merge in Mount. A request that went through inertia.Middleware gets
 // the page as an Inertia page (see Config.Presenter); an Inertia visit to
 // an app without it is answered with a full-load location, never HTML.
-func (p *Package[U]) Handler(proto any, opts ...embed.PageOption) web.Handler {
+func (p *Package[U]) Handler(proto any, opts ...vuka.PageOption) web.Handler {
 	h := p.page(proto, opts...)
 	name := reflect.TypeOf(proto).Elem().Name()
 	return func(r *web.Request) *web.Response {

@@ -17,7 +17,7 @@ import (
 // Routes is a router that knows vuka pages: the framework's own, with Get
 // to route a page. The path is the framework's, groups' prefixes and
 // all, so the page's parameters are the route's ({order}), a page's
-// embed.Url fields bind from them, and the route's name is the name
+// vuka.URL fields bind from them, and the route's name is the name
 // route("orders.show", id) links by in markup.
 //
 //	vuka := pages.Vuka.Routes(route)
@@ -59,7 +59,7 @@ func (r *Routes[U]) with(route *routing.Router) *Routes[U] {
 // page's events are POSTs to the same path, so the route takes them too and
 // they run its middleware: Name and Middleware chain on it, and it is listed by
 // route:list. opts are the page's embed options.
-func (r *Routes[U]) Get(path string, page any, opts ...embed.PageOption) *routing.Route {
+func (r *Routes[U]) Get(path string, page any, opts ...vuka.PageOption) *routing.Route {
 	h := &pageHandler{presenting: func(req *web.Request) bool { return r.pkg.presenter(req) != nil }}
 	route := r.router.Any(path, h.serve)
 	uri := uriOf(route)
@@ -68,9 +68,9 @@ func (r *Routes[U]) Get(path string, page any, opts ...embed.PageOption) *routin
 		panic(fmt.Sprintf("vukalaravel: GET %s: %v", uri, err))
 	}
 	h.fields = fields
-	pageOpts := append([]embed.PageOption{
-		embed.Route(enginePath),
-		embed.RouteNameFunc(func() string { return nameOf(r.router, uri) }),
+	pageOpts := append([]vuka.PageOption{
+		vuka.Route(enginePath),
+		vuka.RouteNameFunc(func() string { return nameOf(r.router, uri) }),
 	}, opts...)
 	engine := r.pkg.page(page, pageOpts...)
 	name := reflect.TypeOf(page).Elem().Name()
@@ -80,7 +80,7 @@ func (r *Routes[U]) Get(path string, page any, opts ...embed.PageOption) *routin
 	return route
 }
 
-// Folder routes a tree's page files (see embed.Folder) under its prefix,
+// Folder routes a tree's page files (see vuka.Folder) under its prefix,
 // each paired with the struct among protos its name finds, and returns
 // the framework's routes: Name and Middleware chain on the wrapper as for
 // Get. Explicit Get routes and a Folder mix; a page routed by hand is left
@@ -92,7 +92,7 @@ func (r *Routes[U]) Folder(tree string, protos ...any) ([]*routing.Route, error)
 	if !ok {
 		return nil, fmt.Errorf("vukalaravel: no tree %q: Tree adds it before Folder routes it", tree)
 	}
-	found, err := embed.Folder(info.FS, protos...)
+	found, err := vuka.Folder(info.FS, protos...)
 	if err != nil {
 		return nil, fmt.Errorf("vukalaravel: tree %s: %w", tree, err)
 	}
@@ -102,7 +102,7 @@ func (r *Routes[U]) Folder(tree string, protos ...any) ([]*routing.Route, error)
 	}
 	var routes []*routing.Route
 	for _, f := range found {
-		routes = append(routes, group.Get(f.Route, f.Proto, embed.InTree(tree), embed.File(f.File)))
+		routes = append(routes, group.Get(f.Route, f.Proto, vuka.InTree(tree), vuka.File(f.File)))
 	}
 	return routes, nil
 }
@@ -236,14 +236,14 @@ func enginePath(uri string) (path string, fields map[string]string, err error) {
 // Inertia page, a form's action, any route of the framework's. A route
 // whose path the engine can't write (a parameter that isn't a name) is
 // left out.
-func (p *Package[U]) external() []embed.ExternalRoute {
+func (p *Package[U]) external() []vuka.ExternalRoute {
 	paged := map[string]bool{}
 	p.mu.Lock()
 	for _, pr := range p.routes {
 		paged[pr.uri] = true
 	}
 	p.mu.Unlock()
-	var out []embed.ExternalRoute
+	var out []vuka.ExternalRoute
 	for _, r := range p.appRoutes() {
 		if r.Name == "" || paged[r.URI] {
 			continue
@@ -252,7 +252,7 @@ func (p *Package[U]) external() []embed.ExternalRoute {
 		if err != nil || !linkable(path) {
 			continue
 		}
-		out = append(out, embed.ExternalRoute{Name: r.Name, Path: path})
+		out = append(out, vuka.ExternalRoute{Name: r.Name, Path: path})
 	}
 	return out
 }

@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"encoding/json"
@@ -6,18 +6,21 @@ import (
 	"strings"
 )
 
-// Url is a field bound from the page's URL: the path parameter of its
+// URL is a field bound from the page's URL: the path parameter of its
 // lowercased name when the route has one, else the query parameter. The
 // tag `url:"name"` renames it.
 //
-//	Room embed.Url[string]   // /rooms/{room} binds it, or ?room=
-type Url[T any] struct{ V T }
+//	Room vuka.URL[string]   // /rooms/{room} binds it, or ?room=
+type URL[T any] struct{ V T }
+
+// Url is URL, under the name it had.
+type Url[T any] = URL[T]
 
 // Get is the bound value.
-func (u Url[T]) Get() T { return u.V }
+func (u URL[T]) Get() T { return u.V }
 
-func (u Url[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(u.V) }
-func (u *Url[T]) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.V) }
+func (u URL[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(u.V) }
+func (u *URL[T]) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.V) }
 
 // State is a browser signal: the browser keeps it, from the field's
 // value at registration (or the `default:"…"` tag), and the server

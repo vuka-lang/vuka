@@ -18,7 +18,7 @@ import (
 
 // Docs is a page that sets its metadata with a Head method and counts.
 type Docs struct {
-	embed.Page
+	vuka.Component
 	N int
 }
 
@@ -28,20 +28,20 @@ func (d *Docs) Add(ctx context.Context) error { d.N++; return nil }
 
 // Legacy is Docs for a route given to Page.
 type Legacy struct {
-	embed.Page
+	vuka.Component
 	N int
 }
 
 func (d *Legacy) Head() head.Head { return head.Head{Title: "Docs", Description: "The docs"} }
 
 // Greet reads the signed-in user in its markup.
-type Greet struct{ embed.Page }
+type Greet struct{ vuka.Component }
 
 // Big is long enough for the engine to compress its reply.
-type Big struct{ embed.Page }
+type Big struct{ vuka.Component }
 
 // Plain sets nothing: its title is the app's name.
-type Plain struct{ embed.Page }
+type Plain struct{ vuka.Component }
 
 var docFS = fstest.MapFS{
 	"docs.vuka.html":   {Data: []byte(`<main><p class="n">{N}</p><button onClick={Add()}>+</button></main>`)},
@@ -73,12 +73,12 @@ func documentApp(t *testing.T, cfg Config[TUser], views fs.FS) *laraveltest.Clie
 		Views:    views,
 		Packages: []laravel.Package{pkg},
 		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
-			route.Get("/docs", pkg.Handler(&Docs{}, embed.Route("/docs")))
-			route.Get("/greet", pkg.Handler(&Greet{}, embed.Route("/greet")))
-			route.Get("/big", pkg.Handler(&Big{}, embed.Route("/big")))
-			route.Get("/plain", pkg.Handler(&Plain{}, embed.Route("/plain")))
-			route.Get("/missing", pkg.Handler(&Plain{}, embed.Route("/elsewhere")))
-			route.Handle("GET /legacy", pkg.Page(&Legacy{}, embed.Route("/legacy")))
+			route.Get("/docs", pkg.Handler(&Docs{}, vuka.Route("/docs")))
+			route.Get("/greet", pkg.Handler(&Greet{}, vuka.Route("/greet")))
+			route.Get("/big", pkg.Handler(&Big{}, vuka.Route("/big")))
+			route.Get("/plain", pkg.Handler(&Plain{}, vuka.Route("/plain")))
+			route.Get("/missing", pkg.Handler(&Plain{}, vuka.Route("/elsewhere")))
+			route.Handle("GET /legacy", pkg.Page(&Legacy{}, vuka.Route("/legacy")))
 		}},
 	}, laraveltest.Env(map[string]string{"APP_NAME": "Acme"}))
 }

@@ -27,10 +27,10 @@ func Validate[S any](ctx context.Context, target *S, fields ...validation.FieldR
 	return Invalid(errs)
 }
 
-// Invalid is the framework's validation errors as embed.Invalid; nil for
+// Invalid is the framework's validation errors as vuka.Invalid; nil for
 // none. A message of no field is the form's own ("").
 func Invalid(errs validation.Errors) error {
-	out := embed.Invalid{}
+	out := vuka.Invalid{}
 	for field, msgs := range errs.All() {
 		out[field] = append(out[field], msgs...)
 	}

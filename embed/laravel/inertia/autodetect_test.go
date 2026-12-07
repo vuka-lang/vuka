@@ -39,7 +39,7 @@ func autoApp(t *testing.T, withInertia bool, tune func(*vukalaravel.Config[User]
 			}
 		},
 		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
-			route.Get("/counter", pkg.Handler(&Counter{}, embed.Route("/counter")))
+			route.Get("/counter", pkg.Handler(&Counter{}, vuka.Route("/counter")))
 			pkg.Routes(route).Get("/routed", &Routed{})
 		}},
 	}, laraveltest.Env(map[string]string{"APP_NAME": "Acme"}))

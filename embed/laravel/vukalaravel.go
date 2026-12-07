@@ -4,7 +4,7 @@
 // configuration, registers the /_vuka runtime routes itself, compiles
 // resources/pages, bridges the framework's authentication into the pages'
 // ctx.user, and answers the pages' injected fields and parameters from
-// the framework's own services — no embed.Provide anywhere:
+// the framework's own services — no vuka.Provide anywhere:
 //
 //	laravel.Run(laravel.Options{
 //		Routes: laravel.Routes{Web: routes.Web},
@@ -172,7 +172,7 @@ type Config[U any] struct {
 	NoInertia bool
 
 	// Options are extra embed options applied after the package's own.
-	Options []embed.Option
+	Options []vuka.Option
 }
 
 // ServicesOf adapts the framework's typed service lookup for Config.
@@ -188,7 +188,7 @@ type Package[U any] struct {
 	cfg Config[U]
 
 	once    sync.Once
-	app     *embed.App
+	app     *vuka.App
 	err     error
 	appName string // the framework's app name: the title a page has none of
 	base    string // the framework's base path, which the package's relative directories are in
@@ -212,12 +212,12 @@ type Package[U any] struct {
 type treeCall struct {
 	name string
 	fsys fs.FS
-	opts []embed.TreeOption
+	opts []vuka.TreeOption
 }
 
 type pageCall struct {
 	proto any
-	opts  []embed.PageOption
+	opts  []vuka.PageOption
 }
 
 // New builds the package for the app's user type U.
@@ -227,7 +227,7 @@ func New[U any](cfg Config[U]) *Package[U] {
 
 // App is the embedded vuka app, for anything the sugar doesn't cover.
 // Valid once Register has run (laravel.New builds packages first).
-func (p *Package[U]) App() *embed.App {
+func (p *Package[U]) App() *vuka.App {
 	p.build(false)
 	return p.app
 }
@@ -320,7 +320,7 @@ func (p *Package[U]) appRoutes() []web.Route {
 // build makes the embedded app once.
 func (p *Package[U]) build(dev bool) {
 	p.once.Do(func() {
-		p.app, p.err = embed.New(p.options(dev)...)
+		p.app, p.err = vuka.New(p.options(dev)...)
 		if p.err == nil {
 			go p.closeOnStop()
 		}
@@ -328,34 +328,34 @@ func (p *Package[U]) build(dev bool) {
 }
 
 // options are the embed options the package's configuration makes.
-func (p *Package[U]) options(dev bool) []embed.Option {
-	opts := []embed.Option{embed.OnMount(onMount)}
+func (p *Package[U]) options(dev bool) []vuka.Option {
+	opts := []vuka.Option{vuka.OnMount(onMount)}
 	if p.appName != "" {
-		opts = append(opts, embed.Name(p.appName))
+		opts = append(opts, vuka.Name(p.appName))
 	}
 	if p.cfg.Pages != nil {
-		opts = append(opts, embed.Pages(p.cfg.Pages))
+		opts = append(opts, vuka.Pages(p.cfg.Pages))
 		if dev {
 			// the checked-out tree serves while it exists and reloads on
 			// a save: the embedded copy is the build's, never the edit's
-			opts = append(opts, embed.Dir(p.abs(p.dir())))
+			opts = append(opts, vuka.Dir(p.abs(p.dir())))
 		}
 	} else {
-		opts = append(opts, embed.Dir(p.abs(p.dir())))
+		opts = append(opts, vuka.Dir(p.abs(p.dir())))
 	}
 	if dev {
-		opts = append(opts, embed.Dev())
+		opts = append(opts, vuka.Dev())
 	}
 	if p.broadcasts != nil {
-		opts = append(opts, embed.Subscriptions(p.broadcasts))
+		opts = append(opts, vuka.Subscriptions(p.broadcasts))
 	}
 	if p.cfg.Map != nil {
-		opts = append(opts, embed.Identity(func(r *http.Request) *embed.User {
+		opts = append(opts, vuka.Identity(func(r *http.Request) *vuka.User {
 			return p.user(r.Context())
 		}))
 	}
 	if p.cfg.Users != nil {
-		opts = append(opts, embed.Users(func(ctx context.Context, id string) (*embed.User, error) {
+		opts = append(opts, vuka.Users(func(ctx context.Context, id string) (*vuka.User, error) {
 			u, err := p.cfg.Users(ctx, id)
 			if err != nil || u == nil {
 				return nil, err
@@ -364,19 +364,19 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 		}))
 	}
 	if p.cfg.Services != nil {
-		opts = append(opts, embed.Resolve(p.resolve))
+		opts = append(opts, vuka.Resolve(p.resolve))
 	}
 	if !p.cfg.EngineSession {
-		opts = append(opts, embed.SessionStore(frameworkSession{}))
+		opts = append(opts, vuka.SessionStore(frameworkSession{}))
 	}
 	if !p.cfg.SocketEvents {
-		opts = append(opts, embed.HTTPEvents())
+		opts = append(opts, vuka.HTTPEvents())
 	}
 	if !p.cfg.EngineSession {
-		opts = append(opts, embed.FlashStore(flashRead, flashWrite), embed.Feedback(feedbackRead))
+		opts = append(opts, vuka.FlashStore(flashRead, flashWrite), vuka.Feedback(feedbackRead))
 	}
 	if shared := p.shared(); shared != nil {
-		opts = append(opts, embed.Shared(func(ctx context.Context) (map[string]any, error) {
+		opts = append(opts, vuka.Shared(func(ctx context.Context) (map[string]any, error) {
 			r := requestOf(ctx)
 			if r == nil {
 				return map[string]any{}, nil
@@ -385,17 +385,17 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 		}, p.cfg.SharedFields...))
 	}
 	if len(p.cfg.Policies) > 0 {
-		opts = append(opts, embed.Can(p.can))
+		opts = append(opts, vuka.Can(p.can))
 	}
 	if dir, fsys := p.islandSource(dev); dir != "" {
-		opts = append(opts, embed.Islands(p.abs(dir)))
+		opts = append(opts, vuka.Islands(p.abs(dir)))
 	} else if fsys != nil {
-		opts = append(opts, embed.IslandsFS(fsys))
+		opts = append(opts, vuka.IslandsFS(fsys))
 	}
 	if p.cfg.IslandSources != "" {
-		opts = append(opts, embed.IslandSources(p.abs(p.cfg.IslandSources)))
+		opts = append(opts, vuka.IslandSources(p.abs(p.cfg.IslandSources)))
 	}
-	opts = append(opts, embed.ExternalRoutes(p.external))
+	opts = append(opts, vuka.ExternalRoutes(p.external))
 	opts = append(opts, p.cfg.Options...)
 	return opts
 }
@@ -464,7 +464,7 @@ func (p *Package[U]) check(ctx context.Context) error {
 	if p.err != nil {
 		return p.err
 	}
-	app, err := embed.New(p.options(false)...)
+	app, err := vuka.New(p.options(false)...)
 	if err != nil {
 		return err
 	}
@@ -518,7 +518,7 @@ func (p *Package[U]) closeOnStop() {
 
 // user is the request's (or a live call's) signed-in identity, read from
 // the context the framework's middleware enriched.
-func (p *Package[U]) user(ctx context.Context) (eu *embed.User) {
+func (p *Package[U]) user(ctx context.Context) (eu *vuka.User) {
 	// a route outside the web stack has no guard for U: its visitor is
 	// anonymous, not a panic
 	defer func() { recover() }()
@@ -533,9 +533,9 @@ func (p *Package[U]) user(ctx context.Context) (eu *embed.User) {
 	return eu
 }
 
-func (p *Package[U]) identity(u *U) *embed.User {
+func (p *Package[U]) identity(u *U) *vuka.User {
 	id := p.cfg.Map(u)
-	return &embed.User{ID: id.ID, Name: id.Name, Perms: id.Perms, Data: u}
+	return &vuka.User{ID: id.ID, Name: id.Name, Perms: id.Perms, Data: u}
 }
 
 // abilities are the configured abilities the user of ctx holds.
@@ -619,14 +619,14 @@ func fieldOf(sv reflect.Value, t reflect.Type) (any, bool) {
 }
 
 // Page is the live page's handler for the app's router — the registration
-// and the handler in one, as embed.App.Page:
+// and the handler in one, as vuka.App.Page:
 //
-//	route.Handle("GET /orders/{id}", pkg.Page(&pages.Orders{}, embed.Route("/orders/{id}")))
+//	route.Handle("GET /orders/{id}", pkg.Page(&pages.Orders{}, vuka.Route("/orders/{id}")))
 //
 // With Config.RootView the page renders in that view. An Inertia visit to
 // it loads the page in full; Handler with a Presenter answers it as an
 // Inertia page.
-func (p *Package[U]) Page(proto any, opts ...embed.PageOption) http.Handler {
+func (p *Package[U]) Page(proto any, opts ...vuka.PageOption) http.Handler {
 	return p.wrap(p.page(proto, opts...), reflect.TypeOf(proto).Elem().Name())
 }
 
@@ -644,7 +644,7 @@ func (p *Package[U]) wrap(h http.Handler, name string) http.Handler {
 }
 
 // page registers the page and is the engine's own handler for it.
-func (p *Package[U]) page(proto any, opts ...embed.PageOption) http.Handler {
+func (p *Package[U]) page(proto any, opts ...vuka.PageOption) http.Handler {
 	p.build(false)
 	p.mu.Lock()
 	p.pages = append(p.pages, pageCall{proto: proto, opts: opts})
@@ -678,7 +678,7 @@ func leaveInertia(w http.ResponseWriter, r *http.Request) bool {
 // domain's package registers its tree from its own Register, so the
 // domain owns its routes, policies and markup in one place. Add trees
 // before the first request.
-func (p *Package[U]) Tree(name string, fsys fs.FS, opts ...embed.TreeOption) error {
+func (p *Package[U]) Tree(name string, fsys fs.FS, opts ...vuka.TreeOption) error {
 	p.build(false)
 	if p.err != nil {
 		return p.err

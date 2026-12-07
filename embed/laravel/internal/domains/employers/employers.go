@@ -15,7 +15,7 @@ import (
 var Pages goembed.FS
 
 type Index struct {
-	embed.Page
+	vuka.Component
 	Names []string
 }
 
@@ -28,7 +28,7 @@ func (p *Index) Mount() error {
 type Module[U any] struct{ Vuka *vukalaravel.Package[U] }
 
 func (m Module[U]) Register(r *laravel.Registrar) error {
-	if err := m.Vuka.Tree("employers", Pages, embed.TreePrefix("/employers")); err != nil {
+	if err := m.Vuka.Tree("employers", Pages, vuka.TreePrefix("/employers")); err != nil {
 		return err
 	}
 	r.Web(func(route *routing.Router, _ *config.Config) {

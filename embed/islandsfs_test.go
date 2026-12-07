@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"bytes"
@@ -30,7 +30,7 @@ var boardFS = fstest.MapFS{
 }
 
 // islandSources writes the island component sources the compiler checks
-// placements against (embed.IslandSources).
+// placements against (vuka.IslandSources).
 func islandSources(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

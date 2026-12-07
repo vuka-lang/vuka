@@ -49,7 +49,7 @@ func appAt(t *testing.T, base string, cfg Config[TUser], debug bool) *laraveltes
 		}),
 		Packages: []laravel.Package{pkg},
 		Routes: laravel.Routes{Web: func(route *routing.Router, cfg *config.Config) {
-			route.Handle("GET /board", pkg.Page(&Board{}, embed.Route("/board")))
+			route.Handle("GET /board", pkg.Page(&Board{}, vuka.Route("/board")))
 		}},
 	}, laraveltest.Env(map[string]string{"APP_BASE_PATH": base, "APP_DEBUG": strconv.FormatBool(debug)}))
 	return client

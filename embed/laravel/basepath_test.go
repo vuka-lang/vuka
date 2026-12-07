@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/routing"
 )
 
-type Based struct{ embed.Page }
+type Based struct{ vuka.Component }
 
 // The package's relative directories are in the framework's base path, the
 // directory of go.mod, not in the directory the app or its tests run from.

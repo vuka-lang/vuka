@@ -11,7 +11,7 @@ import (
 var Pages goembed.FS
 
 type Index struct {
-	embed.Page
+	vuka.Component
 	Names []string
 }
 
@@ -21,6 +21,6 @@ func (p *Index) Mount() error {
 }
 
 type Edit struct {
-	embed.Page
-	ID embed.Url[int]
+	vuka.Component
+	ID vuka.URL[int]
 }

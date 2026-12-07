@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"encoding/json"
@@ -120,7 +120,7 @@ func (t *tree) fileFor(name string) (string, error) {
 	for _, m := range []map[string]string{t.byPascal, t.byShort} {
 		if p, ok := m[key]; ok {
 			if p == ambiguous {
-				return "", fmt.Errorf("embed: two files in %s answer to page %s; embed.File pins one", t.describe(), name)
+				return "", fmt.Errorf("embed: two files in %s answer to page %s; vuka.File pins one", t.describe(), name)
 			}
 			return p, nil
 		}
@@ -130,7 +130,7 @@ func (t *tree) fileFor(name string) (string, error) {
 		all = append(all, f+ext)
 	}
 	sort.Strings(all)
-	return "", fmt.Errorf("embed: no markup for page %s: no %s%s in %s (pages: %s); embed.File pins one", name, strings.ToLower(name), ext, t.describe(), strings.Join(all, ", "))
+	return "", fmt.Errorf("embed: no markup for page %s: no %s%s in %s (pages: %s); vuka.File pins one", name, strings.ToLower(name), ext, t.describe(), strings.Join(all, ", "))
 }
 
 // describe names the tree in a message.

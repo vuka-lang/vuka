@@ -4,7 +4,7 @@ A Laravel-style Go app with two `.vuka.html` live pages installed as a
 package of the framework: the app's router owns every route, the app's
 session auth is the pages' `ctx.user`, and a page's injected fields
 (`Store *OrderStore`) come from the app's own services, per call — there
-is **no `embed.Provide` anywhere** in this program, and the framework's
+is **no `vuka.Provide` anywhere** in this program, and the framework's
 ctx-based calls (`laravel.ServicesOf`, `auth.User`) work inside live
 events exactly as in an ordinary handler.
 

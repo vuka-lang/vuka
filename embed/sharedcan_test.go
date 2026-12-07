@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"context"
@@ -86,7 +86,7 @@ func TestSharedAndCanOfARecord(t *testing.T) {
 }
 
 func TestSharedTypedAndReserved(t *testing.T) {
-	if _, err := New(Pages(ordersFS), Context("shared", func(context.Context) (map[string]any, error) { return nil, nil })); err == nil || !strings.Contains(err.Error(), "embed.Shared") {
+	if _, err := New(Pages(ordersFS), Context("shared", func(context.Context) (map[string]any, error) { return nil, nil })); err == nil || !strings.Contains(err.Error(), "vuka.Shared") {
 		t.Fatalf("Context(shared): %v", err)
 	}
 	// a member no declared field names fails the markup's build, with the fields
@@ -101,7 +101,7 @@ func TestSharedTypedAndReserved(t *testing.T) {
 	}
 }
 
-// Without embed.Can a record ability is an error, not a silent no.
+// Without vuka.Can a record ability is an error, not a silent no.
 func TestCanWithoutPolicies(t *testing.T) {
 	app := newOrdersApp(t, Shared(func(ctx context.Context) (map[string]any, error) { return map[string]any{"appName": "x"}, nil }))
 	srv := httptest.NewServer(app.Page(&Orders{}))
@@ -112,7 +112,7 @@ func TestCanWithoutPolicies(t *testing.T) {
 	}
 	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	if res.StatusCode == 200 && !strings.Contains(string(b), "embed.Can") {
+	if res.StatusCode == 200 && !strings.Contains(string(b), "vuka.Can") {
 		t.Fatalf("a record ability with no policies rendered:\n%s", b)
 	}
 }

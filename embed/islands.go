@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"crypto/sha256"
@@ -99,7 +99,7 @@ func (a *App) islandsDirLocked() (string, error) {
 	}
 	a.islandsDir = dir
 	if a.cfg.dev {
-		a.logf("embed: Dev with embed.IslandsFS: an embedded FS is immutable, so islands don't live-reload (pages still hot-swap; embed.Islands(dir) follows a directory)")
+		a.logf("embed: Dev with vuka.IslandsFS: an embedded FS is immutable, so islands don't live-reload (pages still hot-swap; vuka.Islands(dir) follows a directory)")
 	}
 	return dir, nil
 }

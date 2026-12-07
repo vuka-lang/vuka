@@ -11,7 +11,7 @@ import (
 var Pages goembed.FS
 
 type Index struct {
-	embed.Page
+	vuka.Component
 	Names []string
 }
 

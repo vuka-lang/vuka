@@ -17,7 +17,7 @@ func Root() fs.FS {
 	return sub
 }
 
-type Home struct{ embed.Page }
+type Home struct{ vuka.Component }
 
 // Index shares its name with the domains' pages.
-type Index struct{ embed.Page }
+type Index struct{ vuka.Component }

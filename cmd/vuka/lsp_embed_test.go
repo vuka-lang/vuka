@@ -20,7 +20,7 @@ import (
 )
 
 type Counter struct {
-	embed.Page
+	vuka.Component
 	Count int
 }
 
@@ -141,7 +141,7 @@ func TestLSPEmbedPages(t *testing.T) {
 	}{
 		{"{Count}", 2, goPath, 10, "Count"},
 		{"Add(1)", 1, goPath, 14, "Add"},
-		{"ctx.user.name", 5, filepath.Join(embedDir, "page.go"), -1, "func (p *Page) User()"},
+		{"ctx.user.name", 5, filepath.Join(embedDir, "page.go"), -1, "func (p *Component) User()"},
 		{"ctx.user.name", 10, filepath.Join(embedDir, "markers.go"), -1, "Name"},
 	} {
 		file, line := def(d.needle, d.delta)
@@ -167,8 +167,8 @@ func TestLSPEmbedPages(t *testing.T) {
 	}{
 		{"{Count}", 2, []string{"Count int", "state of the page"}},
 		{"Add(1)", 1, []string{"func (c *Counter) Add(ctx context.Context, n int) error", "Add adds n to the count."}},
-		{"if ctx.user", 8, []string{"ctx.user *embed.User", "signed-in"}},
-		{"ctx.user.name", 10, []string{"ctx.user.name string", "embed.User.Name"}},
+		{"if ctx.user", 8, []string{"ctx.user *vuka.User", "signed-in"}},
+		{"ctx.user.name", 10, []string{"ctx.user.name string", "vuka.User.Name"}},
 	} {
 		got := hover(h.needle, h.delta)
 		for _, w := range h.wants {
@@ -214,7 +214,7 @@ func TestLSPEmbedPages(t *testing.T) {
 	orphan := pathToURI(filepath.Join(dir, "resources/pages/orphan.vuka.html"))
 	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{"uri": orphan, "languageId": "vuka-html", "version": 1, "text": lspEmbedApp["resources/pages/orphan.vuka.html"]}})
 	ds = c.waitDiags(orphan, func(ds []any) bool { return len(ds) > 0 })
-	if got := jsonOf(ds); len(ds) != 1 || !strings.Contains(got, `"severity":3`) || !strings.Contains(got, "embed.Page named Orphan") {
+	if got := jsonOf(ds); len(ds) != 1 || !strings.Contains(got, `"severity":3`) || !strings.Contains(got, "vuka.Component named Orphan") {
 		t.Errorf("an orphan page: %s", got)
 	}
 }
@@ -322,15 +322,15 @@ import (
 //go:embed all:pages
 var Pages stdembed.FS
 
-func Register(app *embed.App) error { return app.Tree("users", Pages) }
+func Register(app *vuka.App) error { return app.Tree("users", Pages) }
 
 type Index struct {
-	embed.Page
+	vuka.Component
 	Names []string
 }
 
 type Edit struct {
-	embed.Page
+	vuka.Component
 	Reason string
 }
 `,
@@ -345,10 +345,10 @@ import (
 //go:embed all:pages
 var Pages stdembed.FS
 
-func Register(app *embed.App) error { return app.Tree("employers", Pages) }
+func Register(app *vuka.App) error { return app.Tree("employers", Pages) }
 
 type Index struct {
-	embed.Page
+	vuka.Component
 	Companies []string
 }
 `,

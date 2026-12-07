@@ -1,5 +1,5 @@
 # air-style watcher for the EMBEDDING app: Go edits rebuild and restart the
-# binary; the pages' markup does NOT need it — embed.Dev()+embed.Dir
+# binary; the pages' markup does NOT need it — vuka.Dev()+vuka.Dir
 # reload .vuka.html saves in process, so pages/ stays out of include_ext
 # and out of the watched extensions.
 [build]

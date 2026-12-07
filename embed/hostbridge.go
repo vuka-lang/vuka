@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"context"
@@ -67,7 +67,7 @@ func (b *bridge) dep(ctx context.Context, t reflect.Type) (reflect.Value, error)
 			return rv, nil
 		}
 	}
-	return reflect.Value{}, fmt.Errorf("embed: no %s to inject: register it in the host app's services (embed.Resolve) or embed.Provide it", t)
+	return reflect.Value{}, fmt.Errorf("embed: no %s to inject: register it in the host app's services (vuka.Resolve) or vuka.Provide it", t)
 }
 
 func (b *bridge) schema(component string) (*pageSchema, error) {
@@ -82,7 +82,7 @@ func (b *bridge) schema(component string) (*pageSchema, error) {
 }
 
 // instance builds the page struct a call runs on.
-func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]any, cc *callState) (reflect.Value, *Page, error) {
+func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]any, cc *callState) (reflect.Value, *Component, error) {
 	pv, err := s.hydrate(state, func(t reflect.Type) (reflect.Value, error) { return b.dep(ctx, t) })
 	if err != nil {
 		return reflect.Value{}, nil, err
@@ -122,7 +122,7 @@ func (b *bridge) invoke(ctx context.Context, mi *methodInfo, pv reflect.Value, w
 	return nil
 }
 
-// Context answers a template variable's read (embed.Context).
+// Context answers a template variable's read (vuka.Context).
 func (b *bridge) Context(ctx context.Context, req host.ContextRequest) (host.ContextResult, error) {
 	for _, v := range b.app.cfg.vars {
 		if v.name == req.Name {
@@ -139,11 +139,11 @@ func (b *bridge) Context(ctx context.Context, req host.ContextRequest) (host.Con
 	return host.ContextResult{}, &host.Error{Code: "unknown_context", Message: "no template variable " + req.Name}
 }
 
-// Can answers a template's ctx.can(ability, record) (embed.Can).
+// Can answers a template's ctx.can(ability, record) (vuka.Can).
 func (b *bridge) Can(ctx context.Context, req host.CanRequest) (host.CanResult, error) {
 	fn := b.app.cfg.can
 	if fn == nil {
-		return host.CanResult{}, &host.Error{Code: "unknown_method", Message: "a template tests ability " + req.Ability + " on a record, and the app gave embed.Can no policies"}
+		return host.CanResult{}, &host.Error{Code: "unknown_method", Message: "a template tests ability " + req.Ability + " on a record, and the app gave vuka.Can no policies"}
 	}
 	ok, err := fn(ctx, req.Ability, req.Record)
 	if err != nil {
@@ -191,7 +191,7 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 		state[k] = v
 	}
 	var pv reflect.Value
-	var pg *Page
+	var pg *Component
 	if rp, ok := ctx.Value(renderCtxKey).(*renderPreset); ok && rp.component == s.name && rp.value.IsValid() {
 		// Render's instance: its values, the URL binds on top
 		pv = reflect.New(s.typ)
@@ -757,7 +757,7 @@ func guardOf(fn any, deps *depSet) (*guardFn, error) {
 	v := reflect.ValueOf(fn)
 	t := v.Type()
 	if t.Kind() != reflect.Func || t.NumOut() != 1 || !t.Out(0).Implements(errType) {
-		return nil, fmt.Errorf("embed: a guard is func(ctx, [deps…,] u *embed.User) error")
+		return nil, fmt.Errorf("embed: a guard is func(ctx, [deps…,] u *vuka.User) error")
 	}
 	g := &guardFn{fn: v}
 	i := 0
@@ -774,7 +774,7 @@ func guardOf(fn any, deps *depSet) (*guardFn, error) {
 		case deps.has(p) || injectable(p):
 			g.deps = append(g.deps, p)
 		default:
-			return nil, fmt.Errorf("embed: a guard parameter is a provided dependency or the trailing *embed.User, not %s", p)
+			return nil, fmt.Errorf("embed: a guard parameter is a provided dependency or the trailing *vuka.User, not %s", p)
 		}
 	}
 	return g, nil

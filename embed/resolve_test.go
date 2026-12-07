@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"context"
@@ -73,7 +73,7 @@ func TestUnresolvedDepFailsTheBuild(t *testing.T) {
 	if err == nil {
 		t.Fatal("an unprovided dependency built")
 	}
-	for _, want := range []string{"Hello.Greeter", "*embed.Greeter", "embed.Provide", "embed.Resolve"} {
+	for _, want := range []string{"Hello.Greeter", "*vuka.Greeter", "vuka.Provide", "vuka.Resolve"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the error doesn't say %q:\n%v", want, err)
 		}
