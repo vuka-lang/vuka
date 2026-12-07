@@ -91,7 +91,7 @@ func TestHandlerRendersInTheRootView(t *testing.T) {
 	res := client.Get("/docs").AssertOK().
 		AssertTitle("Docs · Acme").
 		AssertMeta("description", "The docs").
-		AssertSee(`<body class="shell"><main`).
+		AssertSee(`<body class="shell"><div id="vuka-page"><main`).
 		AssertSee(`<p class="n">0</p>`).
 		AssertSee(`<script src="/_vuka/live.js`).
 		AssertSee(`data-vk-token="`).
@@ -108,7 +108,7 @@ func TestHandlerRendersInTheRootView(t *testing.T) {
 func TestHandlerRendersForABrowserThatAcceptsCompression(t *testing.T) {
 	client := documentApp(t, Config[TUser]{}, rootViews)
 	client.WithHeader("Accept-Encoding", "gzip, br").Get("/big").AssertOK().
-		AssertSee(`<body class="shell"><main`).
+		AssertSee(`<body class="shell"><div id="vuka-page"><main`).
 		AssertSee(`<p class="big">a long page `)
 }
 
@@ -133,7 +133,7 @@ func TestPageRendersInTheConfiguredRootView(t *testing.T) {
 	client := documentApp(t, Config[TUser]{RootView: "shell"}, views)
 	client.Get("/legacy").AssertOK().
 		AssertTitle("Docs · Acme").
-		AssertSee(`<nav>top</nav><main`).
+		AssertSee(`<nav>top</nav><div id="vuka-page"><main`).
 		AssertSee(`<script src="/_vuka/live.js`)
 }
 
@@ -195,5 +195,17 @@ func TestVukaLayoutRendersInsideTheRootView(t *testing.T) {
 		pages[name] = f
 	}
 	client := documentApp(t, Config[TUser]{Pages: pages}, rootViews)
-	client.Get("/docs").AssertOK().AssertSee(`<body class="shell"><div data-vk-id="c1" class="chrome"><main`)
+	client.Get("/docs").AssertOK().AssertSee(`<body class="shell"><div id="vuka-page"><div data-vk-id="c1" class="chrome"><main`)
+}
+
+// The page is wrapped in an element of its own, and its runtime is told to
+// keep to it and to title the document in the app's format, so the root
+// view's chrome around {{.Body}} survives the page's links.
+func TestPageIsWrappedInItsOwnElement(t *testing.T) {
+	client := documentApp(t, Config[TUser]{}, rootViews)
+	client.Get("/docs").AssertOK().
+		AssertSee(`</div><script src="/_vuka/live.js`).
+		AssertSee(`data-vk-in="vuka-page"`).
+		AssertSee(`data-vk-title="%s · Acme"`).
+		AssertSee(`data-vk-app="Acme"`)
 }

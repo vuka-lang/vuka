@@ -154,6 +154,15 @@ Inertia's root view does, so one view serves both kinds of page. A page
 sets its title and metadata with a `Head() head.Head` method (run after
 `Mount`) or `head.Merge` in `Mount`.
 
+`{{.Body}}` is the page in an element of its own (`<div id="vuka-page">`)
+and the runtime's script. The runtime keeps to the element: a link to
+another vuka page loads in place and patches it alone, so the root view's
+nav and footer around `{{.Body}}` stay put, with the URL, history and the
+document's title (in the app's title template; the title the engine knows,
+not a `Head()` method's, so a link whose page keeps its `Head()` title is a
+`reload` link) following the page. A link to anything else is an ordinary
+navigation.
+
 **With Inertia**, set `Presenter: vukainertia.Presenter{}`
 (`github.com/vuka-lang/vuka/embed/laravel/v2/inertia`, which only apps that
 import it link). An Inertia visit to a vuka page then gets a page object,

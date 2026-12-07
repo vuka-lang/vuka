@@ -356,11 +356,23 @@ The title above renders as `Counter · Portal Admin`, as any Laravel page's
 does. A page with no title is titled with the app's name. `Head` is never an
 event.
 
-A root view's chrome around `{{.Body}}` belongs to the document, not the
-page. The runtime's in-place navigation (`ui.Link`, `PushNavigate`) swaps the
-whole body with the next page's, so keep chrome shared between pages in a
-vuka layout, or in Inertia (below), or put `data-vk-reload` on the links
-that should load the next page in full.
+`{{.Body}}` is the page's markup in an element of its own,
+`<div id="vuka-page">`, followed by the live runtime's script, and the
+runtime keeps to that element. A link to another vuka page
+(`ui.Link`, `PushNavigate`) loads it in place, over the connection, and
+patches the element only, so the nav and the footer around `{{.Body}}` stay
+the very elements the document had, across links, Back and Forward. The URL,
+history and scroll are the runtime's. The document's title follows the title
+the page's reply carries, formatted by the app's title template (`Docs ·
+Acme`) as the root view formatted the first page's; a reply with no title
+gives the app's name. The engine knows no `Head` method's title when it
+moves a page in place (that title comes with a full load of the page), so a
+page that wants its `Head` title kept has `reload` on the link that leads to
+it (`data-vk-reload` on an `<a>`). A link to a route that isn't a vuka page,
+or to a page under another vuka layout, is an ordinary navigation. The
+head's tags are the root view's: a stylesheet or script a later page adds is
+added to it, and nothing is removed. With Inertia, below, the document,
+history and head are Inertia's.
 
 :::
 

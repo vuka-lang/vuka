@@ -303,10 +303,42 @@ func (p *Package[U]) plain(r *web.Request, d Document) (status int, header http.
 		Props:     map[string]any{},
 		URL:       r.URL.RequestURI(),
 		Head:      template.HTML(strings.TrimSpace(tags + "\n" + string(d.Head))),
-		Body:      d.Body + d.Runtime.Tag(),
+		Body:      template.HTML(`<div id="`+pageElement+`">`) + d.Body + `</div>` + p.inElement(r, d.Runtime).Tag(),
 		Data:      map[string]any{},
 	})
 	return http.StatusOK, header, body, err
+}
+
+// pageElement is the id of the element that wraps a page's markup in the
+// root view: the live runtime patches it and nothing around it.
+const pageElement = "vuka-page"
+
+// titleSentinel stands for a page's title where the app's title format is
+// read off what the head renders.
+const titleSentinel = "vukapagetitle"
+
+// inElement is the runtime's script told to keep to the page's element in
+// the root view, and to title the document in the app's format as the page
+// moves to another.
+func (p *Package[U]) inElement(r *web.Request, rt Runtime) Runtime {
+	if rt.Src == "" {
+		return rt
+	}
+	attrs := make(map[string]string, len(rt.Attrs)+3)
+	for k, v := range rt.Attrs {
+		attrs[k] = v
+	}
+	attrs["data-vk-in"] = pageElement
+	attrs["data-vk-app"] = p.appName
+	if tags, err := head.Render(r, head.Head{Title: titleSentinel}); err == nil {
+		if m := titleRe.FindStringSubmatch(tags); m != nil {
+			if f := html.UnescapeString(m[1]); strings.Count(f, titleSentinel) == 1 {
+				attrs["data-vk-title"] = strings.Replace(f, titleSentinel, "%s", 1)
+			}
+		}
+	}
+	rt.Attrs = attrs
+	return rt
 }
 
 // capture keeps the framework's request on the request's context for a
