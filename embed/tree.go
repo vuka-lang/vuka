@@ -369,3 +369,22 @@ func fileRoute(file string) string {
 	}
 	return "/" + strings.Join(segs, "/")
 }
+
+// TreeInfo is a tree as added: its name, its FS and its prefix.
+type TreeInfo struct {
+	Name   string
+	FS     fs.FS
+	Prefix string
+}
+
+// TreeInfo is the tree added under name.
+func (a *App) TreeInfo(name string) (TreeInfo, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, t := range a.cfg.trees {
+		if t.name == name {
+			return TreeInfo{Name: name, FS: t.fsys, Prefix: t.prefix}, true
+		}
+	}
+	return TreeInfo{}, false
+}
