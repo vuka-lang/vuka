@@ -196,6 +196,17 @@ func (p *Page) close() {
 	}
 }
 
+// stoppable is a request's context, with the signed-in user and the rest
+// of its values, that ends when the page's stream is closed.
+type stoppable struct {
+	context.Context
+	stop context.Context
+}
+
+func (s stoppable) Done() <-chan struct{} { return s.stop.Done() }
+
+func (s stoppable) Err() error { return s.stop.Err() }
+
 // connect opens the page's event stream through the router and joins it.
 func (p *Page) connect() {
 	p.t.Helper()
@@ -207,7 +218,7 @@ func (p *Page) connect() {
 	p.mu.Unlock()
 
 	client := p.client.WithHeader(tap.Header, key).WithHeader("Accept", "text/event-stream").
-		WithContext(func(context.Context) context.Context { return ctx })
+		WithContext(func(c context.Context) context.Context { return stoppable{Context: c, stop: ctx} })
 	go client.Get(liveRoute + "?transport=sse&t=" + url.QueryEscape(p.token))
 
 	ready := make(chan string, 1)
