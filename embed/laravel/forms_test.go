@@ -23,27 +23,10 @@ func (f *ProfileForm) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.Name, rule.Required))
 }
 
-type Order struct {
-	ID      int
-	OwnerID int
-}
-
 type Profile struct {
 	embed.Page
-	Name   string
-	Saved  string
-	Orders []Order
-}
-
-func (p *Profile) Mount(ctx context.Context) error {
-	p.Orders = []Order{{1, 7}, {2, 8}}
-	return nil
-}
-
-func updateOrder(o *Order) auth.Ability[TUser] {
-	return func(_ context.Context, u *TUser) error {
-		return auth.Allow(u.ID == o.OwnerID)
-	}
+	Name  string
+	Saved string
 }
 
 func (p *Profile) Fill(ctx context.Context) error { return nil }

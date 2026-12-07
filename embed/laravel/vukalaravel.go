@@ -105,15 +105,12 @@ type Config[U any] struct {
 	IslandsHot string
 
 	// Shared computes the app's shared page data — what an Inertia app's
-	// Share function returns — for ctx.shared: a page reads
-	// {ctx.shared.name}, {ctx.shared.status}. fn runs per render, with the
+	// Share function returns — for the template variable {shared}: a page
+	// reads {shared.name}, {shared.status}. fn runs per render, with the
 	// framework's request (its session, its sign-in), and its map is the
-	// value. An Inertia package that already has a Share function plugs it
-	// in here, so one function feeds both kinds of page. SharedFields
-	// lists the keys it gives, which types the reads: a page naming
-	// another is a compile error. Without it every key reads.
-	Shared       func(r *web.Request) (map[string]any, error)
-	SharedFields []string
+	// variable's value. An Inertia package that already has a Share
+	// function plugs it in here, so one function feeds both kinds of page.
+	Shared func(r *web.Request) (map[string]any, error)
 
 	// Abilities names the framework's authorization abilities pages test
 	// with {ctx.can("posts.create")}: each is evaluated for the signed-in
@@ -122,14 +119,6 @@ type Config[U any] struct {
 	// auth.Authorize(ctx, ability) itself, and its refusal is the event's
 	// error.
 	Abilities map[string]func(ctx context.Context, user *U) error
-
-	// Policies names the framework's policies pages test on a record with
-	// {ctx.can("update", order)}: the policy of the ability builds the
-	// auth.Ability for the record the template holds (its JSON), and
-	// auth.Can decides it for the signed-in user, so a policy reads the
-	// same in markup, in a handler and in a gate. PolicyFor decodes the
-	// record into the model a policy takes.
-	Policies map[string]Policy[U]
 
 	// SocketEvents has a live page's events go over its socket, as they
 	// did before. By default each event, form submit or upload is an HTTP
@@ -295,19 +284,16 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 		opts = append(opts, embed.HTTPEvents())
 	}
 	if !p.cfg.EngineSession {
-		opts = append(opts, embed.FlashStore(flashRead, flashWrite), embed.Feedback(feedbackRead))
+		opts = append(opts, embed.FlashStore(flashRead, flashWrite))
 	}
 	if p.cfg.Shared != nil {
-		opts = append(opts, embed.Shared(func(ctx context.Context) (map[string]any, error) {
+		opts = append(opts, embed.Context("shared", func(ctx context.Context) (map[string]any, error) {
 			r := requestOf(ctx)
 			if r == nil {
 				return map[string]any{}, nil
 			}
 			return p.cfg.Shared(r.WithContext(ctx)) // the render's context: the guard auth.Session added after the request was planted
-		}, p.cfg.SharedFields...))
-	}
-	if len(p.cfg.Policies) > 0 {
-		opts = append(opts, embed.Can(p.can))
+		}))
 	}
 	if dir, fsys := p.islandSource(dev); dir != "" {
 		opts = append(opts, embed.Islands(dir))
@@ -453,26 +439,6 @@ func (p *Package[U]) abilities(ctx context.Context) []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// can is a template's ctx.can(ability, record): the ability's policy
-// builds the framework's ability for the record, and auth.Can decides it
-// for the request's user.
-func (p *Package[U]) can(ctx context.Context, ability string, record any) (ok bool, err error) {
-	pol := p.cfg.Policies[ability]
-	if pol == nil {
-		return false, fmt.Errorf("vukalaravel: ctx.can(%q, record): no policy of that name in Config.Policies", ability)
-	}
-	defer func() {
-		if r := recover(); r != nil { // a route outside the web stack has no guard for U: its visitor is a guest
-			ok, err = false, nil
-		}
-	}()
-	a, err := pol(ctx, record)
-	if err != nil {
-		return false, err
-	}
-	return auth.Can[U](ctx, a)
 }
 
 // resolve answers an injected field or parameter from the app's services:

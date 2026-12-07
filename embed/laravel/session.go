@@ -3,7 +3,6 @@ package vukalaravel
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 
 	"github.com/vuka-lang/vuka/embed/v2"
@@ -80,53 +79,6 @@ var errNoRequest = errors.New("vukalaravel: the framework's request is gone, so 
 
 type flashKey struct{}
 
-type feedbackKey struct{}
-
-// feedback is what the previous request flashed for a form: its
-// validation errors by field and the input it was sent.
-type feedback struct {
-	errs map[string][]string
-	old  map[string]any
-}
-
-// oldInputKey is where the framework's session keeps old form input.
-const oldInputKey = "_old_input"
-
-// takeFeedback is the errors and old input the request arrived with, read
-// before the session ages them away: the default bag's errors, or every
-// bag's when the default has none.
-func takeFeedback(s *session.Session) *feedback {
-	fb := &feedback{errs: map[string][]string{}}
-	bags := s.ErrorBags()
-	names := []string{session.DefaultBag}
-	if len(bags[session.DefaultBag]) == 0 {
-		names = names[:0]
-		for name := range bags {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-	}
-	for _, name := range names {
-		for field, msgs := range bags[name].All() {
-			fb.errs[field] = append(fb.errs[field], msgs...)
-		}
-	}
-	if old, ok := s.Value[map[string]any](oldInputKey); ok {
-		fb.old = old
-	}
-	if len(fb.errs) == 0 && len(fb.old) == 0 {
-		return nil
-	}
-	return fb
-}
-
-func feedbackRead(ctx context.Context) (map[string][]string, map[string]any) {
-	if fb, _ := ctx.Value(feedbackKey{}).(*feedback); fb != nil {
-		return fb.errs, fb.old
-	}
-	return nil, nil
-}
-
 // flashLevels are the session keys a page's {messages} read from the
 // framework's flash: the conventional "status", and one per level.
 var flashLevels = []struct{ key, level string }{
@@ -169,9 +121,6 @@ func (m plant[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	ctx := context.WithValue(r.Context(), requestKey{}, r)
 	if r.HasSession() {
 		ctx = context.WithValue(ctx, flashKey{}, takeFlash(r.Session()))
-		if fb := takeFeedback(r.Session()); fb != nil {
-			ctx = context.WithValue(ctx, feedbackKey{}, fb)
-		}
 	}
 	res := next(r.WithContext(ctx))
 	if !r.HasSession() || m.p.app == nil {

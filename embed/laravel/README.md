@@ -51,10 +51,8 @@ laravel.Run(laravel.Options{
   of the sessions it destroyed (`Config.EngineSession` opts out).
 - **Events are requests**: each event is a POST on the page's own route
   and runs its middleware (`Config.SocketEvents` opts out); `Config.Shared`
-  feeds `ctx.shared`, `Config.Abilities` and `Config.Policies` feed
-  `ctx.can("perm")` and `ctx.can("update", record)`, flash reaches
-  `{messages}`, `vukalaravel.Validate` returns field errors, and the errors
-  and old input a redirect left show on the page.
+  feeds `{shared}`, `Config.Abilities` feeds `ctx.can`, flash reaches
+  `{messages}`, and `vukalaravel.Validate` returns field errors.
 - **Pages are embedded**: `laravel vuka:install` writes `resources/pages.go`
   (`//go:embed all:pages`, exported `Pages`; beside `resources/resources.go`
   when that exists, never over an existing `pages.go`); pass it as
