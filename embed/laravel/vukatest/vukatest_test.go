@@ -102,6 +102,9 @@ var pagesFS = fstest.MapFS{
 	"counter.vuka.html": {Data: []byte(`<main>
   <p class="count">count {Count}</p>
   <p class="who">for {Who}</p>
+  if ctx.user {
+    <p class="ctxuser">ctx user {ctx.user.name}</p>
+  }
   <button onClick={Add(1)}>+1</button>
   <button onClick={Reset()}>reset</button>
 </main>`)},
@@ -222,4 +225,13 @@ func TestPageThroughTheInertiaPresenter(t *testing.T) {
 	p.AssertSee("count 0").AssertSee("for ada")
 	p.Click("+1")
 	p.AssertSee("count 1")
+}
+
+// The page's live render, which the join brings, is the signed-in user's too.
+func TestCtxUserShowsAfterTheJoin(t *testing.T) {
+	app, _ := newApp(t)
+	p := vukatest.Visit(t, app, "/counter", vukatest.As(&User{ID: 7, Name: "ada"}))
+	p.AssertSee("ctx user ada")
+	p.Click("+1")
+	p.AssertSee("count 1").AssertSee("ctx user ada")
 }
