@@ -77,3 +77,39 @@ func TestValidationErrorsAndOldInputShowOnTheVukaPage(t *testing.T) {
 		t.Errorf("the errors survived a second visit\n%s", again)
 	}
 }
+
+// The same through a plain form: one with no submit binding, posting to
+// the Laravel handler, which validates and redirects back. The errors and
+// the old input show on it, beside its named controls, and not on the
+// page's other form.
+func TestValidationErrorsAndOldInputShowOnAPlainForm(t *testing.T) {
+	app, _ := newApp(t)
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+	client, _, _ := signedIn(t, srv)
+	csrf := csrfOf(t, fetch(t, client, srv.URL+"/settings"))
+
+	req, _ := http.NewRequest("POST", srv.URL+"/save-settings", strings.NewReader(url.Values{"name": {""}, "note": {"a <draft> note"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-CSRF-TOKEN", csrf)
+	req.Header.Set("Referer", srv.URL+"/settings")
+	res, err := client.Do(req) // follows the redirect back to /settings
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readAll(t, res)
+	if res.StatusCode != 200 {
+		t.Fatalf("POST /save-settings: %d\n%s", res.StatusCode, body)
+	}
+	for _, w := range []string{"vk-summary", "The name field is required.", "aria-invalid", `>a &lt;draft&gt; note</textarea>`} {
+		if !strings.Contains(body, w) {
+			t.Errorf("missing %s\n%s", w, body)
+		}
+	}
+	if strings.Contains(body, "data-vk-form") || !strings.Contains(body, `<form class="search" method="get" action="/board"><input name="q">`) {
+		t.Errorf("a runtime form, or the search form changed\n%s", body)
+	}
+	if again := fetch(t, client, srv.URL+"/settings"); strings.Contains(again, "vk-summary") || strings.Contains(again, "draft") {
+		t.Errorf("the errors survived a second visit\n%s", again)
+	}
+}

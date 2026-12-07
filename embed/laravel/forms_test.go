@@ -28,6 +28,9 @@ type Order struct {
 	OwnerID int
 }
 
+// Settings has a plain form: no event, posting to a route of the app.
+type Settings struct{ embed.Page }
+
 type Profile struct {
 	embed.Page
 	Name   string
