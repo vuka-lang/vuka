@@ -583,6 +583,40 @@ settings (locally, `laravel reverb:start`). Under `log` or `discard` a
 private channel is refused, as it is for a browser, and a public one only
 hears what the program publishes itself with `App().Publish`. Presence
 channels aren't supported by pages yet.
+## Testing pages
+
+`vukatest` drives a page inside `laraveltest`, as a visitor does. The page
+loads through the app's router, and each click or submit is a request
+through it too (a POST on the page's own route), so the route's middleware,
+CSRF, policies and validation run in the test exactly as in production. The
+page's patch comes down its event stream, as in a browser; assertions wait
+for it.
+
+```go
+import (
+    "testing"
+
+    "github.com/vuka-lang/vuka/embed/laravel/v2/vukatest"
+    "go.laravel.com/laraveltest"
+)
+
+func TestCounter(t *testing.T, app *laraveltest.Client, user *User) {
+    p := vukatest.Visit(t, app, "/counter", vukatest.As(user))
+    p.Click("+1")
+    p.AssertSee("1")
+    p.Submit("form", vukatest.Fields{"title": ""}).AssertError("title", "The title field is required.")
+}
+```
+
+`Visit(t, app, path, opts...)` takes `As(user)` (laraveltest's `ActingAs`) and
+`WithHeader`. `Click(label)` finds a button or link by its text, its
+`aria-label` or its value; `Submit(selector, vukatest.Fields{...})` submits a
+form (`form`, `#id`, `.class`) with the controls' rendered values under the
+fields you give. `AssertSee`, `AssertError(field, message)` and `AssertFailed`
+(an event's refusal or its handler's error) wait for the page;
+`AssertDontSee`, `AssertStatus` and `Failure` read it now. Mount the page
+where POSTs reach it (a route pattern with no method). Layout, CSS and
+scripts are not run: use a browser test for those.
 
 ## One binary
 
