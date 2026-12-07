@@ -2,6 +2,7 @@ package embed
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	_ "github.com/glebarez/go-sqlite"
 )
 
 // Counter is the canonical page: state, a URL field, events.
@@ -491,5 +493,34 @@ func TestRouteNameUnknownFailsReady(t *testing.T) {
 	err = app.Ready(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "orders.show") {
 		t.Fatalf("Ready = %v, want a link to an unknown route named", err)
+
+// StoreDB keeps the engine's table in the program's own handle, which the
+// engine neither opens nor closes.
+func TestStoreDBUsesTheProgramsHandle(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+	app := newCounterApp(t, StoreDB(db, "sqlite"))
+	mux := http.NewServeMux()
+	mux.Handle("/counter", app.Page(&Counter{}))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	res, err := http.Get(srv.URL + "/counter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("GET /counter: %d", res.StatusCode)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM vuka_store`).Scan(&n); err != nil {
+		t.Fatalf("the store's table isn't in the program's database: %v", err)
+	}
+	if _, err := New(Pages(counterFS), StoreDB(nil, "sqlite")); err == nil {
+		t.Fatal("StoreDB(nil) is accepted")
 	}
 }
