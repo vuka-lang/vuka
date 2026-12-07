@@ -206,7 +206,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		if len(own) == 0 {
 			continue
 		}
-		db, err := transpile.EmitHostLayouts(pages, layoutTemplates(dt), checked(c, overlay(t, dt)), hctx, islands)
+		db, err := transpile.EmitHostLayouts(pages, layoutTemplates(c, dt), checked(c, overlay(t, dt)), hctx, islands)
 		if err != nil {
 			return nil, err
 		}
@@ -364,10 +364,10 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 }
 
 // layoutTemplates are the tree's layouts, named by their files.
-func layoutTemplates(t *tree) []transpile.HostTemplate {
+func layoutTemplates(c *config, t *tree) []transpile.HostTemplate {
 	var out []transpile.HostTemplate
 	for _, lname := range sortedKeys(t.layouts) {
-		out = append(out, transpile.HostTemplate{Name: "layouts/" + lname + ext, Src: t.layouts[lname]})
+		out = append(out, transpile.HostTemplate{Name: "layouts/" + lname + ext, Src: t.layouts[lname], GoHost: true, Checker: importChecker(c, nil)})
 	}
 	return out
 }
