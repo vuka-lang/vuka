@@ -194,6 +194,9 @@ func TestGoSamples(t *testing.T) {
 			}
 			if s.lang == "go" || s.lang == "html" && s.inGo {
 				for _, v := range vukaOnly {
+					if strings.HasPrefix(v.help, "declare live field") && (page == "guide/embedding.md" || page == "guide/laravel.md") {
+						continue // an embedded page's struct tags are Go's: defer:"stats"
+					}
 					code := s.code
 					if v.names {
 						code = stringLit.ReplaceAllStringFunc(code, func(q string) string { return strings.Repeat(" ", len(q)) })
