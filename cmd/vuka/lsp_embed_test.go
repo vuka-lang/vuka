@@ -299,9 +299,8 @@ func main() {
 		}
 	}
 	lobby := of("views/lobby.vuka.html")
-	fields, signals := lobby.typ.state()
-	if strings.Join(fields, ",") != "Topic" || strings.Join(signals, ",") != "Topic" {
-		t.Errorf("Lobby's state %v, signals %v", fields, signals)
+	if fields := lobby.typ.state(); strings.Join(fields, ",") != "Topic" {
+		t.Errorf("Lobby's state %v", fields)
 	}
 	if errs := lobby.check(filepath.Join(dir, "views/lobby.vuka.html"), []byte("<p>{Log}</p>\n")); len(errs) != 1 || !strings.Contains(errs[0].Msg, "Log is no field") {
 		t.Errorf("reading an injected field: %v", errs)
