@@ -135,6 +135,12 @@ payload. The package listens to the app's Reverb server (`BROADCAST_CONNECTION=r
 for the channels pages follow, so one `event.Dispatch` reaches Echo tabs and
 vuka pages on every replica, with no vuka relay. Presence channels aren't
 supported yet. See the guide's "Realtime" section.
+## Testing pages
+
+`vukatest.Visit(t, app, "/counter", vukatest.As(user))` loads a page through
+`laraveltest` and drives it: `Click`, `Submit`, `AssertSee`, `AssertError`. Each
+event is a request through the app's router, so middleware, policies and
+validation run. See the guide's "Testing pages".
 
 ## Commands
 

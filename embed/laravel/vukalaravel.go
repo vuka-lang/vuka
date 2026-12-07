@@ -45,6 +45,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/vuka-lang/vuka/embed/laravel/v2/internal/tap"
 	"github.com/vuka-lang/vuka/embed/v2"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -222,7 +223,10 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 	}
 	r.Channels(func(channels *routing.Channels) { p.broadcasts.capture(channels) })
 	r.Web(func(route *routing.Router, _ *config.Config) {
-		route.Handle("/_vuka/{path...}", p.app.Runtime())
+		runtime := p.app.Runtime()
+		route.Handle("/_vuka/{path...}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			runtime.ServeHTTP(tap.Wrap(w, r), r)
+		}))
 		p.mu.Lock()
 		p.root = route
 		p.mu.Unlock()
