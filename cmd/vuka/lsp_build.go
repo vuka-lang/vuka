@@ -911,6 +911,8 @@ func (p *proxy) publish(path string) {
 	var embedDiags *diagSet
 	if pg := embedPageOf(path, islandText); pg != nil {
 		embedDiags = pg.diagnostics(path, islandText) // no build covers its tree (lsp_embed.go)
+	} else if strings.HasSuffix(path, ".vuka.html") {
+		embedDiags = packageClauseDiags(path, islandText) // a script with a package clause in an embed tree
 	}
 	p.mu.Lock()
 	cur, open := p.bufs[path]
@@ -1135,6 +1137,9 @@ func (p *proxy) syntaxOf(path string, buf []byte) (d *diagSet) {
 	d = &diagSet{text: buf}
 	if pg := embedPageOf(path, buf); pg != nil {
 		return pg.diagnostics(path, buf)
+	}
+	if ds := packageClauseDiags(path, buf); ds != nil {
+		return ds // a script with a package clause in an embed tree (lsp_embedimports.go)
 	}
 	if strings.HasSuffix(path, ".vuka.html") {
 		if root, ok := hostTemplateRoot(path, buf); ok {

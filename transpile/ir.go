@@ -54,7 +54,7 @@ func EmitLayoutIR(name string, src []byte) (*hostir.Tree, error) {
 // emitLayout is EmitLayoutIR, its reads of template variables hc's.
 func emitLayout(name string, src []byte, hc *hostContext) (*hostir.Tree, error) {
 	var errs ErrorList
-	w, t := emitTemplate(name, src, nil, false, true, &errs, hc, nil)
+	w, t := emitTemplate(name, src, HostTemplate{Name: name}, nil, false, true, &errs, hc, nil)
 	if w != nil {
 		for _, c := range w.calls {
 			w.resolve(c, nil, nil, nil)
@@ -70,12 +70,41 @@ func emitLayout(name string, src []byte, hc *hostContext) (*hostir.Tree, error) 
 // emitTemplate lowers one template: a page's, a layout's, or with comp a
 // component's, whose free reads are its params. Its errors go to errs; nil
 // when its markup didn't parse.
-func emitTemplate(name string, src []byte, signals []string, comp, layout bool, errs *ErrorList, hc *hostContext, isl *islandSet, ex ...tplExtra) (*irWriter, *hostir.Tree) {
+func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, comp, layout bool, errs *ErrorList, hc *hostContext, isl *islandSet, ex ...tplExtra) (*irWriter, *hostir.Tree) {
 	n0 := len(*errs)
 	src, bad := hostScript(name, src)
 	if bad != nil {
 		*errs = append(*errs, bad)
 		return nil, nil
+	}
+	var imports map[string]string
+	var unused []HostImport
+	goHost := ht.GoHost || ht.GoHome != "" || ht.Checker != nil
+	if hs := ParseHostScript(name, src, ht.GoHome); hs != nil && (goHost || ImportsOnlyScript(src)) {
+		if len(hs.Errors) > 0 {
+			*errs = append(*errs, hs.Errors...)
+			return nil, nil
+		}
+		src = BlankHostScript(src, hs)
+		if ht.Checker != nil {
+			all := map[string]string{}
+			for _, im := range hs.Imports {
+				all[im.Path] = im.Path
+			}
+			bad := ht.Checker.CheckImports(all)
+			for _, im := range hs.Imports {
+				if why := bad[im.Path]; why != "" {
+					e := errs.add("E0398", im.Pos, "can't load %q: %s", im.Path, why)
+					e.Len = im.End - im.Off
+					e.Help = "import a package of the standard library, of this module or of one it requires"
+				}
+			}
+		}
+		imports = map[string]string{}
+		for _, im := range hs.Imports {
+			imports[im.Name] = im.Path
+			unused = append(unused, im)
+		}
 	}
 	if bad := hostHeader(name, src); bad != nil {
 		*errs = append(*errs, bad)
@@ -94,7 +123,7 @@ func emitTemplate(name string, src []byte, signals []string, comp, layout bool, 
 		pkg = "components"
 	}
 	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: pkg, params: map[string]string{}},
-		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc}
+		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil}
 	if len(ex) > 0 {
 		w.declared = ex[0].declared
 		w.setTyped(ex[0].params)
@@ -106,6 +135,15 @@ func emitTemplate(name string, src []byte, signals []string, comp, layout bool, 
 	}
 	w.nodes(b, kids, false)
 	w.checkRefs()
+	if len(*errs) == n0 {
+		for _, im := range unused {
+			if !w.used[im.Name] {
+				e := errs.add("E0398", im.Pos, "%q imported and not used", im.Path)
+				e.Len = im.End - im.Off
+				e.Help = "remove the import, or call the package from the markup"
+			}
+		}
+	}
 	if layout && w.slots == 0 && len(*errs) == n0 {
 		e := errs.add("E0319", token.Position{Filename: name, Line: 1, Column: 1}, "a host layout renders the page it wraps where it writes {children}, and this one has none")
 		e.Help = "write {children} where the page goes: <main>{children}</main>"
@@ -334,6 +372,11 @@ type irWriter struct {
 	signals map[string]bool          // the page's signals, by name (irjs.go)
 	refs    map[string]bool          // the ref attributes its elements have
 	refUses []refUse                 // the refs its chains name
+	imports map[string]string        // the names the template's script imports, by import path (hostimports.go)
+	loopSrc []HostLoop               // the loops being written, for the checker of the calls (hostimports.go)
+	checker HostChecker              // type-checks the calls of imported packages; nil: unchecked
+	goHost  bool                     // a Go host's template: E0400 for an unimported package
+	used    map[string]bool          // the imports the markup names
 	errLets []string                 // the error names of the await error slots being written (irawait.go)
 }
 
@@ -1124,7 +1167,7 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 		return hostir.Cond{}, false
 	}
 	x = ast.Unparen(x)
-	if be, ok := x.(*ast.BinaryExpr); ok && (be.Op == token.EQL || be.Op == token.NEQ) {
+	if be, ok := x.(*ast.BinaryExpr); ok && (be.Op == token.EQL || be.Op == token.NEQ) && !w.importRoot(x) {
 		l, why := irOperand(be.X)
 		if why == "" {
 			var r hostir.Operand
@@ -1142,7 +1185,7 @@ func (w *irWriter) cond(s span) (hostir.Cond, bool) {
 			}
 		}
 	}
-	if isOperation(x) {
+	if w.isOperation(x) {
 		return w.exprCond(s, x)
 	}
 	p, why := irPath(x)
@@ -1213,8 +1256,11 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 	}
 	node := &hostir.For{Over: over, As: val.Name, At: w.locate(head.start)}
 	w.loops = append(w.loops, val.Name)
+	w.loopSrc = append(w.loopSrc, HostLoop{Value: val.Name, Range: strings.Join(over, ".")})
 	w.guard++
-	defer func() { w.loops, w.guard = w.loops[:len(w.loops)-1], w.guard-1 }()
+	defer func() {
+		w.loops, w.guard, w.loopSrc = w.loops[:len(w.loops)-1], w.guard-1, w.loopSrc[:len(w.loopSrc)-1]
+	}()
 	if k := w.itemKey(n.bodies[0], val.Name); k != nil {
 		node.Key = k
 	}

@@ -36,6 +36,16 @@ type HostTemplate struct {
 	Name    string
 	Src     []byte
 	Signals []string
+	// GoHome says where the page's Go is ("`Counter` in handlers/pages"),
+	// for the errors that send a script's Go there.
+	GoHome string
+	// Checker type-checks the calls its markup makes of the packages its
+	// script imports; nil leaves them unchecked.
+	Checker HostChecker
+	// GoHost says the template is a Go host's (the embed package's): a call
+	// of a standard library package it doesn't import is E0400, which tells
+	// it to import the package, where another host's is E0318.
+	GoHost bool
 	// Params are a component's declared props, the exported fields of the
 	// struct paired with its file: the template reads them by those names
 	// and a tag's attributes name them in any case. nil: the params are
@@ -115,7 +125,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	for _, c := range components {
 		name := HostComponentName(c.Name)
 		if c.Live {
-			w, t := emitTemplate(c.Name, c.Src, nil, false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params})
+			w, t := emitTemplate(c.Name, c.Src, c, nil, false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params})
 			if w == nil {
 				continue
 			}
@@ -139,7 +149,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 			units = append(units, w)
 			continue
 		}
-		w, t := emitTemplate(c.Name, c.Src, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params})
+		w, t := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params})
 		if w == nil {
 			continue
 		}
@@ -158,7 +168,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, tplExtra{declared: declared})
+		w, t := emitTemplate(p.Name, p.Src, p, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, tplExtra{declared: declared})
 		if w == nil {
 			continue
 		}
@@ -169,7 +179,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		units = append(units, w)
 	}
 	for _, l := range layouts {
-		w, t := emitTemplate(l.Name, l.Src, nil, false, true, &errs, hc, isl, tplExtra{declared: declared})
+		w, t := emitTemplate(l.Name, l.Src, l, nil, false, true, &errs, hc, isl, tplExtra{declared: declared})
 		if w == nil {
 			continue
 		}
@@ -881,7 +891,7 @@ func HostComponents(components []HostTemplate) []HostComponentInfo {
 	var out []HostComponentInfo
 	for _, c := range components {
 		var errs ErrorList
-		w, _ := emitTemplate(c.Name, c.Src, nil, true, false, &errs, nil, nil, tplExtra{declared, c.Params})
+		w, _ := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, nil, nil, tplExtra{declared, c.Params})
 		if w == nil {
 			continue
 		}

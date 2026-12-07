@@ -264,6 +264,8 @@ func main() {
 		err = fix(os.Args[2:], os.Stdout)
 	case "fmt":
 		err = vukaFmt(os.Args[2:], os.Stdout, os.Stderr)
+	case "generate":
+		err = generateCmd(os.Args[2:], os.Stdout, os.Stderr)
 	case "version":
 		err = versionCmd(os.Args[2:], os.Stdout, os.Stderr)
 	case "upgrade":
@@ -389,6 +391,7 @@ func runGoAs(cmd string, args []string, stdout, stderr io.Writer, plain bool) er
 		ds = append(ds, routesUnserved(root, modPath, scanRoutes(root, modPath, nil))...)
 		ds = append(ds, staticDiags(root, true)...)
 		ds = append(ds, vetTokens(root)...)
+		ds = append(ds, vetEmbedPages(root)...)
 		ds = append(ds, vetForwarding(root)...)
 		if ds = scope.warnings(append(ds, vetLivePages(root, pkgs)...)); len(ds) > 0 {
 			writeDiags(stderr, ds, colorFor(stderr))

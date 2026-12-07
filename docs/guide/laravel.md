@@ -482,6 +482,23 @@ lines against the hosted runtime (`window.vuka.attach` and
 serves it: an element with `data-server-rendered` and the page's container
 inside.
 
+## Calling Go packages from markup
+
+A page may call any Go package its `<script lang="go">` imports:
+
+```html
+<script lang="go">
+import "app/money"
+</script>
+<p>{money.Format(Fee, "TZS")}</p>
+```
+
+`vuka generate imports` writes the registry the engine runs the calls
+through, as `vuka_imports_gen.go`, beside the call of `vukalaravel.New`;
+`laravel vuka:check` type-checks every call and fails when the registry
+is stale. The rules, the dev loop and the editor support are in
+[Calling Go packages from markup](/guide/embedding#calling-go-packages-from-markup).
+
 ## Services in pages
 
 A page field or event parameter whose type is a pointer or an interface is

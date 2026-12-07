@@ -1,0 +1,60 @@
+1:
+  "<" text.html.vuka meta.embedded.block.go punctuation.definition.tag.begin.html
+  "script" text.html.vuka meta.embedded.block.go entity.name.tag.html
+  "lang" text.html.vuka meta.embedded.block.go meta.attribute.lang.html entity.other.attribute-name.html
+  "=" text.html.vuka meta.embedded.block.go meta.attribute.lang.html punctuation.separator.key-value.html
+  "\"" text.html.vuka meta.embedded.block.go meta.attribute.lang.html string.quoted.double.html punctuation.definition.string.begin.html
+  "go" text.html.vuka meta.embedded.block.go meta.attribute.lang.html string.quoted.double.html
+  "\"" text.html.vuka meta.embedded.block.go meta.attribute.lang.html string.quoted.double.html punctuation.definition.string.end.html
+  ">" text.html.vuka meta.embedded.block.go punctuation.definition.tag.end.html
+2:
+  "// the page's imports" text.html.vuka meta.embedded.block.go source.go comment.line.double-slash.vuka
+3:
+  "import" text.html.vuka meta.embedded.block.go source.go keyword.control.import.go
+  "(" text.html.vuka meta.embedded.block.go source.go punctuation.definition.imports.begin.bracket.round.go
+4:
+  "\"strings\"" text.html.vuka meta.embedded.block.go source.go string.quoted.double.go
+5:
+  "wf" text.html.vuka meta.embedded.block.go source.go entity.name.import.go
+  "\"app/workflow\"" text.html.vuka meta.embedded.block.go source.go string.quoted.double.go
+6:
+  ")" text.html.vuka meta.embedded.block.go source.go punctuation.definition.imports.end.bracket.round.go
+7:
+  "</" text.html.vuka meta.embedded.block.go punctuation.definition.tag.begin.html
+  "script" text.html.vuka meta.embedded.block.go entity.name.tag.html
+  ">" text.html.vuka meta.embedded.block.go punctuation.definition.tag.end.html
+8:
+
+9:
+  "<" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "h1" text.html.vuka meta.tag.vuka entity.name.tag.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+  "{" text.html.vuka meta.embedded.expression.go punctuation.section.embedded.begin.vuka
+  "strings" text.html.vuka meta.embedded.expression.go source.go variable.other.go
+  "." text.html.vuka meta.embedded.expression.go source.go punctuation.other.period.go
+  "ToUpper" text.html.vuka meta.embedded.expression.go source.go entity.name.function.support.go
+  "(" text.html.vuka meta.embedded.expression.go source.go punctuation.definition.begin.bracket.round.go
+  "Title" text.html.vuka meta.embedded.expression.go source.go variable.other.go
+  ")" text.html.vuka meta.embedded.expression.go source.go punctuation.definition.end.bracket.round.go
+  "}" text.html.vuka meta.embedded.expression.go punctuation.section.embedded.end.vuka
+  "</" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "h1" text.html.vuka meta.tag.vuka entity.name.tag.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+10:
+  "<" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "p" text.html.vuka meta.tag.vuka entity.name.tag.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+  "{" text.html.vuka meta.embedded.expression.go punctuation.section.embedded.begin.vuka
+  "wf" text.html.vuka meta.embedded.expression.go source.go variable.other.go
+  "." text.html.vuka meta.embedded.expression.go source.go punctuation.other.period.go
+  "StatusLabel" text.html.vuka meta.embedded.expression.go source.go entity.name.function.support.go
+  "(" text.html.vuka meta.embedded.expression.go source.go punctuation.definition.begin.bracket.round.go
+  "App" text.html.vuka meta.embedded.expression.go source.go variable.other.go
+  "." text.html.vuka meta.embedded.expression.go source.go punctuation.other.period.go
+  "State" text.html.vuka meta.embedded.expression.go source.go variable.other.go
+  ")" text.html.vuka meta.embedded.expression.go source.go punctuation.definition.end.bracket.round.go
+  "}" text.html.vuka meta.embedded.expression.go punctuation.section.embedded.end.vuka
+  "</" text.html.vuka meta.tag.vuka punctuation.definition.tag.begin.html
+  "p" text.html.vuka meta.tag.vuka entity.name.tag.html
+  ">" text.html.vuka meta.tag.vuka punctuation.definition.tag.end.html
+11:

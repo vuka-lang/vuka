@@ -367,6 +367,72 @@ func tallyApp() (*vuka.App, error) {
 - **Props.** Only plain exported fields are props. A tag passes any of them
   and leaves the rest unset; it takes no content between its tags.
 
+## Calling Go packages from markup
+
+A page's markup may call any Go package it imports. Put the imports in a
+`<script lang="go">` that holds imports and nothing else, and call them in
+any expression — a hole, an `if`, an attribute, a loop's body:
+
+```html
+<script lang="go">
+import (
+    "strings"
+    "app/money"
+    wf "app/workflow"
+)
+</script>
+<h1>{strings.ToUpper(Title)}</h1>
+<p>{money.Format(Fee, "TZS")} · {wf.StatusLabel(App.State)}</p>
+```
+
+A function, a constant, a variable, a conversion (`time.Duration(90)`), and a
+method or field of what a call returns (`money.New(Fee).Format("TZS")`) all
+work. The page's Go stays in its struct: the script has no `package` clause
+and declares nothing, and a dot or blank import is refused. A call is
+checked as Go is — a wrong argument is a `file:line` compile error with the
+compiler's own message — and its arguments and result must be data: strings,
+numbers, bools, times, lists, maps and structs of them. A channel or a func
+is an error.
+
+The engine runs the call in your program, when the page renders, through a
+registry of the packages' exported functions, constants and variables.
+`vuka generate imports` writes it, as `vuka_imports_gen.go`, in the Go
+package that calls `embed.New` (or `vukalaravel.New`):
+
+```sh
+vuka generate imports          # write it
+vuka generate imports -check   # fail when the file on disk is stale
+```
+
+vuka's `go build`, `go test` and `go run` (the [go shim](/tools/editors))
+put the file in the build's overlay, so nothing lands in your source tree;
+commit it, with the command, for a plain `go build`. The registry holds
+every exported name of an imported package, so a new call of a package
+you already import needs no rebuild. A package too big to register whole
+takes a `//vuka:used` comment on its import, and the registry holds only
+the names the markup uses:
+
+```html
+<script lang="go">
+import (
+    "net/http" //vuka:used
+)
+</script>
+```
+
+Under `embed.Dev()` a markup save that calls only registered names
+recompiles in process, as always. A save that **imports a new package**
+writes the registry for you, which the program's own watcher rebuilds from;
+open pages show a `rebuilding: <package> imported` notice until the new
+process is up, then reload. Removing an import needs no rebuild.
+`App.Check` (`laravel vuka:check`) and `vuka vet` type-check every call, and `App.Check` fails
+when the registry on hand doesn't hold what the markup calls.
+
+The editor completes import paths, organizes imports (adds the one a `pkg.X`
+needs, drops unused ones), completes `strings.` members, shows a call's
+signature and documentation on hover and as you type its arguments, jumps
+to the package's source, and offers quick fixes for the errors above.
+
 ## The context is the contract
 
 Whatever your middleware chain puts on the request context reaches a

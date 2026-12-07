@@ -488,7 +488,7 @@ func (p *Package[U]) check(ctx context.Context) error {
 	for _, pg := range pages {
 		app.Page(pg.proto, pg.opts...)
 	}
-	return app.Ready(ctx)
+	return app.Check(ctx)
 }
 
 // closeGrace bounds the engine's graceful close when the process is told to
