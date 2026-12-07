@@ -37,6 +37,9 @@ func (d *Legacy) Head() head.Head { return head.Head{Title: "Docs", Description:
 // Greet reads the signed-in user in its markup.
 type Greet struct{ embed.Page }
 
+// Big is long enough for the engine to compress its reply.
+type Big struct{ embed.Page }
+
 // Plain sets nothing: its title is the app's name.
 type Plain struct{ embed.Page }
 
@@ -49,6 +52,7 @@ var docFS = fstest.MapFS{
   }
 </main>`)},
 	"plain.vuka.html": {Data: []byte(`<main><p>plain</p></main>`)},
+	"big.vuka.html":   {Data: []byte(`<main><p class="big">` + strings.Repeat("a long page ", 400) + `</p></main>`)},
 }
 
 var rootViews = fstest.MapFS{
@@ -71,6 +75,7 @@ func documentApp(t *testing.T, cfg Config[TUser], views fs.FS) *laraveltest.Clie
 		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
 			route.Get("/docs", pkg.Handler(&Docs{}, embed.Route("/docs")))
 			route.Get("/greet", pkg.Handler(&Greet{}, embed.Route("/greet")))
+			route.Get("/big", pkg.Handler(&Big{}, embed.Route("/big")))
 			route.Get("/plain", pkg.Handler(&Plain{}, embed.Route("/plain")))
 			route.Get("/missing", pkg.Handler(&Plain{}, embed.Route("/elsewhere")))
 			route.Handle("GET /legacy", pkg.Page(&Legacy{}, embed.Route("/legacy")))
@@ -96,6 +101,15 @@ func TestHandlerRendersInTheRootView(t *testing.T) {
 		t.Fatalf("no CSRF token in the head: %s", token)
 	}
 	res.AssertHeader("Content-Security-Policy", "frame-ancestors 'none'")
+}
+
+// A browser asks for gzip or brotli: the engine's reply is parsed, so it must
+// not be compressed, or the page reaches the browser as bytes.
+func TestHandlerRendersForABrowserThatAcceptsCompression(t *testing.T) {
+	client := documentApp(t, Config[TUser]{}, rootViews)
+	client.WithHeader("Accept-Encoding", "gzip, br").Get("/big").AssertOK().
+		AssertSee(`<body class="shell"><main`).
+		AssertSee(`<p class="big">a long page `)
 }
 
 // The page sees the signed-in user the framework's guard found, as it does
