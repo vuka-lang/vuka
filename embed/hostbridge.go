@@ -120,6 +120,45 @@ func (b *bridge) invoke(ctx context.Context, mi *methodInfo, pv reflect.Value, w
 	return nil
 }
 
+// Context answers a template variable's read (embed.Context).
+func (b *bridge) Context(ctx context.Context, req host.ContextRequest) (host.ContextResult, error) {
+	for _, v := range b.app.cfg.vars {
+		if v.name == req.Name {
+			vals, err := v.fn(ctx)
+			if err != nil {
+				return host.ContextResult{}, hostError(err)
+			}
+			if vals == nil {
+				vals = map[string]any{}
+			}
+			return host.ContextResult{Values: vals}, nil
+		}
+	}
+	return host.ContextResult{}, &host.Error{Code: "unknown_context", Message: "no template variable " + req.Name}
+}
+
+// flashFor is the messages a call returns: the page's own, and on a first
+// render the framework's flash.
+func (b *bridge) flashFor(ctx context.Context, cc *callState, mount bool) []host.Flash {
+	fs := b.app.cfg.flash
+	out := hostFlash(cc)
+	if fs == nil {
+		return out
+	}
+	if cc.navigate != "" && fs.write != nil && len(cc.flash) > 0 {
+		for _, f := range cc.flash {
+			fs.write(ctx, f.Level, f.Text) // the page it lands on reads it from the framework
+		}
+		out = nil
+	}
+	if mount && fs.read != nil {
+		for _, m := range fs.read(ctx) {
+			out = append(out, host.Flash{Level: m.Level, Text: m.Text})
+		}
+	}
+	return out
+}
+
 // Mount mounts a page: presets (the prototype's, or a Render's), the
 // URL-bound state on top, the identity synced, Mount run.
 func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountResult, error) {
@@ -179,7 +218,7 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 		}
 	}
 	outState, streams := s.emit(pv)
-	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: hostFlash(cc)}
+	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, true)}
 	if cc.hasSubs {
 		res.Subscribe = cc.subscribe
 		if res.Subscribe == nil {
@@ -214,11 +253,11 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 		var inv Invalid
 		if errors.As(err, &inv) {
 			// a refused submit: the state as sent, the field errors shown
-			return host.StateResult{State: req.State, Errors: inv, Flash: hostFlash(cc)}, nil
+			return host.StateResult{State: req.State, Errors: inv, Flash: b.flashFor(ctx, cc, false)}, nil
 		}
 		return host.StateResult{}, hostError(err)
 	}
-	return b.stateResult(s, pv, cc), nil
+	return b.stateResult(ctx, s, pv, cc), nil
 }
 
 // Info delivers a broadcast.
@@ -240,7 +279,7 @@ func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResu
 	if err := b.invoke(ctx, s.info, pv, []reflect.Value{reflect.ValueOf(msg)}); err != nil {
 		return host.StateResult{}, hostError(err)
 	}
-	return b.stateResult(s, pv, cc), nil
+	return b.stateResult(ctx, s, pv, cc), nil
 }
 
 // Update takes a navigation within the page's route: the URL fields are
@@ -264,7 +303,7 @@ func (b *bridge) Update(ctx context.Context, req host.UpdateRequest) (host.State
 			return host.StateResult{}, hostError(err)
 		}
 	}
-	return b.stateResult(s, pv, cc), nil
+	return b.stateResult(ctx, s, pv, cc), nil
 }
 
 // Change is a bound field's write, for a page with OnChange.
@@ -283,7 +322,7 @@ func (b *bridge) Change(ctx context.Context, req host.ChangeRequest) (host.State
 			return host.StateResult{}, hostError(err)
 		}
 	}
-	return b.stateResult(s, pv, cc), nil
+	return b.stateResult(ctx, s, pv, cc), nil
 }
 
 // Unmount tells the page it is gone.
@@ -425,9 +464,9 @@ func ccVisitorID(cc *callState) string {
 
 // stateResult assembles a call's result from the instance and its
 // recordings.
-func (b *bridge) stateResult(s *pageSchema, pv reflect.Value, cc *callState) host.StateResult {
+func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Value, cc *callState) host.StateResult {
 	state, streams := s.emit(pv)
-	res := host.StateResult{State: state, Streams: hostStreams(streams), Flash: hostFlash(cc)}
+	res := host.StateResult{State: state, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, false)}
 	if cc.hasSubs {
 		res.Subscribe = cc.subscribe
 		if res.Subscribe == nil {

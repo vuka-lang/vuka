@@ -584,3 +584,43 @@ func TestSessionStoreIsTheFrameworksSession(t *testing.T) {
 		t.Fatalf("CloseUsers closed %d pages with none joined", n)
 	}
 }
+
+type Ctxpage struct{ Page }
+
+var ctxFS = fstest.MapFS{"ctxpage.vuka.html": {Data: []byte(`<main>
+  <p class="app">{shared.name}</p>
+  for _, m := range messages {
+    <p class="msg">{m.level}:{m.text}</p>
+  }
+</main>`)}}
+
+// Context declares a template variable the app computes per render with the
+// request's context, and FlashStore puts the framework's flash in {messages}.
+func TestContextVariableAndFlashStore(t *testing.T) {
+	type key struct{}
+	app, err := New(Pages(ctxFS),
+		Context("shared", func(ctx context.Context) (map[string]any, error) {
+			return map[string]any{"name": "app of " + fmt.Sprint(ctx.Value(key{}))}, nil
+		}),
+		FlashStore(func(ctx context.Context) []FlashMessage {
+			return []FlashMessage{{"success", "saved"}}
+		}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	h := app.Page(&Ctxpage{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), key{}, "ada")))
+	}))
+	defer srv.Close()
+	res, err := http.Get(srv.URL + "/ctxpage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(body), "app of ada") || !strings.Contains(string(body), "success:saved") {
+		t.Fatalf("GET: %d\n%s", res.StatusCode, body)
+	}
+}

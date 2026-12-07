@@ -15,27 +15,30 @@ import (
 type Option func(*config) error
 
 type config struct {
-	pages     fs.FS
-	pagesDir  string // Dir: the real path, watched under Dev
-	trees     []*treeCfg
-	dev       bool
-	provides  []any
-	resolve   func(ctx context.Context, t reflect.Type) (any, bool)
-	identity  func(*http.Request) *User
-	users     func(ctx context.Context, id string) (*User, error)
-	guards    map[string]any
-	islands   string
-	islandsFS fs.FS
-	islandSrc string
-	store     string
-	db        *sql.DB
-	sessions  Sessions
-	dbDialect string
-	relay     string
-	secure    bool
-	log       *log.Logger
-	name      string
-	shutdown  time.Duration
+	pages      fs.FS
+	pagesDir   string // Dir: the real path, watched under Dev
+	trees      []*treeCfg
+	dev        bool
+	provides   []any
+	resolve    func(ctx context.Context, t reflect.Type) (any, bool)
+	identity   func(*http.Request) *User
+	users      func(ctx context.Context, id string) (*User, error)
+	guards     map[string]any
+	islands    string
+	islandsFS  fs.FS
+	islandSrc  string
+	store      string
+	db         *sql.DB
+	sessions   Sessions
+	httpEvents bool
+	vars       []ctxVar
+	flash      *flashStore
+	dbDialect  string
+	relay      string
+	secure     bool
+	log        *log.Logger
+	name       string
+	shutdown   time.Duration
 }
 
 // Pages is the markup tree: pages at its root (orders.vuka.html,
@@ -210,6 +213,69 @@ func SessionStore(s Sessions) Option {
 			return fmt.Errorf("embed.SessionStore(nil)")
 		}
 		c.sessions = s
+		return nil
+	}
+}
+
+// Context declares a template variable of the app: every template reads
+// {name.field} with no declaration, and fn computes its value — an object —
+// when a render reads it, with the context of the request the render is
+// for. The value is the visitor's own (a page reading it never shares a
+// broadcast render), so fn may read the request's session and sign-in.
+// Names are letters, digits and _, none one of the engine's (request,
+// csrfToken, messages, page, ctx) nor a page's field.
+func Context(name string, fn func(ctx context.Context) (map[string]any, error)) Option {
+	return func(c *config) error {
+		if fn == nil {
+			return fmt.Errorf("embed.Context(%q): no function", name)
+		}
+		for _, v := range c.vars {
+			if v.name == name {
+				return fmt.Errorf("embed.Context(%q) twice", name)
+			}
+		}
+		c.vars = append(c.vars, ctxVar{name, fn})
+		return nil
+	}
+}
+
+type ctxVar struct {
+	name string
+	fn   func(ctx context.Context) (map[string]any, error)
+}
+
+// FlashMessage is one message of {messages}: its level (the app's own word:
+// "info", "success", "warning", "error") and text.
+type FlashMessage struct{ Level, Text string }
+
+type flashStore struct {
+	read  func(ctx context.Context) []FlashMessage
+	write func(ctx context.Context, level, text string)
+}
+
+// FlashStore keeps a framework's flash messages and the page's one set: a
+// page's first render shows what read returns, and a message an event leaves
+// (Page.Flash) before it navigates the visitor to another page goes through
+// write, so the page it lands on shows it — through the framework's flash,
+// which every page reads — instead of being lost with this one.
+func FlashStore(read func(ctx context.Context) []FlashMessage, write func(ctx context.Context, level, text string)) Option {
+	return func(c *config) error {
+		c.flash = &flashStore{read, write}
+		return nil
+	}
+}
+
+// HTTPEvents has the live pages' events go as POSTs on the page's own URL,
+// through the program's router and its middleware, instead of over the live
+// socket. Mount the page's handler where POSTs reach it (a pattern with no
+// method does; one that names GET only sends the events to Runtime's own
+// route, which skips the page route's middleware). The event runs with the
+// request's context — its session, scope and sign-in — and its reply and
+// every push still come down the page's event stream. Errors the program's
+// middleware answers (401, 403, 419, 429) show in the page as errors.
+func HTTPEvents() Option {
+	return func(c *config) error {
+		c.httpEvents = true
 		return nil
 	}
 }

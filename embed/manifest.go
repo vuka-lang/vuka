@@ -149,6 +149,9 @@ const ambiguous = "\x00"
 // from: Islands' directory, or IslandsFS unpacked.
 func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, islands []transpile.HostIsland, islandsDir string) ([]byte, error) {
 	hctx := &transpile.HostContext{State: map[string][]string{}}
+	for _, v := range c.vars {
+		hctx.Vars = append(hctx.Vars, hostir.ContextVar{Name: v.name, Personal: true})
+	}
 	compiled := map[*pageSchema]json.RawMessage{}
 	// the root's pages and every component of the root, then each domain
 	// tree's pages against its own components over the root's
@@ -270,6 +273,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, isl
 		routes = append(routes, r)
 	}
 	m["routes"], m["components"] = routes, components
+	if len(hctx.Vars) > 0 {
+		m["context"] = hctx.Vars
+	}
 	if len(tmpl) > 0 {
 		m["templates"] = tmpl
 	}
