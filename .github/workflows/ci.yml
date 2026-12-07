@@ -128,14 +128,14 @@ jobs:
         run: |
           # Ubuntu 24.04 keeps unprivileged user namespaces from Chrome's sandbox.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          go mod edit -replace github.com/vuka-lang/vuka/v2=../../ -replace github.com/vuka-lang/ui/v2=../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../vuka-web
+          go mod edit -replace github.com/vuka-lang/vuka/v2=../../ -replace github.com/vuka-lang/vuka/embed/v2=../ -replace github.com/vuka-lang/ui/v2=../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../vuka-web
           go vet ./... && go test -race -timeout 10m ./...
       - name: The framework example builds
         working-directory: vuka/embed/laravel/example
         env:
           GOFLAGS: -mod=mod
         run: |
-          go mod edit -replace github.com/vuka-lang/vuka/v2=../../../ -replace github.com/vuka-lang/ui/v2=../../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../../vuka-web
+          go mod edit -replace github.com/vuka-lang/vuka/v2=../../../ -replace github.com/vuka-lang/vuka/embed/v2=../../ -replace github.com/vuka-lang/vuka/embed/laravel/v2=../ -replace github.com/vuka-lang/ui/v2=../../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../../vuka-web
           go mod tidy
           go build -o /dev/null .
       - name: The example builds and serves
@@ -143,7 +143,7 @@ jobs:
         env:
           GOFLAGS: -mod=mod
         run: |
-          go mod edit -replace github.com/vuka-lang/vuka/v2=../../ -replace github.com/vuka-lang/ui/v2=../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../vuka-web
+          go mod edit -replace github.com/vuka-lang/vuka/v2=../../ -replace github.com/vuka-lang/vuka/embed/v2=../../embed -replace github.com/vuka-lang/ui/v2=../../../vuka-ui -replace github.com/vuka-lang/web/v2=../../../vuka-web
           go mod tidy
           go build -o app .
           PORT=8099 ./app & pid=$!

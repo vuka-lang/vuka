@@ -118,7 +118,7 @@ The engine builds lazily, on the first request a handler serves; call
 
 ## A page is a struct
 
-A page is a struct embedding `vuka.Component` (`vuka.Page`, its former name,
+A page is a struct embedding `vuka.Component` (`vuka.Component`, its former name,
 is an alias of it). Exported fields are state, exported methods are events;
 the markup is found by the type's name (`Orders` ↔ `orders.vuka.html`, `RoomsView` ↔
 `rooms/view.vuka.html`; `vuka.File("rooms/view")` pins one).
@@ -205,7 +205,7 @@ render. Mark the fields the query fills, and write its loader:
 
 ```go
 type Dashboard struct {
-    embed.Page
+    vuka.Component
     Name   string
     Orders int      `defer:"stats"`
     Latest []string `defer:"stats"`

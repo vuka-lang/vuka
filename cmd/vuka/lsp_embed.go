@@ -61,7 +61,7 @@ type embedPage struct {
 	typ  *embedType // a page's struct; nil when none pairs
 }
 
-// embedType is a struct of the module's Go embedding embed.Page.
+// embedType is a struct of the module's Go embedding vuka.Component.
 type embedType struct {
 	name    string
 	file    string // the Go file declaring it
@@ -69,7 +69,7 @@ type embedType struct {
 	pos     token.Position
 	fields  []embedField
 	methods []embedMethod
-	pin     string // embed.File's path for it, "" when none
+	pin     string // vuka.File's path for it, "" when none
 }
 
 type embedField struct {
@@ -96,10 +96,10 @@ type embedModule struct {
 	uses    bool      // go.mod requires the embed package
 	files   map[string]*embedFile
 	types   []*embedType
-	dirs    []string // the pages trees its Go names (embed.Dir, Config.Dir), and the defaults
+	dirs    []string // the pages trees its Go names (vuka.Dir, Config.Dir), and the defaults
 	trees   []embedTree
-	islands []string            // embed.IslandSources directories
-	ctxVars []hostir.ContextVar // embed.Shared and embed.Context, and the adapter Config's Shared
+	islands []string            // vuka.IslandSources directories
+	ctxVars []hostir.ContextVar // vuka.Shared and vuka.Context, and the adapter Config's Shared
 
 	embedDecls map[string]*embedDeclInfo // the embed package's, once (embedDecl)
 }
@@ -111,7 +111,7 @@ type embedFile struct {
 	types   []*embedType
 	methods map[string][]embedMethod // by receiver type
 	ifaces  map[string]bool          // the package's interface types with methods
-	pins    map[string]string        // type name → embed.File's path
+	pins    map[string]string        // type name → vuka.File's path
 	dirs    []string
 	trees   []embedTree
 	islands []string
@@ -141,7 +141,7 @@ type embedVar struct {
 }
 
 // embedTree is a domain's page tree: the directory its package embeds
-// (//go:embed all:pages) or names (embed.TreeDir), and the package's.
+// (//go:embed all:pages) or names (vuka.TreeDir), and the package's.
 type embedTree struct{ dir, owner string }
 
 var embedModules sync.Map // module root → *embedModule
@@ -330,7 +330,7 @@ func (m *embedModule) assemble() {
 }
 
 // parseEmbedFile reads a Go file for its page structs, methods,
-// interfaces, embed.File pins and the pages trees it names.
+// interfaces, vuka.File pins and the pages trees it names.
 // embedDefaultName is the name a file with an unaliased import of the embed
 // package spells it by: embed, the name the package had, when the file uses
 // that and imports no other package under it; else vuka.
@@ -528,7 +528,7 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 					f.islands = append(f.islands, s)
 				}
 			case len(n.Args) >= 2:
-				// app.Page(&T{…}, …, embed.File("rooms/view"))
+				// app.Page(&T{…}, …, vuka.File("rooms/view"))
 				u, ok := n.Args[0].(*ast.UnaryExpr)
 				if !ok || u.Op != token.AND {
 					break
@@ -647,7 +647,7 @@ func typeNameOf(e ast.Expr) string {
 	}
 }
 
-// embedStruct is the struct ts when it embeds embed.Page (by value), its
+// embedStruct is the struct ts when it embeds vuka.Component (by value), its
 // fields classified as the engine's schema classifies them (embed's
 // fieldOf): a pointer or a non-empty interface is a dependency, the
 // markers Url, Bind, Stream and State are state, State browser-owned.
@@ -790,7 +790,7 @@ func embedPageOf(path string, src []byte) *embedPage {
 }
 
 // pageType is the struct the engine pairs with the page at name (its
-// path without .vuka.html): the one embed.File pins to it, else the one
+// path without .vuka.html): the one vuka.File pins to it, else the one
 // whose name has its key — the path's, else the path's without its
 // [params]. A domain tree's page (owner, its package's directory) pairs
 // with the package's structs first. m.mu is held.
@@ -885,7 +885,7 @@ func (t *embedType) state() (fields, signals []string) {
 
 // check is what the engine's compile reports of the template, its text
 // src, at path: a page compiled against its struct's state, placing the
-// tree's components (and the islands embed.IslandSources names); a
+// tree's components (and the islands vuka.IslandSources names); a
 // layout, the head, an error page or a component as the engine compiles
 // them.
 func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
@@ -1403,7 +1403,7 @@ func (pg *embedPage) definition(src []byte, off int) any {
 	}
 	parts, _, _ := embedPath(src, off)
 	if parts[0] == "ctx" && len(parts) >= 2 && parts[1] == "user" {
-		// ctx.user is the embedded Page's User; its members embed.User's
+		// ctx.user is the embedded Page's User; its members vuka.User's
 		key := "Page.User"
 		if len(parts) == 3 {
 			key = "User." + embedUserFields[parts[2]]
@@ -1455,7 +1455,7 @@ func (p *proxy) republishEmbed() {
 	}
 }
 
-// embedUserFields are ctx.user's members embed.User gives by name (the
+// embedUserFields are ctx.user's members vuka.User gives by name (the
 // record's others come from its Data, the host app's).
 var embedUserFields = map[string]string{"id": "ID", "name": "Name"}
 
