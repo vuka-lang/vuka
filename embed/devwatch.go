@@ -58,29 +58,46 @@ func (a *App) watchPages() {
 	}
 }
 
-// pagesSig is a cheap signature of the tree: paths, sizes, mod times.
+// watched is the directories Dev follows: the pages directory and the
+// trees' that serve from disk.
+func (a *App) watched() []string {
+	var dirs []string
+	if d := a.pagesDisk(); d != "" {
+		dirs = append(dirs, d)
+	}
+	for _, t := range a.cfg.trees {
+		if d := t.disk(); d != "" {
+			dirs = append(dirs, d)
+		}
+	}
+	return dirs
+}
+
+// pagesSig is a cheap signature of the trees: paths, sizes, mod times.
 func (a *App) pagesSig() string {
 	var b strings.Builder
-	filepath.WalkDir(a.cfg.pagesDir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" {
-				if p != a.cfg.pagesDir {
-					return filepath.SkipDir
+	for _, root := range a.watched() {
+		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" {
+					if p != root {
+						return filepath.SkipDir
+					}
 				}
+				return nil
+			}
+			if !strings.HasSuffix(p, ext) {
+				return nil
+			}
+			if info, err := d.Info(); err == nil {
+				fmt.Fprintf(&b, "%s %d %d\n", p, info.Size(), info.ModTime().UnixNano())
 			}
 			return nil
-		}
-		if !strings.HasSuffix(p, ext) {
-			return nil
-		}
-		if info, err := d.Info(); err == nil {
-			fmt.Fprintf(&b, "%s %d %d\n", p, info.Size(), info.ModTime().UnixNano())
-		}
-		return nil
-	})
+		})
+	}
 	return b.String()
 }
 

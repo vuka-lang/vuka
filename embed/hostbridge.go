@@ -18,6 +18,7 @@ import (
 type bridge struct {
 	app     *App
 	schemas map[string]*pageSchema
+	aliases map[string]*pageSchema // a page's bare type name, where no other page has it: what a component was named before packages qualified them
 	deps    *depSet
 	guards  map[string]*guardFn
 
@@ -69,6 +70,9 @@ func (b *bridge) dep(ctx context.Context, t reflect.Type) (reflect.Value, error)
 
 func (b *bridge) schema(component string) (*pageSchema, error) {
 	s, ok := b.schemas[component]
+	if !ok {
+		s, ok = b.aliases[component]
+	}
 	if !ok {
 		return nil, &host.Error{Code: "unknown_component", Message: "no component " + component}
 	}

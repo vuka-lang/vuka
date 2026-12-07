@@ -21,6 +21,14 @@ var mux = http.NewServeMux()
 
 var app *embed.App
 
+// stand-ins for a domain package's: modules/users' Index and Edit,
+// and the trees its Go embeds
+type Index struct{ embed.Page }
+
+type Edit struct{ embed.Page }
+
+var sharedPages, usersPages, employersPages fs.FS
+
 type OrderStore struct{}
 
 var orderStore = &OrderStore{}
@@ -336,9 +344,72 @@ Your app's other static files stay yours: the program's router owns every
 route, so serve them however it already does (`http.FileServerFS` over
 another `go:embed` works).
 
+## Many domains: names, trees and folder routes
+
+A page is named by its package and type (`users.Index`, `employers.Index`),
+so every domain can have its `Index`, `Show` and `Edit`. Two packages of one
+name are told apart by their paths (`admin.users.Index`). A page's old bare
+name (`Index`) still finds it while no other page has that name, so a link
+or a saved token naming the old one keeps working.
+
+A domain's markup can sit beside its Go, as a tree of its own:
+
+<!-- go:fragment -->
+```go
+// modules/users/pages.go
+//
+//go:embed all:pages
+var Pages stdembed.FS
+
+// modules/users/pages/index.vuka.html      → users.Index
+// modules/users/pages/[id]/edit.vuka.html  → users.Edit
+// modules/users/pages/components/row.vuka.html
+```
+
+<!-- go:fragment -->
+```go
+app, err := embed.New(
+    embed.Pages(sharedPages),                      // the root tree: shared components and layouts
+    embed.Tree("users", usersPages,
+        embed.TreePrefix("/users"),                 // where its pages serve by default (Index: /users)
+        embed.TreeGuards("staff")),                 // and runs this guard first
+    embed.Tree("employers", employersPages),
+)
+```
+
+A page whose package has the tree's name (or that says `embed.InTree("users")`)
+finds its markup there, paired by name as in the root tree. Its components and
+layouts resolve in the tree first, then in the root tree: a domain's
+`components/row.vuka.html` shadows the root's, and the page that calls
+`<components.Row/>` gets its own domain's. `layouts/head` and `errors/` belong
+to the root tree. `embed.TreeDir(path)` serves a tree from a checked-out
+directory while it exists, reloading under `Dev`, with the FS as the fallback.
+
+`embed.Folder` routes a tree by its files, so a domain doesn't list a line
+per page: a file's path is its route (`index` the tree's root,
+`[id]/edit` is `/{id}/edit`, `[...rest]` is `/{rest...}`), and it is paired
+with the struct of its name (`[id]/edit.vuka.html` finds `Edit`, or `IDEdit`).
+Name the domain's structs once:
+
+<!-- go:fragment -->
+```go
+pages, err := embed.Folder(usersPages, &Index{}, &Edit{})
+if err != nil {
+    return err
+}
+for _, p := range pages {
+    path := p.Under("/users")
+    mux.Handle("GET "+path, app.Page(p.Proto, embed.Route(path), embed.File(p.File)))
+}
+```
+
+A file no listed struct pairs with is not routed (a page you route by hand,
+or a partial), and a struct with no file is an error; explicit routes and
+folder routes mix freely.
+
 ## What embedded mode doesn't do (v1)
 
-File-based routing (your router owns routes), multi-process hosts,
+Multi-process hosts,
 `vuka.query`-style engine-run reads (your app owns the database — inject
 your stores), forms (`vuka.Form`), presence, deferred loads, context
 processors, endpoints/crons/jobs. The full example lives at

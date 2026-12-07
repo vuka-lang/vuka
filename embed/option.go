@@ -17,6 +17,7 @@ type Option func(*config) error
 type config struct {
 	pages     fs.FS
 	pagesDir  string // Dir: the real path, watched under Dev
+	trees     []*treeCfg
 	dev       bool
 	provides  []any
 	resolve   func(ctx context.Context, t reflect.Type) (any, bool)
@@ -245,6 +246,7 @@ type pageDecl struct {
 	guards     []string
 	layouts    []string
 	hasLayouts bool
+	tree       string
 }
 
 // Route declares the page's path, with its parameters: what the
@@ -274,6 +276,11 @@ func Guards(names ...string) PageOption { return func(d *pageDecl) { d.guards = 
 func Layouts(names ...string) PageOption {
 	return func(d *pageDecl) { d.layouts, d.hasLayouts = names, true }
 }
+
+// InTree names the page tree the page's markup is in. Without it a page
+// is in the tree named after its Go package, else in the root tree
+// (Pages, Dir).
+func InTree(name string) PageOption { return func(d *pageDecl) { d.tree = name } }
 
 // depSet is the provided dependencies, resolved once at build.
 type depSet struct {

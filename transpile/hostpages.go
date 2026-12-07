@@ -46,10 +46,29 @@ func HostPageKey(name string) string {
 	var b strings.Builder
 	for _, r := range name {
 		switch r {
-		case '/', '-', '_', '.':
+		case '/', '-', '_', '.', '[', ']':
 			continue
 		}
 		b.WriteRune(unicode.ToLower(r))
 	}
 	return b.String()
+}
+
+// HostPageShortKey is HostPageKey of the page's markup path without its
+// [param] segments, for a path that has any ("" when it has none): the
+// route's parameters are no part of what a page is called, so
+// [id]/edit pairs with Edit as well as with IDEdit (HostPageKey's).
+func HostPageShortKey(name string) string {
+	segs := strings.Split(name, "/")
+	keep := segs[:0:0]
+	for _, seg := range segs {
+		if strings.HasPrefix(seg, "[") && strings.HasSuffix(seg, "]") {
+			continue
+		}
+		keep = append(keep, seg)
+	}
+	if len(keep) == len(segs) {
+		return ""
+	}
+	return HostPageKey(strings.Join(keep, "/"))
 }
