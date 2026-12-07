@@ -31,6 +31,7 @@ type config struct {
 	db         *sql.DB
 	sessions   Sessions
 	httpEvents bool
+	subscriber Subscriber
 	vars       []ctxVar
 	flash      *flashStore
 	dbDialect  string
@@ -261,6 +262,30 @@ type flashStore struct {
 func FlashStore(read func(ctx context.Context) []FlashMessage, write func(ctx context.Context, level, text string)) Option {
 	return func(c *config) error {
 		c.flash = &flashStore{read, write}
+		return nil
+	}
+}
+
+// Subscriber is told which topics live pages subscribe to, so a source of
+// broadcasts behind the program (a channel of its framework) can authorise
+// a page's subscription and listen only while some page needs it.
+type Subscriber interface {
+	// Subscribe authorises the page's subscription to topic and starts
+	// listening for it. ctx is the call's: the request's when the call
+	// rides one. An error refuses the subscription and fails the call
+	// that asked for it.
+	Subscribe(ctx context.Context, session, topic string) error
+	// Unsubscribe ends the page's subscription: its Subscribe changed
+	// topics, or the page is gone.
+	Unsubscribe(session, topic string)
+}
+
+// Subscriptions installs the program's Subscriber. Broadcasts reach the
+// pages through App.Publish; wrap data in Event to name the event a
+// broadcast carries.
+func Subscriptions(s Subscriber) Option {
+	return func(c *config) error {
+		c.subscriber = s
 		return nil
 	}
 }

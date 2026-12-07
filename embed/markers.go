@@ -127,8 +127,19 @@ func (r *redirectErr) Error() string { return "redirect to " + r.url }
 // and its data as JSON.
 type Message struct {
 	Topic string
+	// Event names what happened, when the publisher said (see Event).
+	Event string
 	Data  json.RawMessage
 }
+
+// Event is data for App.Publish that names the event it carries: the
+// page's Info gets Message.Event with the data. It is plain JSON on the
+// wire, so it crosses a relay.
+func Event(name string, data any) any {
+	return map[string]any{eventKey: name, "data": data}
+}
+
+const eventKey = "$event"
 
 // Decode reads the message's data into v.
 func (m Message) Decode(v any) error {

@@ -156,6 +156,15 @@ func (c *Counter) Add(ctx context.Context, n int) error {               // an ev
   a located `file:line` error with the field that exists) and the events it
   sends against the methods.
 
+A page's `Subscribe` topics are the program's to authorise: `embed.Subscriptions(s)`
+takes a value with `Subscribe(ctx, session, topic) error` (an error refuses
+the subscription and fails the call that asked, leaving the page's other
+subscriptions as they were) and `Unsubscribe(session, topic)` (the page moved
+to other topics, or is gone). It lets a program put a broadcast source behind
+the topics (a framework's channels) that listens only while a page needs it.
+The source hands what it receives to `App.Publish`; `embed.Event(name, data)`
+as the data names the event, which the page's `Info` reads as `msg.Event`.
+
 Everything the manifest and engine already provide arrives free: loops,
 conditionals, signals, JS chains, streams, bound inputs, layouts
 (`layouts/app.vuka.html` wraps pages; `layouts/head.vuka.html` is every

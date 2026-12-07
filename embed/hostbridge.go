@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -23,7 +24,8 @@ type bridge struct {
 	guards  map[string]*guardFn
 
 	mu    sync.Mutex
-	users map[string]*User // users Identity saw, for LoadUser
+	subs  map[string]map[string]bool // each page session's subscribed topics, when the app has a Subscriber
+	users map[string]*User           // users Identity saw, for LoadUser
 }
 
 type guardFn struct {
@@ -217,6 +219,9 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 			return host.MountResult{}, hostError(err)
 		}
 	}
+	if err := b.follow(ctx, cc); err != nil {
+		return host.MountResult{}, err
+	}
 	outState, streams := s.emit(pv)
 	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, true)}
 	if cc.hasSubs {
@@ -257,7 +262,7 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 		}
 		return host.StateResult{}, hostError(err)
 	}
-	return b.stateResult(ctx, s, pv, cc), nil
+	return b.finish(ctx, s, pv, cc)
 }
 
 // Info delivers a broadcast.
@@ -274,12 +279,18 @@ func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResu
 	if err != nil {
 		return host.StateResult{}, err
 	}
-	data, _ := json.Marshal(req.Data)
-	msg := Message{Topic: req.Topic, Data: data}
+	msg := Message{Topic: req.Topic}
+	if env, ok := req.Data.(map[string]any); ok {
+		if name, ok := env[eventKey].(string); ok {
+			msg.Event = name
+			req.Data = env["data"]
+		}
+	}
+	msg.Data, _ = json.Marshal(req.Data)
 	if err := b.invoke(ctx, s.info, pv, []reflect.Value{reflect.ValueOf(msg)}); err != nil {
 		return host.StateResult{}, hostError(err)
 	}
-	return b.stateResult(ctx, s, pv, cc), nil
+	return b.finish(ctx, s, pv, cc)
 }
 
 // Update takes a navigation within the page's route: the URL fields are
@@ -303,7 +314,7 @@ func (b *bridge) Update(ctx context.Context, req host.UpdateRequest) (host.State
 			return host.StateResult{}, hostError(err)
 		}
 	}
-	return b.stateResult(ctx, s, pv, cc), nil
+	return b.finish(ctx, s, pv, cc)
 }
 
 // Change is a bound field's write, for a page with OnChange.
@@ -322,11 +333,12 @@ func (b *bridge) Change(ctx context.Context, req host.ChangeRequest) (host.State
 			return host.StateResult{}, hostError(err)
 		}
 	}
-	return b.stateResult(ctx, s, pv, cc), nil
+	return b.finish(ctx, s, pv, cc)
 }
 
 // Unmount tells the page it is gone.
 func (b *bridge) Unmount(ctx context.Context, req host.UnmountRequest) error {
+	defer b.leave(req.Session)
 	s, err := b.schema(req.Component)
 	if err != nil {
 		return err
@@ -462,6 +474,15 @@ func ccVisitorID(cc *callState) string {
 	return cc.user.ID
 }
 
+// finish is a call's result once the session's subscriptions follow what
+// the call subscribed to.
+func (b *bridge) finish(ctx context.Context, s *pageSchema, pv reflect.Value, cc *callState) (host.StateResult, error) {
+	if err := b.follow(ctx, cc); err != nil {
+		return host.StateResult{}, err
+	}
+	return b.stateResult(ctx, s, pv, cc), nil
+}
+
 // stateResult assembles a call's result from the instance and its
 // recordings.
 func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Value, cc *callState) host.StateResult {
@@ -484,6 +505,76 @@ func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Valu
 	}
 	res.Session = mergeSession(nil, cc)
 	return res
+}
+
+// follow brings the session's subscriptions in line with what the call
+// subscribed to, when the app has a Subscriber: new topics are asked for
+// first, so a refused one leaves the page's subscriptions as they were.
+func (b *bridge) follow(ctx context.Context, cc *callState) error {
+	sub := b.app.cfg.subscriber
+	if sub == nil || !cc.hasSubs || cc.session == "" {
+		return nil
+	}
+	want := make(map[string]bool, len(cc.subscribe))
+	for _, t := range cc.subscribe {
+		want[t] = true
+	}
+	b.mu.Lock()
+	have := b.subs[cc.session]
+	b.mu.Unlock()
+	var joined []string
+	for _, t := range cc.subscribe {
+		if have[t] || slices.Contains(joined, t) {
+			continue
+		}
+		if err := sub.Subscribe(ctx, cc.session, t); err != nil {
+			for _, j := range joined {
+				sub.Unsubscribe(cc.session, j)
+			}
+			return refused(t, err)
+		}
+		joined = append(joined, t)
+	}
+	b.mu.Lock()
+	if b.subs == nil {
+		b.subs = map[string]map[string]bool{}
+	}
+	if len(want) == 0 {
+		delete(b.subs, cc.session)
+	} else {
+		b.subs[cc.session] = want
+	}
+	b.mu.Unlock()
+	for t := range have {
+		if !want[t] {
+			sub.Unsubscribe(cc.session, t)
+		}
+	}
+	return nil
+}
+
+// refused is the error for a subscription the Subscriber refused.
+func refused(topic string, err error) error {
+	var he *host.Error
+	if errors.As(err, &he) {
+		return he
+	}
+	return &host.Error{Code: "forbidden", Message: "You can't subscribe to " + topic + "."}
+}
+
+// leave ends a gone page's subscriptions.
+func (b *bridge) leave(session string) {
+	sub := b.app.cfg.subscriber
+	if sub == nil {
+		return
+	}
+	b.mu.Lock()
+	have := b.subs[session]
+	delete(b.subs, session)
+	b.mu.Unlock()
+	for t := range have {
+		sub.Unsubscribe(session, t)
+	}
 }
 
 func mergeSession(sw *host.SessionWrite, cc *callState) *host.SessionWrite {
