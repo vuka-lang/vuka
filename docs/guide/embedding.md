@@ -322,15 +322,56 @@ render, with the request's context:
 
 <!-- go:fragment -->
 ```go
-embed.Context("shared", func(ctx context.Context) (map[string]any, error) {
-    return map[string]any{"name": "Portal"}, nil // {shared.name} in any template
+embed.Context("site", func(ctx context.Context) (map[string]any, error) {
+    return map[string]any{"title": "Portal"}, nil // {site.title} in any template
 })
 ```
+
+`embed.Shared(fn, fields...)` declares the app's shared page data, what an
+Inertia app shares with every page. Templates read it as `ctx.shared`:
+
+<!-- go:fragment -->
+```go
+embed.Shared(func(ctx context.Context) (map[string]any, error) {
+    return map[string]any{"appName": "Portal"}, nil // {ctx.shared.appName}
+}, "appName")
+```
+
+Listing the fields types the reads: a member no field names fails the build
+with the list. `shared` is no name for `embed.Context`, and the data is
+never read bare.
+
+`embed.Can(fn)` answers `ctx.can("update", order)`: whether the visitor may
+do the ability to the record, as the template holds it (the JSON of the
+value: an object's map, a number, a string). `fn` runs with the request's
+context, so your own policies decide, once per ability and record in a
+render:
+
+<!-- go:fragment -->
+```go
+embed.Can(func(ctx context.Context, ability string, record any) (bool, error) {
+    order, _ := record.(map[string]any)
+    return ability == "update" && order["OwnerID"] == "7", nil
+})
+```
+
+A perm alone, `ctx.can("orders.read")`, is matched against the user's
+`Perms` and asks no one. Without `embed.Can` a record ability fails the
+page.
 
 `embed.FlashStore(read, write)` ties `{messages}` to your framework's flash:
 a page's first render shows what `read` returns, and a message an event
 leaves with `Page.Flash` just before it navigates away goes through `write`,
 so the page it lands on shows it.
+
+`embed.Feedback(read)` brings what a form's handler left before it
+redirected back: the field errors (by control name, `""` for the form's
+own) and the input the visitor sent. The page's first render shows the
+errors beside the controls and in the form's summary, as after a failed
+submit, and fills the controls that carry no value of their own (text
+inputs, checkboxes and radios, empty textareas). The page's next submit
+replaces them, and a page showing them is the visitor's own, never a
+shared render.
 
 ## Development under your own watcher
 

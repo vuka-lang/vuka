@@ -237,7 +237,7 @@ socket path, which skips the middleware.
 
 - **`Config.Shared`** is the function an Inertia app passes as its `Share`:
   `func(r *web.Request) (map[string]any, error)`. Its map is the template
-  variable `{shared}`: `{shared.name}`. Plug the same function into
+  `ctx.shared`: `{ctx.shared.name}`. Plug the same function into
   both kinds of page.
 - **`Config.Abilities`** names abilities (`func(ctx, *User) error`); the ones
   the signed-in user passes are added to their perms, so `ctx.can("posts.create")`

@@ -1,0 +1,95 @@
+{
+"components": [],
+"pages": {
+"index.vuka.html": {
+  "s": [
+    "<main><h1>",
+    "</h1>",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "ctx",
+        "shared",
+        "appName"
+      ],
+      "esc": "text",
+      "at": "index.vuka.html:2"
+    },
+    {
+      "t": "for",
+      "over": [
+        "orders"
+      ],
+      "as": "order",
+      "key": null,
+      "tree": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "if",
+            "c": {
+              "op": "can",
+              "args": [
+                {
+                  "lit": "update"
+                },
+                {
+                  "p": [
+                    "order"
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "s": [
+                "<a href=\"",
+                "\">Edit ",
+                "</a>"
+              ],
+              "d": [
+                {
+                  "t": "cat",
+                  "parts": [
+                    {
+                      "lit": "/orders/"
+                    },
+                    {
+                      "p": [
+                        "order",
+                        "id"
+                      ]
+                    },
+                    {
+                      "lit": "/edit"
+                    }
+                  ],
+                  "at": "index.vuka.html:5"
+                },
+                {
+                  "t": "v",
+                  "p": [
+                    "ctx",
+                    "shared",
+                    "year"
+                  ],
+                  "esc": "text",
+                  "at": "index.vuka.html:5"
+                }
+              ]
+            },
+            "else": null
+          }
+        ]
+      },
+      "at": "index.vuka.html:3"
+    }
+  ]
+}
+}
+}

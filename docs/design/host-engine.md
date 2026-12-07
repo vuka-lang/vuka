@@ -201,6 +201,16 @@ SDKs must match):
   internal failure's own text only under `--dev`, else the status text);
   it binds no events, may call the manifest's templates, and renders in
   no layout (layouts read a page's state, which an error doesn't have).
+- Errors and old input at mount: the result of `mount` may carry `errors`
+  (a submit's field errors, by control name, `""` for the form's own) and
+  `old` (the input a form was sent, by control name: strings, numbers,
+  booleans, lists, objects), what a redirect from a form's handler left
+  for the page it lands on (cap `"form_errors"`; dropped without it). The
+  engine shows them on the page's forms as after a failed submit, in the
+  forms having a control they name (else the first form), and fills the
+  controls carrying no value of their own: a text-like input, a checkbox
+  or radio (`checked` when its value was sent), an empty textarea. A
+  submit replaces them; a page showing them is never a shared render.
 - Flash messages (vuka-lang/web#168): the results of `mount`, `event`,
   `info`, `update`, `guard` and `request` may carry `"flash": [{"level",
   "text"}, …]`, messages for the visitor that the engine adds as a Go
@@ -1458,6 +1468,19 @@ if ctx.user {
   that is a string (a literal, a state path); another value fails the
   render. It is the server's alone: a signal binding's expression takes
   none (the browser holds no identity).
+- `ctx.can(a, record)` is `{"op": "can", "args": [<a>, <record>]}`: the
+  host decides whether the visitor may do the ability `a` to the record
+  (a policy of the host's framework), with the **`can`** call
+  (cap `"can"`): `{"ability", "record", "visitor"?}` → `{"allowed"}`. The
+  record is the value the template reads, JSON; an absent record (null) is
+  `false` with no call. The engine asks once per ability and record in a
+  render, and a render asking is personal. A host that didn't declare the
+  cap fails the render with what to add.
+- `ctx.shared.<member>` reads the app's shared page data: the manifest's
+  `context` variable named `shared` (personal, its `fields` typing the
+  reads when it lists them, its value the host's context call), readable
+  only as `ctx.shared`: a bare `shared.x` is E0379 in the compiler and an
+  error of the manifest, and `ctx.shared` without a declared `shared` is E0379.
 - `ctx` is read by its members, never whole (`{ctx}` is E0379, as is a
   member other than `user` and `can`, with the nearest — or, when the
   member is a template variable, `{ctx.site.title}`, with its bare read,

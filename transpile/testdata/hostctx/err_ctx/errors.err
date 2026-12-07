@@ -1,6 +1,6 @@
 E0379 index.vuka.html:2:7: ctx: the template built-in ctx is read by its members, not whole; read the signed-in user, {ctx.user.name}, test a sign-in, if ctx.user { … }, or a perm, if ctx.can("orders.read") { … }
-E0379 index.vuka.html:3:7: ctx.usr.name: the template built-in ctx has no member usr (its members: user, can(…)); did you mean ctx.user?
+E0379 index.vuka.html:3:7: ctx.usr.name: the template built-in ctx has no member usr (its members: user, shared, can(…)); did you mean ctx.user?
 E0379 index.vuka.html:4:6: ctx.can: ctx.can is a call, of one perm; test a perm: if ctx.can("orders.read") { … }
-E0318 index.vuka.html:7:7: {ctx.can("a", "b")} can't be compiled for a host build: ctx.can takes one perm, ctx.can("orders.read"); test one perm per call: ctx.can("a") && ctx.can("b")
+E0318 index.vuka.html:7:7: {ctx.can("a", "b", "c")} can't be compiled for a host build: ctx.can takes one perm, ctx.can("orders.read"), or an ability and a record, ctx.can("update", order); test one perm per call: ctx.can("a") && ctx.can("b")
 E0394 index.vuka.html:8:3: a loop's item named ctx: ctx is the engine's template built-in, the signed-in visitor (ctx.user, ctx.can("perm")), so no state field, loop's item or template variable takes its name; name it otherwise; the signed-in user is ctx.user, its record's members ctx.user.name
 E0394 taken.vuka.html:1:1: the page's state declares a field ctx: ctx is the engine's template built-in, the signed-in visitor (ctx.user, ctx.can("perm")), so no state field, loop's item or template variable takes its name; name it otherwise; the signed-in user is ctx.user, its record's members ctx.user.name

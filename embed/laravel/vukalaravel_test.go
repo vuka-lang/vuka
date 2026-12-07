@@ -91,7 +91,7 @@ var boardFS = fstest.MapFS{
 		`<main><p class="item">{Item}</p><p class="who">{Who}</p><button class="probe" onClick={Probe()}>go</button></main>`,
 	)},
 	"profile.vuka.html": {Data: []byte(`<main>
-  <p class="shared">{shared.name}</p>
+  <p class="shared">{ctx.shared.name}</p>
   if ctx.can("posts.create") {
     <p class="can">can create</p>
   }

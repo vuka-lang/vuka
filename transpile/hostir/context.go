@@ -44,7 +44,7 @@ type ContextVar struct {
 // The table grows with the engine as it gives more variables.
 var Builtins = []ContextVar{
 	{Name: "csrfToken", Scalar: true},
-	{Name: CtxName, Fields: []string{"user"}, Personal: true},
+	{Name: CtxName, Fields: []string{"shared", "user"}, Personal: true},
 	{Name: "messages"},
 	{Name: "page", Fields: []string{"component", "route", "title"}},
 	{Name: "request", Fields: []string{"params", "path", "query"}},
@@ -53,7 +53,8 @@ var Builtins = []ContextVar{
 // CtxName is the built-in of the signed-in visitor (vuka-lang/web#217),
 // one mental model with a host handler's ctx.user: ctx.user is the user's
 // record, null for an anonymous visitor (if ctx.user tests a sign-in),
-// ctx.user.name a member of it, and ctx.can("perm") — the IR's operation
+// ctx.user.name a member of it, ctx.shared.name a member of the app's shared
+// data (SharedName), and ctx.can("perm") — the IR's operation
 // "can" (CanOp) — whether the user has the perm, matched as the identity
 // cap's gates match. The engine fills it from the identity it holds, with
 // no host call. The name is reserved in a host build: no state field,
@@ -62,7 +63,13 @@ const CtxName = "ctx"
 
 // CanOp is the operation ctx.can("perm") compiles to: {"op":"can",
 // "args":[<the perm>]}, the server's alone (a signal binding takes none).
+// With a record, ctx.can("update", order), it is {"op":"can",
+// "args":[<the ability>, <the record>]}, which the host answers.
 const CanOp = "can"
+
+// SharedName is the template variable the host declares for ctx.shared,
+// the app's shared page data: read as ctx.shared.name, never bare.
+const SharedName = "shared"
 
 // Builtin is the built-in variable name, if there is one.
 func Builtin(name string) (ContextVar, bool) {

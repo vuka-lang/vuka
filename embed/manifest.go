@@ -150,7 +150,7 @@ const ambiguous = "\x00"
 func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, islands []transpile.HostIsland, islandsDir string) ([]byte, error) {
 	hctx := &transpile.HostContext{State: map[string][]string{}}
 	for _, v := range c.vars {
-		hctx.Vars = append(hctx.Vars, hostir.ContextVar{Name: v.name, Personal: true})
+		hctx.Vars = append(hctx.Vars, hostir.ContextVar{Name: v.name, Fields: v.fields, Personal: true})
 	}
 	compiled := map[*pageSchema]json.RawMessage{}
 	// the root's pages and every component of the root, then each domain

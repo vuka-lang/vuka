@@ -215,7 +215,8 @@ type Link struct {
 }
 
 // ExprOps are the operations an Expr may hold, by their operand count;
-// "can" (CanOp) the server's alone.
+// "can" (CanOp) the server's alone, and takes a second operand: the record
+// an ability is asked of.
 var ExprOps = map[string]int{CanOp: 1, "!": 1, "neg": 1, "len": 1, "&&": 2, "||": 2, "==": 2, "!=": 2, "<": 2, "<=": 2, ">": 2, ">=": 2, "+": 2, "-": 2}
 
 func (x Expr) MarshalJSON() ([]byte, error) {
@@ -270,7 +271,7 @@ func (x *Expr) UnmarshalJSON(b []byte) error {
 		if err := json.Unmarshal(raw["args"], &x.Args); err != nil {
 			return err
 		}
-		if len(x.Args) != n {
+		if len(x.Args) != n && !(x.Op == CanOp && len(x.Args) == 2) {
 			return fmt.Errorf("hostir: %s takes %d operands, not %d", x.Op, n, len(x.Args))
 		}
 		return nil

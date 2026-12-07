@@ -121,6 +121,11 @@ func (w *irWriter) contextRead(off int, p hostir.Path) (done, ok bool) {
 		return false, true
 	}
 	v, isVar := hc.vars[p[0]]
+	if isVar && v.Name == hostir.SharedName {
+		e := w.errs.add("E0379", w.f.at(off), "%s: the app's shared data is read as ctx.shared, not by its own name", strings.Join(p, "."))
+		e.Suggest = hostir.CtxName + "." + strings.Join(p, ".")
+		return true, false
+	}
 	if !isVar {
 		if hc.state == nil || w.comp || w.layout {
 			return false, true
@@ -168,15 +173,41 @@ func (w *irWriter) ctxMember(off int, p hostir.Path) bool {
 		w.errs.add("E0379", w.f.at(off), "%s: ctx.can is a call, of one perm", strings.Join(p, ".")).
 			Help = `test a perm: if ctx.can("orders.read") { … }`
 		return false
+	case p[1] == hostir.SharedName:
+		return w.sharedRead(off, p)
 	case p[1] != "user":
-		e := w.errs.add("E0379", w.f.at(off), "%s: the template built-in ctx has no member %s (its members: user, can(…))", strings.Join(p, "."), p[1])
+		e := w.errs.add("E0379", w.f.at(off), "%s: the template built-in ctx has no member %s (its members: user, shared, can(…))", strings.Join(p, "."), p[1])
 		if w.isVariable(p[1]) {
 			e.Help = p[1] + " is a template variable, read by its own name: ctx is the signed-in visitor alone"
 			e.Suggest = strings.Join(p[1:], ".")
-		} else if near := closestName(p[1], []string{"user", "can"}); near != "" {
+		} else if near := closestName(p[1], []string{"user", "shared", "can"}); near != "" {
 			e.Suggest = "ctx." + near
 		} else {
 			e.Help = "read the signed-in user's record, ctx.user." + p[1] + ", or test a perm, ctx.can(\"…\")"
+		}
+		return false
+	}
+	return true
+}
+
+// sharedRead checks a read of ctx.shared: the host declared the shared
+// data, and a member the read names is one of its fields, when it lists
+// them.
+func (w *irWriter) sharedRead(off int, p hostir.Path) bool {
+	var v hostir.ContextVar
+	declared := false
+	if w.hctx != nil {
+		v, declared = w.hctx.vars[hostir.SharedName]
+	}
+	if !declared {
+		w.errs.add("E0379", w.f.at(off), "%s: the host declares no shared data", strings.Join(p, ".")).
+			Help = "a host giving ctx.shared declares the template variable " + hostir.SharedName + " in its context"
+		return false
+	}
+	if len(p) > 2 && v.Fields != nil && !slices.Contains(v.Fields, p[2]) {
+		e := w.errs.add("E0379", w.f.at(off), "%s: the shared data has no field %s (its fields: %s)", strings.Join(p, "."), p[2], varFieldList(v.Fields))
+		if near := closestName(p[2], v.Fields); near != "" {
+			e.Suggest = "ctx.shared." + near
 		}
 		return false
 	}
@@ -205,6 +236,8 @@ func (w *irWriter) isVariable(name string) bool {
 func ctxMemberRead(p hostir.Path) string {
 	switch p[0] {
 	case "user":
+		return hostir.CtxName + "." + strings.Join(p, ".")
+	case hostir.SharedName:
 		return hostir.CtxName + "." + strings.Join(p, ".")
 	case hostir.CanOp:
 		return hostir.CtxName + `.can("…")`

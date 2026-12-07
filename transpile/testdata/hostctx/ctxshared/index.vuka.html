@@ -1,0 +1,8 @@
+<main>
+  <h1>{ctx.shared.appName}</h1>
+  for _, order := range orders {
+    if ctx.can("update", order) {
+      <a href="/orders/{order.id}/edit">Edit {ctx.shared.year}</a>
+    }
+  }
+</main>
