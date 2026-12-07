@@ -26,9 +26,15 @@ func parseShape(file string, src []byte) (*transpile.Shape, *transpile.Error) {
 
 // templatePackage is the package a template file's formatting gives it
 // when it has no package clause: its directory's, or none for a file of
-// markup alone whose script file beside it declares its struct.
+// markup alone whose script file beside it declares its struct, or none for
+// runtime markup (runtimeMarkup: a host app's pages, which the embed
+// package compiles at run time), which a package clause would turn into a
+// Vuka package.
 func templatePackage(path string, src []byte) string {
 	if sh, _ := parseShape(path, src); sh != nil && sh.File != "" {
+		return ""
+	}
+	if runtimeMarkup(path, src) {
 		return ""
 	}
 	return format.DirPackage(filepath.Dir(path))

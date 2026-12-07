@@ -244,6 +244,14 @@ a running server.
 To fail at boot rather than on the first request when a page doesn't
 compile, call `Vuka.Ready(ctx)` from `main` after the app is built.
 
+## Editor support
+
+With `vuka lsp` as your editor's language server (see
+[Editors](/tools/editors)), a page in `resources/pages` is paired with its
+struct as the package pairs them: completion of the struct's fields and
+methods and of `ctx.user`, hover, go-to-definition into the Go, and the
+same errors `laravel vuka:check` reports, as you type.
+
 ## Commands
 
 The package adds four commands to your app's CLI, so you run them with

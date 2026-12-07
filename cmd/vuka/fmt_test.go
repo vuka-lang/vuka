@@ -137,3 +137,53 @@ func TestFmtHostPage(t *testing.T) {
 		t.Errorf("-check after -w: %v %q %q", err, out.String(), errs.String())
 	}
 }
+
+// TestFmtRuntimeMarkup: a host app's runtime markup (markup alone in a
+// directory with no Go, which the embed package compiles at run time) is
+// formatted as markup and never given a package clause, under every mode;
+// a template beside Go still gets its package as before.
+func TestFmtRuntimeMarkup(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.com/app\n\nrequire github.com/vuka-lang/vuka/embed/v2 v2.28.3\n"), 0o644)
+	writeFile(t, filepath.Join(dir, "pages", "counter.go"), lspEmbedApp["pages/counter.go"])
+	page := filepath.Join(dir, "resources", "pages", "counter.vuka.html")
+	src := lspEmbedApp["resources/pages/counter.vuka.html"]
+	writeFile(t, page, src)
+	messy := filepath.Join(dir, "resources", "pages", "messy.vuka.html")
+	writeFile(t, messy, "<main><p>{Count}</p>\n</main>")
+	chdir(t, dir)
+	var out, errs bytes.Buffer
+	if err := vukaFmt([]string{"resources/pages/counter.vuka.html"}, &out, &errs); err != nil || strings.Contains(out.String(), "package") || out.String() != src {
+		t.Errorf("vuka fmt (%v %s):\n%s", err, errs.String(), out.String())
+	}
+	out.Reset()
+	if err := vukaFmt([]string{"-d", "resources/pages"}, &out, &errs); err != nil || strings.Contains(out.String(), "package") {
+		t.Errorf("vuka fmt -d (%v):\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := vukaFmt([]string{"-l", "resources/pages"}, &out, &errs); err != nil || out.String() != filepath.Join("resources", "pages", "messy.vuka.html")+"\n" {
+		t.Errorf("vuka fmt -l (%v): %q", err, out.String())
+	}
+	for _, args := range [][]string{{"-w", "resources/pages"}, {"-w", "-rewrite", "resources/pages"}} {
+		if err := vukaFmt(args, &out, &errs); err != nil {
+			t.Fatal(args, err, errs.String())
+		}
+		for _, f := range []string{page, messy} {
+			if got, _ := os.ReadFile(f); strings.Contains(string(got), "package") || strings.Contains(string(got), "<script") {
+				t.Errorf("vuka fmt %v: %s:\n%s", args, f, got)
+			}
+		}
+	}
+	if got, _ := os.ReadFile(page); string(got) != src {
+		t.Errorf("vuka fmt -w changed the formatted page:\n%s", got)
+	}
+	if got, _ := os.ReadFile(messy); string(got) != "<main><p>{Count}</p>\n</main>\n" {
+		t.Errorf("vuka fmt -w: messy.vuka.html:\n%s", got)
+	}
+	// beside Go: a template still takes its directory's package
+	beside := filepath.Join(dir, "pages", "about.vuka.html")
+	writeFile(t, beside, "<p>about</p>\n")
+	if got, err := formatTemplateFile(beside, []byte("<p>about</p>\n"), false); err != nil || !strings.HasPrefix(string(got), "package pages\n") {
+		t.Errorf("a template beside Go (%v):\n%s", err, got)
+	}
+}

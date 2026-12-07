@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"sort"
 	"strings"
-	"unicode"
 
 	"github.com/vuka-lang/ui/v2/live/host"
 	"github.com/vuka-lang/vuka/v2/transpile"
@@ -57,14 +56,14 @@ func readTree(fsys fs.FS) (*tree, error) {
 		}
 		t.src[p] = b
 		name := strings.TrimSuffix(p, ext)
-		switch {
-		case p == "layouts/head"+ext:
+		switch transpile.HostTreeRoleOf(p) {
+		case transpile.HostTreeHead:
 			t.head = b
-		case strings.HasPrefix(p, "layouts/"):
+		case transpile.HostTreeLayout:
 			t.layouts[strings.TrimPrefix(name, "layouts/")] = b
-		case strings.HasPrefix(p, "components/"):
+		case transpile.HostTreeComponent:
 			t.components = append(t.components, transpile.HostTemplate{Name: p, Src: b})
-		case strings.HasPrefix(p, "errors/"):
+		case transpile.HostTreeError:
 			t.errorPages[strings.TrimPrefix(name, "errors/")] = b
 		default:
 			t.pages[name] = p
@@ -84,20 +83,9 @@ func readTree(fsys fs.FS) (*tree, error) {
 	return t, nil
 }
 
-// pascalOf normalizes a name for the struct ↔ file match: letters and
-// digits, lowercased — rooms/view, RoomsView and order-row all become one
-// key, since the file's name can't say where the type's words break.
-func pascalOf(p string) string {
-	var b strings.Builder
-	for _, r := range p {
-		switch r {
-		case '/', '-', '_', '.':
-			continue
-		}
-		b.WriteRune(unicode.ToLower(r))
-	}
-	return b.String()
-}
+// pascalOf normalizes a name for the struct ↔ file match
+// (transpile.HostPageKey, which the language server pairs by too).
+func pascalOf(p string) string { return transpile.HostPageKey(p) }
 
 // fileFor finds the markup of a page type named name.
 func (t *tree) fileFor(name string) (string, error) {

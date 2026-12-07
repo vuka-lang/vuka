@@ -908,11 +908,18 @@ func (p *proxy) publish(path string) {
 	}
 	island := islandDiags(root, path, islandText)
 	static := staticEditorDiags(root, path, islandText)
+	var embedDiags *diagSet
+	if pg := embedPageOf(path, islandText); pg != nil {
+		embedDiags = pg.diagnostics(path, islandText) // no build covers its tree (lsp_embed.go)
+	}
 	p.mu.Lock()
 	cur, open := p.bufs[path]
 	fresh := !open || p.changed[path] <= p.done[path]
 	var ds []any
-	if syn := p.syntaxDiags[path]; !fresh && syn != nil && bytes.Equal(syn.text, cur) && len(syn.list) > 0 {
+	if embedDiags != nil {
+		ds = embedDiags.in(cur, true)
+		island, static = nil, nil
+	} else if syn := p.syntaxDiags[path]; !fresh && syn != nil && bytes.Equal(syn.text, cur) && len(syn.list) > 0 {
 		ds = syn.in(cur, true)
 	} else {
 		ds = p.vukaDiags[path].in(cur, fresh)
@@ -1126,6 +1133,9 @@ func (p *proxy) syntaxOf(path string, buf []byte) (d *diagSet) {
 		}
 	}()
 	d = &diagSet{text: buf}
+	if pg := embedPageOf(path, buf); pg != nil {
+		return pg.diagnostics(path, buf)
+	}
 	if strings.HasSuffix(path, ".vuka.html") {
 		if root, ok := hostTemplateRoot(path, buf); ok {
 			for _, e := range hostCheck(root, path, buf) {

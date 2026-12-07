@@ -1,0 +1,1089 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/printer"
+	"go/token"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/vuka-lang/vuka/v2/transpile"
+)
+
+// A host app using vuka through the embed package keeps its pages' markup
+// in a tree of its own (embed.Dir, or a framework adapter's default, such
+// as resources/pages): .vuka.html files of markup alone, whose structs
+// (embedding embed.Page) are ordinary Go in another package, paired by the
+// engine at run time by the type's name (transpile.HostPageKey) or
+// embed.File. No Vuka package holds them (load.Discover skips the tree),
+// so the editor pairs them itself: it scans the module's Go for the page
+// structs, compiles a page's markup against its struct's state as the
+// engine does, and answers completion, hover and definition from the
+// struct's fields and methods.
+
+const (
+	embedImport        = "github.com/vuka-lang/vuka/embed/v2"
+	embedLaravelImport = "github.com/vuka-lang/vuka/embed/laravel/v2"
+	embedScanTTL       = time.Second
+)
+
+// embedPage is a template of a host app's pages tree.
+type embedPage struct {
+	mod  *embedModule
+	root string // the pages tree
+	rel  string // the template's slash-separated path in it
+	role transpile.HostTreeRole
+	typ  *embedType // a page's struct; nil when none pairs
+}
+
+// embedType is a struct of the module's Go embedding embed.Page.
+type embedType struct {
+	name    string
+	file    string // the Go file declaring it
+	dir     string // its package's directory
+	pos     token.Position
+	fields  []embedField
+	methods []embedMethod
+	pin     string // embed.File's path for it, "" when none
+}
+
+type embedField struct {
+	name, typ, doc string
+	pos            token.Position
+	state, signal  bool // the page's state; a State[T] (browser-owned)
+	dep            bool // injected, never state
+}
+
+type embedMethod struct {
+	name, sig, doc string
+	pos            token.Position
+}
+
+// lifecycle methods are a page's calls, never events.
+var embedLifecycle = map[string]bool{"Mount": true, "Update": true, "Info": true, "OnChange": true, "Unmount": true}
+
+// embedModule is what a module's Go says of its embed pages, scanned
+// incrementally: each Go file parsed again only when it changed.
+type embedModule struct {
+	root    string
+	mu      sync.Mutex
+	at      time.Time // the last scan
+	uses    bool      // go.mod requires the embed package
+	files   map[string]*embedFile
+	types   []*embedType
+	dirs    []string // the pages trees its Go names (embed.Dir, Config.Dir), and the defaults
+	islands []string // embed.IslandSources directories
+
+	embedDecls map[string]*embedDeclInfo // the embed package's, once (embedDecl)
+}
+
+type embedFile struct {
+	mod     time.Time
+	size    int64
+	dir     string
+	types   []*embedType
+	methods map[string][]embedMethod // by receiver type
+	ifaces  map[string]bool          // the package's interface types with methods
+	pins    map[string]string        // type name → embed.File's path
+	dirs    []string
+	islands []string
+}
+
+var embedModules sync.Map // module root → *embedModule
+
+// embedModuleOf is the scan of the module at root, brought up to date.
+func embedModuleOf(root string) *embedModule {
+	v, _ := embedModules.LoadOrStore(root, &embedModule{root: root, files: map[string]*embedFile{}})
+	m := v.(*embedModule)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if time.Since(m.at) >= embedScanTTL {
+		m.scan()
+	}
+	return m
+}
+
+// forgetEmbedScans makes the next asks rescan: a Go file was saved.
+func forgetEmbedScans() {
+	embedModules.Range(func(_, v any) bool {
+		m := v.(*embedModule)
+		m.mu.Lock()
+		m.at = time.Time{}
+		m.mu.Unlock()
+		return true
+	})
+}
+
+// scan walks the module's Go, parsing the files that changed. m.mu is held.
+func (m *embedModule) scan() {
+	m.at = time.Now()
+	gomod, err := os.ReadFile(filepath.Join(m.root, "go.mod"))
+	m.uses = err == nil && bytes.Contains(gomod, []byte("github.com/vuka-lang/vuka/embed/"))
+	if !m.uses {
+		m.files, m.types = map[string]*embedFile{}, nil
+		return
+	}
+	seen := map[string]bool{}
+	changed := false
+	_ = filepath.WalkDir(m.root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if p != m.root && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "node_modules" || name == "testdata" || name == "vendor" || fileExists(filepath.Join(p, "go.mod"))) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		seen[p] = true
+		if f := m.files[p]; f != nil && f.mod.Equal(info.ModTime()) && f.size == info.Size() {
+			return nil
+		}
+		changed = true
+		m.files[p] = parseEmbedFile(p, info)
+		return nil
+	})
+	for p := range m.files {
+		if !seen[p] {
+			delete(m.files, p)
+			changed = true
+		}
+	}
+	if changed || m.dirs == nil {
+		m.assemble()
+	}
+}
+
+// assemble joins the files' findings: methods and interfaces are the
+// package's, pins and trees the module's.
+func (m *embedModule) assemble() {
+	methods := map[string][]embedMethod{} // dir + "\x00" + type
+	ifaces := map[string]bool{}
+	pins := map[string]string{}
+	dirs := map[string]bool{"pages": true, "resources/pages": true}
+	isl := map[string]bool{}
+	paths := make([]string, 0, len(m.files))
+	for p := range m.files {
+		paths = append(paths, p)
+	}
+	sort.Strings(paths)
+	for _, p := range paths {
+		f := m.files[p]
+		for recv, ms := range f.methods {
+			methods[f.dir+"\x00"+recv] = append(methods[f.dir+"\x00"+recv], ms...)
+		}
+		for n := range f.ifaces {
+			ifaces[f.dir+"\x00"+n] = true
+		}
+		for t, file := range f.pins {
+			pins[t] = file
+		}
+		for _, d := range f.dirs {
+			dirs[filepath.ToSlash(filepath.Clean(d))] = true
+		}
+		for _, d := range f.islands {
+			isl[d] = true
+		}
+	}
+	m.types = nil
+	for _, p := range paths {
+		f := m.files[p]
+		for _, parsed := range f.types {
+			// a copy: what a scan hands out is never written again
+			t := *parsed
+			t.fields = append([]embedField(nil), parsed.fields...)
+			t.methods = methods[t.dir+"\x00"+t.name]
+			t.pin = pins[t.name]
+			for i := range t.fields {
+				fd := &t.fields[i]
+				if fd.state && !fd.signal && ifaces[t.dir+"\x00"+fd.typ] {
+					fd.state, fd.dep = false, true // a named interface: a dependency
+				}
+			}
+			m.types = append(m.types, &t)
+		}
+	}
+	m.dirs = m.dirs[:0]
+	for d := range dirs {
+		m.dirs = append(m.dirs, d)
+	}
+	sort.Strings(m.dirs)
+	m.islands = m.islands[:0]
+	for d := range isl {
+		m.islands = append(m.islands, d)
+	}
+	sort.Strings(m.islands)
+}
+
+// parseEmbedFile reads a Go file for its page structs, methods,
+// interfaces, embed.File pins and the pages trees it names.
+func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
+	f := &embedFile{mod: info.ModTime(), size: info.Size(), dir: filepath.Dir(path),
+		methods: map[string][]embedMethod{}, ifaces: map[string]bool{}, pins: map[string]string{}}
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, path, nil, parser.ParseComments|parser.SkipObjectResolution)
+	if file == nil {
+		return f
+	}
+	_ = err // a file mid-edit still gives what parsed
+	var embedName, laravelName string
+	for _, im := range file.Imports {
+		p, _ := strconv.Unquote(im.Path.Value)
+		name := ""
+		if im.Name != nil {
+			name = im.Name.Name
+		}
+		switch p {
+		case embedImport:
+			embedName = or(name, "embed")
+		case embedLaravelImport:
+			laravelName = or(name, "vukalaravel")
+		}
+	}
+	if embedName == "" && laravelName == "" {
+		// methods and interfaces still count for a page declared in a
+		// sibling file
+		embedName = "\x00"
+	}
+	isSel := func(e ast.Expr, pkg, name string) bool {
+		s, ok := e.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		x, ok := s.X.(*ast.Ident)
+		return ok && x.Name == pkg && (name == "" || s.Sel.Name == name)
+	}
+	str := func(e ast.Expr) (string, bool) {
+		if b, ok := e.(*ast.BasicLit); ok && b.Kind == token.STRING {
+			s, err := strconv.Unquote(b.Value)
+			return s, err == nil
+		}
+		return "", false
+	}
+	for _, d := range file.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			if d.Recv == nil || len(d.Recv.List) == 0 || !d.Name.IsExported() {
+				continue
+			}
+			recv := typeNameOf(d.Recv.List[0].Type)
+			sig := *d
+			sig.Body, sig.Doc = nil, nil
+			var b bytes.Buffer
+			_ = printer.Fprint(&b, fset, &sig)
+			f.methods[recv] = append(f.methods[recv], embedMethod{name: d.Name.Name, sig: b.String(), doc: d.Doc.Text(), pos: fset.Position(d.Name.Pos())})
+		case *ast.GenDecl:
+			if d.Tok != token.TYPE {
+				continue
+			}
+			for _, s := range d.Specs {
+				ts := s.(*ast.TypeSpec)
+				switch t := ts.Type.(type) {
+				case *ast.InterfaceType:
+					if t.Methods != nil && len(t.Methods.List) > 0 {
+						f.ifaces[ts.Name.Name] = true
+					}
+				case *ast.StructType:
+					if et := embedStruct(fset, ts, t, embedName, isSel); et != nil {
+						et.file, et.dir = path, f.dir
+						if et.pos.Line == 0 {
+							et.pos = fset.Position(ts.Name.Pos())
+						}
+						f.types = append(f.types, et)
+					}
+				}
+			}
+		}
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.CallExpr:
+			switch {
+			case isSel(n.Fun, embedName, "Dir") && len(n.Args) == 1:
+				if s, ok := str(n.Args[0]); ok {
+					f.dirs = append(f.dirs, s)
+				}
+			case isSel(n.Fun, embedName, "IslandSources") && len(n.Args) == 1:
+				if s, ok := str(n.Args[0]); ok {
+					f.islands = append(f.islands, s)
+				}
+			case len(n.Args) >= 2:
+				// app.Page(&T{…}, …, embed.File("rooms/view"))
+				u, ok := n.Args[0].(*ast.UnaryExpr)
+				if !ok || u.Op != token.AND {
+					break
+				}
+				cl, ok := u.X.(*ast.CompositeLit)
+				if !ok {
+					break
+				}
+				tn := typeNameOf(cl.Type)
+				for _, a := range n.Args[1:] {
+					if c, ok := a.(*ast.CallExpr); ok && isSel(c.Fun, embedName, "File") && len(c.Args) == 1 {
+						if s, ok := str(c.Args[0]); ok && tn != "" {
+							f.pins[tn] = s
+						}
+					}
+				}
+			}
+		case *ast.CompositeLit:
+			// a framework adapter's Config{Dir: "…"}
+			t := n.Type
+			switch x := t.(type) {
+			case *ast.IndexExpr:
+				t = x.X
+			case *ast.IndexListExpr:
+				t = x.X
+			}
+			if laravelName == "" || !isSel(t, laravelName, "Config") {
+				break
+			}
+			for _, e := range n.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Dir" {
+						if s, ok := str(kv.Value); ok {
+							f.dirs = append(f.dirs, s)
+						}
+					}
+				}
+			}
+		}
+		return true
+	})
+	return f
+}
+
+// typeNameOf is the type name a receiver or composite literal's type spells:
+// T, *T, T[X], pkg.T.
+func typeNameOf(e ast.Expr) string {
+	for {
+		switch x := e.(type) {
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.IndexListExpr:
+			e = x.X
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.SelectorExpr:
+			return x.Sel.Name
+		case *ast.Ident:
+			return x.Name
+		default:
+			return ""
+		}
+	}
+}
+
+// embedStruct is the struct ts when it embeds embed.Page (by value), its
+// fields classified as the engine's schema classifies them (embed's
+// fieldOf): a pointer or a non-empty interface is a dependency, the
+// markers Url, Bind, Stream and State are state, State browser-owned.
+func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embedName string, isSel func(ast.Expr, string, string) bool) *embedType {
+	t := &embedType{name: ts.Name.Name, pos: fset.Position(ts.Name.Pos())}
+	page := false
+	for _, fl := range st.Fields.List {
+		if len(fl.Names) == 0 && isSel(fl.Type, embedName, "Page") {
+			page = true
+			continue
+		}
+		if fl.Tag != nil {
+			if tag, err := strconv.Unquote(fl.Tag.Value); err == nil && reflect.StructTag(tag).Get("vuka") == "-" {
+				continue
+			}
+		}
+		var b bytes.Buffer
+		_ = printer.Fprint(&b, fset, fl.Type)
+		fd := embedField{typ: b.String(), doc: or(fl.Doc.Text(), fl.Comment.Text()), state: true}
+		switch x := fl.Type.(type) {
+		case *ast.StarExpr:
+			fd.state, fd.dep = false, true
+		case *ast.InterfaceType:
+			if x.Methods != nil && len(x.Methods.List) > 0 {
+				fd.state, fd.dep = false, true
+			}
+		case *ast.IndexExpr:
+			fd.signal = isSel(x.X, embedName, "State")
+		}
+		names := fl.Names
+		if len(names) == 0 {
+			names = []*ast.Ident{{Name: typeNameOf(fl.Type), NamePos: fl.Type.Pos()}}
+		}
+		for _, n := range names {
+			if n.Name == "" || !ast.IsExported(n.Name) {
+				continue
+			}
+			fd := fd
+			fd.name, fd.pos = n.Name, fset.Position(n.Pos())
+			t.fields = append(t.fields, fd)
+		}
+	}
+	if !page {
+		return nil
+	}
+	return t
+}
+
+// embedCandidate is the module root of the template at path, its text
+// src, when it may be a pages tree's: runtime markup, in a module; ""
+// otherwise.
+func embedCandidate(path string, src []byte) string {
+	if !runtimeMarkup(path, src) {
+		return ""
+	}
+	return moduleRootOf(filepath.Dir(path))
+}
+
+// runtimeMarkup reports whether the template at path, its text src, is
+// runtime markup, as load.Discover's rule (#725) has it: markup alone, in a
+// directory with no .go, .vuka or .templ file whose every template is
+// markup alone. No Vuka package holds it (the embed package's engine
+// compiles it at run time), so it never gets a package clause, imports or
+// a script.
+func runtimeMarkup(path string, src []byte) bool {
+	if !strings.HasSuffix(path, ".vuka.html") || !transpile.MarkupAlone(src) {
+		return false
+	}
+	dir := filepath.Dir(path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() {
+			continue
+		}
+		if strings.HasSuffix(n, ".go") || strings.HasSuffix(n, ".vuka") || strings.HasSuffix(n, ".templ") {
+			return false // a package of its own
+		}
+		if strings.HasSuffix(n, ".vuka.html") && !sameFile(filepath.Join(dir, n), path) {
+			if b, err := os.ReadFile(filepath.Join(dir, n)); err == nil && !transpile.MarkupAlone(b) {
+				return false // a template declaring Go makes it a package (load.Discover)
+			}
+		}
+	}
+	return true
+}
+
+// embedPageOf is the template at path, its text src, as a page tree's of a
+// host app using the embed package; nil when it is none: a template
+// declaring Go, one beside Go, or one outside every pages tree the
+// module's Go names (and the defaults, resources/pages and pages).
+func embedPageOf(path string, src []byte) *embedPage {
+	root := embedCandidate(path, src)
+	if root == "" {
+		return nil
+	}
+	m := embedModuleOf(root)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.uses {
+		return nil
+	}
+	var tree string
+	for _, d := range m.dirs {
+		t := d
+		if !filepath.IsAbs(t) {
+			t = filepath.Join(root, filepath.FromSlash(d))
+		}
+		if rel, err := filepath.Rel(t, path); err == nil && !strings.HasPrefix(rel, "..") && len(t) > len(tree) {
+			tree = t
+		}
+	}
+	if tree == "" {
+		return nil
+	}
+	rel, _ := filepath.Rel(tree, path)
+	pg := &embedPage{mod: m, root: tree, rel: filepath.ToSlash(rel), role: transpile.HostTreeRoleOf(filepath.ToSlash(rel))}
+	if pg.role == transpile.HostTreePage {
+		pg.typ = m.pageType(strings.TrimSuffix(pg.rel, ".vuka.html"))
+	}
+	return pg
+}
+
+// pageType is the struct the engine pairs with the page at name (its
+// path without .vuka.html): the one embed.File pins to it, else the one
+// whose name has its key. m.mu is held.
+func (m *embedModule) pageType(name string) *embedType {
+	for _, t := range m.types {
+		if t.pin == name {
+			return t
+		}
+	}
+	key := transpile.HostPageKey(name)
+	for _, t := range m.types {
+		if t.pin == "" && transpile.HostPageKey(t.name) == key {
+			return t
+		}
+	}
+	return nil
+}
+
+// moduleRootOf is the directory of the go.mod at or above dir.
+func moduleRootOf(dir string) string {
+	d, err := filepath.Abs(dir)
+	if err != nil {
+		return ""
+	}
+	for {
+		if fileExists(filepath.Join(d, "go.mod")) {
+			return d
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			return ""
+		}
+		d = up
+	}
+}
+
+// state is the page's state fields, as the engine's manifest lists them,
+// and its signals.
+func (t *embedType) state() (fields, signals []string) {
+	for _, f := range t.fields {
+		if f.state {
+			fields = append(fields, f.name)
+			if f.signal {
+				signals = append(signals, f.name)
+			}
+		}
+	}
+	return fields, signals
+}
+
+// check is what the engine's compile reports of the template, its text
+// src, at path: a page compiled against its struct's state, placing the
+// tree's components (and the islands embed.IslandSources names); a
+// layout, the head, an error page or a component as the engine compiles
+// them.
+func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
+	hctx := &transpile.HostContext{State: map[string][]string{}}
+	var errs error
+	switch pg.role {
+	case transpile.HostTreeHead:
+		_, errs = transpile.EmitHeadIR(path, src)
+	case transpile.HostTreeLayout:
+		_, errs = transpile.EmitLayoutIRContext(path, src, hctx)
+	default:
+		comps, _ := readTemplates(findComponentsIn(pg.root))
+		var pages []transpile.HostTemplate
+		inComps := false
+		for i, c := range comps {
+			if sameFile(c.Name, path) {
+				comps[i].Src, inComps = src, true
+			}
+		}
+		page := transpile.HostTemplate{Name: path, Src: src}
+		switch {
+		case pg.role == transpile.HostTreeError:
+			hctx = nil
+		case pg.typ != nil:
+			fields, signals := pg.typ.state()
+			hctx.State[path], page.Signals = fields, signals
+		}
+		if !inComps {
+			pages = append(pages, page)
+		}
+		var islands []transpile.HostIsland
+		pg.mod.mu.Lock()
+		srcs := append([]string(nil), pg.mod.islands...)
+		pg.mod.mu.Unlock()
+		for _, d := range srcs {
+			if !filepath.IsAbs(d) {
+				d = filepath.Join(pg.mod.root, d)
+			}
+			if dirExists(d) {
+				if is, _, err := hostIslands(pg.mod.root, d); err == nil {
+					islands = append(islands, is...)
+				}
+			}
+		}
+		_, errs = transpile.EmitHostContextIslands(pages, comps, hctx, islands)
+	}
+	if errs == nil {
+		return nil
+	}
+	var list transpile.ErrorList
+	var e *transpile.Error
+	switch {
+	case errors.As(errs, &list):
+	case errors.As(errs, &e):
+		list = transpile.ErrorList{e}
+	default:
+		return transpile.ErrorList{{Msg: errs.Error()}}
+	}
+	var out transpile.ErrorList
+	for _, e := range list {
+		if e.Pos.Filename == "" || sameFile(e.Pos.Filename, path) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// diagnostics are the check's errors at the text src, and for a page no
+// struct pairs with, a hint saying how one does.
+func (pg *embedPage) diagnostics(path string, src []byte) *diagSet {
+	d := &diagSet{text: src}
+	for _, e := range pg.check(path, src) {
+		off := e.Pos.Offset
+		if off == 0 && e.Pos.Line > 1 {
+			off = offsetAt(src, e.Pos.Line, e.Pos.Column)
+		}
+		end := off + e.Len
+		if e.Len == 0 {
+			for end < len(src) && isIdentByte(src[end]) {
+				end++ // the name it is about
+			}
+		}
+		d.list = append(d.list, lspFromError(lspRange{d.at(off), d.at(end)}, e))
+	}
+	if pg.role == transpile.HostTreePage && pg.typ == nil {
+		name := strings.TrimSuffix(pg.rel, ".vuka.html")
+		d.list = append(d.list, map[string]any{
+			"range":    lspRange{d.at(0), d.at(0)},
+			"severity": 3,
+			"source":   "vuka",
+			"message": "no page struct pairs with " + pg.rel + " in this module's Go: a struct embedding embed.Page named " +
+				embedTypeName(name) + " does (or embed.File(" + strconv.Quote(name) + ") on its app.Page); until one does, its names are unchecked",
+		})
+	}
+	return d
+}
+
+// embedTypeName is a type name pairing with the page at name.
+func embedTypeName(name string) string {
+	var b strings.Builder
+	up := true
+	for _, r := range name {
+		switch {
+		case r == '/' || r == '-' || r == '_' || r == '.':
+			up = true
+		case up:
+			b.WriteString(strings.ToUpper(string(r)))
+			up = false
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// embedRequest answers a request on an embed page: completion of its
+// struct's fields and events and ctx's members besides the markup's,
+// hover and definition of them. False leaves the request to the rest.
+func (p *proxy) embedRequest(m *rpcMsg, path string) bool {
+	switch m.Method {
+	case "textDocument/completion", "textDocument/hover", "textDocument/definition", "textDocument/declaration":
+	default:
+		return false
+	}
+	src := p.sourceText(path)
+	if !strings.HasSuffix(path, ".vuka.html") || !transpile.MarkupAlone(src) {
+		return false
+	}
+	var params struct {
+		Position lspPosition `json:"position"`
+	}
+	if json.Unmarshal(m.Params, &params) != nil {
+		return false
+	}
+	if embedCandidate(path, src) == "" {
+		return false
+	}
+	// No Vuka package holds the file, so nothing else answers it: the
+	// module's scan runs off the loop.
+	go func() {
+		var result any
+		if pg := embedPageOf(path, src); pg != nil {
+			off := offsetOf(src, params.Position)
+			switch m.Method {
+			case "textDocument/completion":
+				result = p.embedComplete(pg, path, src, off)
+			case "textDocument/hover":
+				result = pg.hover(path, src, off)
+			default:
+				result = pg.definition(src, off)
+			}
+		}
+		_ = p.editor.send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": result})
+	}()
+	return true
+}
+
+// embedPath is the dotted name ending at the word around off: its parts,
+// and where the word is.
+func embedPath(src []byte, off int) (parts []string, start, end int) {
+	off = min(off, len(src))
+	start, end = off, off
+	for start > 0 && isIdentByte(src[start-1]) {
+		start--
+	}
+	for end < len(src) && isIdentByte(src[end]) {
+		end++
+	}
+	parts = []string{string(src[start:end])}
+	for i := start; i > 1 && src[i-1] == '.'; {
+		j := i - 1
+		for j > 0 && isIdentByte(src[j-1]) {
+			j--
+		}
+		if j == i-1 {
+			break
+		}
+		parts = append([]string{string(src[j : i-1])}, parts...)
+		i = j
+	}
+	return parts, start, end
+}
+
+// inCode reports whether off is in the markup's code: a hole, a
+// statement, an attribute's {…} — not its text or a tag's name or
+// attribute.
+func inCode(src []byte, off int) bool {
+	if off > 0 && markupText(src)(off-1) {
+		return false
+	}
+	if _, _, ok := htmlAttrAt(src, off); ok {
+		return false
+	}
+	if _, ok := htmlTagAt(src, off); ok {
+		return false
+	}
+	return true
+}
+
+func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) any {
+	empty := map[string]any{"isIncomplete": false, "items": []any{}}
+	vf := &vfile{source: path, from: src}
+	if spot, ok := completionSpot(src, off); ok {
+		switch {
+		case spot.kind == "tag":
+			return embedTagItems(pg, src, spot, off)
+		case isComponentTag(spot.tag.name) && (spot.kind == "attr" || spot.kind == "value"):
+			return empty
+		}
+		return p.completeJSX(vf, "", spot, off)
+	}
+	if !inCode(src, off) {
+		return empty
+	}
+	parts, start, _ := embedPath(src, off)
+	parts[len(parts)-1] = string(src[start:off])
+	typed := lspRange{positionOf(src, start), positionOf(src, off)}
+	var items []any
+	item := func(label string, kind int, detail, doc, text string, snippet bool) {
+		it := map[string]any{"label": label, "kind": kind, "detail": detail, "filterText": label,
+			"textEdit": map[string]any{"range": typed, "newText": text}}
+		if snippet {
+			it["insertTextFormat"] = 2
+		}
+		if doc != "" {
+			it["documentation"] = map[string]any{"kind": "markdown", "value": doc}
+		}
+		items = append(items, it)
+	}
+	switch {
+	case len(parts) == 2 && parts[0] == "ctx":
+		item("user", 5, "the signed-in visitor, null when anonymous", embedCtxUserDoc, "user", false)
+		item("can", 2, "ctx.can(perm) bool", "Whether the signed-in visitor has the perm.", `can("${1:perm}")`, true)
+	case len(parts) == 3 && parts[0] == "ctx" && parts[1] == "user":
+		item("id", 5, "the user's id", "", "id", false)
+		item("name", 5, "the user's name", "", "name", false)
+	case len(parts) == 1:
+		if pg.typ != nil {
+			event := false
+			if t, ok := tagAround(src, off); ok {
+				for _, a := range t.attrs {
+					if a.expr && off > a.valStart && off < a.valEnd && isEventAttr(a.name) {
+						event = true
+					}
+				}
+			}
+			for _, f := range pg.typ.fields {
+				if f.state && !event {
+					item(f.name, 5, f.typ, f.doc, f.name, false)
+				}
+			}
+			for _, mt := range pg.typ.methods {
+				if !embedLifecycle[mt.name] {
+					item(mt.name, 2, mt.sig, mt.doc, mt.name, false)
+				}
+			}
+		}
+		item("ctx", 6, "the signed-in visitor: ctx.user, ctx.can(perm)", embedCtxDoc, "ctx", false)
+	default:
+		return empty
+	}
+	return map[string]any{"isIncomplete": false, "items": items}
+}
+
+const (
+	embedCtxDoc     = "The engine's template built-in: the signed-in visitor. `ctx.user` is the user (null when no one is signed in), `ctx.can(\"perm\")` tests a perm."
+	embedCtxUserDoc = "The signed-in user, as the host app's identity gives it: `ctx.user.name`, `ctx.user.id`; null when no one is signed in."
+)
+
+// embedTagItems are the elements a tag may name, and the pages tree's
+// components.
+func embedTagItems(pg *embedPage, src []byte, spot jsxSpot, off int) any {
+	typed := lspRange{positionOf(src, spot.from), positionOf(src, off)}
+	var items []any
+	if spot.qual == "" {
+		for i, t := range htmlElemNames {
+			items = append(items, map[string]any{"label": t, "kind": 14, "detail": "HTML element", "sortText": "1" + strconv.Itoa(1000+i),
+				"textEdit": map[string]any{"range": typed, "newText": t}})
+		}
+	}
+	comps, _ := readTemplates(findComponentsIn(pg.root))
+	for _, c := range comps {
+		name := transpile.HostComponentName(c.Name)
+		if spot.qual != "" && !strings.HasPrefix(name, spot.qual) {
+			continue
+		}
+		label := strings.TrimPrefix(name, spot.qual)
+		items = append(items, map[string]any{"label": label, "kind": 7, "detail": "component", "sortText": "0" + label,
+			"textEdit": map[string]any{"range": typed, "newText": label}})
+	}
+	return map[string]any{"isIncomplete": false, "items": items}
+}
+
+// member is the page struct's field or method name.
+func (t *embedType) member(name string) (*embedField, *embedMethod) {
+	for i := range t.fields {
+		if t.fields[i].name == name {
+			return &t.fields[i], nil
+		}
+	}
+	for i := range t.methods {
+		if t.methods[i].name == name {
+			return nil, &t.methods[i]
+		}
+	}
+	return nil, nil
+}
+
+func (pg *embedPage) hover(path string, src []byte, off int) any {
+	if h := markupRequest("textDocument/hover", &vfile{source: path, from: src}, off); h != nil {
+		return h()
+	}
+	if !inCode(src, off) {
+		return nil
+	}
+	parts, start, end := embedPath(src, off)
+	if parts[len(parts)-1] == "" {
+		return nil
+	}
+	switch {
+	case parts[0] == "ctx" && len(parts) == 1:
+		return markdownHover(embedCtxDoc, src, start, end)
+	case parts[0] == "ctx" && len(parts) == 2 && parts[1] == "user":
+		doc := "```go\nctx.user *embed.User\n```\n\n" + embedCtxUserDoc
+		if d := pg.mod.embedDecl("Page.User"); d != nil && d.doc != "" {
+			doc += "\n\n" + strings.TrimSpace(d.doc)
+		}
+		return markdownHover(doc, src, start, end)
+	case parts[0] == "ctx" && len(parts) == 2 && parts[1] == "can":
+		return markdownHover("```go\nctx.can(perm string) bool\n```\n\nWhether the signed-in visitor has the perm (embed.User.Perms; wildcards as the engine matches them).", src, start, end)
+	case parts[0] == "ctx" && len(parts) == 3 && parts[1] == "user":
+		return markdownHover(pg.mod.userMemberDoc(parts[2]), src, start, end)
+	case len(parts) == 1 && pg.typ != nil:
+		f, mt := pg.typ.member(parts[0])
+		where := "`" + pg.typ.name + "` (" + filepath.Base(pg.typ.file) + ")"
+		switch {
+		case f != nil:
+			what := "state of the page"
+			switch {
+			case f.signal:
+				what = "browser-owned state of the page"
+			case f.dep:
+				what = "a dependency of the page, never state"
+			}
+			doc := "```go\n" + f.name + " " + f.typ + "\n```\n\n" + what + " " + where
+			if f.doc != "" {
+				doc += "\n\n" + strings.TrimSpace(f.doc)
+			}
+			return markdownHover(doc, src, start, end)
+		case mt != nil:
+			doc := "```go\n" + mt.sig + "\n```\n\nan event of the page " + where
+			if embedLifecycle[mt.name] {
+				doc = "```go\n" + mt.sig + "\n```\n\n" + where
+			}
+			if mt.doc != "" {
+				doc += "\n\n" + strings.TrimSpace(mt.doc)
+			}
+			return markdownHover(doc, src, start, end)
+		}
+	}
+	return nil
+}
+
+func (pg *embedPage) definition(src []byte, off int) any {
+	if !inCode(src, off) {
+		return nil
+	}
+	parts, _, _ := embedPath(src, off)
+	if parts[0] == "ctx" && len(parts) >= 2 && parts[1] == "user" {
+		// ctx.user is the embedded Page's User; its members embed.User's
+		key := "Page.User"
+		if len(parts) == 3 {
+			key = "User." + embedUserFields[parts[2]]
+		}
+		if d := pg.mod.embedDecl(key); d != nil && len(parts) <= 3 {
+			return []any{embedLocation(d.pos, len(d.name))}
+		}
+		return nil
+	}
+	if pg.typ == nil || len(parts) != 1 || parts[0] == "" {
+		return nil
+	}
+	var pos token.Position
+	switch f, mt := pg.typ.member(parts[0]); {
+	case f != nil:
+		pos = f.pos
+	case mt != nil:
+		pos = mt.pos
+	default:
+		return nil
+	}
+	return []any{embedLocation(pos, len(parts[0]))}
+}
+
+// embedLocation is the location of a name n bytes long at pos, in its Go
+// file as on disk.
+func embedLocation(pos token.Position, n int) map[string]any {
+	text, _ := os.ReadFile(pos.Filename)
+	off := offsetAt(text, pos.Line, pos.Column)
+	return map[string]any{"uri": pathToURI(pos.Filename), "range": lspRange{positionOf(text, off), positionOf(text, off+n)}}
+}
+
+// republishEmbed publishes the open embed pages again: a saved Go file
+// may have changed the structs they read.
+func (p *proxy) republishEmbed() {
+	forgetEmbedScans()
+	p.mu.Lock()
+	var open []string
+	for path, buf := range p.bufs {
+		if strings.HasSuffix(path, ".vuka.html") && transpile.MarkupAlone(buf) {
+			open = append(open, path)
+		}
+	}
+	p.mu.Unlock()
+	for _, path := range open {
+		if embedPageOf(path, p.sourceText(path)) != nil {
+			p.publish(path)
+		}
+	}
+}
+
+// embedUserFields are ctx.user's members embed.User gives by name (the
+// record's others come from its Data, the host app's).
+var embedUserFields = map[string]string{"id": "ID", "name": "Name"}
+
+// userMemberDoc is the hover of ctx.user's member name.
+func (m *embedModule) userMemberDoc(name string) string {
+	f, ok := embedUserFields[name]
+	if !ok {
+		return "```go\nctx.user." + name + "\n```\n\nA member of the signed-in user's record: embed.User's Data, as the host app's identity fills it (its JSON keys)."
+	}
+	doc := "```go\nctx.user." + name + " string\n```\n\nThe signed-in user's " + strings.ToLower(f) + ": embed.User." + f + ", unless the user's Data has its own `" + name + "`."
+	if d := m.embedDecl("User." + f); d != nil && d.doc != "" {
+		doc += "\n\n" + strings.TrimSpace(d.doc)
+	}
+	return doc
+}
+
+// embedDeclInfo is a declaration of the embed package's source.
+type embedDeclInfo struct {
+	name, doc string
+	pos       token.Position
+}
+
+// embedDecl is the embed package's declaration key ("Page.User": a method,
+// "User.Name": a field) in the source the module builds with, found by
+// go list; nil when it isn't on disk.
+func (m *embedModule) embedDecl(key string) *embedDeclInfo {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.embedDecls == nil {
+		m.embedDecls = map[string]*embedDeclInfo{}
+		// the module's own view first; a workspace not holding it, off
+		for _, env := range [][]string{nil, {"GOWORK=off"}} {
+			cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", embedImport)
+			cmd.Dir = m.root
+			if env != nil {
+				cmd.Env = append(os.Environ(), env...)
+			}
+			if out, err := cmd.Output(); err == nil && len(bytes.TrimSpace(out)) > 0 {
+				readEmbedDecls(strings.TrimSpace(string(out)), m.embedDecls)
+				break
+			}
+		}
+	}
+	return m.embedDecls[key]
+}
+
+// readEmbedDecls reads the methods of Page and the fields of User from
+// the embed package's source in dir.
+func readEmbedDecls(dir string, into map[string]*embedDeclInfo) {
+	if dir == "" {
+		return
+	}
+	fset := token.NewFileSet()
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, n), nil, parser.ParseComments|parser.SkipObjectResolution)
+		if err != nil {
+			continue
+		}
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				if d.Recv != nil && len(d.Recv.List) == 1 && typeNameOf(d.Recv.List[0].Type) == "Page" {
+					into["Page."+d.Name.Name] = &embedDeclInfo{d.Name.Name, d.Doc.Text(), fset.Position(d.Name.Pos())}
+				}
+			case *ast.GenDecl:
+				for _, sp := range d.Specs {
+					ts, ok := sp.(*ast.TypeSpec)
+					if !ok || ts.Name.Name != "User" {
+						continue
+					}
+					st, ok := ts.Type.(*ast.StructType)
+					if !ok {
+						continue
+					}
+					for _, fl := range st.Fields.List {
+						for _, fn := range fl.Names {
+							into["User."+fn.Name] = &embedDeclInfo{fn.Name, or(fl.Doc.Text(), fl.Comment.Text()), fset.Position(fn.Pos())}
+						}
+					}
+				}
+			}
+		}
+	}
+}

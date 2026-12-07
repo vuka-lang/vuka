@@ -87,9 +87,10 @@ func (r actionRequest) touches(start, end int) bool {
 	return r.start <= end && r.end >= start
 }
 
-// packageFix adds a template file's missing package clause (E0142).
+// packageFix adds a template file's missing package clause (E0142); never
+// to runtime markup, which no Vuka package holds.
 func packageFix(r actionRequest) *codeAction {
-	if transpile.ParseTemplateHead(r.src).Package != "" || len(bytes.TrimSpace(r.src)) == 0 {
+	if transpile.ParseTemplateHead(r.src).Package != "" || len(bytes.TrimSpace(r.src)) == 0 || runtimeMarkup(r.path, r.src) {
 		return nil
 	}
 	pkg := format.DirPackage(filepath.Dir(r.path))

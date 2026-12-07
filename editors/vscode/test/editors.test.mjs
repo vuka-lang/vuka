@@ -96,4 +96,20 @@ for (const needle of ['<main', '<h1 class']) {
   const scopes = scopesAt(fixture, needle);
   assert.ok(!scopes.includes('meta.embedded.block.go'), `${needle}: ${scopes}`);
 }
+
+// A host app's embed pages (.vuka.html markup alone, its struct in another
+// package's Go) are served by the language server wherever they are: the
+// extension starts on the language alone, never on a vuka app's own files,
+// and a save formats and organizes through the server, which leaves such a
+// file without a package clause (cmd/vuka/lsp_embed_test.go).
+assert.deepEqual(pkg.activationEvents, ['onLanguage:vuka', 'onLanguage:vuka-html']);
+assert.ok(!pkg.activationEvents.some((e) => e.startsWith('workspaceContains')), 'no vuka-app gate');
+const htmlLang = pkg.contributes.languages.find((l) => l.id === 'vuka-html');
+assert.ok(htmlLang.extensions.includes('.vuka.html'));
+const onSave = defaults['[vuka-html]'];
+assert.equal(onSave['editor.formatOnSave'], true);
+assert.ok(!('editor.defaultFormatter' in onSave) || onSave['editor.defaultFormatter'] === pkg.publisher + '.' + pkg.name, 'the server formats');
+assert.deepEqual(Object.keys(onSave['editor.codeActionsOnSave']), ['source.organizeImports']);
+const client = readFileSync(new URL('../extension.js', import.meta.url), 'utf8');
+assert.match(client, /documentSelector: \[\{ scheme: 'file', language: 'vuka' \}, \{ scheme: 'file', language: 'vuka-html' \}\]/);
 console.log('editors: ok');
