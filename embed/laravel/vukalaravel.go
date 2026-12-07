@@ -106,7 +106,7 @@ type Config[U any] struct {
 
 	// Shared computes the app's shared page data — what an Inertia app's
 	// Share function returns — for the template variable {shared}: a page
-	// reads {shared.name}, {shared.status}. fn runs per render, with the
+	// reads {ctx.shared.name}, {ctx.shared.status}. fn runs per render, with the
 	// framework's request (its session, its sign-in), and its map is the
 	// variable's value. An Inertia package that already has a Share
 	// function plugs it in here, so one function feeds both kinds of page.
