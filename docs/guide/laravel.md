@@ -9,7 +9,7 @@ pages to it as **one entry in `Options.Packages`**. The pages:
 - read the app's signed-in user as `ctx.user`;
 - receive the app's services in their fields.
 
-You write no `embed.Provide` lines and start no second process: everything
+You write no `vuka.Provide` lines and start no second process: everything
 ships in the app's one binary.
 
 It is a thin layer over [Embedding in a Go App](/guide/embedding): every page
@@ -23,7 +23,7 @@ go get github.com/vuka-lang/vuka/embed/laravel/v2
 <!-- go:context
 import (
 	vukalaravel "github.com/vuka-lang/vuka/embed/laravel/v2"
-	embed "github.com/vuka-lang/vuka/embed/v2"
+	"github.com/vuka-lang/vuka/embed/v2"
 	laravel "go.laravel.com"
 	lauth "go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -101,14 +101,14 @@ Nothing else mounts by itself: every page route is yours.
 
 ## 3. Write a page
 
-A page is a Go struct that embeds `embed.Page`. Its exported fields are
+A page is a Go struct that embeds `vuka.Component`. Its exported fields are
 state and its exported methods are events. The markup is found from the
 type's name: `Counter` uses `resources/pages/counter.vuka.html`.
 
 ```go
 // pages/counter.go
 type Counter struct {
-    embed.Page
+    vuka.Component
     Count int
 }
 
@@ -151,8 +151,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 ```
 
 The path is the framework's, a group's prefix included, so you write it
-once. Its parameters (`{order}`) are the page's `embed.Url` fields, with no
-`embed.Route` beside it; `{post:slug}` is `{post}` to the page. An optional
+once. Its parameters (`{order}`) are the page's `vuka.URL` fields, with no
+`vuka.Route` beside it; `{post:slug}` is `{post}` to the page. An optional
 parameter (`{page?}`) is refused at registration, because a page has one
 path: route the page at each. `Vuka.Routes` also has `Prefix`, `Name`,
 `Middleware` and `Group`, each returning a wrapper over the framework's;
@@ -183,9 +183,9 @@ A live event runs on the socket, whose request is not the page's: read the
 record you loaded from the page's fields there.
 
 `Vuka.Page` still returns an ordinary `http.Handler` for `route.Handle`, with
-`embed.Route` declaring the parameters, and the two forms mix freely in one
+`vuka.Route` declaring the parameters, and the two forms mix freely in one
 app. Inside any ordinary handler,
-`Vuka.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})` renders a page with
+`Vuka.Render(w, r, &Orders{ID: vuka.URL[int]{V: 7}})` renders a page with
 preset props.
 
 ### Links by name
@@ -235,11 +235,11 @@ own (`go:embed`), and its pages are named by their package, so
 `users.Index` and `employers.Index` never meet:
 
 <!-- go:context
-type Index struct{ embed.Page }
+type Index struct{ vuka.Component }
 
-type Edit struct{ embed.Page }
+type Edit struct{ vuka.Component }
 
-type Export struct{ embed.Page }
+type Export struct{ vuka.Component }
 
 var Pages fs.FS
 -->
@@ -253,7 +253,7 @@ var Pages stdembed.FS
 type Module struct{}
 
 func (Module) Register(r *laravel.Registrar) error {
-    if err := Vuka.Tree("users", Pages, embed.TreePrefix("/users")); err != nil {
+    if err := Vuka.Tree("users", Pages, vuka.TreePrefix("/users")); err != nil {
         return err
     }
     r.Web(func(route *routing.Router, _ *config.Config) {
@@ -490,8 +490,8 @@ call, using that call's context:
 
 ```go
 type Orders struct {
-    embed.Page
-    ID     embed.Url[int] // bound from {id}
+    vuka.Component
+    ID     vuka.URL[int] // bound from {id}
     Item   string
     Orders *OrderStore    // from Services — no Provide anywhere
 }
@@ -671,8 +671,8 @@ var VukaWithUsers = vukalaravel.New[User](vukalaravel.Config[User]{
 })
 ```
 
-To restrict a page, use guards: `embed.Guards("auth")` on the page, with
-`embed.GuardFunc` passed in `Config.Options` to define the rule. See
+To restrict a page, use guards: `vuka.Guards("auth")` on the page, with
+`vuka.GuardFunc` passed in `Config.Options` to define the rule. See
 [Your auth, vuka's pages](/guide/embedding#your-auth-vuka-s-pages).
 
 ## Development
@@ -834,8 +834,8 @@ separate vuka relay to configure.
 
 ```go
 type OrderPage struct {
-    embed.Page
-    ID     embed.Url[int]
+    vuka.Component
+    ID     vuka.URL[int]
     Status string
 }
 
@@ -844,7 +844,7 @@ func (p *OrderPage) Mount(ctx context.Context) error {
     return nil
 }
 
-func (p *OrderPage) Info(ctx context.Context, msg embed.Message) error {
+func (p *OrderPage) Info(ctx context.Context, msg vuka.Message) error {
     var shipped struct{ Status string }
     if msg.Event == "OrderShipped" && msg.Decode(&shipped) == nil {
         p.Status = shipped.Status
@@ -931,7 +931,7 @@ rather than on the first request of each page. The check is off when
 `APP_DEBUG` is on. (`laravel vuka:install` itself is exempt, since it is
 what creates the tree.)
 
-To keep hot reload in your checkout, also pass `embed.Dir`. With both
+To keep hot reload in your checkout, also pass `vuka.Dir`. With both
 set, the directory on disk is used whenever it exists; a deployed binary
 has no `resources/pages` folder, so it serves the embedded copy. The
 sample below declares the embeds inline, with the islands:
@@ -955,9 +955,9 @@ func mustSub(f fs.FS, dir string) fs.FS {
 
 var VukaOneBinary = vukalaravel.New[User](vukalaravel.Config[User]{
     Pages: mustSub(pagesFS, "pages"),
-    Options: []embed.Option{
-        embed.Dir("resources/pages"),                        // preferred while it exists on disk
-        embed.IslandsFS(mustSub(islandsFS, "vuka-islands")), // v2.28.2 and later
+    Options: []vuka.Option{
+        vuka.Dir("resources/pages"),                        // preferred while it exists on disk
+        vuka.IslandsFS(mustSub(islandsFS, "vuka-islands")), // v2.28.2 and later
     },
 })
 ```
@@ -1030,7 +1030,7 @@ func StaticRoutes(route *routing.Router, cfg *config.Config) {
 | `RootView` | none (`Handler`: `app`) | the root view the pages given to `Page` render in; `Handler` always renders in one |
 | `Presenter` | none | answers `Handler`'s and `Routes`' pages in the app's own protocol; unset, a request that went through `inertia.Middleware` gets Inertia pages (`vukalaravel.InertiaPresenter{}` tunes them: `Layout`, `NoServerRender`) |
 | `NoInertia` | `false` | turns the Inertia detection off (`Presenter` still applies) |
-| `Options` | none | further `embed` options, applied after the package's own (`embed.IslandsFS`, `embed.GuardFunc`, …) |
+| `Options` | none | further `embed` options, applied after the package's own (`vuka.IslandsFS`, `vuka.GuardFunc`, …) |
 
 A runnable app lives in
 [`embed/laravel/example`](https://github.com/vuka-lang/vuka/tree/main/embed/laravel/example).

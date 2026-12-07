@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"context"
@@ -96,7 +96,7 @@ func Resolve(fn func(ctx context.Context, t reflect.Type) (any, bool)) Option {
 func Provide(v any) Option {
 	return func(c *config) error {
 		if v == nil {
-			return fmt.Errorf("embed.Provide(nil)")
+			return fmt.Errorf("vuka.Provide(nil)")
 		}
 		c.provides = append(c.provides, v)
 		return nil
@@ -136,7 +136,7 @@ func Users(fn func(ctx context.Context, id string) (*User, error)) Option {
 
 // GuardFunc declares a guard pages name (app.Page's Guards): fn is
 // func(ctx context.Context, [deps…,] u *User) error — nil lets the page
-// mount, embed.Redirect sends the visitor elsewhere, any other error
+// mount, vuka.Redirect sends the visitor elsewhere, any other error
 // refuses the page.
 func GuardFunc(name string, fn any) Option {
 	return func(c *config) error {
@@ -173,7 +173,7 @@ func Islands(dir string) Option {
 func IslandsFS(fsys fs.FS) Option {
 	return func(c *config) error {
 		if fsys == nil {
-			return fmt.Errorf("embed.IslandsFS(nil)")
+			return fmt.Errorf("vuka.IslandsFS(nil)")
 		}
 		c.islandsFS = fsys
 		return nil
@@ -234,7 +234,7 @@ type Sessions interface {
 func SessionStore(s Sessions) Option {
 	return func(c *config) error {
 		if s == nil {
-			return fmt.Errorf("embed.SessionStore(nil)")
+			return fmt.Errorf("vuka.SessionStore(nil)")
 		}
 		c.sessions = s
 		return nil
@@ -252,7 +252,7 @@ func SessionStore(s Sessions) Option {
 func Context(name string, fn func(ctx context.Context) (map[string]any, error)) Option {
 	return func(c *config) error {
 		if name == sharedName {
-			return fmt.Errorf("embed.Context(%q): the app's shared data is embed.Shared, read as ctx.shared", name)
+			return fmt.Errorf("vuka.Context(%q): the app's shared data is vuka.Shared, read as ctx.shared", name)
 		}
 		return c.addVar(name, fn, nil)
 	}
@@ -275,11 +275,11 @@ func Shared(fn func(ctx context.Context) (map[string]any, error), fields ...stri
 
 func (c *config) addVar(name string, fn func(ctx context.Context) (map[string]any, error), fields []string) error {
 	if fn == nil {
-		return fmt.Errorf("embed.Context(%q): no function", name)
+		return fmt.Errorf("vuka.Context(%q): no function", name)
 	}
 	for _, v := range c.vars {
 		if v.name == name {
-			return fmt.Errorf("embed.Context(%q) twice", name)
+			return fmt.Errorf("vuka.Context(%q) twice", name)
 		}
 	}
 	c.vars = append(c.vars, ctxVar{name, fn, slices.Clone(fields)})
@@ -302,7 +302,7 @@ type ctxVar struct {
 func Can(fn func(ctx context.Context, ability string, record any) (bool, error)) Option {
 	return func(c *config) error {
 		if fn == nil {
-			return fmt.Errorf("embed.Can(nil)")
+			return fmt.Errorf("vuka.Can(nil)")
 		}
 		c.can = fn
 		return nil
@@ -340,7 +340,7 @@ func FlashStore(read func(ctx context.Context) []FlashMessage, write func(ctx co
 func Feedback(read func(ctx context.Context) (errors map[string][]string, old map[string]any)) Option {
 	return func(c *config) error {
 		if read == nil {
-			return fmt.Errorf("embed.Feedback(nil)")
+			return fmt.Errorf("vuka.Feedback(nil)")
 		}
 		c.feedback = read
 		return nil
@@ -394,7 +394,7 @@ func HTTPEvents() Option {
 func StoreDB(db *sql.DB, dialect string) Option {
 	return func(c *config) error {
 		if db == nil {
-			return fmt.Errorf("embed.StoreDB(nil)")
+			return fmt.Errorf("vuka.StoreDB(nil)")
 		}
 		c.store, c.db, c.dbDialect = "db", db, dialect
 		return nil

@@ -23,7 +23,7 @@ type User struct{ ID int }
 
 // Counter is a vuka page with a Head method and one event.
 type Counter struct {
-	embed.Page
+	vuka.Component
 	N int
 }
 
@@ -32,7 +32,7 @@ func (c *Counter) Head() head.Head { return head.Head{Title: "Counter"} }
 func (c *Counter) Add(ctx context.Context) error { c.N++; return nil }
 
 // Routed reads the app's shared data, and is routed by Routes.
-type Routed struct{ embed.Page }
+type Routed struct{ vuka.Component }
 
 func (r *Routed) Head() head.Head { return head.Head{Title: "Routed"} }
 
@@ -79,7 +79,7 @@ func newAppWith(t *testing.T, presenter vukainertia.Presenter) *laraveltest.Clie
 			})
 		},
 		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
-			route.Get("/counter", pkg.Handler(&Counter{}, embed.Route("/counter")))
+			route.Get("/counter", pkg.Handler(&Counter{}, vuka.Route("/counter")))
 			pkg.Routes(route).Get("/routed", &Routed{})
 		}},
 	}, laraveltest.Env(map[string]string{"APP_NAME": "Acme"}))

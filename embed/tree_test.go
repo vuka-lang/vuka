@@ -1,4 +1,4 @@
-package embed_test
+package vuka_test
 
 import (
 	"context"
@@ -19,12 +19,12 @@ import (
 	"github.com/vuka-lang/vuka/embed/v2/internal/treetest/users"
 )
 
-func treeApp(t *testing.T, opts ...embed.Option) (*embed.App, *httptest.Server) {
+func treeApp(t *testing.T, opts ...vuka.Option) (*vuka.App, *httptest.Server) {
 	t.Helper()
-	app, err := embed.New(append([]embed.Option{
-		embed.Pages(shared.Root()),
-		embed.Tree("users", users.Pages, embed.TreePrefix("/users")),
-		embed.Tree("employers", employers.Pages, embed.TreePrefix("/employers")),
+	app, err := vuka.New(append([]vuka.Option{
+		vuka.Pages(shared.Root()),
+		vuka.Tree("users", users.Pages, vuka.TreePrefix("/users")),
+		vuka.Tree("employers", employers.Pages, vuka.TreePrefix("/employers")),
 	}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
@@ -36,10 +36,10 @@ func treeApp(t *testing.T, opts ...embed.Option) (*embed.App, *httptest.Server) 
 	})
 	mux := http.NewServeMux()
 	mux.Handle("/_vuka/", app.Runtime())
-	mux.Handle("/", app.Page(&shared.Home{}, embed.Route("/")))
-	mux.Handle("/shared", app.Page(&shared.Index{}, embed.Route("/shared")))
+	mux.Handle("/", app.Page(&shared.Home{}, vuka.Route("/")))
+	mux.Handle("/shared", app.Page(&shared.Index{}, vuka.Route("/shared")))
 	mux.Handle("/users", app.Page(&users.Index{}))
-	mux.Handle("/users/{id}/edit", app.Page(&users.Edit{}, embed.Route("/users/{id}/edit")))
+	mux.Handle("/users/{id}/edit", app.Page(&users.Edit{}, vuka.Route("/users/{id}/edit")))
 	mux.Handle("/employers", app.Page(&employers.Index{}))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -105,7 +105,7 @@ func TestQualifiedNames(t *testing.T) {
 
 // The pages tree is optional when trees hold every page.
 func TestTreesWithoutRoot(t *testing.T) {
-	app, err := embed.New(embed.Tree("employers", employers.Pages))
+	app, err := vuka.New(vuka.Tree("employers", employers.Pages))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,18 +118,18 @@ func TestTreesWithoutRoot(t *testing.T) {
 
 func TestTreeErrors(t *testing.T) {
 	for name, c := range map[string]struct {
-		opts []embed.Option
+		opts []vuka.Option
 		page any
-		popt []embed.PageOption
+		popt []vuka.PageOption
 		want string
 	}{
-		"no markup":          {[]embed.Option{embed.Tree("users", users.Pages)}, &users.Edit{}, []embed.PageOption{embed.File("nope")}, "users/nope.vuka.html"},
-		"unknown tree":       {[]embed.Option{embed.Tree("users", users.Pages)}, &shared.Index{}, []embed.PageOption{embed.InTree("staff")}, `InTree("staff")`},
-		"two trees one name": {[]embed.Option{embed.Tree("users", users.Pages), embed.Tree("users", users.Pages)}, nil, nil, "added twice"},
-		"bad name":           {[]embed.Option{embed.Tree("a/b", users.Pages)}, nil, nil, "an identifier"},
+		"no markup":          {[]vuka.Option{vuka.Tree("users", users.Pages)}, &users.Edit{}, []vuka.PageOption{vuka.File("nope")}, "users/nope.vuka.html"},
+		"unknown tree":       {[]vuka.Option{vuka.Tree("users", users.Pages)}, &shared.Index{}, []vuka.PageOption{vuka.InTree("staff")}, `InTree("staff")`},
+		"two trees one name": {[]vuka.Option{vuka.Tree("users", users.Pages), vuka.Tree("users", users.Pages)}, nil, nil, "added twice"},
+		"bad name":           {[]vuka.Option{vuka.Tree("a/b", users.Pages)}, nil, nil, "an identifier"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			app, err := embed.New(append([]embed.Option{embed.Pages(shared.Root())}, c.opts...)...)
+			app, err := vuka.New(append([]vuka.Option{vuka.Pages(shared.Root())}, c.opts...)...)
 			if err == nil && c.page != nil {
 				app.Page(c.page, c.popt...)
 				err = app.Ready(context.Background())
@@ -145,7 +145,7 @@ func TestTreeErrors(t *testing.T) {
 // A page of a package with no tree falls to the root; one in no tree
 // of the root names its trees.
 func TestRootFallbackError(t *testing.T) {
-	app, err := embed.New(embed.Pages(fstest.MapFS{}), embed.Tree("users", users.Pages))
+	app, err := vuka.New(vuka.Pages(fstest.MapFS{}), vuka.Tree("users", users.Pages))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,10 +158,10 @@ func TestRootFallbackError(t *testing.T) {
 
 // Guards on a tree run before each of its pages, ahead of the page's own.
 func TestTreeGuards(t *testing.T) {
-	app, err := embed.New(
-		embed.Pages(shared.Root()),
-		embed.Tree("users", users.Pages, embed.TreePrefix("/users"), embed.TreeGuards("staff")),
-		embed.GuardFunc("staff", func(ctx context.Context, u *embed.User) error { return embed.Redirect("/login") }),
+	app, err := vuka.New(
+		vuka.Pages(shared.Root()),
+		vuka.Tree("users", users.Pages, vuka.TreePrefix("/users"), vuka.TreeGuards("staff")),
+		vuka.GuardFunc("staff", func(ctx context.Context, u *vuka.User) error { return vuka.Redirect("/login") }),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestTreeGuards(t *testing.T) {
 	defer app.Close(context.Background())
 	mux := http.NewServeMux()
 	mux.Handle("/users", app.Page(&users.Index{}))
-	mux.Handle("/", app.Page(&shared.Home{}, embed.Route("/")))
+	mux.Handle("/", app.Page(&shared.Home{}, vuka.Route("/")))
 	mux.Handle("/_vuka/", app.Runtime())
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -192,7 +192,7 @@ func TestTreeGuards(t *testing.T) {
 
 // Packages of one name are told apart by their paths.
 func TestQualifiedNamesWiden(t *testing.T) {
-	got := embed.QualifiedNames(&users.Index{}, &adminusers.Index{}, &employers.Index{})
+	got := vuka.QualifiedNames(&users.Index{}, &adminusers.Index{}, &employers.Index{})
 	want := []string{"treetest.users.Index", "admin.users.Index", "employers.Index"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("names %v, want %v", got, want)
@@ -224,7 +224,7 @@ func TestTreeDirReloads(t *testing.T) {
 		}
 	}
 	write(`<main class="v1">{len(Names)}</main>`)
-	app, err := embed.New(embed.Pages(shared.Root()), embed.Dev(), embed.Tree("employers", employers.Pages, embed.TreeDir(dir), embed.TreePrefix("/employers")))
+	app, err := vuka.New(vuka.Pages(shared.Root()), vuka.Dev(), vuka.Tree("employers", employers.Pages, vuka.TreeDir(dir), vuka.TreePrefix("/employers")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestTreeDirReloads(t *testing.T) {
 }
 
 func TestFolderPairsFilesWithStructs(t *testing.T) {
-	got, err := embed.Folder(users.Pages, &users.Edit{}, &users.Index{})
+	got, err := vuka.Folder(users.Pages, &users.Edit{}, &users.Index{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,11 +260,11 @@ func TestFolderPairsFilesWithStructs(t *testing.T) {
 	if want := "/=index /{id}/edit=[id]/edit"; strings.Join(routes, " ") != want {
 		t.Fatalf("routes %v, want %s", routes, want)
 	}
-	if _, err := embed.Folder(users.Pages, &shared.Home{}); err == nil || !strings.Contains(err.Error(), "no markup for page Home") {
+	if _, err := vuka.Folder(users.Pages, &shared.Home{}); err == nil || !strings.Contains(err.Error(), "no markup for page Home") {
 		t.Fatalf("a struct with no file: %v", err)
 	}
 	// a file no struct pairs with is no route
-	only, err := embed.Folder(users.Pages, &users.Index{})
+	only, err := vuka.Folder(users.Pages, &users.Index{})
 	if err != nil || len(only) != 1 {
 		t.Fatalf("%v %v", only, err)
 	}
@@ -275,7 +275,7 @@ func TestFileRoute(t *testing.T) {
 		"index": "/", "orders/index": "/orders", "orders/[id]": "/orders/{id}", "orders/[id]/edit": "/orders/{id}/edit",
 		"[...rest]": "/{rest...}", "about": "/about", "docs/[...path]": "/docs/{path...}",
 	} {
-		if got := embed.FileRoute(file); got != want {
+		if got := vuka.FileRoute(file); got != want {
 			t.Errorf("%s: %s, want %s", file, got, want)
 		}
 	}
@@ -285,7 +285,7 @@ func TestFolderPageUnder(t *testing.T) {
 	for _, c := range []struct{ route, prefix, want string }{
 		{"/", "/users", "/users"}, {"/{id}/edit", "/users", "/users/{id}/edit"}, {"/", "", "/"}, {"/a", "/x/", "/x/a"},
 	} {
-		if got := (embed.FolderPage{Route: c.route}).Under(c.prefix); got != c.want {
+		if got := (vuka.FolderPage{Route: c.route}).Under(c.prefix); got != c.want {
 			t.Errorf("%s under %q: %s, want %s", c.route, c.prefix, got, c.want)
 		}
 	}

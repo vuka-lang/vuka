@@ -6,7 +6,7 @@
 //	go run .                  # http://localhost:8080
 //
 // Under an air-style watcher, only Go edits rebuild the binary: the
-// pages' markup reloads in process (embed.Dev + embed.Dir), so leave
+// pages' markup reloads in process (vuka.Dev + vuka.Dir), so leave
 // pages/ out of the watcher's include list (see .air.toml).
 package main
 
@@ -25,12 +25,12 @@ import (
 	"github.com/vuka-lang/vuka/embed/v2"
 )
 
-// The production copy of the markup, inside the binary: beside embed.Dir
+// The production copy of the markup, inside the binary: beside vuka.Dir
 // below, the checked-out pages/ serves (and hot-swaps) while it exists —
 // running from this directory — and the go:embed copy serves where it
 // doesn't, so the built binary runs anywhere with no pages/ on disk. An
 // islands build embeds the same way: //go:embed islands/dist +
-// embed.IslandsFS (this example places none).
+// vuka.IslandsFS (this example places none).
 //
 //go:embed pages
 var pagesFS stdembed.FS
@@ -54,16 +54,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	app, err := embed.New(
-		embed.Dir("pages"), // development: preferred while the tree is on disk
-		embed.Pages(pages), // production: the embedded copy, one binary
-		embed.Provide(store),
-		embed.Dev(),
+	app, err := vuka.New(
+		vuka.Dir("pages"), // development: preferred while the tree is on disk
+		vuka.Pages(pages), // production: the embedded copy, one binary
+		vuka.Provide(store),
+		vuka.Dev(),
 		// the app's own auth middleware decides who is signed in; vuka
 		// consumes it (ctx.user in markup, guards)
-		embed.Identity(func(r *http.Request) *embed.User {
+		vuka.Identity(func(r *http.Request) *vuka.User {
 			if c, err := r.Cookie("demo_user"); err == nil && c.Value != "" {
-				return &embed.User{ID: c.Value, Name: c.Value, Perms: []string{"orders.*"}}
+				return &vuka.User{ID: c.Value, Name: c.Value, Perms: []string{"orders.*"}}
 			}
 			return nil
 		}),
@@ -74,15 +74,15 @@ func main() {
 
 	mux := http.NewServeMux()
 	// the app's router owns every route; these two happen to be live pages
-	mux.Handle("/", app.Page(&Counter{}, embed.Route("/")))
-	mux.Handle("/orders/{id}", app.Page(&Orders{}, embed.Route("/orders/{id}")))
+	mux.Handle("/", app.Page(&Counter{}, vuka.Route("/")))
+	mux.Handle("/orders/{id}", app.Page(&Orders{}, vuka.Route("/orders/{id}")))
 	// one hidden mount: the live socket, the runtime's scripts, uploads
 	mux.Handle("/_vuka/", app.Runtime())
 
 	// an ordinary handler of the app's own, rendering a page with pre-set
 	// props — Inertia's render-with-props
 	mux.HandleFunc("/featured", func(w http.ResponseWriter, r *http.Request) {
-		app.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})
+		app.Render(w, r, &Orders{ID: vuka.URL[int]{V: 7}})
 	})
 
 	// the app's own plain handlers live beside the pages

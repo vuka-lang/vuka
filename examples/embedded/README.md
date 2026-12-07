@@ -20,8 +20,8 @@ middleware authenticates, the pages' `ctx.user` consumes it.
 ## Development
 
 Run it under an air-style watcher (`air`) and only Go edits rebuild the
-binary: a `.vuka.html` save recompiles **in process** (`embed.Dev()` with
-`embed.Dir("pages")`) and open pages reconnect and remount, and a save that
+binary: a `.vuka.html` save recompiles **in process** (`vuka.Dev()` with
+`vuka.Dir("pages")`) and open pages reconnect and remount, and a save that
 doesn't compile keeps the last good build serving with the compiler's
 file:line diagnostic rendered on the broken page's routes. Keep `pages/`
 out of the watcher's include list — `.air.toml` here does.

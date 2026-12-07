@@ -16,14 +16,14 @@ import (
 var Pages goembed.FS
 
 type Index struct {
-	embed.Page
+	vuka.Component
 	Names []string
 }
 
 // Edit is routed by its file: pages/[id]/edit.vuka.html.
 type Edit struct {
-	embed.Page
-	ID embed.Url[int]
+	vuka.Component
+	ID vuka.URL[int]
 }
 
 func (p *Index) Mount() error {
@@ -35,7 +35,7 @@ func (p *Index) Mount() error {
 type Module[U any] struct{ Vuka *vukalaravel.Package[U] }
 
 func (m Module[U]) Register(r *laravel.Registrar) error {
-	if err := m.Vuka.Tree("users", Pages, embed.TreePrefix("/users")); err != nil {
+	if err := m.Vuka.Tree("users", Pages, vuka.TreePrefix("/users")); err != nil {
 		return err
 	}
 	r.Web(func(route *routing.Router, _ *config.Config) {

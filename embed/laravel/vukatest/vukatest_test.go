@@ -42,7 +42,7 @@ func (m users) UpdateRememberToken(ctx context.Context, u *User, t string) error
 }
 
 type Counter struct {
-	embed.Page
+	vuka.Component
 	Count int
 	Who   string
 }
@@ -66,7 +66,7 @@ func (c *Counter) Reset(ctx context.Context) error {
 }
 
 type Locked struct {
-	embed.Page
+	vuka.Component
 	Count int
 }
 
@@ -84,7 +84,7 @@ func (f *TitleForm) Rules() validation.Rules {
 }
 
 type Post struct {
-	embed.Page
+	vuka.Component
 	Saved string
 }
 
@@ -150,9 +150,9 @@ func newApp(t *testing.T) (*laraveltest.Client, *atomic.Int32) {
 		Packages: []laravel.Package{pkg},
 		Routes: laravel.Routes{Web: func(route *routing.Router, cfg *config.Config) {
 			g := route.Middleware(counted)
-			g.Handle("/counter", pkg.Page(&Counter{}, embed.Route("/counter")))
-			route.Middleware(lock{}).Handle("/locked", pkg.Page(&Locked{}, embed.Route("/locked")))
-			g.Handle("/post", pkg.Page(&Post{}, embed.Route("/post")))
+			g.Handle("/counter", pkg.Page(&Counter{}, vuka.Route("/counter")))
+			route.Middleware(lock{}).Handle("/locked", pkg.Page(&Locked{}, vuka.Route("/locked")))
+			g.Handle("/post", pkg.Page(&Post{}, vuka.Route("/post")))
 		}},
 	}, laraveltest.Env(map[string]string{
 		"APP_ENV": "testing", "APP_DEBUG": "false", "SESSION_DRIVER": "memory", "CACHE_STORE": "memory",

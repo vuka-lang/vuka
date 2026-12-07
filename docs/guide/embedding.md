@@ -12,8 +12,13 @@ project layout, no vuka CLI at build or run time, no Node, no child process
 go get github.com/vuka-lang/vuka/embed/v2
 ```
 
+The package's name is `vuka` (its import path is unchanged), so a file that
+also embeds files with `//go:embed` imports the standard library's `embed`
+beside it with no alias. Code written before v2.29.0 imported it as `embed`:
+see [Upgrading](#upgrading).
+
 <!-- go:context
-import embed "github.com/vuka-lang/vuka/embed/v2"
+import "github.com/vuka-lang/vuka/embed/v2"
 
 var db *sql.DB
 
@@ -28,13 +33,13 @@ func (frameworkSession) Put(ctx context.Context, set map[string]any, del []strin
 
 var mux = http.NewServeMux()
 
-var app *embed.App
+var app *vuka.App
 
 // stand-ins for a domain package's: modules/users' Index and Edit,
 // and the trees its Go embeds
-type Index struct{ embed.Page }
+type Index struct{ vuka.Component }
 
-type Edit struct{ embed.Page }
+type Edit struct{ vuka.Component }
 
 var sharedPages, usersPages, employersPages fs.FS
 
@@ -43,8 +48,8 @@ type OrderStore struct{}
 var orderStore = &OrderStore{}
 
 type Orders struct {
-	embed.Page
-	ID embed.Url[int]
+	vuka.Component
+	ID vuka.URL[int]
 }
 
 type appUser struct {
@@ -75,33 +80,33 @@ Laravel-style Go framework's `Handle(pattern, http.Handler)`, chi, gorilla:
 
 <!-- go:fragment -->
 ```go
-app, err := embed.New(
-    embed.Dir("pages"),            // the markup tree (embed.Pages takes any fs.FS, a go:embed one too)
-    embed.Provide(orderStore),     // the app's own services, injected into pages
-    embed.Dev(),                   // development: in-process markup reloads, located errors
+app, err := vuka.New(
+    vuka.Dir("pages"),            // the markup tree (vuka.Pages takes any fs.FS, a go:embed one too)
+    vuka.Provide(orderStore),     // the app's own services, injected into pages
+    vuka.Dev(),                   // development: in-process markup reloads, located errors
 )
 
 mux.Handle("/counter", app.Page(&Counter{}))
-mux.Handle("GET /orders/{id}", app.Page(&Orders{}, embed.Route("/orders/{id}")))
+mux.Handle("GET /orders/{id}", app.Page(&Orders{}, vuka.Route("/orders/{id}")))
 mux.Handle("/_vuka/", app.Runtime())   // once: the live socket, the runtime's scripts, uploads
 ```
 
-A page with path parameters declares them with `embed.Route` — that is the
+A page with path parameters declares them with `vuka.Route` — that is the
 page's parameter declaration, not a mount; nothing serves unless your
 router registers the handler. The default route is `/` plus the type's
 name, lowercased. `app.Runtime()` is the one hidden mount, at the same
 prefix as the pages (`http.StripPrefix` for a sub-path works for both —
 links, redirects and the socket follow the prefix per request).
 
-`embed.RouteName("orders.show")` names a page's route, so a page links to it
+`vuka.RouteName("orders.show")` names a page's route, so a page links to it
 by name in markup, `<a href={route("orders.show", o.ID)}>`. The name and the
 arguments are checked when the engine builds (`app.Ready`): a name no page
 has is an error naming the closest one. Without `RouteName` the engine names
 a route by its path, `/orders/{order}/edit` being `orders.edit`.
-`embed.RouteNameFunc` takes a function the engine calls once, at its build,
+`vuka.RouteNameFunc` takes a function the engine calls once, at its build,
 for a router that names a route after registering it.
 
-`embed.ExternalRoutes(fn)` adds the program's other named routes as link
+`vuka.ExternalRoutes(fn)` adds the program's other named routes as link
 targets (`route("login")`): `fn` returns their names and `{param}` paths when
 the engine builds, and the engine serves nothing at them. A name or path a
 page has is left out. The Laravel package supplies them from the framework's
@@ -113,15 +118,16 @@ The engine builds lazily, on the first request a handler serves; call
 
 ## A page is a struct
 
-Exported fields are state, exported methods are events; the markup is found
-by the type's name (`Orders` ↔ `orders.vuka.html`, `RoomsView` ↔
-`rooms/view.vuka.html`; `embed.File("rooms/view")` pins one).
+A page is a struct embedding `vuka.Component` (`vuka.Page`, its former name,
+is an alias of it). Exported fields are state, exported methods are events;
+the markup is found by the type's name (`Orders` ↔ `orders.vuka.html`, `RoomsView` ↔
+`rooms/view.vuka.html`; `vuka.File("rooms/view")` pins one).
 
 ```go
 type Counter struct {
-    embed.Page            // helpers: Flash, Subscribe, PushPatch, PushNavigate, PushEvent, ID, User
+    vuka.Component            // helpers: Flash, Subscribe, PushPatch, PushNavigate, PushEvent, ID, User
     Count int
-    Step  embed.Url[int]  // bound from {step} in the route, else ?step=
+    Step  vuka.URL[int]  // bound from {step} in the route, else ?step=
 }
 
 func (c *Counter) Mount(ctx context.Context) error { return nil }       // optional
@@ -138,22 +144,22 @@ func (c *Counter) Add(ctx context.Context, n int) error {               // an ev
 </main>
 ```
 
-- **Markers mirror the Python SDK**: `embed.Url[T]` (URL-bound; `url:"name"`
-  renames), `embed.State[T]` (a browser signal the server never sees),
-  `embed.Bind[T]` (written by `bind:value` inputs; `debounce:"300ms"`),
-  `embed.Stream[T]` (append-only rows: `Insert`, `Prepend`, `Delete`,
+- **Markers mirror the Python SDK**: `vuka.URL[T]` (URL-bound; `url:"name"`
+  renames), `vuka.State[T]` (a browser signal the server never sees),
+  `vuka.Bind[T]` (written by `bind:value` inputs; `debounce:"300ms"`),
+  `vuka.Stream[T]` (append-only rows: `Insert`, `Prepend`, `Delete`,
   `Reset`; `key:"id"`, `limit:"200"`). A `vuka:"-"` field is skipped.
 - **Dependencies by shape**: a field or method parameter whose type is a
   non-marker **pointer or interface** is a dependency — injected before
   every call, never state. Everything else (strings, numbers, bools,
   slices, maps, plain structs, `any`) is state. A dependency resolves from
-  `embed.Provide(valueOrConstructor)`, or per call through an
-  `embed.Resolve` adapter backed by a host framework's own service
+  `vuka.Provide(valueOrConstructor)`, or per call through an
+  `vuka.Resolve` adapter backed by a host framework's own service
   container; one that nothing resolves is an error naming the type and the
   fix (at the build without a resolver, at the call with one). A
   `vuka:"-"` field is skipped entirely.
 - **Lifecycle by convention**: `Mount`, `Update` (a URL patch of the same
-  route), `Info(ctx, msg embed.Message)` (a broadcast on a subscribed
+  route), `Info(ctx, msg vuka.Message)` (a broadcast on a subscribed
   topic), `OnChange`, `Unmount`.
 - **Deferred parts**: a slow part of a page loads after the first paint, as
   a full app's `@ui.Defer` does. Tag the part's fields `defer:"stats"` and
@@ -170,20 +176,20 @@ func (c *Counter) Add(ctx context.Context, n int) error {               // an ev
   group. The loader runs on the page's state as it was when the load started
   and keeps only the group's fields; the part it loaded stays through later
   events, over the socket or as HTTP events. See below.
-- **Validation**: returning `embed.Invalid{...}` from an event refuses a
+- **Validation**: returning `vuka.Invalid{...}` from an event refuses a
   form's submit with per-field errors; any other error fails the call and
   the page keeps its state. Reflection runs once, at the build; the
   compiler checks the markup's reads against the struct's fields (a typo is
   a located `file:line` error with the field that exists) and the events it
   sends against the methods.
 
-A page's `Subscribe` topics are the program's to authorise: `embed.Subscriptions(s)`
+A page's `Subscribe` topics are the program's to authorise: `vuka.Subscriptions(s)`
 takes a value with `Subscribe(ctx, session, topic) error` (an error refuses
 the subscription and fails the call that asked, leaving the page's other
 subscriptions as they were) and `Unsubscribe(session, topic)` (the page moved
 to other topics, or is gone). It lets a program put a broadcast source behind
 the topics (a framework's channels) that listens only while a page needs it.
-The source hands what it receives to `App.Publish`; `embed.Event(name, data)`
+The source hands what it receives to `App.Publish`; `vuka.Event(name, data)`
 as the data names the event, which the page's `Info` reads as `msg.Event`.
 
 Everything the manifest and engine already provide arrives free: loops,
@@ -255,7 +261,7 @@ reconnect.
 
 ## What a page declares besides events
 
-`embed.OnMount(func(ctx context.Context, page any))` runs after each page's
+`vuka.OnMount(func(ctx context.Context, page any))` runs after each page's
 `Mount`, on the mount's own context, with the mounted page. A framework
 adapter uses it to read what a page declares beyond its events: a `Head`
 method, for one, is never an event, so an adapter can ask a page for its
@@ -263,8 +269,8 @@ title and metadata. The Laravel package merges it into the request's head.
 
 ## A host framework's container, instead of Provide
 
-`embed.Provide` is the plain-`net/http` way. A framework adapter installs
-`embed.Resolve(func(ctx context.Context, t reflect.Type) (any, bool))`
+`vuka.Provide` is the plain-`net/http` way. A framework adapter installs
+`vuka.Resolve(func(ctx context.Context, t reflect.Type) (any, bool))`
 instead, answering every injected field and parameter from the host app's
 own service container, per call, with the call's context — a page
 request's, or the one a live page's socket captured at its upgrade. An app
@@ -286,7 +292,7 @@ non-zero fields are the mount's starting values:
 <!-- go:fragment -->
 ```go
 mux.HandleFunc("/featured", func(w http.ResponseWriter, r *http.Request) {
-    app.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})
+    app.Render(w, r, &Orders{ID: vuka.URL[int]{V: 7}})
 })
 ```
 
@@ -295,35 +301,35 @@ way: its non-zero fields are that route's presets.
 
 ## Your auth, vuka's pages
 
-Your middleware authenticates; vuka consumes it. `embed.Identity` reads the
+Your middleware authenticates; vuka consumes it. `vuka.Identity` reads the
 signed-in user off the request — however your session or token middleware
 left it — and pages see it as `ctx.user`, guards match its perms:
 
 <!-- go:fragment -->
 ```go
-embed.Identity(func(r *http.Request) *embed.User {
+vuka.Identity(func(r *http.Request) *vuka.User {
     u := myauth.UserOf(r)         // the app's own middleware put it there
     if u == nil {
         return nil
     }
-    return &embed.User{ID: u.ID, Name: u.Name, Perms: u.Perms, Data: u}
+    return &vuka.User{ID: u.ID, Name: u.Name, Perms: u.Perms, Data: u}
 })
 ```
 
 `Data` keeps your whole record, so `{ctx.user.name}` renders its fields and
 your handlers get it back without a second query. Guards are plain
-functions — `embed.GuardFunc("auth", func(ctx context.Context, u *embed.User) error {...})`
-with `embed.Guards("auth")` on a Page; `embed.Redirect(url)` sends the
+functions — `vuka.GuardFunc("auth", func(ctx context.Context, u *vuka.User) error {...})`
+with `vuka.Guards("auth")` on a Page; `vuka.Redirect(url)` sends the
 visitor elsewhere. By default the engine keeps its own visitor cookie
 (`vk_visitor`), which coexists with your framework's session cookie: vuka
 only ever reads its own, and it mirrors your app's sign-in state (a
 sign-out on your side reaches vuka at the next page load, or immediately
-through an `embed.Users` loader). Live events see the identity the
+through an `vuka.Users` loader). Live events see the identity the
 socket's upgrade request carried.
 
 ### Using your framework's session
 
-`embed.SessionStore(s)` makes your framework's session the engine's, with
+`vuka.SessionStore(s)` makes your framework's session the engine's, with
 no cookie, store or CSRF token of the engine's own. `s` is four methods,
 each given the context of the request your middleware ran on:
 
@@ -331,7 +337,7 @@ each given the context of the request your middleware ran on:
 ```go
 // ID is the session's id, Token its CSRF token; Values and Put are the
 // values the engine keeps in it.
-embed.SessionStore(frameworkSession{})
+vuka.SessionStore(frameworkSession{})
 ```
 
 With it the visitor is your session (the engine hashes the ID), the
@@ -345,13 +351,13 @@ running. The Laravel-style package does all of this for you.
 ## Where the engine keeps its state
 
 The engine keeps each visitor's session and sign-in in a store: memory by
-default (`embed.Store("memory")`, lost at a restart, one per replica),
-`embed.Store("redis")` with `embed.Relay(url)`, or the **program's own
+default (`vuka.Store("memory")`, lost at a restart, one per replica),
+`vuka.Store("redis")` with `vuka.Relay(url)`, or the **program's own
 database**:
 
 <!-- go:fragment -->
 ```go
-embed.StoreDB(db, "postgres") // db is your *sql.DB; the table vuka_store is made in it
+vuka.StoreDB(db, "postgres") // db is your *sql.DB; the table vuka_store is made in it
 ```
 
 `StoreDB` takes the handle and the dialect (`sqlite`, `postgres`/`pgsql`,
@@ -365,13 +371,13 @@ live pages: nothing registers the name `sqlite` twice. The one place
 ## Events as requests
 
 By default a live page's events travel over its socket and run on the
-context the socket's upgrade request carried, once. `embed.HTTPEvents()`
+context the socket's upgrade request carried, once. `vuka.HTTPEvents()`
 turns each event, form submit and upload into an ordinary HTTP request on
 the page's own URL, so your router and middleware run on every one of them:
 
 <!-- go:fragment -->
 ```go
-app, err := embed.New(embed.Dir("pages"), embed.HTTPEvents())
+app, err := vuka.New(vuka.Dir("pages"), vuka.HTTPEvents())
 ```
 
 The runtime keeps one event stream per page, for what the server pushes,
@@ -391,31 +397,31 @@ page, which loads again.
 
 ## Template variables and flash from your framework
 
-`embed.Context(name, fn)` declares a template variable the app computes per
+`vuka.Context(name, fn)` declares a template variable the app computes per
 render, with the request's context:
 
 <!-- go:fragment -->
 ```go
-embed.Context("site", func(ctx context.Context) (map[string]any, error) {
+vuka.Context("site", func(ctx context.Context) (map[string]any, error) {
     return map[string]any{"title": "Portal"}, nil // {site.title} in any template
 })
 ```
 
-`embed.Shared(fn, fields...)` declares the app's shared page data, what an
+`vuka.Shared(fn, fields...)` declares the app's shared page data, what an
 Inertia app shares with every page. Templates read it as `ctx.shared`:
 
 <!-- go:fragment -->
 ```go
-embed.Shared(func(ctx context.Context) (map[string]any, error) {
+vuka.Shared(func(ctx context.Context) (map[string]any, error) {
     return map[string]any{"appName": "Portal"}, nil // {ctx.shared.appName}
 }, "appName")
 ```
 
 Listing the fields types the reads: a member no field names fails the build
-with the list. `shared` is no name for `embed.Context`, and the data is
+with the list. `shared` is no name for `vuka.Context`, and the data is
 never read bare.
 
-`embed.Can(fn)` answers `ctx.can("update", order)`: whether the visitor may
+`vuka.Can(fn)` answers `ctx.can("update", order)`: whether the visitor may
 do the ability to the record, as the template holds it (the JSON of the
 value: an object's map, a number, a string). `fn` runs with the request's
 context, so your own policies decide, once per ability and record in a
@@ -423,22 +429,22 @@ render:
 
 <!-- go:fragment -->
 ```go
-embed.Can(func(ctx context.Context, ability string, record any) (bool, error) {
+vuka.Can(func(ctx context.Context, ability string, record any) (bool, error) {
     order, _ := record.(map[string]any)
     return ability == "update" && order["OwnerID"] == "7", nil
 })
 ```
 
 A perm alone, `ctx.can("orders.read")`, is matched against the user's
-`Perms` and asks no one. Without `embed.Can` a record ability fails the
+`Perms` and asks no one. Without `vuka.Can` a record ability fails the
 page.
 
-`embed.FlashStore(read, write)` ties `{messages}` to your framework's flash:
+`vuka.FlashStore(read, write)` ties `{messages}` to your framework's flash:
 a page's first render shows what `read` returns, and a message an event
 leaves with `Page.Flash` just before it navigates away goes through `write`,
 so the page it lands on shows it.
 
-`embed.Feedback(read)` brings what a form's handler left before it
+`vuka.Feedback(read)` brings what a form's handler left before it
 redirected back: the field errors (by control name, `""` for the form's
 own) and the input the visitor sent. The page's first render shows the
 errors beside the controls and in the form's summary, as after a failed
@@ -450,7 +456,7 @@ shared render.
 ## Development under your own watcher
 
 Run your usual air-style loop — rebuild and restart on Go edits — and leave
-the pages directory out of it. With `embed.Dev()` and `embed.Dir`:
+the pages directory out of it. With `vuka.Dev()` and `vuka.Dir`:
 
 - a `.vuka.html` save **recompiles in process** and swaps the engine; open
   pages reconnect and remount — no binary rebuild;
@@ -459,17 +465,17 @@ the pages directory out of it. With `embed.Dev()` and `embed.Dir`:
 - Go edits restart the process as always; reconnecting browsers get a
   fresh mount.
 
-In production, leave `embed.Dev()` out and ship the markup inside the
-binary with `go:embed` + `embed.Pages`:
+In production, leave `vuka.Dev()` out and ship the markup inside the
+binary with `go:embed` + `vuka.Pages`:
 
 ```go
-import stdembed "embed"   // the standard library's embed, aliased beside the module
+import "embed"
 
 //go:embed pages
-var pagesFS stdembed.FS
+var pagesFS embed.FS
 
-func pagesApp() (*embed.App, error) {
-    return embed.New(embed.Pages(mustSub(pagesFS, "pages")))
+func pagesApp() (*vuka.App, error) {
+    return vuka.New(vuka.Pages(mustSub(pagesFS, "pages")))
 }
 ```
 
@@ -477,10 +483,10 @@ func pagesApp() (*embed.App, error) {
 
 `vuka lsp` (the editor's language server, see [Editors](/tools/editors))
 pairs a page's markup with its struct the way the engine does — by the
-type's name, or `embed.File` — in any pages directory your Go names with
-`embed.Dir` (and in `pages/` or `resources/pages/`), or the FS you pass
-as `embed.Pages` or `Config.Pages`. A directory is a domain tree only when
-your Go registers it with `Tree` or `embed.TreeDir`; a `//go:embed` alone
+type's name, or `vuka.File` — in any pages directory your Go names with
+`vuka.Dir` (and in `pages/` or `resources/pages/`), or the FS you pass
+as `vuka.Pages` or `Config.Pages`. A directory is a domain tree only when
+your Go registers it with `Tree` or `vuka.TreeDir`; a `//go:embed` alone
 is not one. In the markup you get
 completion of the struct's fields and methods and of `ctx.user` and
 `ctx.can`, hover, go-to-definition into the struct's Go, and the
@@ -537,16 +543,16 @@ no island; a tag naming no component of the tree is an error from
 Markup may place browser components — `<Chart points={sales} client:load />`
 — built by your app's **own bundler** into the layout the engine serves
 (`manifest.json` + chunks under `i/`, what `vuka islands` emits):
-`embed.Islands(dir)` names the built directory, `embed.IslandSources(dir)`
+`vuka.Islands(dir)` names the built directory, `vuka.IslandSources(dir)`
 names the component sources (.tsx/.jsx/.vue/.svelte) so placements and
 props are checked at compile. In development the engine follows the
 directory: a rebuilt island remounts on open pages.
 
-`embed.IslandsFS(fsys)` is the same build read from an `fs.FS` — a
+`vuka.IslandsFS(fsys)` is the same build read from an `fs.FS` — a
 `go:embed` of the build output ships the islands inside the binary, served
 exactly as the directory form (see **One binary** below). An FS is
 immutable, so under `Dev()` islands don't live-reload (the app says so
-once; pages still hot-swap) — point `embed.Islands` at the build directory
+once; pages still hot-swap) — point `vuka.Islands` at the build directory
 while you work on islands.
 
 ## One binary
@@ -556,36 +562,36 @@ runtime JS is already compiled in (nothing to copy at deploy), the markup
 tree is any `fs.FS`, and the islands build embeds too:
 
 ```go
-import stdembed "embed"   // the standard library's embed, aliased beside the module
+import "embed"
 
 //go:embed pages
-var pagesFS stdembed.FS   // the markup tree: pages, components/, layouts/, errors/
+var pagesFS embed.FS   // the markup tree: pages, components/, layouts/, errors/
 
 //go:embed islands/dist
-var islandsFS stdembed.FS // the islands build: manifest.json + chunks under i/
+var islandsFS embed.FS // the islands build: manifest.json + chunks under i/
 
-func oneBinaryApp() (*embed.App, error) {
-    return embed.New(
-        embed.Pages(mustSub(pagesFS, "pages")),
-        embed.Dir("pages"),    // development: preferred while the tree is on disk
-        embed.IslandsFS(mustSub(islandsFS, "islands/dist")),
-        embed.Dev(),           // markup hot-swaps from pages/ where it exists
+func oneBinaryApp() (*vuka.App, error) {
+    return vuka.New(
+        vuka.Pages(mustSub(pagesFS, "pages")),
+        vuka.Dir("pages"),    // development: preferred while the tree is on disk
+        vuka.IslandsFS(mustSub(islandsFS, "islands/dist")),
+        vuka.Dev(),           // markup hot-swaps from pages/ where it exists
     )
 }
 ```
 
 One wiring serves both lives of the program:
 
-- **Development** (running in the checkout): `embed.Dir("pages")` beside
-  `embed.Pages` prefers the disk tree while it exists, so `Dev()` watches
+- **Development** (running in the checkout): `vuka.Dir("pages")` beside
+  `vuka.Pages` prefers the disk tree while it exists, so `Dev()` watches
   it and a `.vuka.html` save recompiles in process.
 - **Production** (the built binary, run anywhere): no `pages/` on disk, so
   the `go:embed` copy serves. No hand-rolled `if`.
 
-Islands from `embed.IslandsFS` serve as the directory form does — the
+Islands from `vuka.IslandsFS` serve as the directory form does — the
 chunks immutable and content-named. They are fixed for the life of the
 binary (an embedded FS can't change), so a rebuilt island ships with the
-next binary; keep `embed.Islands(dir)` while iterating on island code.
+next binary; keep `vuka.Islands(dir)` while iterating on island code.
 Your app's other static files stay yours: the program's router owns every
 route, so serve them however it already does (`http.FileServerFS` over
 another `go:embed` works).
@@ -605,7 +611,7 @@ A domain's markup can sit beside its Go, as a tree of its own:
 // modules/users/pages.go
 //
 //go:embed all:pages
-var Pages stdembed.FS
+var Pages embed.FS
 
 // modules/users/pages/index.vuka.html      → users.Index
 // modules/users/pages/[id]/edit.vuka.html  → users.Edit
@@ -614,24 +620,24 @@ var Pages stdembed.FS
 
 <!-- go:fragment -->
 ```go
-app, err := embed.New(
-    embed.Pages(sharedPages),                      // the root tree: shared components and layouts
-    embed.Tree("users", usersPages,
-        embed.TreePrefix("/users"),                 // where its pages serve by default (Index: /users)
-        embed.TreeGuards("staff")),                 // and runs this guard first
-    embed.Tree("employers", employersPages),
+app, err := vuka.New(
+    vuka.Pages(sharedPages),                      // the root tree: shared components and layouts
+    vuka.Tree("users", usersPages,
+        vuka.TreePrefix("/users"),                 // where its pages serve by default (Index: /users)
+        vuka.TreeGuards("staff")),                 // and runs this guard first
+    vuka.Tree("employers", employersPages),
 )
 ```
 
-A page whose package has the tree's name (or that says `embed.InTree("users")`)
+A page whose package has the tree's name (or that says `vuka.InTree("users")`)
 finds its markup there, paired by name as in the root tree. Its components and
 layouts resolve in the tree first, then in the root tree: a domain's
 `components/row.vuka.html` shadows the root's, and the page that calls
 `<components.Row/>` gets its own domain's. `layouts/head` and `errors/` belong
-to the root tree. `embed.TreeDir(path)` serves a tree from a checked-out
+to the root tree. `vuka.TreeDir(path)` serves a tree from a checked-out
 directory while it exists, reloading under `Dev`, with the FS as the fallback.
 
-`embed.Folder` routes a tree by its files, so a domain doesn't list a line
+`vuka.Folder` routes a tree by its files, so a domain doesn't list a line
 per page: a file's path is its route (`index` the tree's root,
 `[id]/edit` is `/{id}/edit`, `[...rest]` is `/{rest...}`), and it is paired
 with the struct of its name (`[id]/edit.vuka.html` finds `Edit`, or `IDEdit`).
@@ -639,19 +645,36 @@ Name the domain's structs once:
 
 <!-- go:fragment -->
 ```go
-pages, err := embed.Folder(usersPages, &Index{}, &Edit{})
+pages, err := vuka.Folder(usersPages, &Index{}, &Edit{})
 if err != nil {
     return err
 }
 for _, p := range pages {
     path := p.Under("/users")
-    mux.Handle("GET "+path, app.Page(p.Proto, embed.Route(path), embed.File(p.File)))
+    mux.Handle("GET "+path, app.Page(p.Proto, vuka.Route(path), vuka.File(p.File)))
 }
 ```
 
 A file no listed struct pairs with is not routed (a page you route by hand,
 or a partial), and a struct with no file is an error; explicit routes and
 folder routes mix freely.
+
+## Upgrading
+
+Before v2.29.0 the package was named `embed`, which clashed with the standard
+library's. Its name is now `vuka`, a page embeds `vuka.Component` (was
+`embed.Page`) and a URL-bound field is `vuka.URL[T]` (was `embed.Url[T]`);
+`vuka.Page` and `vuka.Url` stay as aliases, so only the name of the import
+needs to change. Either run
+
+```sh
+vuka fix embed-package
+```
+
+which rewrites the module's Go (an import that kept the name `embed` loses
+it; one that can't take the name `vuka` keeps an alias and the fixer says
+so), or keep your code as it is and alias the import as it was named,
+`embed "github.com/vuka-lang/vuka/embed/v2"`.
 
 ## What embedded mode doesn't do (v1)
 

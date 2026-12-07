@@ -61,10 +61,10 @@ type OrderStore struct{ Items map[int]string }
 type Svc struct{ Store *OrderStore }
 
 // Board is a live page of the app: Store is injected from the app's
-// services (no embed.Provide anywhere), and Probe — a live event — reads
+// services (no vuka.Provide anywhere), and Probe — a live event — reads
 // the framework's context the normal way.
 type Board struct {
-	embed.Page
+	vuka.Component
 	Who   string
 	Item  string
 	Store *OrderStore
@@ -175,9 +175,9 @@ func newCountedApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *P
 			route.Handle("GET /rendered", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				pkg.Render(w, r, &Board{})
 			}))
-			route.Middleware(counted).Handle("/board", pkg.Page(&Board{}, embed.Route("/board")))
-			route.Handle("/profile", pkg.Page(&Profile{}, embed.Route("/profile")))
-			route.Handle("/settings", pkg.Page(&Settings{}, embed.Route("/settings")))
+			route.Middleware(counted).Handle("/board", pkg.Page(&Board{}, vuka.Route("/board")))
+			route.Handle("/profile", pkg.Page(&Profile{}, vuka.Route("/profile")))
+			route.Handle("/settings", pkg.Page(&Settings{}, vuka.Route("/settings")))
 			route.Get("/flash", func(r *web.Request) *web.Response {
 				r.Session().Flash("status", "welcome back")
 				return web.Redirect("/profile")

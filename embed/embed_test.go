@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -668,4 +669,35 @@ func TestExternalRouteUnknownFailsReady(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "users.show") {
 		t.Fatalf("Ready = %v, want the unknown users.show named", err)
 	}
+}
+
+type formerPage struct {
+	Page
+	Room Url[string]
+}
+
+type namedPage struct {
+	Component
+	Room URL[string] `url:"r"`
+}
+
+// The names a page had stay: Page and Url are Component and URL.
+func TestFormerNamesAreAliases(t *testing.T) {
+	for _, proto := range []any{&formerPage{}, &namedPage{}} {
+		s, err := schemaOf(proto, &depSet{types: map[reflect.Type]reflect.Value{}})
+		if err != nil {
+			t.Fatalf("%T: %v", proto, err)
+		}
+		var url *fieldInfo
+		for _, f := range s.fields {
+			if f.name == "Room" {
+				url = f
+			}
+		}
+		if url == nil || url.kind != kindURL || url.wire != "string" {
+			t.Fatalf("%T: Room is %+v", proto, url)
+		}
+	}
+	var _ Page = Component{}
+	var _ Url[int] = URL[int]{}
 }

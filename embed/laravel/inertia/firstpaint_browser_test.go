@@ -100,7 +100,7 @@ type site struct {
 }
 
 type PaintCounter struct {
-	embed.Page
+	vuka.Component
 	N int
 }
 
@@ -129,7 +129,7 @@ func paintSite(t *testing.T, dist string, presenter vukainertia.Presenter) *site
 			"BCRYPT_ROUNDS": "4", "OTEL_SDK_DISABLED": "true",
 		}),
 		Views:    fstest.MapFS{"app.html": {Data: []byte(`<!DOCTYPE html><html><head><meta charset="utf-8">{{.Head}}<script type="module" src="/assets/app.js"></script></head><body>{{.Body}}</body></html>`)}},
-		Packages: []laravel.Package{vuka},
+		Packages: []laravel.Package{pkg},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			m.Web.Append(inertia.Middleware{Version: func(*web.Request) string { return "v1" }})
 		},
@@ -140,7 +140,7 @@ func paintSite(t *testing.T, dist string, presenter vukainertia.Presenter) *site
 				s.served.Add(1)
 			}))
 			route.Get("/welcome", func(r *web.Request) *web.Response { return inertia.Render("Welcome") })
-			counter := vuka.Handler(&PaintCounter{}, embed.Route("/counter"))
+			counter := pkg.Handler(&PaintCounter{}, vuka.Route("/counter"))
 			route.Get("/counter", counter)
 			route.Post("/counter", counter)
 		}},
@@ -151,7 +151,7 @@ func paintSite(t *testing.T, dist string, presenter vukainertia.Presenter) *site
 	srv := httptest.NewServer(app)
 	t.Cleanup(func() {
 		srv.Close()
-		vuka.Close(context.Background())
+		pkg.Close(context.Background())
 		app.Close()
 	})
 	s.url = srv.URL

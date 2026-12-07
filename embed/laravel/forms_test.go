@@ -29,10 +29,10 @@ type Order struct {
 }
 
 // Settings has a plain form: no event, posting to a route of the app.
-type Settings struct{ embed.Page }
+type Settings struct{ vuka.Component }
 
 type Profile struct {
-	embed.Page
+	vuka.Component
 	Name   string
 	Saved  string
 	Orders []Order

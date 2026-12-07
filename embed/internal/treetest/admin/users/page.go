@@ -3,4 +3,4 @@ package users
 
 import "github.com/vuka-lang/vuka/embed/v2"
 
-type Index struct{ embed.Page }
+type Index struct{ vuka.Component }

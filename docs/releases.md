@@ -21,6 +21,26 @@ Releases before v0.50.0 were tagged module by module; their headings name each
 module's version, and each states the **runtime** its generated code needs —
 the `github.com/vuka-lang/vuka` package your module requires.
 
+## v2.29.0 — unreleased
+
+### Embedding
+
+- **The embed package is named `vuka`.** `github.com/vuka-lang/vuka/embed/v2`
+  (and `embed/laravel/v2`, `vukatest`, the example) keeps its import path, but
+  its package clause is now `vuka`, so a file that embeds files with
+  `//go:embed` no longer needs an alias to hold the standard library's `embed`
+  beside it. A page embeds `vuka.Component` (was `embed.Page`), and a
+  URL-bound field is `vuka.URL[T]` (was `embed.Url[T]`); `vuka.Page` and
+  `vuka.Url` stay as aliases, so nothing else changes.
+
+  **Upgrading.** Run `vuka fix embed-package` in the module: it writes
+  `embed.Page` as `vuka.Component` and `embed.Url` as `vuka.URL`, drops the
+  `embed` alias the import carried, and where a file can't take the name
+  `vuka` (it declares one) keeps an alias and says so. Or leave the code and
+  alias the import: `import embed "github.com/vuka-lang/vuka/embed/v2"`.
+  The editor reads both spellings. See [Embedding in a Go
+  App](/guide/embedding#upgrading).
+
 ## v2.28.4 — 2026-12-06
 
 A patch release of the whole set. An app using `embed/laravel` moves to it

@@ -19,7 +19,7 @@ import (
 )
 
 type Tap struct {
-	embed.Page
+	vuka.Component
 	N int
 }
 

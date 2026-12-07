@@ -10,9 +10,9 @@ import (
 // methods are events, the markup is pages/counter.vuka.html (matched by
 // the type's name).
 type Counter struct {
-	embed.Page
+	vuka.Component
 	Count int
-	Step  embed.Url[int] // ?step= in the URL
+	Step  vuka.URL[int] // ?step= in the URL
 }
 
 func (c *Counter) Mount(ctx context.Context) error {
@@ -30,8 +30,8 @@ func (c *Counter) Add(ctx context.Context, n int) error {
 // Orders shows one order; the id binds from the route's {id}, and the
 // store is the app's own service, injected.
 type Orders struct {
-	embed.Page
-	ID   embed.Url[int]
+	vuka.Component
+	ID   vuka.URL[int]
 	Item string
 }
 

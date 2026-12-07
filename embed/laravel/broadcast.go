@@ -47,7 +47,7 @@ func (b *broadcasts) capture(channels *routing.Channels) {
 	b.mu.Unlock()
 }
 
-// Subscribe implements embed.Subscriber.
+// Subscribe implements vuka.Subscriber.
 func (b *broadcasts) Subscribe(ctx context.Context, session, topic string) error {
 	b.mu.Lock()
 	held := b.sessions[session][topic]
@@ -94,7 +94,7 @@ func (b *broadcasts) Subscribe(ctx context.Context, session, topic string) error
 	return nil
 }
 
-// Unsubscribe implements embed.Subscriber.
+// Unsubscribe implements vuka.Subscriber.
 func (b *broadcasts) Unsubscribe(session, topic string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -135,7 +135,7 @@ func (b *broadcasts) follow(remote bool) (*reverbClient, error) {
 
 // deliver hands a broadcast to the pages following its channel.
 func (b *broadcasts) deliver(channel, event string, data json.RawMessage) {
-	if err := b.publish(context.Background(), channel, embed.Event(event, data)); err != nil {
+	if err := b.publish(context.Background(), channel, vuka.Event(event, data)); err != nil {
 		b.logf("vukalaravel: delivering %s on %s: %v", event, channel, err)
 	}
 }
@@ -182,4 +182,4 @@ func (b *broadcasts) authorise(ctx context.Context, topic string) error {
 	return fmt.Errorf("authorising %s answered %d", topic, rec.Code)
 }
 
-var _ embed.Subscriber = (*broadcasts)(nil)
+var _ vuka.Subscriber = (*broadcasts)(nil)

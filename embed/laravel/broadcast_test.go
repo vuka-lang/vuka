@@ -148,7 +148,7 @@ func eventually(t *testing.T, what string, ok func() bool) {
 // Ticker is a page on the channel of order 7 (private) and one public
 // channel; its Info records what arrives.
 type Ticker struct {
-	embed.Page
+	vuka.Component
 	Last  string
 	Count int
 }
@@ -158,7 +158,7 @@ func (p *Ticker) Mount(ctx context.Context) error {
 	return nil
 }
 
-func (p *Ticker) Info(ctx context.Context, m embed.Message) error {
+func (p *Ticker) Info(ctx context.Context, m vuka.Message) error {
 	var v struct{ Status string }
 	m.Decode(&v)
 	p.Last = m.Topic + "/" + m.Event + "/" + v.Status
@@ -167,14 +167,14 @@ func (p *Ticker) Info(ctx context.Context, m embed.Message) error {
 }
 
 // Snoop asks for an order that isn't the visitor's.
-type Snoop struct{ embed.Page }
+type Snoop struct{ vuka.Component }
 
 func (p *Snoop) Mount(ctx context.Context) error {
 	p.Subscribe("private-orders.8")
 	return nil
 }
 
-type Lobby struct{ embed.Page }
+type Lobby struct{ vuka.Component }
 
 func (p *Lobby) Mount(ctx context.Context) error {
 	p.Subscribe("presence-lobby.1")
@@ -209,9 +209,9 @@ func broadcastApp(t *testing.T, reverb *fakeReverb, connection string) (*httptes
 		Users: []laravel.UserProvider{laravel.Users[TUser](users)},
 		Routes: laravel.Routes{
 			Web: func(route *routing.Router, cfg *config.Config) {
-				route.Handle("GET /ticker", pkg.Page(&Ticker{}, embed.Route("/ticker")))
-				route.Handle("GET /snoop", pkg.Page(&Snoop{}, embed.Route("/snoop")))
-				route.Handle("GET /lobby", pkg.Page(&Lobby{}, embed.Route("/lobby")))
+				route.Handle("GET /ticker", pkg.Page(&Ticker{}, vuka.Route("/ticker")))
+				route.Handle("GET /snoop", pkg.Page(&Snoop{}, vuka.Route("/snoop")))
+				route.Handle("GET /lobby", pkg.Page(&Lobby{}, vuka.Route("/lobby")))
 				route.Get("/login-as", func(r *web.Request) *web.Response {
 					u, _ := users.Find(r.Context(), "7")
 					if err := auth.Login(r, u, false); err != nil {

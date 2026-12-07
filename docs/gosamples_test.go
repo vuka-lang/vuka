@@ -443,6 +443,9 @@ var defaultImports = map[string]string{
 	"sqlite": "github.com/vuka-lang/orm/v2/sqlite", "postgres": "github.com/vuka-lang/orm/v2/postgres", "mysql": "github.com/vuka-lang/orm/v2/mysql",
 }
 
+// packageNames are the packages whose name isn't their path's last element.
+var packageNames = map[string]string{"github.com/vuka-lang/vuka/embed/v2": "vuka"}
+
 // parsed is a sample as Go: its declarations and the imports it names.
 type parsed struct {
 	decls   []decl
@@ -476,6 +479,9 @@ func parseSample(s sample) (*parsed, error) {
 	for _, is := range f.Imports {
 		path, _ := strconv.Unquote(is.Path.Value)
 		name := path[strings.LastIndexByte(path, '/')+1:]
+		if n, ok := packageNames[path]; ok {
+			name = n
+		}
 		if is.Name != nil {
 			name = is.Name.Name
 		}

@@ -11,22 +11,22 @@
 // own paths (/_vuka/…: the live socket, the runtime's scripts, uploads)
 // under one mount:
 //
-//	app, err := embed.New(
-//		embed.Pages(os.DirFS("resources/pages")),
-//		embed.Provide(store),
-//		embed.Identity(currentUser),
+//	app, err := vuka.New(
+//		vuka.Pages(os.DirFS("resources/pages")),
+//		vuka.Provide(store),
+//		vuka.Identity(currentUser),
 //	)
 //	mux.Handle("/counter", app.Page(&Counter{}))
-//	mux.Handle("GET /orders/{id}", app.Page(&Orders{}, embed.Route("/orders/{id}")))
+//	mux.Handle("GET /orders/{id}", app.Page(&Orders{}, vuka.Route("/orders/{id}")))
 //	mux.Handle("/_vuka/", app.Runtime())
 //
 // A page is a struct embedding Page; its exported fields are state, its
 // exported methods are events:
 //
 //	type Counter struct {
-//		embed.Page
+//		vuka.Component
 //		Count int
-//		Step  embed.Url[int]
+//		Step  vuka.URL[int]
 //	}
 //
 //	func (c *Counter) Add(ctx context.Context, n int) error { c.Count += n; return nil }
@@ -40,4 +40,4 @@
 // process and open pages remount, and a save that doesn't compile keeps
 // the last good build serving with the error rendered on the broken
 // page's routes.
-package embed
+package vuka

@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"encoding/json"
@@ -276,7 +276,7 @@ func pageTree(root *tree, trees []*tree, s *pageSchema, named string) (*tree, er
 		if t := treeNamed(trees, named); t != nil {
 			return t, nil
 		}
-		return nil, fmt.Errorf("embed: %s is InTree(%q), and no embed.Tree has that name (trees: %s)", s.name, named, treeNames(trees))
+		return nil, fmt.Errorf("embed: %s is InTree(%q), and no vuka.Tree has that name (trees: %s)", s.name, named, treeNames(trees))
 	}
 	if t := treeNamed(trees, pkgName(s.typ)); t != nil {
 		return t, nil
@@ -284,7 +284,7 @@ func pageTree(root *tree, trees []*tree, s *pageSchema, named string) (*tree, er
 	return nil, nil
 }
 
-// pinned is the file embed.File names, in the tree.
+// pinned is the file vuka.File names, in the tree.
 func (t *tree) pinned(file string) string {
 	if t.name == "" {
 		return file + ext

@@ -7,7 +7,7 @@ Laravel-style Go framework (`go.laravel.com`): added once in
 registers the `/_vuka` runtime routes itself, compiles the pages
 (`Config.Pages`, the embedded tree; else `resources/pages`, then `pages/`, from disk), bridges the app's session auth into the pages'
 `ctx.user`, and answers injected fields from the app's own services —
-**no `embed.Provide` anywhere**.
+**no `vuka.Provide` anywhere**.
 
 ```go
 vuka := vukalaravel.New[models.User](vukalaravel.Config[models.User]{
@@ -28,11 +28,11 @@ laravel.Run(laravel.Options{
 
 - **Pages are the framework's routes**: `vuka.Routes(route).Get(path, page)`
   returns the framework's `*routing.Route`, so `.Name` and `.Middleware`
-  chain and `route:list` shows it; a page's `embed.Url` fields bind from
+  chain and `route:list` shows it; a page's `vuka.URL` fields bind from
   the route's `{params}`, `route("orders.show", id)` links by name in
   markup, `model.FromRoute` works in `Mount` through
   `vukalaravel.Request(ctx)`, and `laravel vuka:routes` writes a typed
-  `resources/js/routes.ts` for Vue. `vuka.Page` is still an ordinary
+  `resources/js/routes.ts` for Vue. `vuka.Component` is still an ordinary
   `http.Handler` for `route.Handle`; `vuka.Render(w, r, &Orders{ID: …})`
   renders with pre-set props inside any handler. Only the `/_vuka/*`
   runtime mounts itself.
@@ -84,7 +84,7 @@ domain can have an `Index`, and its routes and tree registered together:
 
 ```go
 func (Module) Register(r *laravel.Registrar) error {
-	if err := Vuka.Tree("users", Pages, embed.TreePrefix("/users")); err != nil {
+	if err := Vuka.Tree("users", Pages, vuka.TreePrefix("/users")); err != nil {
 		return err
 	}
 	r.Web(func(route *routing.Router, _ *config.Config) {
@@ -144,7 +144,7 @@ validation run. See the guide's "Testing pages".
 
 ## One document with the app's other pages
 
-`pkg.Handler(&pages.Orders{}, embed.Route("/orders/{id}"))` is the page's
+`pkg.Handler(&pages.Orders{}, vuka.Route("/orders/{id}"))` is the page's
 framework handler (`route.Get(...)`): the page renders **inside the app's
 root view**, with its Vite assets, the title template, the head metadata
 and the CSRF token, instead of as a document of its own. `Config.RootView`

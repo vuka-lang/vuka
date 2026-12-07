@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"context"
@@ -58,7 +58,7 @@ func New(opts ...Option) (*App, error) {
 		}
 	}
 	if a.cfg.pages == nil && a.cfg.pagesDir == "" && len(a.cfg.trees) == 0 {
-		return nil, fmt.Errorf("embed: no pages: pass embed.Pages (an fs.FS), embed.Dir (a directory) or embed.Tree")
+		return nil, fmt.Errorf("embed: no pages: pass vuka.Pages (an fs.FS), vuka.Dir (a directory) or vuka.Tree")
 	}
 	if a.cfg.islands != "" && a.cfg.islandsFS != nil {
 		return nil, fmt.Errorf("embed: both Islands and IslandsFS: pass one")
@@ -309,7 +309,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		}
 		for _, g := range s.guards {
 			if _, ok := br.guards[g]; !ok {
-				return nil, fmt.Errorf("embed: %s names guard %q, which no embed.GuardFunc declares", s.name, g)
+				return nil, fmt.Errorf("embed: %s names guard %q, which no vuka.GuardFunc declares", s.name, g)
 			}
 		}
 		if d.d.hasLayouts {
@@ -325,7 +325,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			// say so at the build, not on the first call
 			for _, fi := range s.fields {
 				if fi.kind == kindDep && !deps.has(fi.depType) {
-					return nil, fmt.Errorf("embed: %s.%s needs a %s, and nothing provides it: embed.Provide it (or install a framework adapter's embed.Resolve)", s.name, fi.name, fi.depType)
+					return nil, fmt.Errorf("embed: %s.%s needs a %s, and nothing provides it: vuka.Provide it (or install a framework adapter's vuka.Resolve)", s.name, fi.name, fi.depType)
 				}
 			}
 			loaders := maps.Clone(s.events)
@@ -335,7 +335,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			for name, mi := range loaders {
 				for _, dt := range mi.deps {
 					if !deps.has(dt) {
-						return nil, fmt.Errorf("embed: %s.%s needs a %s, and nothing provides it: embed.Provide it (or install a framework adapter's embed.Resolve)", s.name, name, dt)
+						return nil, fmt.Errorf("embed: %s.%s needs a %s, and nothing provides it: vuka.Provide it (or install a framework adapter's vuka.Resolve)", s.name, name, dt)
 					}
 				}
 			}

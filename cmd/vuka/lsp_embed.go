@@ -27,18 +27,18 @@ import (
 )
 
 // A host app using vuka through the embed package keeps its pages' markup
-// in a tree of its own (embed.Dir, or a framework adapter's default, such
+// in a tree of its own (vuka.Dir, or a framework adapter's default, such
 // as resources/pages): .vuka.html files of markup alone, whose structs
-// (embedding embed.Page) are ordinary Go in another package, paired by the
+// (embedding vuka.Component) are ordinary Go in another package, paired by the
 // engine at run time by the type's name (transpile.HostPageKey) or
-// embed.File. No Vuka package holds them (load.Discover skips the tree),
+// vuka.File. No Vuka package holds them (load.Discover skips the tree),
 // so the editor pairs them itself: it scans the module's Go for the page
 // structs, compiles a page's markup against its struct's state as the
 // engine does, and answers completion, hover and definition from the
 // struct's fields and methods.
 //
 // A domain package may hold a tree of its own: the directory its Go
-// registers with Tree (the embedded FS it passes) or embed.TreeDir. Its
+// registers with Tree (the embedded FS it passes) or vuka.TreeDir. Its
 // pages pair with that package's structs, [id]/edit.vuka.html with Edit or
 // IDEdit, and its components resolve in the tree first, then in the root
 // tree. A //go:embed alone makes no tree: the FS passed as Pages (the
@@ -331,6 +331,30 @@ func (m *embedModule) assemble() {
 
 // parseEmbedFile reads a Go file for its page structs, methods,
 // interfaces, embed.File pins and the pages trees it names.
+// embedDefaultName is the name a file with an unaliased import of the embed
+// package spells it by: embed, the name the package had, when the file uses
+// that and imports no other package under it; else vuka.
+func embedDefaultName(file *ast.File) string {
+	old := false
+	for _, im := range file.Imports {
+		if p, _ := strconv.Unquote(im.Path.Value); p == "embed" && im.Name == nil {
+			return "vuka" // the standard library's embed holds the name
+		}
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		if se, ok := n.(*ast.SelectorExpr); ok {
+			if x, ok := se.X.(*ast.Ident); ok && x.Name == "embed" {
+				old = true
+			}
+		}
+		return !old
+	})
+	if old {
+		return "embed"
+	}
+	return "vuka"
+}
+
 func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 	f := &embedFile{mod: info.ModTime(), size: info.Size(), dir: filepath.Dir(path),
 		methods: map[string][]embedMethod{}, ifaces: map[string]bool{}, pins: map[string]string{},
@@ -343,6 +367,7 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 	_ = err // a file mid-edit still gives what parsed
 	f.pkg = file.Name.Name
 	var embedName, laravelName string
+	embedIn := false
 	imported := map[string]string{} // the name a file spells an import by → its package's
 	for _, im := range file.Imports {
 		p, _ := strconv.Unquote(im.Path.Value)
@@ -357,10 +382,13 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 		imported[or(name, base)] = base
 		switch p {
 		case embedImport:
-			embedName = or(name, "embed")
+			embedName, embedIn = name, true
 		case embedLaravelImport:
 			laravelName = or(name, "vukalaravel")
 		}
+	}
+	if embedIn && embedName == "" {
+		embedName = embedDefaultName(file)
 	}
 	if embedName == "" && laravelName == "" {
 		// methods and interfaces still count for a page declared in a
@@ -627,7 +655,7 @@ func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embe
 	t := &embedType{name: ts.Name.Name, pos: fset.Position(ts.Name.Pos())}
 	page := false
 	for _, fl := range st.Fields.List {
-		if len(fl.Names) == 0 && isSel(fl.Type, embedName, "Page") {
+		if len(fl.Names) == 0 && (isSel(fl.Type, embedName, "Page") || isSel(fl.Type, embedName, "Component")) {
 			page = true
 			continue
 		}
@@ -953,8 +981,8 @@ func (pg *embedPage) diagnostics(path string, src []byte) *diagSet {
 			"range":    lspRange{d.at(0), d.at(0)},
 			"severity": 3,
 			"source":   "vuka",
-			"message": "no page struct pairs with " + pg.rel + " in this module's Go: a struct embedding embed.Page named " +
-				embedTypeName(name) + " does (or embed.File(" + strconv.Quote(name) + ") on its app.Page); until one does, its names are unchecked",
+			"message": "no page struct pairs with " + pg.rel + " in this module's Go: a struct embedding vuka.Component named " +
+				embedTypeName(name) + " does (or vuka.File(" + strconv.Quote(name) + ") on its app.Page); until one does, its names are unchecked",
 		})
 	}
 	return d
@@ -1137,7 +1165,7 @@ func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) a
 
 const (
 	embedCtxDoc       = "The engine's template built-in: the signed-in visitor. `ctx.user` is the user (null when no one is signed in), `ctx.can(\"perm\")` tests a perm, and `ctx.shared.name` reads the app's shared data."
-	embedCtxSharedDoc = "The app's shared page data (embed.Shared): `ctx.shared.appName`; every page reads it, and it is read only as `ctx.shared`."
+	embedCtxSharedDoc = "The app's shared page data (vuka.Shared): `ctx.shared.appName`; every page reads it, and it is read only as `ctx.shared`."
 	embedCtxUserDoc   = "The signed-in user, as the host app's identity gives it: `ctx.user.name`, `ctx.user.id`; null when no one is signed in."
 )
 
@@ -1324,7 +1352,7 @@ func (pg *embedPage) hover(path string, src []byte, off int) any {
 	case parts[0] == "ctx" && len(parts) == 1:
 		return markdownHover(embedCtxDoc, src, start, end)
 	case parts[0] == "ctx" && len(parts) == 2 && parts[1] == "user":
-		doc := "```go\nctx.user *embed.User\n```\n\n" + embedCtxUserDoc
+		doc := "```go\nctx.user *vuka.User\n```\n\n" + embedCtxUserDoc
 		if d := pg.mod.embedDecl("Page.User"); d != nil && d.doc != "" {
 			doc += "\n\n" + strings.TrimSpace(d.doc)
 		}
@@ -1332,7 +1360,7 @@ func (pg *embedPage) hover(path string, src []byte, off int) any {
 	case parts[0] == "ctx" && len(parts) >= 2 && parts[1] == "shared":
 		return markdownHover("```go\nctx.shared\n```\n\n"+embedCtxSharedDoc, src, start, end)
 	case parts[0] == "ctx" && len(parts) == 2 && parts[1] == "can":
-		return markdownHover("```go\nctx.can(perm string) bool\nctx.can(ability string, record any) bool\n```\n\nWhether the signed-in visitor has the perm (embed.User.Perms; wildcards as the engine matches them), or may do the ability to the record (embed.Can).", src, start, end)
+		return markdownHover("```go\nctx.can(perm string) bool\nctx.can(ability string, record any) bool\n```\n\nWhether the signed-in visitor has the perm (vuka.User.Perms; wildcards as the engine matches them), or may do the ability to the record (vuka.Can).", src, start, end)
 	case parts[0] == "ctx" && len(parts) == 3 && parts[1] == "user":
 		return markdownHover(pg.mod.userMemberDoc(parts[2]), src, start, end)
 	case len(parts) == 1 && pg.typ != nil:
@@ -1435,9 +1463,9 @@ var embedUserFields = map[string]string{"id": "ID", "name": "Name"}
 func (m *embedModule) userMemberDoc(name string) string {
 	f, ok := embedUserFields[name]
 	if !ok {
-		return "```go\nctx.user." + name + "\n```\n\nA member of the signed-in user's record: embed.User's Data, as the host app's identity fills it (its JSON keys)."
+		return "```go\nctx.user." + name + "\n```\n\nA member of the signed-in user's record: vuka.User's Data, as the host app's identity fills it (its JSON keys)."
 	}
-	doc := "```go\nctx.user." + name + " string\n```\n\nThe signed-in user's " + strings.ToLower(f) + ": embed.User." + f + ", unless the user's Data has its own `" + name + "`."
+	doc := "```go\nctx.user." + name + " string\n```\n\nThe signed-in user's " + strings.ToLower(f) + ": vuka.User." + f + ", unless the user's Data has its own `" + name + "`."
 	if d := m.embedDecl("User." + f); d != nil && d.doc != "" {
 		doc += "\n\n" + strings.TrimSpace(d.doc)
 	}
@@ -1494,7 +1522,7 @@ func readEmbedDecls(dir string, into map[string]*embedDeclInfo) {
 		for _, d := range f.Decls {
 			switch d := d.(type) {
 			case *ast.FuncDecl:
-				if d.Recv != nil && len(d.Recv.List) == 1 && typeNameOf(d.Recv.List[0].Type) == "Page" {
+				if d.Recv != nil && len(d.Recv.List) == 1 && (typeNameOf(d.Recv.List[0].Type) == "Page" || typeNameOf(d.Recv.List[0].Type) == "Component") {
 					into["Page."+d.Name.Name] = &embedDeclInfo{d.Name.Name, d.Doc.Text(), fset.Position(d.Name.Pos())}
 				}
 			case *ast.GenDecl:

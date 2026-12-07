@@ -1,7 +1,7 @@
 // A Laravel-style Go app with .vuka.html live pages installed as a
 // package: the app's router owns every route, the app's session auth is
 // the pages' ctx.user, and the pages' injected fields come from the app's
-// own services — there is no embed.Provide anywhere in this program.
+// own services — there is no vuka.Provide anywhere in this program.
 //
 //	cp .env.example .env    # generates nothing; set APP_KEY once (see the file)
 //	go run .                # http://localhost:8000
@@ -77,7 +77,7 @@ func main() {
 		// the directory on disk wins while it exists, so a markup save
 		// reloads in APP_DEBUG
 		Pages:    resources.Pages,
-		Options:  []embed.Option{embed.Dir("resources/pages")},
+		Options:  []vuka.Option{vuka.Dir("resources/pages")},
 		Services: vukalaravel.ServicesOf[*Services](),
 		Map: func(u *User) vukalaravel.Identity {
 			return vukalaravel.Identity{ID: strconv.Itoa(u.ID), Name: u.Name, Perms: []string{"orders.*"}}

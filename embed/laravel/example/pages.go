@@ -11,9 +11,9 @@ import (
 // Counter: fields are state, methods are events; the markup is
 // resources/pages/counter.vuka.html.
 type Counter struct {
-	embed.Page
+	vuka.Component
 	Count int
-	Step  embed.Url[int]
+	Step  vuka.URL[int]
 }
 
 func (c *Counter) Mount(ctx context.Context) error {
@@ -31,8 +31,8 @@ func (c *Counter) Add(ctx context.Context, n int) error {
 // Orders: ID binds from the route's {id}; Store arrives from the app's
 // services, per call — no Provide, no wiring.
 type Orders struct {
-	embed.Page
-	ID    embed.Url[int]
+	vuka.Component
+	ID    vuka.URL[int]
 	Item  string
 	Store *OrderStore
 }
@@ -48,8 +48,8 @@ func (o *Orders) Mount(ctx context.Context) error {
 }
 
 // featured renders a page with pre-set props from an ordinary handler.
-func featured(vuka *vukalaravel.Package[User]) http.Handler {
+func featured(pkg *vukalaravel.Package[User]) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		vuka.Render(w, r, &Orders{ID: embed.Url[int]{V: 7}})
+		pkg.Render(w, r, &Orders{ID: vuka.URL[int]{V: 7}})
 	})
 }

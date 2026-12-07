@@ -28,10 +28,10 @@ func requestOf(ctx context.Context) *web.Request {
 	return r
 }
 
-// frameworkSession is the engine's session on the framework's (embed.SessionStore).
+// frameworkSession is the engine's session on the framework's (vuka.SessionStore).
 type frameworkSession struct{}
 
-var _ embed.Sessions = frameworkSession{}
+var _ vuka.Sessions = frameworkSession{}
 
 func (frameworkSession) ID(ctx context.Context) string {
 	if r := requestOf(ctx); r != nil {
@@ -135,18 +135,18 @@ var flashLevels = []struct{ key, level string }{
 
 // takeFlash is the flash the request arrived with, read before the session
 // ages it away.
-func takeFlash(s *session.Session) []embed.FlashMessage {
-	var out []embed.FlashMessage
+func takeFlash(s *session.Session) []vuka.FlashMessage {
+	var out []vuka.FlashMessage
 	for _, f := range flashLevels {
 		if v, ok := s.Value[string](f.key); ok && v != "" {
-			out = append(out, embed.FlashMessage{Level: f.level, Text: v})
+			out = append(out, vuka.FlashMessage{Level: f.level, Text: v})
 		}
 	}
 	return out
 }
 
-func flashRead(ctx context.Context) []embed.FlashMessage {
-	m, _ := ctx.Value(flashKey{}).([]embed.FlashMessage)
+func flashRead(ctx context.Context) []vuka.FlashMessage {
+	m, _ := ctx.Value(flashKey{}).([]vuka.FlashMessage)
 	return m
 }
 
@@ -183,7 +183,7 @@ func (m plant[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 	if uid := s.OthersDestroyed(); uid != "" {
 		keep := s.ID()
-		m.p.app.CloseUsers(func(ctx context.Context, _ *embed.User) bool {
+		m.p.app.CloseUsers(func(ctx context.Context, _ *vuka.User) bool {
 			pr := requestOf(ctx)
 			if pr == nil || pr.Session().ID() == keep {
 				return false

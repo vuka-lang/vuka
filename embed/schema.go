@@ -1,4 +1,4 @@
-package embed
+package vuka
 
 import (
 	"context"
@@ -80,7 +80,7 @@ type methodInfo struct {
 var (
 	ctxType   = reflect.TypeOf((*context.Context)(nil)).Elem()
 	errType   = reflect.TypeOf((*error)(nil)).Elem()
-	pageType  = reflect.TypeOf(Page{})
+	pageType  = reflect.TypeOf(Component{})
 	msgType   = reflect.TypeOf(Message{})
 	streamIfc = reflect.TypeOf((*streamField)(nil)).Elem()
 )
@@ -101,7 +101,7 @@ var pageMethods = func() map[string]bool {
 func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 	pv := reflect.ValueOf(proto)
 	if !pv.IsValid() || pv.Kind() != reflect.Ptr || pv.IsNil() || pv.Elem().Kind() != reflect.Struct {
-		return nil, fmt.Errorf("embed: a page is a non-nil pointer to a struct embedding embed.Page, not %T", proto)
+		return nil, fmt.Errorf("embed: a page is a non-nil pointer to a struct embedding vuka.Component, not %T", proto)
 	}
 	t := pv.Elem().Type()
 	s := &pageSchema{typ: t, typeName: t.Name(), events: map[string]*methodInfo{}}
@@ -129,7 +129,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		}
 	}
 	if !embedded {
-		return nil, fmt.Errorf("embed: %s doesn't embed embed.Page (by value)", s.name)
+		return nil, fmt.Errorf("embed: %s doesn't embed vuka.Component (by value)", s.name)
 	}
 	// the prototype's non-zero values are per-route presets and signal
 	// initials
@@ -171,7 +171,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		}
 	}
 	if s.info != nil && !s.info.msg {
-		return nil, fmt.Errorf("embed: %s.Info takes a trailing embed.Message", s.name)
+		return nil, fmt.Errorf("embed: %s.Info takes a trailing vuka.Message", s.name)
 	}
 	if err := s.bindGroups(); err != nil {
 		return nil, err
@@ -231,7 +231,7 @@ func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 		// registry's, or the Resolve adapter's (the host app's container)
 		fi.kind, fi.depType = kindDep, t
 		return fi, nil
-	case strings.HasPrefix(tn, "Url[") && t.PkgPath() == pkgPath:
+	case strings.HasPrefix(tn, "URL[") && t.PkgPath() == pkgPath:
 		fi.kind = kindURL
 		fi.wire = wireOf(t.Field(0).Type)
 		fi.url = f.Tag.Get("url")
@@ -353,7 +353,7 @@ func methodOf(m reflect.Method, deps *depSet) (*methodInfo, error) {
 			mi.deps = append(mi.deps, p)
 		case p == msgType:
 			if i != t.NumIn()-1 {
-				return nil, fmt.Errorf("embed.Message must be the last parameter")
+				return nil, fmt.Errorf("vuka.Message must be the last parameter")
 			}
 			mi.msg = true
 		case p.Kind() == reflect.Struct && wireOf(p) == "any":
