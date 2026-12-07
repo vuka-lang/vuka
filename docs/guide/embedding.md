@@ -15,6 +15,8 @@ go get github.com/vuka-lang/vuka/embed/v2
 <!-- go:context
 import embed "github.com/vuka-lang/vuka/embed/v2"
 
+var db *sql.DB
+
 var mux = http.NewServeMux()
 
 var app *embed.App
