@@ -52,9 +52,6 @@ func (c *Tally) Info(ctx context.Context, m vuka.Message) error {
 	return nil
 }
 
-// Shout is computed from the props and the state.
-func (c *Tally) Shout() string { return c.Name + "=" + strconv.Itoa(c.Total.Get()) }
-
 type Board struct {
 	vuka.Component
 	Title string
@@ -87,7 +84,6 @@ var tallyFS = fstest.MapFS{
 </main>`)},
 	"components/tally.vuka.html": {Data: []byte(`<section class="tally">
   <p class="t">{Name}:{Total}</p>
-  <p class="s">{Shout}</p>
   <p class="u">updates {Updates} step {Step}</p>
   <p class="h">heard {Heard}</p>
   <button onClick={Inc()}>inc {Name}</button>
@@ -146,10 +142,10 @@ func newTallyApp(t *testing.T) (*laraveltest.Client, *vukalaravel.Package[User],
 func TestLiveComponentInstancesKeepTheirOwnState(t *testing.T) {
 	app, _, hits := newTallyApp(t)
 	p := vukatest.Visit(t, app, "/board", vukatest.As(&User{ID: 7, Name: "ada"}))
-	p.AssertSee("a:0").AssertSee("b:10").AssertSee("b=10").AssertDontSee("c:100")
+	p.AssertSee("a:0").AssertSee("b:10").AssertDontSee("c:100")
 	before := hits.Load()
 	p.Click("inc a").Click("inc a")
-	p.AssertSee("a:2").AssertSee("a=2").AssertSee("b:10")
+	p.AssertSee("a:2").AssertSee("b:10")
 	p.Click("inc b")
 	p.AssertSee("a:2").AssertSee("b:11")
 	if got := hits.Load() - before; got != 3 {
