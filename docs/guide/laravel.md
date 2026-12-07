@@ -236,13 +236,42 @@ socket path, which skips the middleware.
 ## Shared data, abilities, flash and validation
 
 - **`Config.Shared`** is the function an Inertia app passes as its `Share`:
-  `func(r *web.Request) (map[string]any, error)`. Its map is the template
-  `ctx.shared`: `{ctx.shared.name}`. Plug the same function into
-  both kinds of page.
+  `func(r *web.Request) (map[string]any, error)`. Its map is `ctx.shared`:
+  `{ctx.shared.name}`. Plug the same function into both kinds of page.
+  `Config.SharedFields` lists the keys it gives, which types the reads: a
+  page naming another is a compile error with the fields listed. Shared
+  data is read only as `ctx.shared.*`; a bare `{shared.name}` is an error
+  that suggests it.
 - **`Config.Abilities`** names abilities (`func(ctx, *User) error`); the ones
   the signed-in user passes are added to their perms, so `ctx.can("posts.create")`
-  tests them. Per-object checks stay in Go: call `auth.Authorize(ctx, ability)`
-  in an event; its refusal is the event's error.
+  tests them.
+- **`Config.Policies`** are the policies a page tests on a record:
+  `ctx.can("update", order)` asks the policy named `update` with the record
+  the template holds, and `auth.Can` decides it for the signed-in user, so
+  a policy reads the same in markup, in a handler and in a gate.
+  `vukalaravel.PolicyFor` decodes the record (its JSON, as the page's state
+  holds it) into the model the policy takes:
+
+```go
+type Order struct{ ID, UserID int }
+
+func UpdateOrder(o *Order) lauth.Ability[User] {
+	return func(_ context.Context, u *User) error {
+		return lauth.Allow(u.ID == o.UserID)
+	}
+}
+
+var Config = vukalaravel.Config[User]{
+	Policies: map[string]vukalaravel.Policy[User]{
+		"update": vukalaravel.PolicyFor(UpdateOrder),
+	},
+}
+```
+
+  The call is asked once per ability and record in a render, and a guest is
+  denied as `auth.Can` denies one. An ability with no policy fails the page
+  rather than answering no. Events keep `auth.Authorize(ctx, ability)`; its
+  refusal is the event's error.
 - **Flash.** A message flashed in the framework's session (`status`, `info`,
   `success`, `warning`, `error`) shows in `{messages}` on the page's first
   render, and `Page.Flash` before a `PushNavigate` flashes into the session
@@ -250,6 +279,19 @@ socket path, which skips the middleware.
 - **Validation.** `vukalaravel.Validate(ctx, &form)` runs the framework's
   rules and returns the failures as the form's field errors, the same map
   an Inertia page gets; the form keeps what the visitor typed.
+- **Errors and old input after a redirect.** A form posted to a Laravel
+  handler that validates and redirects back
+  (`r.Validate[Form]()` then `web.Fail(err)`, or `web.Redirect(...).WithErrors(...).WithInput()`)
+  leaves the errors and the old input in the session. The vuka page it
+  lands on shows them once, as after a failed event: the error summary and
+  each message beside its control (`name="title"`), and the old input in the
+  controls that carry no value of their own: text inputs, checkboxes and
+  radios (checked when their value was sent), empty textareas. Passwords and
+  files are never filled, a `<select>` isn't filled yet, and a control
+  with a `value=` of its own keeps it. The page's next submit replaces them.
+  Errors for a field the page has no control for show in the summary of
+  the first form. The default error bag is read, or every bag when the
+  default has none.
 
 ```text
 func (p *Profile) Save(ctx context.Context, f SaveForm) error {

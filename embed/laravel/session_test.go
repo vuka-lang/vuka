@@ -17,9 +17,14 @@ import (
 
 func signedIn(t *testing.T, srv *httptest.Server) (*http.Client, *cookiejar.Jar, string) {
 	t.Helper()
+	return signedInAs(t, srv, "/login-as")
+}
+
+func signedInAs(t *testing.T, srv *httptest.Server, login string) (*http.Client, *cookiejar.Jar, string) {
+	t.Helper()
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
-	if _, err := client.Get(srv.URL + "/login-as"); err != nil {
+	if _, err := client.Get(srv.URL + login); err != nil {
 		t.Fatal(err)
 	}
 	res, err := client.Get(srv.URL + "/board")
@@ -141,4 +146,14 @@ func TestLogoutClosesTheLivePage(t *testing.T) {
 	if _, _, err := ws.Read(ctx); websocket.CloseStatus(err) != 4001 {
 		t.Fatalf("the page stayed live after the sign-out: %v", err)
 	}
+}
+
+func readAll(t *testing.T, res *http.Response) string {
+	t.Helper()
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
