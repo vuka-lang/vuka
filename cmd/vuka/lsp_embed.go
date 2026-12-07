@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/vuka-lang/vuka/v2/transpile"
+	"github.com/vuka-lang/vuka/v2/transpile/hostir"
 )
 
 // A host app using vuka through the embed package keeps its pages' markup
@@ -97,7 +98,8 @@ type embedModule struct {
 	types   []*embedType
 	dirs    []string // the pages trees its Go names (embed.Dir, Config.Dir), and the defaults
 	trees   []embedTree
-	islands []string // embed.IslandSources directories
+	islands []string            // embed.IslandSources directories
+	ctxVars []hostir.ContextVar // embed.Shared and embed.Context, and the adapter Config's Shared
 
 	embedDecls map[string]*embedDeclInfo // the embed package's, once (embedDecl)
 }
@@ -113,6 +115,7 @@ type embedFile struct {
 	dirs    []string
 	trees   []embedTree
 	islands []string
+	ctxVars []hostir.ContextVar
 
 	pkg      string              // the package clause
 	vars     map[string][]string // package-level variables → the directories their go:embed names
@@ -223,6 +226,7 @@ func (m *embedModule) assemble() {
 	trees := map[embedTree]bool{}
 	dirs := map[string]bool{"pages": true, "resources/pages": true}
 	isl := map[string]bool{}
+	cvars := map[string]hostir.ContextVar{}
 	paths := make([]string, 0, len(m.files))
 	for p := range m.files {
 		paths = append(paths, p)
@@ -278,6 +282,9 @@ func (m *embedModule) assemble() {
 		for _, d := range f.islands {
 			isl[d] = true
 		}
+		for _, v := range f.ctxVars {
+			cvars[v.Name] = v
+		}
 		for _, tr := range f.trees {
 			trees[tr] = true
 		}
@@ -310,6 +317,11 @@ func (m *embedModule) assemble() {
 		m.trees = append(m.trees, tr)
 	}
 	sort.Slice(m.trees, func(i, j int) bool { return m.trees[i].dir < m.trees[j].dir })
+	m.ctxVars = m.ctxVars[:0]
+	for _, v := range cvars {
+		m.ctxVars = append(m.ctxVars, v)
+	}
+	sort.Slice(m.ctxVars, func(i, j int) bool { return m.ctxVars[i].Name < m.ctxVars[j].Name })
 	m.islands = m.islands[:0]
 	for d := range isl {
 		m.islands = append(m.islands, d)
@@ -362,6 +374,17 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 		}
 		x, ok := s.X.(*ast.Ident)
 		return ok && x.Name == pkg && (name == "" || s.Sel.Name == name)
+	}
+	strs := func(es []ast.Expr) []string {
+		var out []string
+		for _, e := range es {
+			if b, ok := e.(*ast.BasicLit); ok && b.Kind == token.STRING {
+				if s, err := strconv.Unquote(b.Value); err == nil {
+					out = append(out, s)
+				}
+			}
+		}
+		return out
 	}
 	str := func(e ast.Expr) (string, bool) {
 		if b, ok := e.(*ast.BasicLit); ok && b.Kind == token.STRING {
@@ -466,6 +489,12 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 				if s, ok := str(n.Args[0]); ok {
 					f.dirs = append(f.dirs, s)
 				}
+			case isSel(n.Fun, embedName, "Shared") && len(n.Args) >= 1:
+				f.ctxVars = append(f.ctxVars, hostir.ContextVar{Name: "shared", Fields: strs(n.Args[1:])})
+			case isSel(n.Fun, embedName, "Context") && len(n.Args) >= 2:
+				if s, ok := str(n.Args[0]); ok {
+					f.ctxVars = append(f.ctxVars, hostir.ContextVar{Name: s, Fields: strs(n.Args[2:])})
+				}
 			case isSel(n.Fun, embedName, "IslandSources") && len(n.Args) == 1:
 				if s, ok := str(n.Args[0]); ok {
 					f.islands = append(f.islands, s)
@@ -501,6 +530,7 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 			if laravelName == "" || !isSel(t, laravelName, "Config") {
 				break
 			}
+			shared := hostir.ContextVar{}
 			for _, e := range n.Elts {
 				kv, ok := e.(*ast.KeyValueExpr)
 				if !ok {
@@ -508,6 +538,16 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 				}
 				switch k, _ := kv.Key.(*ast.Ident); {
 				case k == nil:
+				case k.Name == "Shared":
+					shared.Name = "shared"
+				case k.Name == "SharedFields":
+					if cl, ok := kv.Value.(*ast.CompositeLit); ok {
+						shared.Fields = strs(cl.Elts)
+					}
+				case k.Name == "IslandSources":
+					if s, ok := str(kv.Value); ok {
+						f.islands = append(f.islands, s)
+					}
 				case k.Name == "Dir":
 					if s, ok := str(kv.Value); ok {
 						f.dirs = append(f.dirs, s)
@@ -517,6 +557,9 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 						f.rootRefs = append(f.rootRefs, r)
 					}
 				}
+			}
+			if shared.Name != "" {
+				f.ctxVars = append(f.ctxVars, shared)
 			}
 		}
 		return true
@@ -819,6 +862,11 @@ func (t *embedType) state() (fields, signals []string) {
 // them.
 func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 	hctx := &transpile.HostContext{State: map[string][]string{}}
+	if pg.mod != nil {
+		pg.mod.mu.Lock()
+		hctx.Vars = append(hctx.Vars, pg.mod.ctxVars...)
+		pg.mod.mu.Unlock()
+	}
 	var errs error
 	switch pg.role {
 	case transpile.HostTreeHead:

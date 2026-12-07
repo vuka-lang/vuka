@@ -518,3 +518,48 @@ func TestLSPEmbedRootTree(t *testing.T) {
 		t.Errorf("a go:embed alone made %d domain trees", trees)
 	}
 }
+
+// An adapter Config's Shared and IslandSources, and embed.Shared, tell the
+// editor what the page reads: ctx.shared.name and <Badge/> are not errors.
+func TestEmbedConfigDeclaresSharedAndIslands(t *testing.T) {
+	for name, decl := range map[string]string{
+		"config": `var cfg = vukalaravel.Config[int]{Shared: nil, SharedFields: []string{"name"}, IslandSources: "islands", Dir: "views"}`,
+		"option": `var _ = embed.Shared(nil, "name")
+var _ = embed.IslandSources("islands")
+var _ = embed.Dir("views")
+var _ vukalaravel.Presenter`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for f, src := range map[string]string{
+				"go.mod": "module example.com/app\n\ngo 1.24\n\nrequire github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.3\n",
+				"main.go": `package main
+
+import (
+	vukalaravel "github.com/vuka-lang/vuka/embed/laravel/v2"
+	"github.com/vuka-lang/vuka/embed/v2"
+)
+
+type Home struct{ embed.Page }
+
+` + decl + "\n",
+				"views/home.vuka.html": "<main><p>{ctx.shared.name}</p><Badge count={1} client:load /></main>\n",
+				"islands/Badge.vue":    "<template><i>{{ count }}</i></template>\n<script setup lang=\"ts\">defineProps<{ count: number }>()</script>\n",
+			} {
+				writeFile(t, filepath.Join(dir, f), src)
+			}
+			p := filepath.Join(dir, "views/home.vuka.html")
+			src, _ := os.ReadFile(p)
+			pg := embedPageOf(p, src)
+			if pg == nil {
+				t.Fatal("no embed page")
+			}
+			if errs := pg.check(p, src); len(errs) != 0 {
+				t.Fatalf("a page reading ctx.shared and placing an island: %v", errs)
+			}
+			if errs := pg.check(p, []byte("<main><p>{ctx.shared.other}</p></main>\n")); len(errs) != 1 {
+				t.Fatalf("a shared field the declaration doesn't list: %v", errs)
+			}
+		})
+	}
+}
