@@ -493,6 +493,8 @@ func TestRouteNameUnknownFailsReady(t *testing.T) {
 	err = app.Ready(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "orders.show") {
 		t.Fatalf("Ready = %v, want a link to an unknown route named", err)
+	}
+}
 
 // StoreDB keeps the engine's table in the program's own handle, which the
 // engine neither opens nor closes.
