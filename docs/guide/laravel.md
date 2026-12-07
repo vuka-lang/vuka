@@ -412,6 +412,61 @@ export default defineConfig({ plugins: [vue(), vukaIslands({
 })] })
 ```
 
+Run `laravel vuka:islands` to build them. In development, run
+`laravel vuka:islands --watch` beside the app: a rebuilt island remounts
+on open pages. Then point the package at the build:
+
+```go
+var VukaWithIslands = vukalaravel.New[User](vukalaravel.Config[User]{
+    Islands:       "storage/vuka-islands", // the built manifest.json + chunks
+    IslandSources: "resources/js/islands", // props checked against the components' types
+})
+```
+
+## Realtime: the app's broadcasts
+
+A page that calls `Subscribe` with a channel's name listens on the app's own
+broadcasting, the channel an Echo tab listens on. One `event.Dispatch` or
+`broadcast.Send` then updates Vue tabs and vuka pages alike, and every
+replica gets it, because each listens to the same Reverb server: there is no
+separate vuka relay to configure.
+
+```go
+type OrderPage struct {
+    embed.Page
+    ID     embed.Url[int]
+    Status string
+}
+
+func (p *OrderPage) Mount(ctx context.Context) error {
+    p.Subscribe(fmt.Sprintf("private-orders.%d", p.ID.Get()))
+    return nil
+}
+
+func (p *OrderPage) Info(ctx context.Context, msg embed.Message) error {
+    var shipped struct{ Status string }
+    if msg.Event == "OrderShipped" && msg.Decode(&shipped) == nil {
+        p.Status = shipped.Status
+    }
+    return nil
+}
+```
+
+The topic is the channel's name as Echo sends it over the wire: `deploys` is
+public, `private-orders.7` is private. A private channel is authorised by
+the callbacks the app registers in `Routes.Channels` (or a package's), for
+the visitor whose page asks, exactly as `POST /broadcasting/auth` would; a
+refused subscription fails the page's mount or event with a 500 instead of
+listening. The page's `Info` gets the broadcast: `msg.Event` is the event's
+name and `msg.Data` its payload, the event's JSON. Broadcasts the app makes
+from a page's event go out with `broadcast.Send(ctx, …)`, as anywhere.
+
+This needs `BROADCAST_CONNECTION=reverb` with the app's `REVERB_*`
+settings (locally, `laravel reverb:start`). Under `log` or `discard` a
+private channel is refused, as it is for a browser, and a public one only
+hears what the program publishes itself with `App().Publish`. Presence
+channels aren't supported by pages yet.
+
 ## One binary
 
 For production, embed the markup, the islands build and your `public/`

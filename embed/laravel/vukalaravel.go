@@ -33,6 +33,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -157,6 +158,10 @@ type Package[U any] struct {
 	// pages are the Page calls, replayed by check on an engine of its own
 	mu    sync.Mutex
 	pages []pageCall
+
+	// broadcasts is the pages' subscriptions to the app's channels, set
+	// as the package registers
+	broadcasts *broadcasts
 }
 
 type pageCall struct {
@@ -189,10 +194,12 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 	if err := p.checkPages(dev); err != nil {
 		return err
 	}
+	p.broadcasts = p.newBroadcasts(r.Config())
 	p.build(dev)
 	if p.err != nil {
 		return p.err
 	}
+	r.Channels(func(channels *routing.Channels) { p.broadcasts.capture(channels) })
 	r.Web(func(route *routing.Router, _ *config.Config) {
 		route.Handle("/_vuka/{path...}", p.app.Runtime())
 	})
@@ -212,6 +219,21 @@ func (p *Package[U]) Register(r *laravel.Registrar) error {
 		})
 	}
 	return nil
+}
+
+// newBroadcasts is the pages' link to the app's broadcasting, for the
+// connection the app's configuration names.
+func (p *Package[U]) newBroadcasts(c *config.Config) *broadcasts {
+	b := &broadcasts{
+		publish: func(ctx context.Context, topic string, data any) error { return p.app.Publish(ctx, topic, data) },
+		logf:    func(format string, args ...any) { slog.Warn(fmt.Sprintf(format, args...)) },
+	}
+	if c != nil {
+		b.connection = c.Broadcasting.Connection
+		b.settings = c.Broadcasting.Connections[b.connection]
+		b.appURL = c.App.URL
+	}
+	return b
 }
 
 // build makes the embedded app once.
@@ -234,6 +256,9 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 	}
 	if dev {
 		opts = append(opts, embed.Dev())
+	}
+	if p.broadcasts != nil {
+		opts = append(opts, embed.Subscriptions(p.broadcasts))
 	}
 	if p.cfg.Map != nil {
 		opts = append(opts, embed.Identity(func(r *http.Request) *embed.User {
@@ -523,6 +548,9 @@ func (p *Package[U]) Ready(ctx context.Context) error {
 
 // Close stops the engine gracefully: open live pages close and unmount.
 func (p *Package[U]) Close(ctx context.Context) error {
+	if p.broadcasts != nil {
+		p.broadcasts.stop()
+	}
 	if p.app == nil {
 		return nil
 	}
