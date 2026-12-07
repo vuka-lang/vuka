@@ -214,3 +214,50 @@ func enginePath(uri string) (path string, fields map[string]string, err error) {
 	}
 	return strings.Join(segs, "/"), fields, nil
 }
+
+// external are the app's named routes that aren't vuka pages, in the
+// engine's path syntax, for links by name from a page's markup: an
+// Inertia page, a form's action, any route of the framework's. A route
+// whose path the engine can't write (a parameter that isn't a name) is
+// left out.
+func (p *Package[U]) external() []embed.ExternalRoute {
+	paged := map[string]bool{}
+	p.mu.Lock()
+	for _, pr := range p.routes {
+		paged[pr.uri] = true
+	}
+	p.mu.Unlock()
+	var out []embed.ExternalRoute
+	for _, r := range p.appRoutes() {
+		if r.Name == "" || paged[r.URI] {
+			continue
+		}
+		path, _, err := enginePath(strings.NewReplacer("?}", "}", "...}", "}").Replace(r.URI))
+		if err != nil || !linkable(path) {
+			continue
+		}
+		out = append(out, embed.ExternalRoute{Name: r.Name, Path: path})
+	}
+	return out
+}
+
+// linkable reports whether a path is literals and {name} segments, which
+// is what the engine writes a link from.
+func linkable(path string) bool {
+	for _, seg := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
+		if !strings.ContainsAny(seg, "{}") {
+			continue
+		}
+		name, ok := strings.CutPrefix(seg, "{")
+		name, ok2 := strings.CutSuffix(name, "}")
+		if !ok || !ok2 || name == "" {
+			return false
+		}
+		for _, c := range name {
+			if c != '_' && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+				return false
+			}
+		}
+	}
+	return true
+}
