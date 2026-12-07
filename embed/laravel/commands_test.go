@@ -222,9 +222,20 @@ func TestInstallWritesOnce(t *testing.T) {
 	if b, _ := os.ReadFile(cfg); string(b) != "mine" {
 		t.Fatalf("install overwrote the config without --force: %s", b)
 	}
+	types := filepath.Join(base, "vite", "vuka-islands.d.mts")
+	for _, name := range []string{"vuka-islands.mjs", "vuka-islands.d.mts"} {
+		if err := os.WriteFile(filepath.Join(base, "vite", name), []byte("mine"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	client.Command("vuka:install --force").AssertSuccessful()
 	if b, _ := os.ReadFile(cfg); string(b) == "mine" {
 		t.Fatal("install --force left the config")
+	}
+	for _, p := range []string{filepath.Join(base, "vite", "vuka-islands.mjs"), types} {
+		if b, _ := os.ReadFile(p); string(b) == "mine" {
+			t.Fatalf("install --force left %s", p)
+		}
 	}
 }
 
