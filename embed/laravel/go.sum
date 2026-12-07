@@ -82,6 +82,8 @@ github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207150027-e146989d6942 h1:N2ya
 github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207150027-e146989d6942/go.mod h1:v3/LDcIV6fhb0fOV5mjgnQN5Fh4FK0Lkp7EYh5M4424=
 github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207160122-4f1805d940fb h1:yAyl4V3REVlmAyeDjAZASBwRfedLBJSfnnmr47JBric=
 github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207160122-4f1805d940fb/go.mod h1:JHtAZ+Jv+WwnP0cD3LprROMuXFzoXLvTriMrY8Ub2vI=
+github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207171314-ce26814d6230 h1:HtBG4fGL9OaBlbwABRM5mBKXkf5/1CeNkjR53zWot7Q=
+github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207171314-ce26814d6230/go.mod h1:JHtAZ+Jv+WwnP0cD3LprROMuXFzoXLvTriMrY8Ub2vI=
 github.com/vuka-lang/vuka/v2 v2.28.4 h1:y/yvAe+cKnGBe8A6XtwR7oibxXwYJLjTD59FrLJLj8E=
 github.com/vuka-lang/vuka/v2 v2.28.4/go.mod h1:rH7t5WrQ8buhdC6tJV7hCjf24XguTCEikr86umiXU+w=
 github.com/vuka-lang/vuka/v2 v2.28.5-0.20261207160122-4f1805d940fb h1:8J+QJ9nv6onMTjN95E68gTemxd6eex5jtpa9TjVzj3c=
