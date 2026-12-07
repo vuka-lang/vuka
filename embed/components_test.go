@@ -147,19 +147,13 @@ type Bound struct {
 	Q Bind[string]
 }
 
-type Counting struct {
-	Component
-	N State[int]
-}
-
 func TestComponentRefusesWhatItCannotHold(t *testing.T) {
 	for _, c := range []struct {
 		proto any
 		want  string
 	}{
 		{&Linked{}, "a vuka.URL"},
-		{&Bound{}, "holds props only"},
-		{&Counting{}, "vuka.State field N"},
+		{&Bound{}, "Bind and Stream belong to pages"},
 	} {
 		fsys := fstest.MapFS{
 			"comphome.vuka.html": {Data: []byte(`<p>x</p>`)},
@@ -175,4 +169,75 @@ func TestComponentRefusesWhatItCannotHold(t *testing.T) {
 func typeName(p any) string {
 	s, _ := schemaOf(p, &depSet{})
 	return s.typeName
+}
+
+type Signal struct {
+	Component
+	Open State[bool]
+}
+
+// A page holds its state in plain fields: State is a live component's own.
+func TestPageRefusesState(t *testing.T) {
+	app, err := New(Pages(fstest.MapFS{"signal.vuka.html": {Data: []byte(`<p>x</p>`)}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close(context.Background())
+	app.Page(&Signal{}, Route("/"))
+	if err := app.Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "a page keeps its state in plain fields") {
+		t.Fatalf("a page with a State field: %v", err)
+	}
+}
+
+type Toggle struct {
+	Component
+	Label string
+	On    State[bool] `default:"true"`
+}
+
+func (c *Toggle) Flip(ctx context.Context) error { c.On.Set(!c.On.Get()); return nil }
+
+// A live component's props are the plain fields; a State field is its own
+// and starts from its default tag.
+func TestLiveComponentFirstRenderAndManifest(t *testing.T) {
+	fsys := fstest.MapFS{
+		"comphome.vuka.html":          {Data: []byte(`<components.Toggle label="a"/>`)},
+		"components/toggle.vuka.html": {Data: []byte("<i>{Label}</i>\nif On {\n<u>on</u>\n}\n<button onClick={Flip()}>f</button>")},
+	}
+	app, err := compApp(t, fsys, &Toggle{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/{$}", app.Page(&CompHome{}, Route("/")))
+	if body := compBody(t, app, mux); !strings.Contains(body, "<i>a</i><u>on</u>") {
+		t.Fatalf("the first render:\n%s", body)
+	}
+	m, err := app.Manifest(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"embedded":true`, `"Label":{"kind":"string","prop":true}`, `"On":{"kind":"bool"}`, `"events":["Flip"]`} {
+		if !strings.Contains(string(m), want) {
+			t.Fatalf("the manifest lacks %s:\n%s", want, m)
+		}
+	}
+}
+
+type Slow struct {
+	Component
+	Rows []string `defer:"rows"`
+}
+
+func (s *Slow) LoadRows(ctx context.Context) error { return nil }
+
+func TestComponentRefusesDeferredFields(t *testing.T) {
+	fsys := fstest.MapFS{
+		"comphome.vuka.html":        {Data: []byte(`<p>x</p>`)},
+		"components/slow.vuka.html": {Data: []byte(`<p>x</p>`)},
+	}
+	_, err := compApp(t, fsys, &Slow{})
+	if err == nil || !strings.Contains(err.Error(), "belongs to pages") {
+		t.Fatalf("a deferred field of a component: %v", err)
+	}
 }

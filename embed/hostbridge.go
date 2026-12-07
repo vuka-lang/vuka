@@ -226,7 +226,12 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 		}
 	}
 	// the embedding program's identity, synced into the engine's session
-	sw := b.identitySync(ctx, cc)
+	var sw *host.SessionWrite
+	if !s.embedded {
+		sw = b.identitySync(ctx, cc)
+	} else if u, ok := ctx.Value(userCtxKey).(*User); ok && u != nil {
+		cc.user = u
+	}
 	if s.mount != nil {
 		if err := b.invoke(ctx, s.mount, pv, nil); err != nil {
 			return host.MountResult{}, hostError(err)
@@ -235,12 +240,15 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 	if err := b.follow(ctx, cc); err != nil {
 		return host.MountResult{}, err
 	}
-	if fn := b.app.cfg.onMount; fn != nil {
+	if fn := b.app.cfg.onMount; fn != nil && !s.embedded {
 		fn(ctx, pv.Interface())
 	}
-	outState, streams := s.emit(pv)
-	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, true)}
-	if fn := b.app.cfg.feedback; fn != nil {
+	outState, streams, err := s.emit(ctx, pv)
+	if err != nil {
+		return host.MountResult{}, err
+	}
+	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, !s.embedded)}
+	if fn := b.app.cfg.feedback; fn != nil && !s.embedded {
 		res.Errors, res.Old = fn(ctx)
 	}
 	if cc.hasSubs {
@@ -313,7 +321,7 @@ func (b *bridge) Load(ctx context.Context, req host.LoadRequest) (res host.State
 	if err := b.invoke(ctx, g.loader, pv, nil); err != nil {
 		return host.StateResult{}, hostError(err)
 	}
-	return b.stateResult(ctx, s, pv, cc), nil
+	return b.stateResult(ctx, s, pv, cc)
 }
 
 // Info delivers a broadcast.
@@ -357,7 +365,7 @@ func (b *bridge) Update(ctx context.Context, req host.UpdateRequest) (host.State
 		return host.StateResult{}, err
 	}
 	mi := s.update
-	if mi == nil {
+	if mi == nil && !s.embedded {
 		mi = s.mount
 	}
 	if mi != nil {
@@ -531,13 +539,16 @@ func (b *bridge) finish(ctx context.Context, s *pageSchema, pv reflect.Value, cc
 	if err := b.follow(ctx, cc); err != nil {
 		return host.StateResult{}, err
 	}
-	return b.stateResult(ctx, s, pv, cc), nil
+	return b.stateResult(ctx, s, pv, cc)
 }
 
 // stateResult assembles a call's result from the instance and its
 // recordings.
-func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Value, cc *callState) host.StateResult {
-	state, streams := s.emit(pv)
+func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Value, cc *callState) (host.StateResult, error) {
+	state, streams, err := s.emit(ctx, pv)
+	if err != nil {
+		return host.StateResult{}, err
+	}
 	res := host.StateResult{State: state, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, false)}
 	if cc.hasSubs {
 		res.Subscribe = cc.subscribe
@@ -555,7 +566,7 @@ func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Valu
 		res.Events = append(res.Events, host.PushedEvent{Name: e.Name, Detail: e.Detail})
 	}
 	res.Session = mergeSession(nil, cc)
-	return res
+	return res, nil
 }
 
 // follow brings the session's subscriptions in line with what the call

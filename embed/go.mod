@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/glebarez/go-sqlite v1.21.2
-	github.com/vuka-lang/ui/v2 v2.28.5-0.20261207205402-d8976821ba20
+	github.com/vuka-lang/ui/v2 v2.28.5-0.20261207212025-32fa1d817512
 	github.com/vuka-lang/vuka/v2 v2.28.4
 	github.com/vuka-lang/web/v2 v2.28.5-0.20261207184808-67782bda2e68
 )

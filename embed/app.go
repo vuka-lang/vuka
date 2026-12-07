@@ -257,6 +257,11 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		if err != nil {
 			return nil, err
 		}
+		for _, f := range s.fields {
+			if f.kind == kindState {
+				return nil, fmt.Errorf("embed: page %s.%s is a vuka.State: a page keeps its state in plain fields; State is a live component's own", s.name, f.name)
+			}
+		}
 		byType[d.typ] = s
 		schemas = append(schemas, s)
 		declOf = append(declOf, d)
@@ -342,8 +347,25 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		}
 		br.schemas[s.name] = s
 	}
-	if _, err := a.componentSchemas(deps, t, schemas); err != nil {
+	comps, err := a.componentSchemas(deps, t, schemas)
+	if err != nil {
 		return nil, err
+	}
+	for _, c := range comps {
+		if !c.live {
+			continue
+		}
+		if _, ok := br.schemas[c.name]; ok {
+			return nil, fmt.Errorf("embed: two components named %s", c.name)
+		}
+		if a.cfg.resolve == nil {
+			for _, fi := range c.fields {
+				if fi.kind == kindDep && !deps.has(fi.depType) {
+					return nil, fmt.Errorf("embed: %s.%s needs a %s, and nothing provides it: vuka.Provide it (or install a framework adapter's vuka.Resolve)", c.name, fi.name, fi.depType)
+				}
+			}
+		}
+		br.schemas[c.name] = c.pageSchema
 	}
 	if len(schemas) == 0 {
 		return nil, fmt.Errorf("embed: no pages registered: app.Page each page before the first request")
@@ -356,7 +378,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	if err != nil {
 		return nil, err
 	}
-	mb, err := buildManifest(&a.cfg, t, trees, schemas, islands, islandsDir)
+	mb, err := buildManifest(&a.cfg, t, trees, schemas, comps, islands, islandsDir)
 	if err != nil {
 		return nil, err
 	}

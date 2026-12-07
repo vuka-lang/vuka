@@ -1,0 +1,134 @@
+{
+"components": [],
+"pages": {
+"components/counter.vuka.html": {
+  "s": [
+    "<div><b>",
+    "</b><span>",
+    "</span><button",
+    ">+</button></div>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "Label"
+      ],
+      "esc": "text",
+      "at": "components/counter.vuka.html:2"
+    },
+    {
+      "t": "v",
+      "p": [
+        "Count"
+      ],
+      "esc": "text",
+      "at": "components/counter.vuka.html:3"
+    },
+    {
+      "t": "send",
+      "event": "Inc",
+      "on": "click",
+      "args": []
+    }
+  ]
+},
+"components/note.vuka.html": {
+  "s": [
+    "<p>",
+    "</p>"
+  ],
+  "d": [
+    {
+      "t": "v",
+      "p": [
+        "Text"
+      ],
+      "esc": "text",
+      "at": "components/note.vuka.html:1"
+    }
+  ]
+},
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "",
+    "",
+    "",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Counter",
+      "args": {
+        "Label": {
+          "lit": "A"
+        }
+      },
+      "children": null,
+      "key": {
+        "lit": "a"
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Counter",
+      "args": {
+        "Start": {
+          "lit": 5
+        }
+      },
+      "children": null,
+      "key": {
+        "lit": "b"
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Counter",
+      "args": {},
+      "children": null
+    },
+    {
+      "t": "for",
+      "over": [
+        "notes"
+      ],
+      "as": "n",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "call",
+            "component": "components.Note",
+            "args": {
+              "Text": {
+                "p": [
+                  "n",
+                  "text"
+                ]
+              }
+            },
+            "children": null,
+            "key": {
+              "p": [
+                "n",
+                "id"
+              ]
+            }
+          }
+        ]
+      },
+      "at": "pages/index.vuka.html:5"
+    }
+  ]
+}
+}
+}

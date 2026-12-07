@@ -145,7 +145,8 @@ func (c *Counter) Add(ctx context.Context, n int) error {               // an ev
 ```
 
 - **Markers mirror the Python SDK**: `vuka.URL[T]` (URL-bound; `url:"name"`
-  renames), `vuka.State[T]` (a browser signal the server never sees),
+  renames), `vuka.State[T]` (a live component's own state, see [Live
+  components](#live-components); a page keeps its state in plain fields),
   `vuka.Bind[T]` (written by `bind:value` inputs; `debounce:"300ms"`),
   `vuka.Stream[T]` (append-only rows: `Insert`, `Prepend`, `Delete`,
   `Reset`; `key:"id"`, `limit:"200"`). A `vuka:"-"` field is skipped.
@@ -269,12 +270,8 @@ func headerApp() (*vuka.App, error) {
 ```html
 <header>
   <h1>{Title}</h1>
-  if !NoBack {
-    <a href="/">Back</a>
-  }
-  for _, l := range Links {
-    <a href={l.Href}>{l.Label}</a>
-  }
+  if !NoBack { <a href="/">Back</a> }
+  for _, l := range Links { <a href={l.Href}>{l.Label}</a> }
 </header>
 ```
 
@@ -293,9 +290,82 @@ both files. `vuka.Components` is `vukalaravel.Config.Components` in the
 framework package. It takes the components of the root pages tree; a
 domain tree's components keep the props their markup reads.
 
-A struct holding its props alone is a **stateless** component: the template
-compiled once, rendered by the engine with no call into your Go. A component
-that holds state or runs events (a live component) comes in a later release.
+### What each field and method is
+
+| | Page | Stateless component | Live component |
+|---|---|---|---|
+| plain exported fields | state | props, set by the tag | props |
+| `vuka.State[T]` | an error | — | its own state, per instance |
+| `vuka.URL[T]` | bound from the URL | an error | an error |
+| event methods | events | — | its own events |
+| `Mount(ctx, deps…)` | on load | — | on first appearance |
+| `Update(ctx)` | — | — | when the tag passes new props |
+| pointer and interface fields | injected | injected | injected |
+
+A component is **stateless** when it is its props alone: its template compiles
+once and the engine renders it with no call into your Go. It is **live** when
+it declares a `vuka.State` field, an event method, `Mount`, or anything that
+needs your code to run, such as an injected service.
+
+## Live components
+
+A live component keeps its own state on the server, per placement, and its
+events run on that instance and patch only its part of the page:
+
+```go
+type Tally struct {
+    vuka.Component
+    Name  string           // a prop, set by the tag
+    Start int              // a prop
+    Total vuka.State[int]  // its own, per instance
+}
+
+func (t *Tally) Mount(ctx context.Context) error {
+    t.Total.Set(t.Start)
+    return nil
+}
+
+func (t *Tally) Update(ctx context.Context) error { return nil } // a prop changed
+
+func (t *Tally) Inc(ctx context.Context) error {
+    t.Total.Set(t.Total.Get() + 1)
+    return nil
+}
+
+func (t *Tally) Info(ctx context.Context, msg vuka.Message) error { return nil }
+
+func tallyApp() (*vuka.App, error) {
+    return vuka.New(vuka.Dir("pages"), vuka.Components(&Tally{}))
+}
+```
+
+```html
+<!-- components/tally.vuka.html -->
+<section>
+  <b>{Name}: {Total}</b>
+  <button onClick={Inc()}>+1</button>
+</section>
+```
+
+```html
+<components.Tally key="a" name="a"/>
+<components.Tally key="b" name="b" start={10}/>
+```
+
+- **Identity.** Each tag is an instance, told apart by its `key` (a string
+  or a whole number, a literal or a state path; in a loop `key={row.id}`
+  makes the instance follow its row through reorders), else by its place.
+  Two siblings with the same key are an error.
+- **Lifecycle.** `Mount` runs when the instance first appears. When the
+  page renders again with the same props the instance keeps its state; with
+  changed props `Update` runs once, with the new props already set. An
+  instance whose tag goes away is unmounted (`Unmount`).
+- **Events** are the page's: over HTTP they are POSTs to the page's route, so
+  its middleware, policies and throttles run on a component's event as on
+  the page's own, and the reply patches the instance alone. A component
+  `Subscribe`s to topics and receives broadcasts in `Info`, as a page does.
+- **Props.** Only plain exported fields are props. A tag passes any of them
+  and leaves the rest unset; it takes no content between its tags.
 
 ## The context is the contract
 

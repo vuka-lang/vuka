@@ -133,7 +133,10 @@ is `<components.PageHeader title="Dashboard" noBack />`. `Config.Components`
 gives it a Go struct (`[]any{&PageHeader{}}`, a struct embedding
 `vuka.Component` named like the file): its exported fields are the props, with
 their Go types, so `noBack="yes"` on a bool or a misspelt prop is a compile
-error.
+error. A struct with a `vuka.State[T]` field, an event method or `Mount` is a
+live component: each tag is an instance, told apart by its `key`, with its own
+server state; its events are the page route's requests, through its
+middleware, and patch only the instance.
 
 ## Realtime: the app's broadcasts
 

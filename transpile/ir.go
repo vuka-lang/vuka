@@ -57,7 +57,7 @@ func emitLayout(name string, src []byte, hc *hostContext) (*hostir.Tree, error) 
 	w, t := emitTemplate(name, src, nil, false, true, &errs, hc, nil)
 	if w != nil {
 		for _, c := range w.calls {
-			w.resolve(c, nil, nil)
+			w.resolve(c, nil, nil, nil)
 		}
 	}
 	if len(errs) > 0 {
