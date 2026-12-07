@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +33,11 @@ import (
 // structs, compiles a page's markup against its struct's state as the
 // engine does, and answers completion, hover and definition from the
 // struct's fields and methods.
+//
+// A domain package may hold a tree of its own: the directory its Go embeds
+// (//go:embed all:pages, or embed.TreeDir). Its pages pair with that
+// package's structs, [id]/edit.vuka.html with Edit or IDEdit, and its
+// components resolve in the tree first, then in the root tree.
 
 const (
 	embedImport        = "github.com/vuka-lang/vuka/embed/v2"
@@ -42,8 +48,10 @@ const (
 // embedPage is a template of a host app's pages tree.
 type embedPage struct {
 	mod  *embedModule
-	root string // the pages tree
-	rel  string // the template's slash-separated path in it
+	root string   // the pages tree
+	rel  string   // the template's slash-separated path in it
+	own  string   // a domain tree's package directory ("" for the root tree)
+	base []string // a domain tree's fallback: the root trees its components and layouts resolve in next
 	role transpile.HostTreeRole
 	typ  *embedType // a page's struct; nil when none pairs
 }
@@ -84,6 +92,7 @@ type embedModule struct {
 	files   map[string]*embedFile
 	types   []*embedType
 	dirs    []string // the pages trees its Go names (embed.Dir, Config.Dir), and the defaults
+	trees   []embedTree
 	islands []string // embed.IslandSources directories
 
 	embedDecls map[string]*embedDeclInfo // the embed package's, once (embedDecl)
@@ -98,8 +107,13 @@ type embedFile struct {
 	ifaces  map[string]bool          // the package's interface types with methods
 	pins    map[string]string        // type name → embed.File's path
 	dirs    []string
+	trees   []embedTree
 	islands []string
 }
+
+// embedTree is a domain's page tree: the directory its package embeds
+// (//go:embed all:pages) or names (embed.TreeDir), and the package's.
+type embedTree struct{ dir, owner string }
 
 var embedModules sync.Map // module root → *embedModule
 
@@ -180,6 +194,7 @@ func (m *embedModule) assemble() {
 	methods := map[string][]embedMethod{} // dir + "\x00" + type
 	ifaces := map[string]bool{}
 	pins := map[string]string{}
+	trees := map[embedTree]bool{}
 	dirs := map[string]bool{"pages": true, "resources/pages": true}
 	isl := map[string]bool{}
 	paths := make([]string, 0, len(m.files))
@@ -203,6 +218,9 @@ func (m *embedModule) assemble() {
 		}
 		for _, d := range f.islands {
 			isl[d] = true
+		}
+		for _, tr := range f.trees {
+			trees[tr] = true
 		}
 	}
 	m.types = nil
@@ -228,6 +246,11 @@ func (m *embedModule) assemble() {
 		m.dirs = append(m.dirs, d)
 	}
 	sort.Strings(m.dirs)
+	m.trees = m.trees[:0]
+	for tr := range trees {
+		m.trees = append(m.trees, tr)
+	}
+	sort.Slice(m.trees, func(i, j int) bool { return m.trees[i].dir < m.trees[j].dir })
 	m.islands = m.islands[:0]
 	for d := range isl {
 		m.islands = append(m.islands, d)
@@ -315,10 +338,27 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 			}
 		}
 	}
+	for _, cg := range file.Comments {
+		for _, c := range cg.List {
+			rest, ok := strings.CutPrefix(c.Text, "//go:embed ")
+			if !ok {
+				continue
+			}
+			for _, pat := range goEmbedPaths(rest) {
+				if !strings.ContainsAny(pat, "*?[") {
+					f.trees = append(f.trees, embedTree{dir: filepath.Join(f.dir, filepath.FromSlash(pat)), owner: f.dir})
+				}
+			}
+		}
+	}
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			switch {
+			case isSel(n.Fun, embedName, "TreeDir") && len(n.Args) == 1:
+				if s, ok := str(n.Args[0]); ok {
+					f.trees = append(f.trees, embedTree{dir: filepath.Join(f.dir, filepath.FromSlash(s)), owner: f.dir})
+				}
 			case isSel(n.Fun, embedName, "Dir") && len(n.Args) == 1:
 				if s, ok := str(n.Args[0]); ok {
 					f.dirs = append(f.dirs, s)
@@ -371,6 +411,22 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 		return true
 	})
 	return f
+}
+
+// goEmbedPaths are the paths of a //go:embed line, without a leading
+// all: and their quotes.
+func goEmbedPaths(line string) []string {
+	var out []string
+	for _, f := range strings.Fields(line) {
+		f = strings.TrimPrefix(f, "all:")
+		if u, err := strconv.Unquote(f); err == nil {
+			f = strings.TrimPrefix(u, "all:")
+		}
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // typeNameOf is the type name a receiver or composite literal's type spells:
@@ -502,43 +558,79 @@ func embedPageOf(path string, src []byte) *embedPage {
 	if !m.uses {
 		return nil
 	}
-	var tree string
+	var tree, owner string
 	for _, d := range m.dirs {
 		t := d
 		if !filepath.IsAbs(t) {
 			t = filepath.Join(root, filepath.FromSlash(d))
 		}
 		if rel, err := filepath.Rel(t, path); err == nil && !strings.HasPrefix(rel, "..") && len(t) > len(tree) {
-			tree = t
+			tree, owner = t, ""
+		}
+	}
+	for _, tr := range m.trees {
+		if rel, err := filepath.Rel(tr.dir, path); err == nil && !strings.HasPrefix(rel, "..") && len(tr.dir) >= len(tree) {
+			tree, owner = tr.dir, tr.owner
 		}
 	}
 	if tree == "" {
 		return nil
 	}
 	rel, _ := filepath.Rel(tree, path)
-	pg := &embedPage{mod: m, root: tree, rel: filepath.ToSlash(rel), role: transpile.HostTreeRoleOf(filepath.ToSlash(rel))}
+	pg := &embedPage{mod: m, root: tree, own: owner, rel: filepath.ToSlash(rel), role: transpile.HostTreeRoleOf(filepath.ToSlash(rel))}
+	if owner != "" {
+		for _, d := range m.dirs {
+			if !filepath.IsAbs(d) {
+				d = filepath.Join(root, filepath.FromSlash(d))
+			}
+			if dirExists(d) && !sameFile(d, tree) {
+				pg.base = append(pg.base, d)
+			}
+		}
+	}
 	if pg.role == transpile.HostTreePage {
-		pg.typ = m.pageType(strings.TrimSuffix(pg.rel, ".vuka.html"))
+		pg.typ = m.pageType(strings.TrimSuffix(pg.rel, ".vuka.html"), owner)
 	}
 	return pg
 }
 
 // pageType is the struct the engine pairs with the page at name (its
 // path without .vuka.html): the one embed.File pins to it, else the one
-// whose name has its key. m.mu is held.
-func (m *embedModule) pageType(name string) *embedType {
-	for _, t := range m.types {
+// whose name has its key — the path's, else the path's without its
+// [params]. A domain tree's page (owner, its package's directory) pairs
+// with the package's structs first. m.mu is held.
+func (m *embedModule) pageType(name, owner string) *embedType {
+	for _, t := range m.pairable(owner) {
 		if t.pin == name {
 			return t
 		}
 	}
-	key := transpile.HostPageKey(name)
-	for _, t := range m.types {
-		if t.pin == "" && transpile.HostPageKey(t.name) == key {
-			return t
+	for _, key := range []string{transpile.HostPageKey(name), transpile.HostPageShortKey(name)} {
+		if key == "" {
+			continue
+		}
+		for _, t := range m.pairable(owner) {
+			if t.pin == "" && transpile.HostPageKey(t.name) == key {
+				return t
+			}
 		}
 	}
 	return nil
+}
+
+// pairable is the structs a page of a tree may pair with: the module's,
+// or, for a domain's tree, its package's.
+func (m *embedModule) pairable(owner string) []*embedType {
+	if owner == "" {
+		return m.types
+	}
+	var own []*embedType
+	for _, t := range m.types {
+		if sameFile(t.dir, owner) {
+			own = append(own, t)
+		}
+	}
+	return own
 }
 
 // moduleRootOf is the directory of the go.mod at or above dir.
@@ -557,6 +649,29 @@ func moduleRootOf(dir string) string {
 		}
 		d = up
 	}
+}
+
+// components are the components a template of the tree places: the
+// tree's own, over the root tree's for a domain's.
+func (pg *embedPage) components() []transpile.HostTemplate {
+	own, _ := readTemplates(findComponentsIn(pg.root))
+	if len(pg.base) == 0 {
+		return own
+	}
+	shadowed := map[string]bool{}
+	for _, c := range own {
+		shadowed[transpile.HostComponentName(c.Name)] = true
+	}
+	var out []transpile.HostTemplate
+	for _, d := range pg.base {
+		root, _ := readTemplates(findComponentsIn(d))
+		for _, c := range root {
+			if !shadowed[transpile.HostComponentName(c.Name)] {
+				out = append(out, c)
+			}
+		}
+	}
+	return append(out, own...)
 }
 
 // state is the page's state fields, as the engine's manifest lists them,
@@ -587,7 +702,7 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 	case transpile.HostTreeLayout:
 		_, errs = transpile.EmitLayoutIRContext(path, src, hctx)
 	default:
-		comps, _ := readTemplates(findComponentsIn(pg.root))
+		comps := pg.components()
 		var pages []transpile.HostTemplate
 		inComps := false
 		for i, c := range comps {
@@ -675,6 +790,11 @@ func (pg *embedPage) diagnostics(path string, src []byte) *diagSet {
 
 // embedTypeName is a type name pairing with the page at name.
 func embedTypeName(name string) string {
+	if short := strings.Join(slices.DeleteFunc(strings.Split(name, "/"), func(seg string) bool {
+		return strings.HasPrefix(seg, "[") && strings.HasSuffix(seg, "]")
+	}), "/"); short != "" {
+		name = short
+	}
 	var b strings.Builder
 	up := true
 	for _, r := range name {
@@ -856,7 +976,7 @@ func embedTagItems(pg *embedPage, src []byte, spot jsxSpot, off int) any {
 				"textEdit": map[string]any{"range": typed, "newText": t}})
 		}
 	}
-	comps, _ := readTemplates(findComponentsIn(pg.root))
+	comps := pg.components()
 	for _, c := range comps {
 		name := transpile.HostComponentName(c.Name)
 		if spot.qual != "" && !strings.HasPrefix(name, spot.qual) {
