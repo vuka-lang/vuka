@@ -3,6 +3,7 @@ package vukalaravel
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -91,6 +92,10 @@ func (i *islandsCommand) Run(ctx context.Context, c *console.Console) error {
 func islands(ctx context.Context, c *console.Console, file string, watch bool) (built bool, err error) {
 	base := basePath(ctx)
 	if _, err := os.Stat(filepath.Join(base, file)); err != nil {
+		if inMainConfig(base) {
+			c.Info("The app's own Vite config builds the islands (`vite build`), so there is no separate islands build.")
+			return false, nil
+		}
 		c.Infof("No `%s`, so there are no islands to build. `vuka:install` writes a starter one.", file)
 		return false, nil
 	}
@@ -105,6 +110,17 @@ func islands(ctx context.Context, c *console.Console, file string, watch bool) (
 		return false, fmt.Errorf("`%s` failed with exit status %d", res.Command, res.ExitCode)
 	}
 	return true, nil
+}
+
+// inMainConfig reports whether one of the app's own Vite configs uses the
+// islands plugin.
+func inMainConfig(base string) bool {
+	for _, name := range viteConfigs {
+		if src, err := os.ReadFile(filepath.Join(base, name)); err == nil && strings.Contains(string(src), "vuka-islands") {
+			return true
+		}
+	}
+	return false
 }
 
 // viteCommand is the command line that runs the app's own Vite: its
@@ -164,27 +180,35 @@ func (b *buildCommand) Run(ctx context.Context, c *console.Console) error {
 }
 
 type installCommand struct {
-	force bool
+	force    bool
+	separate bool
 }
 
 func (*installCommand) Name() string { return "vuka:install" }
 func (*installCommand) Description() string {
-	return "Embed the pages (resources/pages.go), add them to Tailwind's sources, and write the islands' Vite plugin and a starter " + islandsConfig
+	return "Embed the pages (resources/pages.go), add them to Tailwind's sources, write the islands' Vite plugin and wire it into the app's Vite config"
 }
 
 func (i *installCommand) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&i.force, "force", false, "Overwrite the files when they already exist")
+	flags.BoolVar(&i.separate, "separate", false, "Write a "+islandsConfig+" of its own, leaving the app's Vite config as it is")
 }
 
+// starterConfig is the islands' own Vite config: the framework the app's
+// package.json names (Vue, else React), never both.
 const starterConfig = `import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import %[1]s from '%[2]s'
 import vukaIslands from './vite/vuka-islands.mjs'
 
-export default defineConfig({ plugins: [react(), vukaIslands({
+export default defineConfig({ plugins: [%[1]s(), vukaIslands({
   dir: 'resources/js/islands',
   out: 'storage/vuka-islands',
 })] })
 `
+
+// viteConfigs are the app's own Vite config names, in the order Vite
+// looks for them.
+var viteConfigs = []string{"vite.config.ts", "vite.config.mts", "vite.config.js", "vite.config.mjs"}
 
 func (i *installCommand) Run(ctx context.Context, c *console.Console) error {
 	base := basePath(ctx)
@@ -194,24 +218,39 @@ func (i *installCommand) Run(ctx context.Context, c *console.Console) error {
 	if err := tailwindSource(c, base); err != nil {
 		return err
 	}
-	for _, f := range []struct {
-		name string
-		data []byte
-	}{
-		{filepath.Join("vite", "vuka-islands.mjs"), islandsPlugin},
-		{islandsConfig, []byte(starterConfig)},
-	} {
-		shown := filepath.ToSlash(f.name)
-		err := write(filepath.Join(base, f.name), f.data, i.force)
-		if errors.Is(err, fs.ErrExist) {
-			c.Warnf("`%s` already exists, so it was left as it is. `--force` overwrites it.", shown)
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		c.Successf("Wrote `%s`.", shown)
+	plugin := filepath.Join("vite", "vuka-islands.mjs")
+	if err := i.install(c, base, plugin, islandsPlugin); err != nil {
+		return err
 	}
+	main := ""
+	for _, name := range viteConfigs {
+		if _, err := os.Stat(filepath.Join(base, name)); err == nil {
+			main = name
+			break
+		}
+	}
+	if main != "" && !i.separate {
+		return wireConfig(c, filepath.Join(base, main), main)
+	}
+	pkg, mod := "react", "@vitejs/plugin-react"
+	if isVue(base) {
+		pkg, mod = "vue", "@vitejs/plugin-vue"
+	}
+	return i.install(c, base, islandsConfig, fmt.Appendf(nil, starterConfig, pkg, mod))
+}
+
+// install writes one file, leaving an existing one as it is unless force.
+func (i *installCommand) install(c *console.Console, base, name string, data []byte) error {
+	shown := filepath.ToSlash(name)
+	err := write(filepath.Join(base, name), data, i.force)
+	if errors.Is(err, fs.ErrExist) {
+		c.Warnf("`%s` already exists, so it was left as it is. `--force` overwrites it.", shown)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	c.Successf("Wrote `%s`.", shown)
 	return nil
 }
 
@@ -343,6 +382,88 @@ func tailwindSource(c *console.Console, base string) error {
 		return nil
 	}
 	return nil
+}
+
+// isVue reports whether the app's package.json depends on Vue.
+func isVue(base string) bool {
+	data, err := os.ReadFile(filepath.Join(base, "package.json"))
+	if err != nil {
+		return false
+	}
+	var pkg struct {
+		Dependencies    map[string]json.RawMessage `json:"dependencies"`
+		DevDependencies map[string]json.RawMessage `json:"devDependencies"`
+	}
+	if json.Unmarshal(data, &pkg) != nil {
+		return false
+	}
+	for _, deps := range []map[string]json.RawMessage{pkg.Dependencies, pkg.DevDependencies} {
+		for _, name := range []string{"vue", "@vitejs/plugin-vue"} {
+			if _, ok := deps[name]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// wireConfig adds the islands plugin to the app's own Vite config; a
+// config it can't read the shape of gets the two lines to add instead.
+func wireConfig(c *console.Console, file, shown string) error {
+	src, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	out, ok := wirePlugin(string(src))
+	switch {
+	case !ok:
+		c.Warnf("`%s` has no plugins list to add to. Add `import vukaIslands from './vite/vuka-islands.mjs'` and `vukaIslands()` to its plugins.", shown)
+		return nil
+	case out == string(src):
+		c.Infof("`%s` already uses the islands plugin.", shown)
+		return nil
+	}
+	if err := os.WriteFile(file, []byte(out), 0o644); err != nil {
+		return err
+	}
+	c.Successf("Added `vukaIslands()` to `%s`.", shown)
+	return nil
+}
+
+var (
+	importStatement = regexp.MustCompile(`(?m)^import\s+(?:[^'";]*?\s+from\s+)?['"][^'"\n]+['"];?`)
+	pluginsList     = regexp.MustCompile(`plugins\s*:\s*(?:[\w.]+\(\s*(?:\(\s*\)\s*=>\s*)?)?\[`)
+)
+
+// wirePlugin adds the islands plugin's import and its call to the config
+// source's plugins list: unchanged when it is already there, ok false
+// when the source has no list to add to.
+func wirePlugin(src string) (string, bool) {
+	if strings.Contains(src, "vuka-islands") {
+		return src, true
+	}
+	list := pluginsList.FindStringIndex(src)
+	if list == nil {
+		return src, false
+	}
+	// the call goes first on the list's own line or the next, indented as
+	// the entries are
+	at, call := list[1], "vukaIslands(), "
+	if rest := src[at:]; strings.HasPrefix(rest, "\n") {
+		line := rest[1:]
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+		at, call = at+1, indent+"vukaIslands(),\n"
+	}
+	src = src[:at] + call + src[at:]
+	imp := "import vukaIslands from './vite/vuka-islands.mjs'"
+	if last := importStatement.FindAllStringIndex(src, -1); len(last) > 0 {
+		end := last[len(last)-1][1]
+		if strings.HasSuffix(src[:end], ";") {
+			imp += ";"
+		}
+		return src[:end] + "\n" + imp + src[end:], true
+	}
+	return imp + "\n" + src, true
 }
 
 // write writes a file, failing with fs.ErrExist when it exists unless

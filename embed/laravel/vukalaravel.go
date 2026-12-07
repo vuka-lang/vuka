@@ -29,12 +29,14 @@
 package vukalaravel
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -86,10 +88,19 @@ type Config[U any] struct {
 
 	// Islands names a directory of built islands (vuka's manifest.json +
 	// chunks layout, which the app's own bundler emits — see the
-	// package's vite plugin); IslandSources the component sources, for
-	// compile-time placement and prop checks.
+	// package's vite plugin) and IslandsFS the same layout embedded in
+	// the binary (the plugin writes it to <build outDir>/vuka: pass
+	// fs.Sub of the embedded build); IslandSources the component
+	// sources, for compile-time placement and prop checks.
 	Islands       string
+	IslandsFS     fs.FS
 	IslandSources string
+	// IslandsHot is the directory a running Vite dev server writes its
+	// islands' manifest to (the plugin's `hot`, default
+	// storage/vuka-islands). In debug, an app whose dev server is up
+	// when it starts follows that manifest — islands served with hot
+	// reload — instead of Islands or IslandsFS.
+	IslandsHot string
 
 	// Options are extra embed options applied after the package's own.
 	Options []embed.Option
@@ -204,8 +215,10 @@ func (p *Package[U]) options(dev bool) []embed.Option {
 	if p.cfg.Services != nil {
 		opts = append(opts, embed.Resolve(p.resolve))
 	}
-	if p.cfg.Islands != "" {
-		opts = append(opts, embed.Islands(p.cfg.Islands))
+	if dir, fsys := p.islandSource(dev); dir != "" {
+		opts = append(opts, embed.Islands(dir))
+	} else if fsys != nil {
+		opts = append(opts, embed.IslandsFS(fsys))
 	}
 	if p.cfg.IslandSources != "" {
 		opts = append(opts, embed.IslandSources(p.cfg.IslandSources))
@@ -239,6 +252,25 @@ func (p *Package[U]) checkPages(dev bool) error {
 	}
 	return fmt.Errorf("vukalaravel: the pages directory %q doesn't exist and Config.Pages is unset: "+
 		"run `laravel vuka:install` and set Config.Pages to resources.Pages, which embeds the tree in the binary", dir)
+}
+
+// islandSource is where the app's built islands are: a directory, or the
+// embedded build. In debug it is the Vite dev server's manifest when the
+// server is serving; else Islands, else IslandsFS.
+func (p *Package[U]) islandSource(dev bool) (dir string, fsys fs.FS) {
+	hot := cmp.Or(p.cfg.IslandsHot, filepath.Join("storage", "vuka-islands"))
+	switch {
+	case dev && fileExists(filepath.Join(hot, "manifest.json")):
+		return hot, nil
+	case p.cfg.Islands != "":
+		return p.cfg.Islands, nil
+	}
+	return "", p.cfg.IslandsFS
+}
+
+func fileExists(name string) bool {
+	_, err := os.Stat(name)
+	return err == nil
 }
 
 // check compiles every page the app's routes registered on an engine of

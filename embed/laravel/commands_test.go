@@ -364,3 +364,138 @@ func TestRegisterFailsWithoutPagesInProduction(t *testing.T) {
 		t.Errorf("a tree on disk failed: %v", err)
 	}
 }
+
+func writeFile(t *testing.T, name, data string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInstallStarterFollowsTheFramework(t *testing.T) {
+	for name, tc := range map[string]struct{ pkg, want, not string }{
+		"vue":         {`{"dependencies":{"vue":"^3"}}`, "@vitejs/plugin-vue", "react"},
+		"vue plugin":  {`{"devDependencies":{"@vitejs/plugin-vue":"^6"}}`, "@vitejs/plugin-vue", "react"},
+		"react":       {`{"dependencies":{"react":"^19"}}`, "@vitejs/plugin-react", "vue"},
+		"no manifest": {``, "@vitejs/plugin-react", "vue"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, base := commandApp(t, boardFS)
+			if tc.pkg != "" {
+				writeFile(t, filepath.Join(base, "package.json"), tc.pkg)
+			}
+			client.Command("vuka:install").AssertSuccessful()
+			b, _ := os.ReadFile(filepath.Join(base, islandsConfig))
+			if !strings.Contains(string(b), tc.want) || strings.Contains(string(b), tc.not) {
+				t.Fatalf("starter for %s:\n%s", name, b)
+			}
+		})
+	}
+}
+
+func TestInstallWiresTheMainConfig(t *testing.T) {
+	client, base := commandApp(t, boardFS)
+	writeFile(t, filepath.Join(base, "package.json"), `{"dependencies":{"vue":"^3"}}`)
+	cfg := filepath.Join(base, "vite.config.ts")
+	writeFile(t, cfg, "import vue from '@vitejs/plugin-vue';\nimport { defineConfig } from 'vite';\n\nexport default defineConfig({\n    plugins: [\n        vue(),\n    ],\n});\n")
+
+	client.Command("vuka:install").AssertSuccessful().AssertErrorOutputContains("Added `vukaIslands()`")
+	b, _ := os.ReadFile(cfg)
+	want := "import vue from '@vitejs/plugin-vue';\nimport { defineConfig } from 'vite';\nimport vukaIslands from './vite/vuka-islands.mjs';\n\nexport default defineConfig({\n    plugins: [\n        vukaIslands(),\n        vue(),\n    ],\n});\n"
+	if string(b) != want {
+		t.Fatalf("config:\n%s", b)
+	}
+	if _, err := os.Stat(filepath.Join(base, islandsConfig)); err == nil {
+		t.Fatal("a separate islands config was written beside the wired one")
+	}
+	if _, err := os.Stat(filepath.Join(base, "vite", "vuka-islands.mjs")); err != nil {
+		t.Fatal(err)
+	}
+
+	client.Command("vuka:install").AssertSuccessful().AssertErrorOutputContains("already uses")
+	if again, _ := os.ReadFile(cfg); string(again) != want {
+		t.Fatalf("a second install changed the config:\n%s", again)
+	}
+
+	// the islands build is the app's own build now
+	processes := processtest.New(client)
+	client.Command("vuka:islands").AssertSuccessful().AssertErrorOutputContains("app's own Vite config")
+	processes.AssertNothingRan()
+}
+
+func TestInstallSeparateLeavesTheMainConfig(t *testing.T) {
+	client, base := commandApp(t, boardFS)
+	cfg := filepath.Join(base, "vite.config.ts")
+	writeFile(t, cfg, "export default { plugins: [] }\n")
+	client.Command("vuka:install --separate").AssertSuccessful()
+	if b, _ := os.ReadFile(cfg); string(b) != "export default { plugins: [] }\n" {
+		t.Fatalf("config changed:\n%s", b)
+	}
+	if _, err := os.Stat(filepath.Join(base, islandsConfig)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWirePlugin(t *testing.T) {
+	const imp = "import vukaIslands from './vite/vuka-islands.mjs'"
+	for name, tc := range map[string]struct{ in, out string }{
+		"inline list": {
+			"import a from 'a'\nexport default { plugins: [a()] }\n",
+			"import a from 'a'\n" + imp + "\nexport default { plugins: [vukaIslands(), a()] }\n",
+		},
+		"lazy list": {
+			"import { lazyPlugins } from 'vite-plus'\nexport default {\n  plugins: lazyPlugins(() => [\n    a(),\n  ]),\n}\n",
+			"import { lazyPlugins } from 'vite-plus'\n" + imp + "\nexport default {\n  plugins: lazyPlugins(() => [\n    vukaIslands(),\n    a(),\n  ]),\n}\n",
+		},
+		"multi-line import": {
+			"import {\n  a,\n  b,\n} from 'x'\nexport default { plugins: [] }\n",
+			"import {\n  a,\n  b,\n} from 'x'\n" + imp + "\nexport default { plugins: [vukaIslands(), ] }\n",
+		},
+		"no import": {
+			"export default { plugins: [] }\n",
+			imp + "\nexport default { plugins: [vukaIslands(), ] }\n",
+		},
+		"already": {
+			"import v from './vite/vuka-islands.mjs'\nexport default { plugins: [v()] }\n",
+			"import v from './vite/vuka-islands.mjs'\nexport default { plugins: [v()] }\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, ok := wirePlugin(tc.in)
+			if !ok || got != tc.out {
+				t.Fatalf("got %v:\n%s\nwant:\n%s", ok, got, tc.out)
+			}
+		})
+	}
+	if _, ok := wirePlugin("export default {}\n"); ok {
+		t.Fatal("a config with no plugins list was wired")
+	}
+}
+
+func TestIslandSource(t *testing.T) {
+	hot := t.TempDir()
+	writeFile(t, filepath.Join(hot, "manifest.json"), `{"islands":{}}`)
+	embedded := fstest.MapFS{"manifest.json": {Data: []byte(`{"islands":{}}`)}}
+	for name, tc := range map[string]struct {
+		cfg     Config[TUser]
+		dev     bool
+		wantFS  bool
+		wantDir string
+	}{
+		"the dev server's manifest wins in debug": {Config[TUser]{IslandsHot: hot, IslandsFS: embedded, Islands: "built"}, true, false, hot},
+		"not in production":                       {Config[TUser]{IslandsHot: hot, IslandsFS: embedded}, false, true, ""},
+		"a directory over the embedded build":     {Config[TUser]{IslandsHot: hot, IslandsFS: embedded, Islands: "built"}, false, false, "built"},
+		"no dev server running":                   {Config[TUser]{IslandsHot: filepath.Join(hot, "none"), IslandsFS: embedded}, true, true, ""},
+		"no islands":                              {Config[TUser]{IslandsHot: filepath.Join(hot, "none")}, true, false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, fsys := New(tc.cfg).islandSource(tc.dev)
+			if dir != tc.wantDir || (fsys != nil) != tc.wantFS {
+				t.Fatalf("got dir %q, fs %v; want dir %q, fs %v", dir, fsys != nil, tc.wantDir, tc.wantFS)
+			}
+		})
+	}
+}
