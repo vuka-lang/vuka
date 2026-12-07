@@ -44,6 +44,7 @@ type config struct {
 	name       string
 	shutdown   time.Duration
 	onMount    func(ctx context.Context, page any)
+	external   func() []ExternalRoute
 }
 
 // Pages is the markup tree: pages at its root (orders.vuka.html,
@@ -175,6 +176,24 @@ func IslandsFS(fsys fs.FS) Option {
 			return fmt.Errorf("embed.IslandsFS(nil)")
 		}
 		c.islandsFS = fsys
+		return nil
+	}
+}
+
+// ExternalRoute is a named route the program's router answers, outside
+// the engine: Path is its pattern with {name} parameters.
+type ExternalRoute struct {
+	Name string
+	Path string
+}
+
+// ExternalRoutes names the routes the program answers itself, so markup
+// links to them as it links to a page's: route("login"). fn runs once, when
+// the engine builds. A name or a path a page's route has is left out, and
+// the engine serves nothing at an external path.
+func ExternalRoutes(fn func() []ExternalRoute) Option {
+	return func(c *config) error {
+		c.external = fn
 		return nil
 	}
 }
