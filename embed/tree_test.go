@@ -290,3 +290,14 @@ func TestFolderPageUnder(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeInfo(t *testing.T) {
+	app, _ := treeApp(t)
+	info, ok := app.TreeInfo("users")
+	if !ok || info.Prefix != "/users" || info.FS == nil || info.Name != "users" {
+		t.Fatalf("%+v %v", info, ok)
+	}
+	if _, ok := app.TreeInfo("nope"); ok {
+		t.Fatal("a tree nobody added")
+	}
+}
