@@ -51,10 +51,10 @@ func bundle(t *testing.T, layout bool) string {
 		wrap = "true"
 	}
 	files := map[string]string{
-		"package.json":                 `{"private": true, "type": "module"}`,
-		"pages/Vuka.vue":               string(component),
-		"Layout.vue":                   `<template><div class="layout"><nav id="nav">nav</nav><slot /></div></template>`,
-		"pages/Welcome.vue":            `<script setup>import { Link } from '@inertiajs/vue3'</script><template><main><h1 id="welcome">Welcome</h1><Link id="to-counter" href="/counter">Counter</Link></main></template>`,
+		"package.json":      `{"private": true, "type": "module"}`,
+		"pages/Vuka.vue":    string(component),
+		"Layout.vue":        `<template><div class="layout"><nav id="nav">nav</nav><slot /></div></template>`,
+		"pages/Welcome.vue": `<script setup>import { Link } from '@inertiajs/vue3'</script><template><main><h1 id="welcome">Welcome</h1><Link id="to-counter" href="/counter">Counter</Link></main></template>`,
 		"app.js": `import { createInertiaApp } from '@inertiajs/vue3'
 import Layout from './Layout.vue'
 const pages = import.meta.glob('./pages/*.vue', { eager: true })
@@ -123,7 +123,7 @@ func paintSite(t *testing.T, dist string, presenter vukainertia.Presenter) *site
 			"BROADCAST_CONNECTION": "discard", "FEATURE_STORE": "memory", "WORKFLOW_STORE": "memory",
 			"BCRYPT_ROUNDS": "4", "OTEL_SDK_DISABLED": "true",
 		}),
-		Views: fstest.MapFS{"app.html": {Data: []byte(`<!DOCTYPE html><html><head><meta charset="utf-8">{{.Head}}<script type="module" src="/assets/app.js"></script></head><body>{{.Body}}</body></html>`)}},
+		Views:    fstest.MapFS{"app.html": {Data: []byte(`<!DOCTYPE html><html><head><meta charset="utf-8">{{.Head}}<script type="module" src="/assets/app.js"></script></head><body>{{.Body}}</body></html>`)}},
 		Packages: []laravel.Package{vuka},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			m.Web.Append(inertia.Middleware{Version: func(*web.Request) string { return "v1" }})
