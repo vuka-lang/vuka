@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -137,6 +138,10 @@ func TestIslandsPluginEmitsEachIsland(t *testing.T) {
 	if len(got) != 2 || got["Clock"] == nil || got["Counter"] == nil {
 		t.Fatalf("manifest islands %v", got)
 	}
+	// the engine serves a module at /_vuka/i/<module>: a file name, not a path
+	if m := got["Clock"].(map[string]any)["module"]; m != "Clock-x.js" {
+		t.Fatalf("Clock's module %v, want Clock-x.js", m)
+	}
 }
 
 func mustEval(t *testing.T, p string) string {
@@ -222,7 +227,12 @@ export default { logLevel: 'warn', plugins: [vukaIslands({ dir: 'islands', out: 
 	if len(got) != 1 || got["Clock"] == nil {
 		t.Fatalf("islands %v, want Clock", got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "out", got["Clock"]["module"].(string))); err != nil {
+	js, err := os.ReadFile(filepath.Join(dir, "out", "i", got["Clock"]["module"].(string)))
+	if err != nil {
 		t.Fatal(err)
+	}
+	// an entry keeps its exports: an island's chunk is its mount, never empty
+	if !strings.Contains(string(js), "mount") {
+		t.Fatalf("Clock's chunk lost its export:\n%s", js)
 	}
 }

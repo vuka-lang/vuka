@@ -58,36 +58,35 @@ laravel.Run(laravel.Options{
   debug mode on, a markup save reloads in process (keep `resources/pages`
   out of an air-style watcher's include list).
 
-## Islands: the app's own React components
+## Islands: the app's own Vue or React components
 
-`.vuka.html` pages place browser components with `<island:Name …/>`. The
-app's **own Vite** builds them into the layout the engine serves, with the
-plugin in [`vite/vuka-islands.mjs`](vite/vuka-islands.mjs) and a second,
-tiny Vite config (`laravel vuka:install` writes both into the app):
+`.vuka.html` pages place browser components with `<Name … client:load />`:
+one island per file under `resources/js/islands`, named by the file —
+`.vue` (Vue), `.tsx`/`.jsx` (React), or a `.ts`/`.js` that exports
+`mount(el, props)`. Props reach the component and update in place. The
+app's **own Vite** builds them: `laravel vuka:install` writes
+[`vite/vuka-islands.mjs`](vite/vuka-islands.mjs) and adds it to the app's
+`vite.config`:
 
 ```js
-// vite.islands.config.mjs
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import vukaIslands from './vite/vuka-islands.mjs'
-export default defineConfig({ plugins: [react(), vukaIslands({
-  dir: 'resources/js/islands', out: 'storage/vuka-islands',
-})] })
+export default defineConfig({ plugins: [vue(), vukaIslands()] })
 ```
 
-`laravel vuka:islands` (with `--watch` in development) runs the app's Vite
-with that config and emits `manifest.json` + chunks under `i/` (an app
-with no islands yet gets an empty manifest, and `--watch` picks up the
-first one added); point the package at it:
+`vite dev` serves the islands with hot reload (their manifest goes to
+`storage/vuka-islands/manifest.json` while it runs, and an app in debug
+mode that finds it uses it); `vite build` also writes them to
+`<outDir>/vuka`, which the package takes as an `fs.FS`:
 
 ```go
-vukalaravel.Config[models.User]{ Islands: "storage/vuka-islands", IslandSources: "resources/js/islands", … }
+vukalaravel.Config[models.User]{ IslandsFS: public.Islands(), IslandSources: "resources/js/islands", … }
 ```
 
 `IslandSources` lets the compiler check placements and props against the
-components' own types. In development the engine follows the directory: a
-rebuilt island remounts on open pages. Components shared with an Inertia
-setup work as-is — one file per island, named by the file.
+components' own types. Components shared with an Inertia setup work
+as-is. A separate build stays an option: `laravel vuka:install --separate`
+writes a `vite.islands.config.mjs` with `out: 'storage/vuka-islands'`, and
+`laravel vuka:islands [--watch]` builds it (name that directory in
+`Islands`).
 
 ## Commands
 
@@ -101,10 +100,10 @@ The package adds commands to the app's own CLI:
   says so and does nothing.
 - `laravel vuka:build` is the step before `go build`: the islands (when
   configured), then the check.
-- `laravel vuka:install [--force]` writes `resources/pages.go`, the Tailwind
-  `@source` line, `vite/vuka-islands.mjs` and a starter
-  `vite.islands.config.mjs`; files are never overwritten without `--force`,
-  and `pages.go` never.
+- `laravel vuka:install [--force] [--separate]` writes `resources/pages.go`, the Tailwind
+  `@source` line and `vite/vuka-islands.mjs`, and adds the plugin to the app's
+  `vite.config` (`--separate`: a starter `vite.islands.config.mjs` instead);
+  files are never overwritten without `--force`, and `pages.go` never.
 
 An app command with the same name replaces the package's.
 
