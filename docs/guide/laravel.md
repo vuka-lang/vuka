@@ -395,14 +395,15 @@ directory. Then:
   an Inertia page object, `component: "Vuka"` with props `html`, `token`
   and `runtime`, together with your shared props, the version check, partial
   reloads and the `head` prop for `serverHead`;
-- `Vuka.vue` puts the markup in the document and starts the live runtime on
-  it, and stops it when the visit leaves. Inertia's history, scroll,
-  progress bar and head keep working, and the document is never reloaded;
+- `Vuka.vue` starts the live runtime on the page's markup, and stops it when
+  the visit leaves. Inertia's history, scroll, progress bar and head keep
+  working, and the document is never reloaded;
 - a link in a vuka page (`<a href>` or `ui.Link`) to any page of the app is
   an Inertia visit. `data-vk-reload`, `target` and `download` leave a link
   to the browser;
 - a full load of a vuka page is Inertia's own root view, so the page needs
-  your Vite entries and nothing of its own.
+  your Vite entries and nothing of its own, and it paints before they load
+  (see below).
 
 The app's `Share` function can feed the vuka pages' `ctx.shared` as well:
 `vukainertia.Shared` adapts it for `Config.Shared`. A plain prop reads as it
@@ -421,10 +422,52 @@ var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
 Without the presenter, an Inertia visit to a vuka page answers `409` with
 `X-Inertia-Location` and the browser loads the page in full.
 
-Vuka pages in this mode are rendered in the browser: the first paint waits
-for your scripts, as an Inertia page's does. `Vuka.vue` is for Vue; an app on
-React or Svelte writes the same thirty lines against the hosted runtime
-(`window.vuka.attach` and `window.vuka.detach`, described in the file).
+### The first paint
+
+A full load of a vuka page paints before any script runs. The presenter
+renders the page in Go and puts its markup into Inertia's app element,
+inside the container that `Vuka.vue` renders, with the head tags the page's
+layouts add and a preload of the live runtime in the head. A visitor sees the
+page as soon as the HTML and its stylesheets arrive, with scripts slow or
+switched off, and a search engine reads it.
+
+When your scripts load, Inertia and Vue hydrate the container, the way they
+do a page Inertia's own SSR server rendered, and `Vuka.vue` leaves its
+children alone: the elements that were painted are the ones the live runtime
+starts on, once, so there is no flash, no second render, and what the visitor
+typed or scrolled meanwhile stays. The page's event handlers and its
+connection go live at that point; a click before then does nothing, as on
+any server-rendered page. The markup comes from Go alone: no Node SSR server
+is involved, and one the app runs for its Vue pages (`INERTIA_SSR=true`) is
+not asked about vuka pages and renders the others as before. An Inertia
+visit, a prefetch and a partial reload answer the props alone, as they do
+without the first paint.
+
+A Vue layout around the vuka page (a `layout` on `Vuka.vue`, or a default
+layout for every page) can't be rendered in Go, so the server's markup has
+no layout in it, and hydrating it under one would mismatch (Vue warns in
+development and does not repair it in production). Tell the presenter:
+
+```go
+var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
+    Presenter: vukainertia.Presenter{Layout: true},
+})
+```
+
+The markup is then not marked as server rendered, and Vue mounts the page
+fresh over it. The content still paints first, the same markup is put back in
+the same turn Vue mounts, and the layout appears around it when Vue loads.
+The page's elements are new ones, so what the visitor typed before then is
+lost. An app with its own `setup` in `createInertiaApp` decides itself
+whether to hydrate: the default setup does so exactly when the app element is
+marked as server rendered. `Presenter{NoServerRender: true}` leaves the app
+element empty, as before, and the component fills it when the scripts load.
+
+`Vuka.vue` is for Vue; an app on React or Svelte writes the same thirty
+lines against the hosted runtime (`window.vuka.attach` and
+`window.vuka.detach`, described in the file), and the same server markup
+serves it: an element with `data-server-rendered` and the page's container
+inside.
 
 ## Services in pages
 
