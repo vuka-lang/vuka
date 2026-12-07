@@ -136,8 +136,8 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 	pt := reflect.PtrTo(t)
 	for i := 0; i < pt.NumMethod(); i++ {
 		m := pt.Method(i)
-		if pageMethods[m.Name] {
-			continue
+		if pageMethods[m.Name] || m.Name == "Head" {
+			continue // Head is the host framework's, read through OnMount: never an event
 		}
 		mi, err := methodOf(m, deps)
 		if err != nil {
