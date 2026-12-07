@@ -14,6 +14,7 @@ import (
 
 	"example.com/vukaboard/resources"
 	vukalaravel "github.com/vuka-lang/vuka/embed/laravel/v2"
+	"github.com/vuka-lang/vuka/embed/v2"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
