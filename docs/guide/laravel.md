@@ -405,7 +405,8 @@ directory. Then:
 
 - an Inertia `<Link href="/counter">` or `router.visit` to a vuka page gets
   an Inertia page object, `component: "Vuka"` with props `html`, `token`
-  and `runtime`, together with your shared props, the version check, partial
+  and `runtime` (a full load paints the markup into the document instead
+  and leaves `html` out), together with your shared props, the version check, partial
   reloads and the `head` prop for `serverHead`;
 - `Vuka.vue` starts the live runtime on the page's markup, and stops it when
   the visit leaves. Inertia's history, scroll, progress bar and head keep

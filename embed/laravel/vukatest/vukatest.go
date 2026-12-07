@@ -146,9 +146,10 @@ func (p *Page) load(path string) {
 var inertiaPage = regexp.MustCompile(`(?s)<script data-page="[^"]*" type="application/json">(.*?)</script>`)
 
 // unwrapInertia is the document of a vuka page given through the Inertia
-// presenter: the page's markup and the script that starts its runtime sit
-// in the page object's props, which the Vuka component puts in the
-// document in a browser. Any other body is returned as it is.
+// presenter: the script that starts its runtime sits in the page object's
+// props, and the page's markup in the app element (a full load) or in the
+// props (as the Vuka component puts it in the document in a browser). Any
+// other body is returned as it is.
 func unwrapInertia(body string) string {
 	m := inertiaPage.FindStringSubmatch(body)
 	if m == nil {
@@ -164,11 +165,18 @@ func unwrapInertia(body string) string {
 			} `json:"runtime"`
 		} `json:"props"`
 	}
-	if json.Unmarshal([]byte(m[1]), &page) != nil || page.Props.HTML == "" {
+	if json.Unmarshal([]byte(m[1]), &page) != nil {
+		return body
+	}
+	markup := page.Props.HTML
+	if markup == "" {
+		markup = painted(body)
+	}
+	if markup == "" {
 		return body
 	}
 	var b strings.Builder
-	b.WriteString("<html><body>" + page.Props.HTML)
+	b.WriteString("<html><body>" + markup)
 	if rt := page.Props.Runtime; rt.Src != "" {
 		b.WriteString(`<script src="` + html.EscapeString(rt.Src) + `"`)
 		if page.Props.Token != "" {
@@ -181,6 +189,23 @@ func unwrapInertia(body string) string {
 	}
 	b.WriteString("</body></html>")
 	return b.String()
+}
+
+// painted is the markup the server put in the app element of a full load.
+func painted(body string) string {
+	var out string
+	walk(parse(body), func(n *html.Node) bool {
+		if attr(n, "data-vuka-page") == "" {
+			return false
+		}
+		var b strings.Builder
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			html.Render(&b, c)
+		}
+		out = b.String()
+		return true
+	})
+	return out
 }
 
 func (p *Page) close() {

@@ -211,6 +211,37 @@ func TestFirstPaint(t *testing.T) {
 		}
 	})
 
+	t.Run("back and forward", func(t *testing.T) {
+		s := paintSite(t, dist, vukainertia.Presenter{})
+		p := c.open(t)
+		p.goTo(s.url + "/counter")
+		p.wait(`document.documentElement.getAttribute("data-vk-state") === "connected"`)
+		if p.str(`document.querySelector("[data-page]").textContent.includes("data-vk-id")`) != "false" {
+			t.Fatal("the page object holds the markup")
+		}
+		p.wait(`document.querySelector("#to-welcome")`)
+		p.eval(`document.querySelector("#to-welcome").click()`)
+		p.wait(`document.querySelector("#welcome") && !document.querySelector("[data-vuka-page]")`)
+
+		p.eval(`history.back()`)
+		p.wait(`document.querySelector("[data-vuka-page] .n") && document.documentElement.getAttribute("data-vk-state") === "connected"`)
+		p.eval(`document.querySelector(".add").click()`)
+		p.wait(`document.querySelector(".n").textContent === "1"`)
+
+		p.eval(`history.forward()`)
+		p.wait(`document.querySelector("#welcome") && !document.querySelector("[data-vuka-page]")`)
+		p.eval(`history.back()`)
+		p.wait(`document.querySelector("[data-vuka-page] .n") && document.documentElement.getAttribute("data-vk-state") === "connected"`)
+		p.eval(`document.querySelector(".add").click()`)
+		p.wait(`document.querySelector(".n").textContent === "1"`)
+		if got := p.str(`document.querySelectorAll("[data-vuka-page]").length`); got != "1" {
+			t.Fatalf("%s pages in the document", got)
+		}
+		if got := p.str(`window.__logs`); got != "" {
+			t.Fatalf("the console: %s", got)
+		}
+	})
+
 	t.Run("scripts off", func(t *testing.T) {
 		s := paintSite(t, dist, vukainertia.Presenter{})
 		p := c.open(t)

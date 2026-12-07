@@ -20,7 +20,7 @@ interface Vuka {
     detach(): void;
 }
 
-const props = defineProps<{ html: string; token: string; page: string; runtime: Runtime; assets?: string }>();
+const props = defineProps<{ html?: string; token: string; page: string; runtime: Runtime; assets?: string }>();
 
 const host = ref<HTMLElement>();
 let loading: Promise<Vuka> | undefined;
@@ -70,17 +70,26 @@ function adopt(markup?: string) {
     }
 }
 
-// A full load has the page's markup from the server, in this container:
-// Vue hydrates the container and leaves its children alone, so the runtime
-// starts on the elements already painted. Any other time the container is
-// new and empty (a visit, or an app that mounts fresh over the server's
-// markup) and gets the markup; so does a container whose page changed.
-// Either way the runtime starts once per page shown.
+// A full load has the page's markup from the server, in this container, and
+// its page object leaves the markup out: Vue hydrates the container and
+// leaves its children alone, so the runtime starts on the elements already
+// painted. Any other time the container is new and empty (a visit, or an
+// app that mounts fresh over the server's markup) and gets the markup; so
+// does a container whose page changed. A page restored from history has no
+// markup in its stored page object and a new, empty container: it asks the
+// server for the page again. Either way the runtime starts once per page
+// shown.
 async function mount(fill: boolean) {
     const el = host.value;
     if (!el) return;
     const mine = ++run;
-    if (fill || !el.hasChildNodes()) el.innerHTML = props.html;
+    if (fill || !el.hasChildNodes()) {
+        if (props.html === undefined) {
+            router.reload({ preserveScroll: true, preserveState: true });
+            return;
+        }
+        el.innerHTML = props.html;
+    }
     adopt(props.assets);
     const vuka = await runtime();
     if (mine !== run || host.value !== el) return;

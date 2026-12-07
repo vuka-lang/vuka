@@ -86,8 +86,9 @@ func newAppWith(t *testing.T, presenter vukainertia.Presenter) *laraveltest.Clie
 }
 
 // A full load of a vuka page is Inertia's own root view with the page
-// object of the component that shows it: the markup, the join token and
-// the runtime, the shared props and the head Inertia adds to any page.
+// object of the component that shows it: the join token and the runtime,
+// the shared props and the head Inertia adds to any page. The markup is in
+// the app element, not in the page object a second time.
 func TestFullLoadIsAnInertiaPage(t *testing.T) {
 	res := newApp(t).Get("/counter").AssertOK().
 		AssertInertia("Vuka").
@@ -95,15 +96,37 @@ func TestFullLoadIsAnInertiaPage(t *testing.T) {
 		AssertProp("page", "Counter").
 		AssertProp("name", "Acme").
 		AssertInertiaMatches(func(props *webtest.JSON) {
-			props.Where("html", func(html string) bool {
-				return strings.Contains(html, `<p class="n">0</p>`) && !strings.Contains(html, "<script")
-			}).
+			props.Missing("html").
 				Where("token", func(token string) bool { return token != "" }).
 				Where("runtime.src", func(src string) bool { return strings.HasPrefix(src, "/_vuka/live.js") }).
 				Missing("runtime.attrs.data-vk-token").
 				Etc()
 		})
 	res.AssertHeader("Content-Security-Policy", "frame-ancestors 'none'")
+}
+
+// The page's markup is in a full load once: in the app element, and not as
+// escaped JSON in the page object. An Inertia visit paints nothing, so it
+// carries the markup, as does a full load whose markup Vue mounts fresh
+// (a layout) or that isn't painted.
+func TestMarkupIsSentOnce(t *testing.T) {
+	const markup = `<p class="n">0</p>`
+	const escaped = `\u003cp class=\"n\"\u003e0\u003c/p\u003e`
+	body := newApp(t).Get("/counter").AssertOK().Body
+	if strings.Count(body, markup) != 1 || strings.Contains(body, escaped) {
+		t.Fatalf("the markup is in the full load %d times, and in the page object %v", strings.Count(body, markup), strings.Contains(body, escaped))
+	}
+	visit := newApp(t).WithHeader("X-Inertia", "true").WithHeader("X-Inertia-Version", "v1")
+	visit.Get("/counter").AssertOK().AssertInertiaMatches(func(props *webtest.JSON) {
+		props.Where("html", func(h string) bool { return strings.Contains(h, markup) }).Etc()
+	})
+	for name, presenter := range map[string]vukainertia.Presenter{"layout": {Layout: true}, "no server render": {NoServerRender: true}} {
+		t.Run(name, func(t *testing.T) {
+			newAppWith(t, presenter).Get("/counter").AssertOK().AssertInertiaMatches(func(props *webtest.JSON) {
+				props.Where("html", func(h string) bool { return strings.Contains(h, markup) }).Etc()
+			})
+		})
+	}
 }
 
 // An Inertia visit gets the page object as JSON, its version checked as for
@@ -140,7 +163,7 @@ func TestPrefetchIsAnInertiaPageObject(t *testing.T) {
 // ctx.shared: a plain prop reads as it is, a lazy function by its value,
 // and one wrapped by Inertia for its client is left out.
 func TestSharedFeedsTheVukaPages(t *testing.T) {
-	res := newApp(t).Get("/routed").AssertOK()
+	res := newApp(t).WithHeader("X-Inertia", "true").WithHeader("X-Inertia-Version", "v1").Get("/routed").AssertOK()
 	res.AssertInertia("Vuka").AssertProp("html", `<main data-vk-id="c1"><p class="who">hello Acme</p></main>`)
 }
 
