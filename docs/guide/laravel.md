@@ -359,7 +359,7 @@ must stick belong in events.
 Each event, form submit and upload is an HTTP request: a POST on the page's
 own route, which runs the route's whole middleware stack (the web group's
 session, CSRF, auth, tenancy, throttling, and the route's own `Middleware`).
-Register the page with a pattern that takes POST: `route.Handle("/counter", …)`
+A page routed with `Vuka.Routes(route).Get` takes POST too. Registered by hand, use a pattern that takes POST: `route.Handle("/counter", …)`
 does, and one that names `GET` only doesn't (its events then reach the
 runtime's own `/_vuka` route, which skips the page route's middleware).
 
