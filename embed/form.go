@@ -975,6 +975,13 @@ func setDate(dst reflect.Value, raw any) error {
 // plainValue is a field's value as the engine holds it: a string, a number,
 // a bool, a list of strings, or nil for an empty pointer.
 func plainValue(v reflect.Value) any {
+	if v.Type() == fileType {
+		f := v.Interface().(FormFile)
+		if f.Empty() {
+			return nil
+		}
+		return map[string]any{"name": f.Name, "size": float64(f.Size), "type": f.Type}
+	}
 	switch v.Kind() {
 	case reflect.Ptr:
 		if v.IsNil() {
@@ -1006,6 +1013,21 @@ func plainValue(v reflect.Value) any {
 
 // setPlain writes a value the engine sent into a field.
 func setPlain(dst reflect.Value, raw any) error {
+	if dst.Type() == fileType {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			return fmt.Errorf("a file is {name, size, type}, not %T", raw)
+		}
+		f := FormFile{}
+		f.Name, _ = m["name"].(string)
+		f.Type, _ = m["type"].(string)
+		f.ref, _ = m["ref"].(string)
+		if n, ok := m["size"].(float64); ok {
+			f.Size = int64(n)
+		}
+		dst.Set(reflect.ValueOf(f))
+		return nil
+	}
 	switch dst.Kind() {
 	case reflect.Ptr:
 		nv := reflect.New(dst.Type().Elem())
