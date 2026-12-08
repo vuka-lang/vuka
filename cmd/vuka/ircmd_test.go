@@ -200,3 +200,62 @@ func TestIRCmdAt(t *testing.T) {
 		}
 	}
 }
+
+// TestIRCmdImports: -imports names the modules a non-Go host's markup may
+// call; a call compiles to a call expression named by the path and the member.
+func TestIRCmdImports(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "price.vuka.html")
+	os.WriteFile(page, []byte("<p>{money.format(fee, \"TZS\")} {wf.label(state)}</p>\n"), 0o644)
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", "-imports", "app.money,wf=app.workflow", page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"call":"app.money.format"`, `"call":"app.workflow.label"`} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %s in %s", want, out.String())
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-imports", "a.b,c.b", page}, "b twice"},
+		{[]string{"-imports", "a-b=x", page}, `isn't a name=path`},
+		{[]string{"-imports", "app.money", "-layout", page}, "a layout or a component has none"},
+	} {
+		if err := irCmd(c.args, &out); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: got %v, want %q", c.args, err, c.want)
+		}
+	}
+}
+
+// TestIRCmdLive: -live names live components: a page's tag places one by a
+// call with its key, and its own file prints its tree, which reads its state.
+func TestIRCmdLive(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "components"), 0o755)
+	os.MkdirAll(filepath.Join(dir, "pages"), 0o755)
+	comp := filepath.Join(dir, "components", "counter.vuka.html")
+	os.WriteFile(comp, []byte("<button onClick={inc}>{_n} of {start}</button>\n"), 0o644)
+	page := filepath.Join(dir, "pages", "index.vuka.html")
+	os.WriteFile(page, []byte("<main><components.Counter start={5} key=\"a\"/></main>\n"), 0o644)
+	live := `[{"name":"components.Counter","params":[{"name":"start","type":"int"}]}]`
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", "-live", live, comp}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `{"t":"send","event":"inc"`) || !strings.Contains(out.String(), `"p":["_n"]`) {
+		t.Errorf("component: %s", out.String())
+	}
+	out.Reset()
+	if err := irCmd([]string{"-compact", "-live", live, page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := `"t":"call","component":"components.Counter","args":{"start":{"lit":5}},"children":null,"key":{"lit":"a"}`; !strings.Contains(out.String(), want) {
+		t.Errorf("page: missing %s in %s", want, out.String())
+	}
+	if err := irCmd([]string{"-live", `[{"name":"components.Nope"}]`, page}, &out); err == nil || !strings.Contains(err.Error(), "no component components.Nope") {
+		t.Errorf("unknown: got %v", err)
+	}
+}

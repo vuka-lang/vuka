@@ -34,6 +34,8 @@ func irCmd(args []string, stdout io.Writer) error {
 	ctxFlag := fs.String("context", "", "the app's template variables, as the manifest's \"context\" (JSON, or @file): reads of them, and of the built-ins, are checked")
 	stateFlag := fs.String("state", "", "the page's state fields, comma-separated (\"\" for none): with -context, a name that is neither is an error")
 	sigList := fs.String("signals", "", "the page's signals, comma-separated: `fields` the host keeps in the browser")
+	importList := fs.String("imports", "", "the modules the page's markup may call, comma-separated `name=path` (a bare path is named by its last element): a host whose code isn't Go declares them here")
+	liveList := fs.String("live", "", "the build's live components, as JSON `[{\"name\", \"params\":[{\"name\", \"type\"}]}]` (or @file): a tag places one by a call, and its file prints its tree")
 	kit := fs.Bool("kit", false, "print the ui kit's schema: the components <ui.…> tags render and their props")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -42,7 +44,7 @@ func irCmd(args []string, stdout io.Writer) error {
 		_, err := stdout.Write(host.KitSchema())
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-islands dir] [-layout | -head] [-signals a,b] [-context json|@file [-state a,b]] [file.vuka.html] | vuka ir [-compact] -text template… | vuka ir -kit")
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-islands dir] [-layout | -head] [-signals a,b] [-imports name=path,…] [-live json] [-context json|@file [-state a,b]] [file.vuka.html] | vuka ir [-compact] -text template… | vuka ir -kit")
 	stateSet := false
 	fs.Visit(func(f *flag.Flag) { stateSet = stateSet || f.Name == "state" })
 	hctx, err := irContext(*ctxFlag, *stateFlag, stateSet, fs.Arg(0))
@@ -67,6 +69,13 @@ func irCmd(args []string, stdout io.Writer) error {
 	signals, err := signalNames(*sigList)
 	if err != nil {
 		return err
+	}
+	imports, err := importNames(*importList)
+	if err != nil {
+		return err
+	}
+	if len(imports) > 0 && (*layout || fs.NArg() == 0) {
+		return errors.New("vuka ir: -imports names a page's imports: a layout or a component has none")
 	}
 	if len(signals) > 0 && (*layout || fs.NArg() == 0) {
 		return errors.New("vuka ir: -signals names a page's signals: a layout or a component has none")
@@ -97,6 +106,10 @@ func irCmd(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	live, err := liveNames(*liveList, comps)
+	if err != nil {
+		return err
+	}
 	var pages []transpile.HostTemplate
 	inComps := false
 	if file != "" {
@@ -110,7 +123,7 @@ func irCmd(args []string, stdout io.Writer) error {
 			if err != nil {
 				return err
 			}
-			pages = append(pages, transpile.HostTemplate{Name: file, Src: src, Signals: signals})
+			pages = append(pages, transpile.HostTemplate{Name: file, Src: src, Signals: signals, Imports: imports})
 		}
 	}
 	if inComps && len(signals) > 0 {
@@ -130,6 +143,10 @@ func irCmd(args []string, stdout io.Writer) error {
 		out, err = hostir.MarshalComponents(b.Components, indent)
 	case inComps:
 		name := transpile.HostComponentName(file)
+		if live[name] {
+			out, err = hostir.Marshal(b.Pages[filepath.Clean(file)], indent)
+			break
+		}
 		for _, c := range b.Components {
 			if c.Name == name {
 				out, err = hostir.MarshalComponent(c, indent)
@@ -276,6 +293,78 @@ func signalNames(list string) ([]string, error) {
 		}
 		seen[n] = true
 		out = append(out, n)
+	}
+	return out, nil
+}
+
+// importNames is -imports' modules: comma-separated name=path, or a bare
+// path named by its last element, each name once.
+func importNames(list string) (map[string]string, error) {
+	if strings.TrimSpace(list) == "" {
+		return nil, nil
+	}
+	out := map[string]string{}
+	for _, item := range strings.Split(list, ",") {
+		name, path, named := strings.Cut(strings.TrimSpace(item), "=")
+		if !named {
+			path = name
+			name = path[strings.LastIndexAny(path, "./")+1:]
+		}
+		if !token.IsIdentifier(name) || strings.TrimSpace(path) == "" {
+			return nil, fmt.Errorf("vuka ir: -imports: %q isn't a name=path", item)
+		}
+		if _, dup := out[name]; dup {
+			return nil, fmt.Errorf("vuka ir: -imports: %s twice", name)
+		}
+		out[name] = strings.TrimSpace(path)
+	}
+	return out, nil
+}
+
+// liveNames marks the templates of comps that -live names as live
+// components, each with its declared props, and returns their names.
+func liveNames(arg string, comps []transpile.HostTemplate) (map[string]bool, error) {
+	if strings.TrimSpace(arg) == "" {
+		return nil, nil
+	}
+	src := []byte(arg)
+	if strings.HasPrefix(arg, "@") {
+		b, err := os.ReadFile(arg[1:])
+		if err != nil {
+			return nil, err
+		}
+		src = b
+	}
+	var list []struct {
+		Name   string `json:"name"`
+		Params []struct {
+			Name string `json:"name"`
+			Type string `json:"type"`
+		} `json:"params"`
+	}
+	d := json.NewDecoder(bytes.NewReader(src))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&list); err != nil {
+		return nil, fmt.Errorf("vuka ir: -live: a list of {\"name\", \"params\"}: %v", err)
+	}
+	out := map[string]bool{}
+	for _, l := range list {
+		found := false
+		for i := range comps {
+			if transpile.HostComponentName(comps[i].Name) != l.Name {
+				continue
+			}
+			found = true
+			comps[i].Live = true
+			comps[i].Params = []transpile.HostParam{}
+			for _, p := range l.Params {
+				comps[i].Params = append(comps[i].Params, transpile.HostParam{Name: p.Name, Type: p.Type})
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("vuka ir: -live: no component %s in the build's components", l.Name)
+		}
+		out[l.Name] = true
 	}
 	return out, nil
 }
