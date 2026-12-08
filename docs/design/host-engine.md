@@ -585,6 +585,30 @@ init statement and a binding of a markup func stay E0317. Engines render attribu
 through the Go renderer's own code (`ui.AttrHTML`), so the bytes match a
 Go page's.
 
+### Typed markup
+
+(W2 item 7.) A Go host gives each template its struct's type
+(`transpile.HostTemplate.Type`, a `transpile.HostType`: a struct's fields
+with their Go names, their **wire** names — the JSON names the state holds —
+and their types; lists, maps, basic values, and `any` for a type the
+compiler doesn't look into). The compiler types every read: a path's first
+name from the struct's field or from the loop or statement that bound it
+(a loop's item is its list's element, its index an `int` or a map's key a
+`string`; a statement's name is its expression's type), each member after
+it by the Go field it names. It **writes the wire name** into the IR: markup
+says `t.Label`, the IR says `["t","label"]`, so the state, the protocol and
+the bytes on the wire are what they were, and a host without types (Python)
+compiles names as written, unchecked. A member read by its wire spelling,
+in another case or misspelt is E0380 with the Go name suggested (and an
+edit, the editor's quick fix and `vuka fix embed-names`); so is a field
+that doesn't reach the state (unexported, `json:"-"`) and a member of a
+basic value. A member read after an index (`Rows[0].Name`) is the index
+operation's key, written the same way. Steps over a computed method's
+result run in Go, on the method's Go value, so they stay Go names; they
+are checked against the result's type. The embed package builds the type
+by reflection when the app builds; the editor and `vuka fix` build the
+same from the source (`toolchain/embedimports.HostType`).
+
 ### Calls of the host's functions
 
 An expression may be a **call**, a function of the host's code run where

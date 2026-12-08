@@ -93,7 +93,12 @@ func (w *irWriter) stmtBlock(b *irBuilder, n *jsxBlock) {
 	}
 	b.dyn(&hostir.Let{Name: name.Name, X: x, Set: !define})
 	if define {
+		var t *HostType
+		if rhs != nil {
+			t = w.exprType(rhs)
+		}
 		w.loops = append(w.loops, name.Name)
+		w.bindType(name.Name, t)
 		w.lets++
 	}
 }
