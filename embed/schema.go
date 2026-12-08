@@ -62,8 +62,6 @@ type fieldInfo struct {
 	form      *formSpec         // kindForm
 	class     bool              // a prop tagged vuka:"class": the caller's class, merged where the markup uses it
 	validated bool              // kindForm: the app's FormValidator checks it
-	form      *formSpec         // kindForm
-	validated bool              // kindForm: the app's FormValidator checks it
 	probe     map[string]string // its messages for an empty form, by field
 }
 
