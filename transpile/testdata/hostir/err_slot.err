@@ -1,1 +1,1 @@
-E0317 err_slot.vuka.html:2:3: a slot, <slot:header>, can't be compiled for a host build: it is outside template IR v0; a host template is one component's markup: write the content in place
+E0106 err_slot.vuka.html:2:3: <slot:header> marks where header goes, and a page declares no slots: move the slot directly inside the component tag it fills

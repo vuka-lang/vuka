@@ -1,0 +1,406 @@
+[
+ {
+  "name": "a component's children",
+  "components": [
+   {
+    "name": "notice",
+    "fields": "Title string\nImportant bool\nChildren ui.Node",
+    "markup": "\u003caside class:important={Important}\u003e\n  \u003ch2\u003e{Title}\u003c/h2\u003e\n  {Children}\n\u003c/aside\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Notice title=\"Saved\" important\u003e\u003cp\u003eYour changes are saved.\u003c/p\u003e\u003c/components.Notice\u003e",
+  "want": "\u003caside class=\"important\"\u003e\u003ch2\u003eSaved\u003c/h2\u003e\u003cp\u003eYour changes are saved.\u003c/p\u003e\u003c/aside\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "a named slot and children",
+  "components": [
+   {
+    "name": "admin",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003cdiv class=\"admin\"\u003e\n  \u003cheader\u003e\u003ch1\u003e{Title}\u003c/h1\u003e{Actions}\u003c/header\u003e\n  \u003cmain\u003e{Children}\u003c/main\u003e\n\u003c/div\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Admin title=\"Orders\"\u003e\n  \u003cslot:actions\u003e\u003cbutton\u003eNew\u003c/button\u003e\u003c/slot:actions\u003e\n  \u003cp\u003e{Count} orders\u003c/p\u003e\n\u003c/components.Admin\u003e",
+  "want": "\u003cdiv class=\"admin\"\u003e\u003cheader\u003e\u003ch1\u003eOrders\u003c/h1\u003e\u003cbutton\u003eNew\u003c/button\u003e\u003c/header\u003e\u003cmain\u003e\u003cp\u003e3 orders\u003c/p\u003e\u003c/main\u003e\u003c/div\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "a named slot left out",
+  "components": [
+   {
+    "name": "admin",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003cdiv class=\"admin\"\u003e\n  \u003cheader\u003e\u003ch1\u003e{Title}\u003c/h1\u003e{Actions}\u003c/header\u003e\n  \u003cmain\u003e{Children}\u003c/main\u003e\n\u003c/div\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Admin title=\"Orders\"\u003e\u003cp\u003e{Count} orders\u003c/p\u003e\u003c/components.Admin\u003e",
+  "want": "\u003cdiv class=\"admin\"\u003e\u003cheader\u003e\u003ch1\u003eOrders\u003c/h1\u003e\u003c/header\u003e\u003cmain\u003e\u003cp\u003e3 orders\u003c/p\u003e\u003c/main\u003e\u003c/div\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "a scoped slot",
+  "components": [
+   {
+    "name": "list",
+    "fields": "Items []T\nRow func(T, int) ui.Node",
+    "markup": "\u003cul\u003e\n  for i, item := range Items {\n    \u003cli\u003e{Row(item, i)}\u003c/li\u003e\n  }\n\u003c/ul\u003e",
+    "extra": "",
+    "typeParams": "[T any]"
+   }
+  ],
+  "page": "\u003ccomponents.List items={Open}\u003e\n  \u003cslot:row let={t, i}\u003e\n    \u003cb\u003e{i + 1}.\u003c/b\u003e {t.Title}\n  \u003c/slot:row\u003e\n\u003c/components.List\u003e",
+  "want": "\u003cul\u003e\u003cli\u003e\u003cb\u003e1.\u003c/b\u003e one\u003c/li\u003e\u003cli\u003e\u003cb\u003e2.\u003c/b\u003e two\u003c/li\u003e\u003c/ul\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "a scoped slot naming fewer values",
+  "components": [
+   {
+    "name": "list",
+    "fields": "Items []T\nRow func(T, int) ui.Node",
+    "markup": "\u003cul\u003e\n  for i, item := range Items {\n    \u003cli\u003e{Row(item, i)}\u003c/li\u003e\n  }\n\u003c/ul\u003e",
+    "extra": "",
+    "typeParams": "[T any]"
+   }
+  ],
+  "page": "\u003ccomponents.List items={Open}\u003e\n  \u003cslot:row let={t}\u003e\u003ci\u003e{t.Title}\u003c/i\u003e\u003c/slot:row\u003e\n\u003c/components.List\u003e",
+  "want": "\u003cul\u003e\u003cli\u003e\u003ci\u003eone\u003c/i\u003e\u003c/li\u003e\u003cli\u003e\u003ci\u003etwo\u003c/i\u003e\u003c/li\u003e\u003c/ul\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "a repeated slot",
+  "components": [
+   {
+    "name": "grid",
+    "fields": "Rows []T\nColumns []Column[T]\nActions func(T) ui.Node",
+    "markup": "\u003ctable\u003e\n  \u003ctr\u003e\n    for _, c := range Columns {\n      \u003cth\u003e{c.Header}\u003c/th\u003e\n    }\n  \u003c/tr\u003e\n  for i, r := range Rows {\n    \u003ctr\u003e\n      for _, c := range Columns {\n        \u003ctd\u003e{c.Cell(r, i)}\u003c/td\u003e\n      }\n      \u003ctd\u003e{Actions(r)}\u003c/td\u003e\n    \u003c/tr\u003e\n  }\n\u003c/table\u003e",
+    "extra": "// Column is one of a Grid's columns.\ntype Column[T any] struct {\n\tHeader ui.Node\n\tCell   func(T, int) ui.Node\n\tAlign  string\n}\n",
+    "typeParams": "[T any]"
+   }
+  ],
+  "page": "\u003ccomponents.Grid rows={Orders}\u003e\n  \u003cslot:column header=\"#\" let={o, n}\u003e{n + 1}\u003c/slot:column\u003e\n  \u003cslot:column header=\"Number\" let={o}\u003e\u003cb\u003e{o.Number}\u003c/b\u003e\u003c/slot:column\u003e\n  \u003cslot:actions let={o}\u003e\n    \u003cbutton\u003eCancel {o.ID}\u003c/button\u003e\n  \u003c/slot:actions\u003e\n\u003c/components.Grid\u003e",
+  "want": "\u003ctable\u003e\u003ctr\u003e\u003cth\u003e#\u003c/th\u003e\u003cth\u003eNumber\u003c/th\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e1\u003c/td\u003e\u003ctd\u003e\u003cb\u003eA-7\u003c/b\u003e\u003c/td\u003e\u003ctd\u003e\u003cbutton\u003eCancel 7\u003c/button\u003e\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e2\u003c/td\u003e\u003ctd\u003e\u003cb\u003eB-9\u003c/b\u003e\u003c/td\u003e\u003ctd\u003e\u003cbutton\u003eCancel 9\u003c/button\u003e\u003c/td\u003e\u003c/tr\u003e\u003c/table\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "a fallback shown",
+  "components": [
+   {
+    "name": "dialog",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  \u003ch2\u003e{Title}\u003c/h2\u003e\n  \u003cslot:children\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003c/slot:children\u003e\n  \u003cmenu\u003e\n    \u003cslot:actions\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/slot:actions\u003e\n  \u003c/menu\u003e\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Dialog title=\"Edit\" /\u003e",
+  "want": "\u003csection\u003e\u003ch2\u003eEdit\u003c/h2\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003cmenu\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/menu\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "a fallback replaced",
+  "components": [
+   {
+    "name": "dialog",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  \u003ch2\u003e{Title}\u003c/h2\u003e\n  \u003cslot:children\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003c/slot:children\u003e\n  \u003cmenu\u003e\n    \u003cslot:actions\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/slot:actions\u003e\n  \u003c/menu\u003e\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Dialog title=\"Edit\"\u003e\n  \u003cp\u003eBody\u003c/p\u003e\n  \u003cslot:actions\u003e\u003cbutton\u003eSave\u003c/button\u003e\u003c/slot:actions\u003e\n\u003c/components.Dialog\u003e",
+  "want": "\u003csection\u003e\u003ch2\u003eEdit\u003c/h2\u003e\u003cp\u003eBody\u003c/p\u003e\u003cmenu\u003e\u003cbutton\u003eSave\u003c/button\u003e\u003c/menu\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "has: filled",
+  "components": [
+   {
+    "name": "panel",
+    "fields": "Footer ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  {Children}\n  if ui.Has(Footer) {\n    \u003cfooter\u003e{Footer}\u003c/footer\u003e\n  }\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Panel\u003e\u003cp\u003ebody\u003c/p\u003e\u003cslot:footer\u003eThe end\u003c/slot:footer\u003e\u003c/components.Panel\u003e",
+  "want": "\u003csection\u003e\u003cp\u003ebody\u003c/p\u003e\u003cfooter\u003eThe end\u003c/footer\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "has: left out",
+  "components": [
+   {
+    "name": "panel",
+    "fields": "Footer ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  {Children}\n  if ui.Has(Footer) {\n    \u003cfooter\u003e{Footer}\u003c/footer\u003e\n  }\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Panel\u003e\u003cp\u003ebody\u003c/p\u003e\u003c/components.Panel\u003e",
+  "want": "\u003csection\u003e\u003cp\u003ebody\u003c/p\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "a required slot filled",
+  "components": [
+   {
+    "name": "card",
+    "fields": "Header ui.Node `vuka:\"required\"`\nChildren ui.Node `vuka:\"required\"`\nFooter ui.Node",
+    "markup": "\u003carticle\u003e\n  \u003cheader\u003e{Header}\u003c/header\u003e\n  {Children}\n  \u003cslot:footer /\u003e\n\u003c/article\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Card\u003e\n  \u003cslot:header\u003eHead\u003c/slot:header\u003e\n  \u003cp\u003eBody\u003c/p\u003e\n\u003c/components.Card\u003e",
+  "want": "\u003carticle\u003e\u003cheader\u003eHead\u003c/header\u003e\u003cp\u003eBody\u003c/p\u003e\u003c/article\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "forwarding by attribute",
+  "components": [
+   {
+    "name": "dialog",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  \u003ch2\u003e{Title}\u003c/h2\u003e\n  \u003cslot:children\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003c/slot:children\u003e\n  \u003cmenu\u003e\n    \u003cslot:actions\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/slot:actions\u003e\n  \u003c/menu\u003e\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   },
+   {
+    "name": "wrap",
+    "fields": "Actions ui.Node",
+    "markup": "\u003cDialog title=\"Edit\" actions={Actions} /\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Wrap\u003e\u003cslot:actions\u003e\u003cbutton\u003eGo\u003c/button\u003e\u003c/slot:actions\u003e\u003c/components.Wrap\u003e",
+  "want": "\u003csection\u003e\u003ch2\u003eEdit\u003c/h2\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003cmenu\u003e\u003cbutton\u003eGo\u003c/button\u003e\u003c/menu\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "forwarding by slot",
+  "components": [
+   {
+    "name": "dialog",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  \u003ch2\u003e{Title}\u003c/h2\u003e\n  \u003cslot:children\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003c/slot:children\u003e\n  \u003cmenu\u003e\n    \u003cslot:actions\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/slot:actions\u003e\n  \u003c/menu\u003e\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   },
+   {
+    "name": "wrap2",
+    "fields": "Actions ui.Node",
+    "markup": "\u003cDialog title=\"Edit\"\u003e\n  \u003cslot:actions\u003e{Actions}\u003c/slot:actions\u003e\n\u003c/Dialog\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Wrap2\u003e\u003cslot:actions\u003e\u003cbutton\u003eGo\u003c/button\u003e\u003c/slot:actions\u003e\u003c/components.Wrap2\u003e",
+  "want": "\u003csection\u003e\u003ch2\u003eEdit\u003c/h2\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003cmenu\u003e\u003cbutton\u003eGo\u003c/button\u003e\u003c/menu\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "forwarding a slot left out",
+  "components": [
+   {
+    "name": "dialog",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  \u003ch2\u003e{Title}\u003c/h2\u003e\n  \u003cslot:children\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003c/slot:children\u003e\n  \u003cmenu\u003e\n    \u003cslot:actions\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/slot:actions\u003e\n  \u003c/menu\u003e\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   },
+   {
+    "name": "wrap",
+    "fields": "Actions ui.Node",
+    "markup": "\u003cDialog title=\"Edit\" actions={Actions} /\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Wrap /\u003e",
+  "want": "\u003csection\u003e\u003ch2\u003eEdit\u003c/h2\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003cmenu\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/menu\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "text sets a slot",
+  "components": [
+   {
+    "name": "admin",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003cdiv class=\"admin\"\u003e\n  \u003cheader\u003e\u003ch1\u003e{Title}\u003c/h1\u003e{Actions}\u003c/header\u003e\n  \u003cmain\u003e{Children}\u003c/main\u003e\n\u003c/div\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Admin title=\"T\" actions=\"Save \u0026amp; close\"\u003e\u003cp\u003ex\u003c/p\u003e\u003c/components.Admin\u003e",
+  "want": "\u003cdiv class=\"admin\"\u003e\u003cheader\u003e\u003ch1\u003eT\u003c/h1\u003eSave \u0026amp; close\u003c/header\u003e\u003cmain\u003e\u003cp\u003ex\u003c/p\u003e\u003c/main\u003e\u003c/div\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "slot content is the writer's",
+  "components": [
+   {
+    "name": "admin",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003cdiv class=\"admin\"\u003e\n  \u003cheader\u003e\u003ch1\u003e{Title}\u003c/h1\u003e{Actions}\u003c/header\u003e\n  \u003cmain\u003e{Children}\u003c/main\u003e\n\u003c/div\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Admin title={Title}\u003e\u003cslot:actions\u003e\u003ci\u003e{Title}\u003c/i\u003e {Count}\u003c/slot:actions\u003e\u003c/components.Admin\u003e",
+  "want": "\u003cdiv class=\"admin\"\u003e\u003cheader\u003e\u003ch1\u003ePage title\u003c/h1\u003e\u003ci\u003ePage title\u003c/i\u003e 3\u003c/header\u003e\u003cmain\u003e\u003c/main\u003e\u003c/div\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "a slot the component hasn't",
+  "components": [
+   {
+    "name": "admin",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003cdiv class=\"admin\"\u003e\n  \u003cheader\u003e\u003ch1\u003e{Title}\u003c/h1\u003e{Actions}\u003c/header\u003e\n  \u003cmain\u003e{Children}\u003c/main\u003e\n\u003c/div\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Admin title=\"T\"\u003e\u003cslot:actoins\u003e\u003cb\u003ex\u003c/b\u003e\u003c/slot:actoins\u003e\u003c/components.Admin\u003e",
+  "want": "",
+  "err": "E0106",
+  "errText": "did you mean \u003cslot:actions\u003e",
+  "embedErr": ""
+ },
+ {
+  "name": "let on a slot of no values",
+  "components": [
+   {
+    "name": "admin",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003cdiv class=\"admin\"\u003e\n  \u003cheader\u003e\u003ch1\u003e{Title}\u003c/h1\u003e{Actions}\u003c/header\u003e\n  \u003cmain\u003e{Children}\u003c/main\u003e\n\u003c/div\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Admin title=\"T\"\u003e\u003cslot:actions let={x}\u003e\u003cb\u003ex\u003c/b\u003e\u003c/slot:actions\u003e\u003c/components.Admin\u003e",
+  "want": "",
+  "err": "E0106",
+  "errText": "which takes no values",
+  "embedErr": ""
+ },
+ {
+  "name": "let names more values than passed",
+  "components": [
+   {
+    "name": "list",
+    "fields": "Items []T\nRow func(T, int) ui.Node",
+    "markup": "\u003cul\u003e\n  for i, item := range Items {\n    \u003cli\u003e{Row(item, i)}\u003c/li\u003e\n  }\n\u003c/ul\u003e",
+    "extra": "",
+    "typeParams": "[T any]"
+   }
+  ],
+  "page": "\u003ccomponents.List items={Open}\u003e\u003cslot:row let={t, i, extra}\u003ex\u003c/slot:row\u003e\u003c/components.List\u003e",
+  "want": "",
+  "err": "E0106",
+  "errText": "passes 2 values",
+  "embedErr": ""
+ },
+ {
+  "name": "a required slot left out",
+  "components": [
+   {
+    "name": "card",
+    "fields": "Header ui.Node `vuka:\"required\"`\nChildren ui.Node `vuka:\"required\"`\nFooter ui.Node",
+    "markup": "\u003carticle\u003e\n  \u003cheader\u003e{Header}\u003c/header\u003e\n  {Children}\n  \u003cslot:footer /\u003e\n\u003c/article\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Card\u003e\u003cp\u003eBody\u003c/p\u003e\u003c/components.Card\u003e",
+  "want": "",
+  "err": "E0158",
+  "errText": "leaves out the required field Header",
+  "embedErr": ""
+ },
+ {
+  "name": "a slot outside a component's tag",
+  "components": [
+   {
+    "name": "admin",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003cdiv class=\"admin\"\u003e\n  \u003cheader\u003e\u003ch1\u003e{Title}\u003c/h1\u003e{Actions}\u003c/header\u003e\n  \u003cmain\u003e{Children}\u003c/main\u003e\n\u003c/div\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003cdiv\u003e\u003cslot:actions\u003ex\u003c/slot:actions\u003e\u003c/div\u003e",
+  "want": "",
+  "err": "E0106",
+  "errText": "\u003cslot:actions\u003e marks where",
+  "embedErr": ""
+ },
+ {
+  "name": "a slot filled twice",
+  "components": [
+   {
+    "name": "admin",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003cdiv class=\"admin\"\u003e\n  \u003cheader\u003e\u003ch1\u003e{Title}\u003c/h1\u003e{Actions}\u003c/header\u003e\n  \u003cmain\u003e{Children}\u003c/main\u003e\n\u003c/div\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Admin title=\"T\"\u003e\u003cslot:actions\u003ea\u003c/slot:actions\u003e\u003cslot:actions\u003eb\u003c/slot:actions\u003e\u003c/components.Admin\u003e",
+  "want": "",
+  "err": "E0106",
+  "errText": "sets Actions twice",
+  "embedErr": ""
+ },
+ {
+  "name": "the kit's slots",
+  "components": [],
+  "page": "\u003cui.Card title=\"Members\"\u003e\n  \u003cslot:header\u003e\u003cbutton\u003eInvite\u003c/button\u003e\u003c/slot:header\u003e\n  \u003cui.Table rows={People}\u003e\n    \u003cslot:column header=\"Name\" let={p}\u003e{p.Name}\u003c/slot:column\u003e\n    \u003cslot:column header=\"Email\" let={p}\u003e\u003ca href={\"mailto:\" + p.Email}\u003e{p.Email}\u003c/a\u003e\u003c/slot:column\u003e\n  \u003c/ui.Table\u003e\n\u003c/ui.Card\u003e",
+  "want": "\u003cdiv class=\"vk-card\"\u003e\u003cdiv class=\"vk-card__header\"\u003e\u003cdiv class=\"vk-card__title\"\u003eMembers\u003c/div\u003e\u003cdiv class=\"vk-card__header-actions\"\u003e\u003cbutton\u003eInvite\u003c/button\u003e\u003c/div\u003e\u003c/div\u003e\u003cdiv class=\"vk-card__body\"\u003e\u003cdiv class=\"vk-table-wrap\"\u003e\u003ctable class=\"vk-table\"\u003e\u003cthead\u003e\u003ctr\u003e\u003cth scope=\"col\" class=\"\"\u003eName\u003c/th\u003e\u003cth scope=\"col\" class=\"\"\u003eEmail\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd class=\"\"\u003eAnn\u003c/td\u003e\u003ctd class=\"\"\u003e\u003ca href=\"mailto:ann@x.io\"\u003eann@x.io\u003c/a\u003e\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd class=\"\"\u003eBob\u003c/td\u003e\u003ctd class=\"\"\u003e\u003ca href=\"mailto:bob@x.io\"\u003ebob@x.io\u003c/a\u003e\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\u003c/div\u003e\u003c/div\u003e\u003c/div\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ }
+]

@@ -671,6 +671,51 @@ doesn't fit the type is E0366, and a param the tag leaves out is passed the
 type's zero value (`false`, `""`, `0`) rather than `null`. The IR a build
 emits is the same: `params` carry a name and a kind.
 
+### Slots
+
+A component's field that a caller fills with markup is a **slot**
+(`vuka.Node`; a func returning one, a scoped slot; a slice of structs holding
+slots, a repeated one). The component declares each as a param of kind
+`"slot"` (a repeated one is a `"list"`), and the call passes the markup as
+the param's argument, an expression:
+
+```json
+{"slot": {"tree": <tree>, "let": ["t", "i"]}}
+```
+
+The tree is the caller's markup, compiled in the caller's scope with the
+`let` names bound like a loop's item; the engine keeps that scope with it,
+so its paths, loops, events and signals stay the caller's wherever the
+component renders it. A call that leaves a slot out passes `null`; text on
+the tag that sets a `Node` field is a slot of that text, escaped. A repeated
+slot is `list` of `object`s (the operations of the expressions), each holding
+the element's props and its slots:
+
+```json
+{"op": "list", "args": [{"op": "object", "args": [{"lit": "Header"}, {"slot": {…}}, {"lit": "Cell"}, {"slot": {"tree": …, "let": ["o", "n"]}}]}]}
+```
+
+The component renders a slot with the node
+
+```json
+{"t": "cslot", "p": ["Row"], "args": [{"p": ["r"]}, {"p": ["i"]}], "fallback": null}
+```
+
+its path the slot (`["c", "Cell"]` for a field of an element a loop ranges
+over), `args` the values the caller's `let` names take, in order, and
+`fallback` a tree rendered where the slot is `null`. The operation `has`
+(one operand, a path) is true when the slot was filled. A cslot renders in
+text, as `children` does; a slot's tree must close what it opens, as a
+branch's does. White space alone is not content: the compiler leaves such a
+slot out of the call.
+
+A live component declares `"slots": ["Actions", …]` beside `"children"`; its
+call's arguments for them are slots, which the instance keeps (the latest the
+parent rendered) and renders with its own state. They are no state and no
+props: the host's `mount`, `event` and `update` calls never carry them, and new
+slots alone don't call `update`. The param kind `"slot"` and the member
+`slots` are the Python SDK's to declare from its component's fields.
+
 ### Fallthrough and asChild
 
 What a tag writes that no param takes goes on to the component's **forward
@@ -764,7 +809,12 @@ call of a template that no loop's body keys is E0366.
 
 For an embedded target, `args` must be a subset of its props. An unknown arg
 or a field that is not a prop is an error with a did-you-mean. A non-null
-literal must fit the prop's kind. `children` is an error. Omitted props are
+literal must fit the prop's kind. `children` is an error unless the component
+declares `"children": true` (embedded components only): its tree may then hold
+`{"t":"children"}`, which renders the call's content tree, rendered by the
+parent in the parent's scope at each of its renders. The instance keeps the
+latest content between them; new content re-renders the instance and is no
+prop, so the host's `update` isn't called for it. Omitted props are
 not passed. An embedded component declares none of the following; each is an
 error at manifest check: broadcast `key`, `deferred`, `title`, `crumbs`,
 `reads`, `mount`, `writes`, and url, upload, presence or form fields.
