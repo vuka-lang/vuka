@@ -39,7 +39,8 @@
           "Save"
         ],
         "d": []
-      }
+      },
+      "deps": []
     },
     {
       "t": "call",
@@ -69,7 +70,8 @@
           "Cancel"
         ],
         "d": []
-      }
+      },
+      "deps": []
     },
     {
       "t": "call",
@@ -99,7 +101,8 @@
           "Delete"
         ],
         "d": []
-      }
+      },
+      "deps": []
     },
     {
       "t": "call",
@@ -129,7 +132,8 @@
           "…"
         ],
         "d": []
-      }
+      },
+      "deps": []
     },
     {
       "t": "call",
@@ -171,7 +175,11 @@
             "at": "pages/index.vuka.html:7"
           }
         ]
-      }
+      },
+      "deps": [
+        "label",
+        "tone"
+      ]
     },
     {
       "t": "call",
@@ -189,7 +197,8 @@
           "Draft"
         ],
         "d": []
-      }
+      },
+      "deps": []
     },
     {
       "t": "call",
@@ -229,7 +238,8 @@
                 "Email"
               ],
               "d": []
-            }
+            },
+            "deps": []
           },
           {
             "t": "call",
@@ -266,7 +276,8 @@
                 "lit": null
               }
             },
-            "children": null
+            "children": null,
+            "deps": []
           },
           {
             "t": "call",
@@ -305,10 +316,16 @@
                 ]
               }
             },
-            "children": null
+            "children": null,
+            "deps": [
+              "label"
+            ]
           }
         ]
-      }
+      },
+      "deps": [
+        "label"
+      ]
     },
     {
       "t": "call",
@@ -329,7 +346,8 @@
           "Your card was declined."
         ],
         "d": []
-      }
+      },
+      "deps": []
     }
   ]
 }
@@ -452,7 +470,10 @@
               }
             ]
           },
-          "else": null
+          "else": null,
+          "deps": [
+            "title"
+          ]
         },
         {
           "t": "children"
@@ -1021,7 +1042,10 @@
                     }
                   ]
                 },
-                "else": null
+                "else": null,
+                "deps": [
+                  "title"
+                ]
               },
               {
                 "t": "if",
@@ -1044,11 +1068,18 @@
                     }
                   ]
                 },
-                "else": null
+                "else": null,
+                "deps": [
+                  "description"
+                ]
               }
             ]
           },
-          "else": null
+          "else": null,
+          "deps": [
+            "description",
+            "title"
+          ]
         },
         {
           "t": "children"

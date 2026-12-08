@@ -64,7 +64,7 @@ func TestIRCmdComponents(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"-compact", page}, `{"s":["",""],"d":[{"t":"call","component":"components.Card","args":{"title":{"p":["t"]}},"children":{"s":["hi"],"d":[]}}]}`},
+		{[]string{"-compact", page}, `{"s":["",""],"d":[{"t":"call","component":"components.Card","args":{"title":{"p":["t"]}},"children":{"s":["hi"],"d":[]},"deps":["t"]}]}`},
 		{[]string{"-compact", card}, `{"name":"components.Card","params":[{"name":"title","kind":"any"}],"children":true,"ir":{"s":["<div>","","</div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"children"}]}}`},
 		{[]string{"-compact", "-components", filepath.Join(dir, "components")}, `[{"name":"components.Card","params":[{"name":"title","kind":"any"}],"children":true,"ir":{"s":["<div>","","</div>"],"d":[{"t":"v","p":["title"],"esc":"text"},{"t":"children"}]}}]`},
 	} {
