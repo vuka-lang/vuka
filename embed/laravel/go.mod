@@ -36,7 +36,7 @@ require (
 	github.com/rs/cors v1.11.1 // indirect
 	github.com/vuka-lang/orm/v2 v2.18.0 // indirect
 	github.com/vuka-lang/ui/v2 v2.28.5-0.20261207212025-32fa1d817512 // indirect
-	github.com/vuka-lang/vuka/v2 v2.28.5-0.20261207160122-4f1805d940fb // indirect
+	github.com/vuka-lang/vuka/v2 v2.28.5-0.20261208003049-a29d3f9cd406 // indirect
 	github.com/vuka-lang/web/v2 v2.28.5-0.20261207223130-5d3da5b14f50 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
