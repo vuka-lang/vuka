@@ -109,15 +109,15 @@ func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]a
 // read from the state. hit is the instance it found kept.
 func (b *bridge) begin(ctx context.Context, s *pageSchema, state map[string]any, session string, v *host.Visitor, rv host.Revision, sig map[string]any, up map[string][]host.UploadEntry) (reflect.Value, *callState, *cachedInst, error) {
 	if rv.Rev != 0 && len(up) == 0 { // files given to the call are read into a new instance
-		if e := b.cache.take(session, s, rv.Rev); e != nil {
-			cc := &e.cs
+		if e := b.cache.take(rv.Kept, s, rv.Rev); e != nil {
+			cc := callPool.Get().(*callState)
 			cc.begin(session, v)
 			cc.sigIn = sig
 			if b.refresh(ctx, s, e, state, rv.Wrote, cc) == nil {
-				if err := cc.startSignals(s, e.pv); err != nil {
+				if err := cc.startSignals(s, e.pv()); err != nil {
 					return reflect.Value{}, nil, nil, err
 				}
-				return e.pv, cc, e, nil
+				return e.pv(), cc, e, nil
 			}
 		}
 	}
@@ -138,7 +138,7 @@ func (b *bridge) refresh(ctx context.Context, s *pageSchema, e *cachedInst, stat
 			return errNoField
 		}
 		fi := s.fields[i]
-		fv := e.pv.Elem().FieldByIndex(fi.idx)
+		fv := e.pv().Elem().FieldByIndex(fi.idx)
 		fi.valueOf(fv).SetZero() // the state sent replaces the field, as on a new instance
 		if raw, ok := state[name]; ok {
 			if err := fi.set(fv, raw); err != nil {
@@ -147,7 +147,7 @@ func (b *bridge) refresh(ctx context.Context, s *pageSchema, e *cachedInst, stat
 		} else {
 			fi.valueOf(fv).SetZero()
 		}
-		e.fp[i] = fi.fingerprint(fv)
+		e.fp()[i] = fi.fingerprint(fv)
 	}
 	for _, fi := range s.fields {
 		if fi.kind.spec().inject {
@@ -155,10 +155,10 @@ func (b *bridge) refresh(ctx context.Context, s *pageSchema, e *cachedInst, stat
 			if err != nil {
 				return err
 			}
-			settable(e.pv.Elem().FieldByIndex(fi.idx)).Set(v)
+			settable(e.pv().Elem().FieldByIndex(fi.idx)).Set(v)
 		}
 	}
-	e.pv.Interface().(pageEmbedded).hooks().cc = cc
+	e.pv().Interface().(pageEmbedded).hooks().cc = cc
 	return nil
 }
 
@@ -326,8 +326,18 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 	if fn := b.app.cfg.onMount; fn != nil && !s.embedded {
 		fn(ctx, pv.Interface())
 	}
-	outState, streams, _, _ := s.emitFast(ctx, pv, nil)
-	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, !s.embedded), Owned: true}
+	outState, streams, fp, _ := s.emitFast(ctx, pv, nil, nil)
+	// the page's struct is the one Mount made, for the page's life as in full
+	// vuka: what Mount assigned from shared values stays shared
+	var rev uint64
+	var kept *cachedInst
+	if s.keepAtMount {
+		rev, kept = b.keep(s, pv, cc, fp, nil)
+	}
+	res := host.MountResult{State: outState, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, !s.embedded), Owned: true, Rev: rev}
+	if kept != nil {
+		res.Kept = kept
+	}
 	if fn := b.app.cfg.feedback; fn != nil && !s.embedded {
 		res.Errors, res.Old = fn(ctx)
 	}
@@ -372,7 +382,7 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 		}
 		return host.StateResult{}, hostError(err)
 	}
-	return b.finish(ctx, s, pv, cc, hit, req.Rev != 0)
+	return b.finishEvent(ctx, s, pv, cc, hit, req.Rev != 0)
 }
 
 // Load runs a deferred group's loader on the page as the engine holds it
@@ -488,13 +498,13 @@ func (b *bridge) Unmount(ctx context.Context, req host.UnmountRequest) error {
 	if err != nil {
 		return err
 	}
-	e := b.cache.take(req.Session, s, 0)
+	e := b.cache.take(req.Kept, s, 0)
 	if s.unmount == nil {
 		return nil
 	}
 	var pv reflect.Value
 	if e != nil {
-		pv = e.pv
+		pv = e.pv()
 		pv.Interface().(pageEmbedded).hooks().cc = &callState{session: req.Session}
 	} else if pv, _, err = b.instance(ctx, s, nil, &callState{session: req.Session}); err != nil {
 		return err
@@ -505,7 +515,7 @@ func (b *bridge) Unmount(ctx context.Context, req host.UnmountRequest) error {
 // Sleep is told a page went to sleep, its state kept as bytes (host.SleepBridge):
 // the instance kept for it goes, and its next call reads the state the engine
 // wakes with.
-func (b *bridge) Sleep(req host.UnmountRequest) { b.cache.drop(req.Session) }
+func (b *bridge) Sleep(req host.UnmountRequest) {}
 
 // Guard asks a declared guard whether the page may mount.
 func (b *bridge) Guard(ctx context.Context, req host.GuardRequest) (host.GuardResult, error) {
@@ -638,21 +648,35 @@ func (b *bridge) finish(ctx context.Context, s *pageSchema, pv reflect.Value, cc
 	return b.stateResult(ctx, s, pv, cc, hit, delta, true)
 }
 
+// finishEvent is finish for an event, whose result nobody else takes: the
+// map it came in is the entry's to use again.
+func (b *bridge) finishEvent(ctx context.Context, s *pageSchema, pv reflect.Value, cc *callState, hit *cachedInst, delta bool) (host.StateResult, error) {
+	if err := b.follow(ctx, cc); err != nil {
+		return host.StateResult{}, err
+	}
+	if hit != nil {
+		hit.setReuse(true)
+	}
+	return b.stateResult(ctx, s, pv, cc, hit, delta, true)
+}
+
 // keep leaves the instance for the page's next call, and returns the
 // revision of the state it holds. hit, the entry the call took, is given back.
-func (b *bridge) keep(s *pageSchema, pv reflect.Value, cc *callState, fp []uint64, hit *cachedInst) uint64 {
+func (b *bridge) keep(s *pageSchema, pv reflect.Value, cc *callState, fp []uint64, hit *cachedInst) (uint64, *cachedInst) {
 	if b.cache == nil || cc.session == "" {
-		return 0
+		return 0, nil
 	}
 	pv.Interface().(pageEmbedded).hooks().cc = nil // the call's recordings are the call's
 	rev := revSeq.Add(1)
 	e := hit
 	if e == nil {
-		e = &cachedInst{session: cc.session, s: s, pv: pv}
+		e = &cachedInst{s: s, p: pv.UnsafePointer()}
 	}
-	e.fp, e.rev = fp, rev
-	b.cache.put(e)
-	return rev
+	e.setFP(fp)
+	e.rev = rev
+	e.at = nowMs()
+	e.flags.And(^uint32(flagBusy))
+	return rev, e
 }
 
 // stateResult assembles a call's result from the instance and its
@@ -662,16 +686,26 @@ func (b *bridge) keep(s *pageSchema, pv reflect.Value, cc *callState, fp []uint6
 func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Value, cc *callState, hit *cachedInst, delta, store bool) (host.StateResult, error) {
 	var prev []uint64
 	if hit != nil && delta {
-		prev = hit.fp
+		prev = hit.fp()
 	}
-	state, streams, fp, changed := s.emitFast(ctx, pv, prev)
-	res := new(host.StateResult)
+	var buf map[string]any
+	if hit != nil && prev != nil && hit.reuse() {
+		buf = mapPool.Get().(map[string]any) // a delta's map goes back once the engine has read it
+	}
+	state, streams, fp, changed := s.emitFast(ctx, pv, prev, buf)
+	var res *host.StateResult
 	if hit != nil {
-		res = &hit.res // the entry's own: nothing holds the last call's
+		res = resPool.Get().(*host.StateResult) // nothing holds the last call's
+	} else {
+		res = new(host.StateResult)
 	}
 	*res = host.StateResult{State: state, Changed: changed, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, false), Owned: true}
 	if store {
-		res.Rev = b.keep(s, pv, cc, fp, hit)
+		var e *cachedInst
+		res.Rev, e = b.keep(s, pv, cc, fp, hit)
+		if e != nil {
+			res.Kept = e
+		}
 	}
 	res.Session = mergeSession(nil, cc)
 	for _, h := range stateResultHooks {
@@ -681,7 +715,15 @@ func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Valu
 	}
 	out := *res
 	if hit != nil {
-		*res = host.StateResult{} // the entry keeps none of what the call returned
+		if hit.reuse() && prev != nil {
+			out.Done = func() { clear(state); mapPool.Put(state) }
+		}
+		hit.setReuse(false)
+		*res = host.StateResult{} // nothing is kept of what the call returned
+		resPool.Put(res)
+		pv.Interface().(pageEmbedded).hooks().cc = nil
+		*cc = callState{}
+		callPool.Put(cc)
 	}
 	return out, nil
 }
@@ -913,3 +955,13 @@ func guardOf(fn any, deps *depSet) (*guardFn, error) {
 	}
 	return g, nil
 }
+
+// callPool and resPool hold the recordings and result of a call on a kept
+// instance, which the call that ends takes back: a page's calls reuse them
+// where an entry holding its own would hold them as long as the page lives.
+var mapPool = sync.Pool{New: func() any { return map[string]any{} }}
+
+var (
+	callPool = sync.Pool{New: func() any { return new(callState) }}
+	resPool  = sync.Pool{New: func() any { return new(host.StateResult) }}
+)

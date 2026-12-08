@@ -33,6 +33,7 @@ type pageSchema struct {
 	groups                                 map[string]*groupInfo
 	assertDoc, forceLive                   bool                  // NotLive, Live
 	docWhy                                 string                // why the page is live; "" for a document
+	keepAtMount                            bool                  // Mount's instance is kept: it holds more than its scalars, which are read again as cheaply as kept
 	embedded                               bool                  // a live component: placed by a call, never routed
 	private                                []reflect.StructField // unexported fields: a component's own state and injected services; a page has none
 }
@@ -193,9 +194,13 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 // type has one.
 func (s *pageSchema) buildCodecs() {
 	probe := reflect.New(s.typ).Elem()
+	s.keepAtMount = false
 	for _, fi := range s.fields {
 		if fi.kind.spec().state && fi.codec == nil {
 			fi.codec = fi.fastCodec(fi.valueOf(probe.FieldByIndex(fi.idx)).Type())
+		}
+		if fi.kind.spec().state && (fi.codec == nil || !fi.codec.flat) {
+			s.keepAtMount = true
 		}
 	}
 }
@@ -493,8 +498,13 @@ func (s *pageSchema) emit(ctx context.Context, pv reflect.Value) (map[string]any
 // emitFast is emit with each state field's fingerprint taken: prev, the
 // fingerprints the last call left (nil: none), tells the fields the call
 // changed, and only those are encoded. changed is nil without prev.
-func (s *pageSchema) emitFast(ctx context.Context, pv reflect.Value, prev []uint64) (state map[string]any, streams map[string][]streamOp, fp []uint64, changed []string) {
-	state = map[string]any{}
+func (s *pageSchema) emitFast(ctx context.Context, pv reflect.Value, prev []uint64, buf map[string]any) (state map[string]any, streams map[string][]streamOp, fp []uint64, changed []string) {
+	state = buf
+	if state == nil {
+		state = map[string]any{}
+	} else {
+		clear(state)
+	}
 	fp = prev // updated in place, each field compared before it is written
 	if fp == nil {
 		fp = make([]uint64, len(s.fields))
