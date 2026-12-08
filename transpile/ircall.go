@@ -76,6 +76,11 @@ type HostTemplate struct {
 	// names it) and the events it sends. Params are its props; its tags
 	// pass props by name, leave the others unset, and take a key.
 	Live bool
+	// PathType is the Go type of a path into the template's state (a page's
+	// or component's fields, by their names), as its type's text, "" when
+	// it has none: a tag of a generic registered for several
+	// instantiations infers which from its attributes' types (irgeneric.go).
+	PathType func(path []string) string
 	// fwdMode writes the template's forward element for a tag to pass
 	// attributes on to (irfwd.go).
 	fwdMode bool
@@ -87,6 +92,10 @@ type HostTemplate struct {
 type HostParam struct {
 	Name string
 	Type string
+	// GoType is the prop's Go type as text, and GoKind its kind ("int64",
+	// "string", "slice"…): what a tag of a generic component registered for
+	// several instantiations matches its attributes' types with.
+	GoType, GoKind string
 	// Class marks the prop tagged vuka:"class": the caller's class, which
 	// the component merges into the class attribute that uses it.
 	Class bool
@@ -114,7 +123,7 @@ type tplExtra struct {
 	declared map[string]bool
 	params   []HostParam
 	actions  actionSet
-	insts    instSet
+	insts    *instSet
 }
 
 // HostBuild is a host build's template IR: each page's tree by its file
@@ -378,17 +387,18 @@ type irCalls struct {
 	typed       map[string]HostParam // a component's declared params, by name; nil: inferred
 	children    bool                 // a component's {children} is in its markup
 	calls       []*irCall
-	inCond      int               // inside an if's condition
-	guard       int               // the ifs, loops and call contents around what is written
-	decl        *hostir.Component // the component, once compiled
-	mfuncs      map[string]int    // the markup funcs the template binds, by name: their parameters (irmfunc.go)
-	htmlMethods map[string]bool   // the template's methods returning markup it trusts
-	actions     actionSet         // the components' action props (iract.go)
-	insts       instSet           // the generic components registered for several instantiations (irgeneric.go)
-	declared    map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
-	fwd         *fwdInfo          // a stateless component's forward element (irfwd.go)
-	classUsed   bool              // a class attribute merges the Class prop tagged vuka:"class"
-	fwdMode     bool              // its forward element is written as a fwdel node
+	inCond      int                   // inside an if's condition
+	guard       int                   // the ifs, loops and call contents around what is written
+	decl        *hostir.Component     // the component, once compiled
+	mfuncs      map[string]int        // the markup funcs the template binds, by name: their parameters (irmfunc.go)
+	htmlMethods map[string]bool       // the template's methods returning markup it trusts
+	actions     actionSet             // the components' action props (iract.go)
+	pathType    func([]string) string // the Go type of a path into the template's state (HostTemplate.PathType)
+	insts       *instSet              // the generic components registered for several instantiations (irgeneric.go)
+	declared    map[string]bool       // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
+	fwd         *fwdInfo              // a stateless component's forward element (irfwd.go)
+	classUsed   bool                  // a class attribute merges the Class prop tagged vuka:"class"
+	fwdMode     bool                  // its forward element is written as a fwdel node
 	fwds        map[string]*fwdInfo
 	need        map[string]bool // the components a call passes attributes on to, or gives a child
 }

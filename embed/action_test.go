@@ -9,8 +9,10 @@ import (
 
 type ChipHome struct {
 	Component
-	Title string
-	Names []string
+	Tasks  []TfTask
+	Orders []TfOrder
+	Title  string
+	Names  []string
 }
 
 func (c *ChipHome) Pick(id int) error { return nil }

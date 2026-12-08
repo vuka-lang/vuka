@@ -137,6 +137,7 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 		w.declared = ex[0].declared
 		w.actions = ex[0].actions
 		w.insts = ex[0].insts
+		w.pathType = ht.PathType
 		w.setTyped(ex[0].params)
 	}
 	w.need, w.fwds = map[string]bool{}, map[string]*fwdInfo{}

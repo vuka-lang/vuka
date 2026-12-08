@@ -130,6 +130,7 @@ func (a *App) propsOf(s *pageSchema, live bool) ([]transpile.HostParam, error) {
 		if f == nil || f.typ == nil {
 			continue
 		}
+		ps[i].GoType, ps[i].GoKind = f.typ.String(), f.typ.Kind().String()
 		t := f.typ
 		if el := optionalElemOf(t); el != nil {
 			ps[i].Optional, t = true, el

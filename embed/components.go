@@ -133,6 +133,7 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 					return nil, err
 				}
 				t.components[i].Params = ps
+				t.components[i].PathType = s.pathType()
 				t.components[i].Live = cs.live
 				t.components[i].Methods = s.computedNames()
 				t.components[i].HTMLMethods = s.htmlMethodNames()
