@@ -27,7 +27,11 @@
         ],
         "d": []
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "a",
+        "b"
+      ]
     }
   ]
 }

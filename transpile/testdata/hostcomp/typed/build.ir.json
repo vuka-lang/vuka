@@ -56,7 +56,10 @@
             ],
             "d": []
           },
-          "else": null
+          "else": null,
+          "deps": [
+            "NoBack"
+          ]
         },
         {
           "t": "v",
@@ -89,7 +92,11 @@
               }
             ]
           },
-          "at": "components/page-header.vuka.html:7"
+          "at": "components/page-header.vuka.html:7",
+          "deps": [
+            "Items"
+          ],
+          "bdeps": []
         }
       ]
     }
@@ -121,7 +128,8 @@
           "lit": "Dashboard"
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     },
     {
       "t": "call",
@@ -142,7 +150,10 @@
           "lit": "Other"
         }
       },
-      "children": null
+      "children": null,
+      "deps": [
+        "rows"
+      ]
     },
     {
       "t": "call",
@@ -161,7 +172,8 @@
           "lit": ""
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     }
   ]
 }

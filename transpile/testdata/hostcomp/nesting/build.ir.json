@@ -104,7 +104,10 @@
               ]
             }
           },
-          "children": null
+          "children": null,
+          "deps": [
+            "heading"
+          ]
         }
       ]
     }
@@ -158,10 +161,16 @@
                   "at": "pages/index.vuka.html:3"
                 }
               ]
-            }
+            },
+            "deps": [
+              "site"
+            ]
           }
         ]
-      }
+      },
+      "deps": [
+        "site"
+      ]
     }
   ]
 }

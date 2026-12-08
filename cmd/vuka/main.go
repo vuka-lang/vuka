@@ -203,9 +203,12 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
-	load.CompilerVersion = compilerVersion()
 	var err error
 	cmd := os.Args[1]
+	if interruptsEarly(cmd, os.Args[2:]) {
+		interruptible()
+	}
+	load.CompilerVersion = compilerVersion()
 	switch cmd {
 	case "build", "run", "test", "vet", "install", "build-islands", "gen", "eject", "explain", "routes", "mv", "graphql", "lsp":
 		// For lsp too: the protocol runs over stdin and stdout, and the
@@ -285,17 +288,45 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			os.Exit(exit.ExitCode())
-		}
-		var st exitStatus
-		if errors.As(err, &st) {
-			os.Exit(int(st))
-		}
-		printErr(os.Stderr, err)
-		os.Exit(1)
+		os.Exit(exitFor(err))
 	}
+}
+
+// interruptsEarly reports whether vuka's command ends with an interrupt from
+// its first go command on (the compiler's version is one): the commands that
+// handle their signals themselves, run -watch and build -islands, are left to.
+func interruptsEarly(cmd string, args []string) bool {
+	switch cmd {
+	case "build", "run", "test", "vet", "install":
+	default:
+		return false
+	}
+	if _, ok := cutIslands(cmd, args); ok {
+		return false
+	}
+	if _, watch := cutWatch(args); watch && cmd == "run" {
+		return false
+	}
+	return true
+}
+
+// exitFor is the status vuka ends with for the error of its command, which
+// it reports unless the command did.
+func exitFor(err error) int {
+	if n := interrupted.Load(); n != 0 {
+		removeTemps()
+		return int(n)
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exitCodeOf(exit)
+	}
+	var st exitStatus
+	if errors.As(err, &st) {
+		return int(st)
+	}
+	printErr(os.Stderr, err)
+	return 1
 }
 
 // exitStatus ends vuka with a status, having said why already.
@@ -581,7 +612,16 @@ func runGoAs(cmd string, args []string, stdout, stderr io.Writer, plain bool) er
 				if cmd == "run" {
 					stopTailwind()
 				}
-				c.Process.Signal(s)
+				// What go run started stops too, before go itself does and
+				// leaves it behind: a terminal's interrupt has reached it
+				// already, any other signal hasn't.
+				if s != os.Interrupt || !isTerminal(os.Stdin) {
+					signalTree(c.Process.Pid, s, false)
+				}
+				// Windows has no signal to send: its tree ends.
+				if c.Process.Signal(s) != nil {
+					killTree(c)
+				}
 				if cmd == "run" {
 					stopFrontend()
 				}

@@ -245,7 +245,11 @@
             "at": "pages/index.vuka.html:23"
           }
         ]
-      }
+      },
+      "deps": [
+        "count",
+        "note"
+      ]
     }
   ]
 }

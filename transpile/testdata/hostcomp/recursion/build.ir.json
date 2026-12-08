@@ -61,15 +61,25 @@
                           ]
                         }
                       },
-                      "children": null
+                      "children": null,
+                      "deps": [
+                        "k"
+                      ]
                     }
                   ]
                 },
-                "at": "components/tree.vuka.html:5"
+                "at": "components/tree.vuka.html:5",
+                "deps": [
+                  "node"
+                ],
+                "bdeps": []
               }
             ]
           },
-          "else": null
+          "else": null,
+          "deps": [
+            "node"
+          ]
         }
       ]
     }
@@ -92,7 +102,10 @@
           ]
         }
       },
-      "children": null
+      "children": null,
+      "deps": [
+        "root"
+      ]
     }
   ]
 }

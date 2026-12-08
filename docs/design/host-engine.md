@@ -1489,6 +1489,56 @@ event (the session keeps its previous state); a failed `mount` is the page's
 error response. The engine logs `err` frames with the host's message under
 development verbosity.
 
+### Kept state: deps, revisions and deltas
+
+What a Go component gets from tracked state (docs/ui/stateful.md, "Change
+Tracking"), a host component gets from three additions, each optional and
+none changing what a host that ignores them sees.
+
+**Deps.** The compiler writes `"deps": ["rows", "title"]` on the nodes the
+engine may keep: `if`, `for` and `call`. They are the top segments of the state
+paths the node reads, its children's included, minus the names a loop inside it
+binds; `[]` is a node that reads no state. A node that reads more (a template
+variable, a signal, a function of the host's code, an ability, a stream, a
+form) carries none and renders every time, as does a node naming a field of
+another kind than string, int, float, bool, any or html. A `for` also carries
+`"bdeps"`, what its body reads besides its item: with it, and a body of values,
+class lists, branches, loops and event bindings, the engine keeps the frame
+of each item whose value is the one it rendered from, by key. The engine keeps
+a version for each top-level field, new when its value is not equal to the old
+one, and a kept node is the one its fields' versions rendered
+(`VUKA_LIVE_VERIFY` renders it again and compares). A keyed `for`'s item has its
+key written on its root element, `data-vk-key`, as a Go page's does, unless the
+markup writes it.
+
+**Revisions.** A result may carry `"rev"`, a number the host gives the state it
+returns. The engine sends it back as `"rev"` in the next `event`, `info` and
+`update`, and only while it holds exactly that state, with `"wrote"`, the fields
+the engine wrote itself since (a bound input, a URL's field), so a host that
+kept the instance reads those fields alone. A call without `rev` is one whose
+host reads the whole state, as before. A revision is the host's to make unique:
+a state passed on to another instance (a shared broadcast's) is never taken
+for the one the host kept.
+
+**Deltas.** A host answering a call that carried a `rev` may answer
+`"changed": [names]` with `state` holding those fields alone; a field named and
+absent is null. The engine lays it over the state it holds. Any other result is
+the whole state, as before. An in-process host may mark its values owned
+(`Owned`, not on the wire): canonical JSON types, held by nothing else, which
+the engine keeps without copying.
+
+**Event targets.** A send with arguments the markup writes whole renders its
+arguments after the event's name, `data-vk-on-click="c1:Bump:5"`, where the
+browser would hold a Push step carrying them; the session resolves such a name
+by asking the component that answers events by name. An argument the browser
+reads as the event fires (`this.value`) keeps its Push step.
+
+**Equal state is held once.** A field's value of 24 nodes or more is held in a
+table by content, once per process, and an instance holds a pointer to it
+(`host.StateStats`). A page put to sleep lets its values go and tells a bridge
+that has `Sleep(UnmountRequest)` (`host.SleepBridge`), so a host drops what it
+kept for it; a woken page holds its values again and sends no revision.
+
 ### Caps: update and resubscribe
 
 `ready`'s params may list `"caps"`, the optional parts of the protocol the

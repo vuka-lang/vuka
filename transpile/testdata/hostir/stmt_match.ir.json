@@ -85,10 +85,18 @@
                 "<p>other</p>"
               ],
               "d": []
-            }
+            },
+            "deps": [
+              "admin",
+              "kind"
+            ]
           }
         ]
-      }
+      },
+      "deps": [
+        "admin",
+        "kind"
+      ]
     }
   ]
 }

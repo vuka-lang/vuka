@@ -131,13 +131,28 @@
                     ],
                     "d": []
                   },
-                  "else": null
+                  "else": null,
+                  "deps": [
+                    "n",
+                    "user"
+                  ]
                 }
               ]
-            }
+            },
+            "deps": [
+              "busy",
+              "n",
+              "user"
+            ]
           }
         ]
-      }
+      },
+      "deps": [
+        "busy",
+        "items",
+        "n",
+        "user"
+      ]
     },
     {
       "t": "if",
@@ -150,7 +165,10 @@
         ],
         "d": []
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "ready"
+      ]
     },
     {
       "t": "if",
@@ -171,7 +189,10 @@
         ],
         "d": []
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "kind"
+      ]
     },
     {
       "t": "for",
@@ -230,11 +251,18 @@
                 }
               ]
             },
-            "else": null
+            "else": null,
+            "deps": [
+              "it"
+            ]
           }
         ]
       },
-      "at": "cond_forms.vuka.html:15"
+      "at": "cond_forms.vuka.html:15",
+      "deps": [
+        "items"
+      ],
+      "bdeps": []
     }
   ]
 }

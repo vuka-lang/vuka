@@ -52,7 +52,11 @@
                 }
               ]
             },
-            "at": "await.vuka.html:11"
+            "at": "await.vuka.html:11",
+            "deps": [
+              "orders"
+            ],
+            "bdeps": []
           },
           {
             "t": "v",

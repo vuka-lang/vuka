@@ -1041,6 +1041,39 @@ ends asleep. A component whose state the engine holds a part of (stream rows,
 presence, uploads, form fields) keeps its page awake. Memory per page, with the
 measurements, is in [Running at Scale](/web/running-at-scale#hibernation).
 
+## What a click costs
+
+A page's state lives in two places: the engine holds it as JSON between calls,
+and the struct your methods run on is built from it. A page being used keeps
+its struct: the first event reads the state, and the next events find the
+struct as the last one left it, so an event costs what its method does, not
+the size of the page's state. The bridge then answers with the fields the
+method changed (it tells them by a fingerprint of each field's value), and the
+engine renders what reads those fields and keeps the rest, as a Go page's
+tracked state does: a click on a title above a 1,000-row table renders none of
+its rows, and a click on one row's cell renders that row.
+
+`vuka.KeepInstances(d)` sets how long a page's struct is kept once idle (30
+seconds; a negative duration keeps none). An idle page holds the engine's copy
+of its state alone, and a page whose state is the same as other pages' (a nav,
+a lookup list) shares one copy of it, so ten thousand pages sitting on a
+dashboard hold the dashboard once. The next event of an idle page reads its
+state again. A method that fails, or a form it refuses, drops the struct: the
+page's next event reads the state the engine kept. A page put to sleep by the
+engine (hibernation) drops it too.
+
+Three things to know of it:
+
+- A field's type is fingerprinted without JSON when it is a number, string,
+  bool, pointer, slice, array, map with string keys, or a struct of them with
+  plain `json` tags (name, `omitempty`, `-`). A field of any other type (an
+  interface, a `json.Marshaler`, `time.Time`, a struct embedding another) takes
+  the JSON path, which costs the field's size on each call.
+- A method that changes state outside the struct, in a variable it shares
+  with others, isn't seen: state lives in the page's fields.
+- A button with arguments renders `data-vk-on-click="c1:Bump:5"`; a read of
+  the element (`this.value`) keeps its Push step.
+
 ## Events as requests
 
 By default a live page's events travel over its socket and run on the
@@ -1392,6 +1425,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
 | Uploads with progress | yes | not available |
 | Presence | `Track`, presence fields and diffs | not available |
+| Cost of a click and of an idle page | one struct per session, tracked state | a click costs 7% more allocations (counter) and 16-56% more bytes; an idle page holds 1.4-1.6x the bytes of a Go page's (`HostComponent` and the page's state as a map); a page used once holds a copy of its struct beside the engine's state |
 | Shared broadcast renders | one render per group of viewers | one render per viewer |
 | Deferred parts | streamed in the first response; deferred methods | load after the socket joins; fields only |
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page |
