@@ -763,7 +763,7 @@ compile, call `Vuka.Ready(ctx)` from `main` after the app is built.
 Under `vuka.Dev()` every host call is a span on the toolbar's Timeline. To
 fill the SQL and Logs panels from Laravel too, wrap the options once:
 
-```go
+```text
 laravel.Run(vukalaravel.Observe(laravel.Options{
 	Routes: laravel.Routes{Web: routes.Web},
 }))
