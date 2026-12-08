@@ -27,7 +27,7 @@ An open live page holds, in the app's process:
 | `admin-popular` | 93.6 | 74.4 (-20%) | 31.9 (-66%) | 746 bytes |
 | `admin-unique` | 62.0 | 48.8 (-21%) | 31.6 (-49%) | 502 bytes |
 
-(Before and awake are the same app, before this work and as of 2.29.0, measured by the slope of memory against pages as the ramp joins them, the server's heap and stacks. A page of 21 component instances, the load test's, holds about 75 KB awake; the cost grows with a page's instance count and the size of its state. "Asleep" is the same pages after `LiveHibernateAfter(5s)`: the ones that send events wake and sleep again.)
+(Before and awake are the same app, before this work and as of 2.29.0, measured by the slope of memory against pages as the ramp joins them, the server's heap and stacks. A page of the admin mix, 20 to 25 component instances, holds about 75 KB awake; the cost grows with a page's instance count and the size of its state. "Asleep" is the same pages after `LiveHibernateAfter(5s)`: the ones that send events wake and sleep again.)
 
 
 ## Putting Idle Pages to Sleep {#hibernation}
@@ -84,8 +84,8 @@ stacks), its connection's state, the request it joined with and the hub's
 entries for it: about 31 KB of the process's memory, against 75 KB awake and
 tens of kilobytes more when its session holds more. The session itself is 500
 to 750 bytes. The first message after a sleep adds a render of the whole page
-to its reply: for the load test's demo page of 21 instances, 0.3 ms next to the
-event's own 0.3 ms (`BenchmarkHibernateWake`).
+to its reply: for ui's demo page, a board of keyed counters, about 0.3 ms next
+to the event's own 0.3 ms (`BenchmarkHibernateWake` and `BenchmarkEventAwake`).
 
 ## Buffers and Compression {#buffers}
 
@@ -143,8 +143,8 @@ GOMEMLIMIT=3600MiB ./app
   older toolchain, or a fractional quota, needs it set (`GOMAXPROCS=4`, or
   `go.uber.org/automaxprocs`). More threads than the quota allows only make
   the container wait on its throttling.
-- **GC pauses** don't grow with the number of pages: the load test's stay under
-  a millisecond at 10,000.
+- **GC pauses** don't grow with the number of pages: the load test's longest
+  were about a millisecond at 10,000.
 
 ## Limits {#limits}
 
@@ -165,7 +165,7 @@ with a per-user header, list, detail and form pages), most users on the list's
 default view or most on a record's own page. Its README says how to run it.
 
 RSS by the same slope, which also counts memory the runtime holds but doesn't
-use, and the kernel's per-process share of the sockets:
+use:
 
 | Scenario | RSS a page before | RSS awake | RSS asleep |
 |---|---:|---:|---:|
