@@ -25,12 +25,18 @@ type mountResultHook func(ctx context.Context, b *bridge, s *pageSchema, cc *cal
 // that sets the values an instance starts with.
 type mountInitHook func(ctx context.Context, b *bridge, s *pageSchema, pv reflect.Value) error
 
+// instanceHook runs on every instance a call builds, before the method it
+// calls: what a call carries beyond the state (an event's uploads).
+type instanceHook func(ctx context.Context, b *bridge, s *pageSchema, pv reflect.Value, cc *callState)
+
 var (
+	instanceHooks    []instanceHook
 	stateResultHooks []stateResultHook
 	mountResultHooks []mountResultHook
 	mountInitHooks   []mountInitHook
 )
 
 func onStateResult(h stateResultHook) { stateResultHooks = append(stateResultHooks, h) }
+func onInstance(h instanceHook)       { instanceHooks = append(instanceHooks, h) }
 func onMountInit(h mountInitHook)     { mountInitHooks = append(mountInitHooks, h) }
 func onMountResult(h mountResultHook) { mountResultHooks = append(mountResultHooks, h) }
