@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -192,5 +193,42 @@ func TestRegistryHostCopies(t *testing.T) {
 	tb.wait(`document.querySelector(".p-account").hidden && !document.querySelector(".p-password").hidden && document.querySelector(".t-password").getAttribute("aria-selected") == "true" && document.querySelector(".t-account").getAttribute("aria-selected") == "false"`)
 	if n := tb.str(`window.__frames`); n != "0" {
 		t.Fatalf("switching a tab sent %s frames", n)
+	}
+}
+
+type FallButton struct {
+	Component
+}
+
+type FallMenu struct {
+	Page
+	open State[bool]
+}
+
+var fallStateFS = fstest.MapFS{
+	"fallmenu.vuka.html": {Data: []byte(`<main>
+  <components.FallButton onClick={open = !open} aria-haspopup="menu" aria-expanded={open}>Options</components.FallButton>
+</main>`)},
+	"components/fall-button.vuka.html": {Data: []byte(`<button class="btn" type="button" forward>{children}</button>`)},
+}
+
+// normBinding is the attribute binding a state a tag passes on to the
+// forward element is, with the state's key and the runtime's own members
+// left out; TestFallthroughStateBuild (cmd/vuka) has the same line of full
+// vuka's.
+func normBinding(html string) string {
+	s := regexp.MustCompile(`aria-expanded="[^"]*" data-vk-b-aria-expanded="[^"]*"`).FindString(html)
+	s = regexp.MustCompile(`&#34;s&#34;:&#34;[^&]*&#34;`).ReplaceAllString(s, `S`)
+	return regexp.MustCompile(`,&#34;(sy|n)&#34;:(1|&#34;[^&]*&#34;)`).ReplaceAllString(s, ``)
+}
+
+// A state a tag passes on to a component's forward element is a browser
+// binding on it, as full vuka writes it.
+func TestFallthroughStateBinding(t *testing.T) {
+	srv := sigServer(t, fallStateFS, &FallMenu{}, "/fallmenu", Components(&FallButton{}))
+	got := normBinding(getPage(t, srv.URL+"/fallmenu"))
+	const want = `aria-expanded="false" data-vk-b-aria-expanded="{&#34;i&#34;:false,S}"`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }

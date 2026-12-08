@@ -1,10 +1,10 @@
 <!-- DropdownMenu is a menu under a button, shown while its Show signal holds; its items are <design.DropdownItem> tags in its content.
    Params: Show (a signal: pass the page's, show={open}), Class (a string), Trigger (a slot, <slot:trigger>: the button's content); each may be left out.
-   Its button toggles it and says whether it is shown (aria-expanded, set by its script); showing focuses the first item, and the arrow keys, Home and End move between them (its script, built by vuka islands -templates). Escape, a click outside and a click on an item write false into Show.
+   Its button toggles it and says whether it is shown (aria-expanded); showing focuses the first item, and the arrow keys, Home and End move between them (its script, built by vuka islands -templates). Escape, a click outside and a click on an item write false into Show.
    Written by vuka ui add: a template for a host project, whose Go copy is the registry's dropdown_menu.vuka.html. -->
 <div class={"relative inline-block", Class} onKeyDown={ui.JS.Key("Escape").Set(Show, false)}>
   if ui.Has(Trigger) {
-    <design.Button variant="outline" onClick={Show = !Show} aria-haspopup="menu" aria-expanded="false">{Trigger}</design.Button>
+    <design.Button variant="outline" onClick={Show = !Show} aria-haspopup="menu" aria-expanded={Show}>{Trigger}</design.Button>
   }
   <div
     role="menu"
@@ -25,9 +25,7 @@ export default component((el) => {
   const show = state('show')
   const items = () => [...el.querySelectorAll<HTMLButtonElement>('[role=menuitem]:not([disabled])')]
   let back: HTMLElement | null = null
-  const trigger = el.querySelector('[aria-haspopup]')
   show.watch((shown) => {
-    trigger?.setAttribute('aria-expanded', String(shown))
     if (shown) {
       back = document.activeElement instanceof HTMLElement ? document.activeElement : null
       items()[0]?.focus()

@@ -242,7 +242,7 @@
       "host": [
         {
           "path": "host/dropdown_menu.vuka.html",
-          "sha256": "70cabb9d88ab0903da10cf583f03c98c130daf429882b669a1699befd6ba4ff5"
+          "sha256": "77e179182bebfc0308e17abd123ed704a231094510f035a69f4364910b6365d1"
         },
         {
           "path": "host/dropdown_item.vuka.html",

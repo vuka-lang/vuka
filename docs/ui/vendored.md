@@ -244,10 +244,7 @@ of their own (`<ui.DropdownItem>`, `<ui.TabsTrigger>` and `<ui.TabsContent>`,
 as in shadcn), the tab shown a signal the page hands each one; the page's
 state starts it (`tab` holds `"account"`). Dialog and Dropdown Menu have a
 `<script lang="ts">`: focus on showing and hiding, a click outside, the arrow
-keys; the menu's button says whether it is open (`aria-expanded`) from the
-script, because a state read passed on through a component's tag
-(`<ui.Button aria-expanded={open}>`) isn't a binding on the button's
-element in a host build. `vuka islands -templates components` builds them into the islands
+keys. `vuka islands -templates components` builds them into the islands
 directory the host serves ([component scripts](/guide/embedding#component-scripts)).
 
 ## Theming {#theming}
