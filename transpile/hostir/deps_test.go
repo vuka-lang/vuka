@@ -152,3 +152,22 @@ func TestDepsOfLetsAndLoopIndex(t *testing.T) {
 		t.Fatalf("a loop's index is not a field: %+v", d)
 	}
 }
+
+// Markup handed to a component reads what its tree reads, besides the names
+// its content is given.
+func TestDepsOfASlotValue(t *testing.T) {
+	tree := Tree{S: []string{"<b>", "", "</b>"}, D: []Node{&Value{P: Path{"title"}, Esc: Text}}}
+	e := &ExprValue{X: Expr{Slot: &SlotArg{Tree: tree}}, Esc: Text}
+	if d := Deps(e); d.Opaque || !reflect.DeepEqual(d.Fields, []string{"title"}) {
+		t.Fatalf("slot: %+v", d)
+	}
+	let := Tree{S: []string{"", " ", ""}, D: []Node{&Value{P: Path{"row", "id"}, Esc: Text}, &Value{P: Path{"note"}, Esc: Text}}}
+	e = &ExprValue{X: Expr{Slot: &SlotArg{Tree: let, Let: []string{"row"}}}, Esc: Text}
+	if d := Deps(e); d.Opaque || !reflect.DeepEqual(d.Fields, []string{"note"}) {
+		t.Fatalf("slot with a let: %+v", d)
+	}
+	sig := Tree{S: []string{"", ""}, D: []Node{&ExprValue{X: Expr{Sig: Path{"s"}}, Esc: Text}}}
+	if !Deps(&ExprValue{X: Expr{Slot: &SlotArg{Tree: sig}}, Esc: Text}).Opaque {
+		t.Fatal("a signal read in a slot is the browser's")
+	}
+}

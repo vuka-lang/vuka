@@ -194,9 +194,6 @@ func (a *App) Close(ctx context.Context) error {
 	if b == nil || b.e == nil {
 		return nil
 	}
-	if b.br != nil {
-		b.br.cache.close()
-	}
 	return b.e.Close(ctx)
 }
 
