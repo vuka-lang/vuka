@@ -1,0 +1,122 @@
+{
+  "s": [
+    "<ul>",
+    "",
+    "",
+    "",
+    "</ul>"
+  ],
+  "d": [
+    {
+      "t": "for",
+      "count": {
+        "lit": 3
+      },
+      "as": "_",
+      "key": null,
+      "tree": {
+        "s": [
+          "<li>x</li>"
+        ],
+        "d": []
+      },
+      "at": "range_count.vuka.html:2",
+      "deps": [],
+      "bdeps": []
+    },
+    {
+      "t": "for",
+      "count": {
+        "op": "len",
+        "args": [
+          {
+            "p": [
+              "items"
+            ]
+          }
+        ]
+      },
+      "as": "i",
+      "keyat": [
+        0,
+        3
+      ],
+      "key": [],
+      "tree": {
+        "s": [
+          "<li>",
+          "</li>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "i"
+            ],
+            "esc": "text",
+            "at": "range_count.vuka.html:6"
+          }
+        ]
+      },
+      "at": "range_count.vuka.html:5",
+      "deps": [],
+      "bdeps": []
+    },
+    {
+      "t": "for",
+      "count": {
+        "op": "+",
+        "args": [
+          {
+            "p": [
+              "n"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      },
+      "as": "i",
+      "key": null,
+      "tree": {
+        "s": [
+          "<i>",
+          "</i>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "i"
+            ],
+            "esc": "text",
+            "at": "range_count.vuka.html:9"
+          }
+        ]
+      },
+      "at": "range_count.vuka.html:8",
+      "deps": [],
+      "bdeps": []
+    },
+    {
+      "t": "for",
+      "over": [
+        "n"
+      ],
+      "as": "_",
+      "key": null,
+      "tree": {
+        "s": [
+          "<u>-</u>"
+        ],
+        "d": []
+      },
+      "at": "range_count.vuka.html:11",
+      "deps": [
+        "n"
+      ],
+      "bdeps": []
+    }
+  ]
+}

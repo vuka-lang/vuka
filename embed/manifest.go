@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -281,7 +282,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		}
 		mine := map[string]bool{}
 		for _, c := range dt.components {
-			mine[transpile.HostComponentName(c.Name)] = true
+			mine[c.ComponentName()] = true
 		}
 		rename := map[string]string{}
 		for n := range mine {
@@ -354,8 +355,14 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	var routes, components []any
 	for _, s := range schemas {
 		comp := map[string]any{"name": s.name, "ir": compiled[s], "state": stateOf(s), "events": eventNames(s)}
+		if hm := s.htmlMethodNames(); len(hm) > 0 {
+			comp["html_methods"] = hm
+		}
 		if s.docWhy == "" {
 			comp["live"] = false
+		}
+		if rf := rowFormsOf(s); len(rf) > 0 {
+			comp["row_forms"] = rf
 		}
 		if s.onChange != nil {
 			comp["on_change"] = true
@@ -385,6 +392,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	for _, cs := range comps {
 		if cs.live {
 			lc := map[string]any{"name": cs.name, "ir": compiled[cs.pageSchema], "state": stateOf(cs.pageSchema), "events": eventNames(cs.pageSchema), "embedded": true}
+			if hm := cs.htmlMethodNames(); len(hm) > 0 {
+				lc["html_methods"] = hm
+			}
 			children, slots := b.LiveChildren[cs.template], b.LiveSlots[cs.template]
 			if cs.tree != nil {
 				children, slots = domChildren[cs], domSlots[cs]
@@ -394,6 +404,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 			}
 			if len(slots) > 0 {
 				lc["slots"] = slots
+			}
+			if rf := rowFormsOf(cs.pageSchema); len(rf) > 0 {
+				lc["row_forms"] = rf
 			}
 			components = append(components, lc)
 		}
@@ -499,7 +512,7 @@ func pageTemplate(c *config, hctx *transpile.HostContext, t *tree, s *pageSchema
 		fields = append(fields, f.name)
 	}
 	hctx.State[s.file] = fields
-	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s), Methods: s.computedNames(), Signals: signalNames(s), Type: s.hostType()}
+	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s), Methods: s.computedNames(), HTMLMethods: s.htmlMethodNames(), PathType: s.pathType(), Type: s.hostType(), Signals: signalNames(s)}
 }
 
 // stateOf is the manifest's state: what each field's kind declares.
@@ -522,6 +535,25 @@ func deferredOf(s *pageSchema) map[string]any {
 			d["when"] = "visible"
 		}
 		out[name] = d
+	}
+	return out
+}
+
+// rowFormsOf is a page's forms of stream rows: the form struct an event
+// takes last, when no Form[F] field of the page holds that struct; a
+// <ui.RowForm form="rename"> names it by the event.
+func rowFormsOf(s *pageSchema) map[string]any {
+	held := map[reflect.Type]bool{}
+	for _, f := range s.fields {
+		if f.form != nil {
+			held[f.form.typ] = true
+		}
+	}
+	out := map[string]any{}
+	for name, mi := range s.events {
+		if mi.formSpec != nil && !held[mi.formSpec.typ] {
+			out[name] = mi.formSpec.declaration(false, nil)
+		}
 	}
 	return out
 }

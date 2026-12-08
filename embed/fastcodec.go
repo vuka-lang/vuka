@@ -82,25 +82,25 @@ func buildCodec(t reflect.Type, seen map[reflect.Type]bool) *codec {
 	case reflect.Bool:
 		return flat(func(p unsafe.Pointer) any { return *(*bool)(p) })
 	case reflect.Int:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*int)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*int)(p))) })
 	case reflect.Int8:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*int8)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*int8)(p))) })
 	case reflect.Int16:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*int16)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*int16)(p))) })
 	case reflect.Int32:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*int32)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*int32)(p))) })
 	case reflect.Int64:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*int64)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*int64)(p))) })
 	case reflect.Uint:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*uint)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*uint)(p))) })
 	case reflect.Uint8:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*uint8)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*uint8)(p))) })
 	case reflect.Uint16:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*uint16)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*uint16)(p))) })
 	case reflect.Uint32:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*uint32)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*uint32)(p))) })
 	case reflect.Uint64:
-		return flat(func(p unsafe.Pointer) any { return float64(*(*uint64)(p)) })
+		return flat(func(p unsafe.Pointer) any { return numAny(float64(*(*uint64)(p))) })
 	case reflect.Float64:
 		return flat(func(p unsafe.Pointer) any { return finite(*(*float64)(p)) })
 	case reflect.Float32:
@@ -767,4 +767,22 @@ func buildDec(t reflect.Type, seen map[reflect.Type]bool) func(p unsafe.Pointer,
 		}
 	}
 	return nil
+}
+
+// smallNums are the boxed floats 0..1023, which counters and ids mostly are:
+// a state value of one costs no allocation.
+var smallNums = func() (t [1024]any) {
+	for i := range t {
+		t[i] = float64(i)
+	}
+	return
+}()
+
+func numAny(f float64) any {
+	if f >= 0 && f < 1024 {
+		if i := int(f); float64(i) == f {
+			return smallNums[i]
+		}
+	}
+	return f
 }

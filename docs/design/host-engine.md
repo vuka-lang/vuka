@@ -64,7 +64,7 @@ A **dynamic** is one of:
 | attr | `{"t":"attr", "name":"disabled", "x":<expr>, "omit":true}` | an attribute whose value decides whether it is written, between a start tag's attributes |
 | style | `{"t":"style", "style":<expr-or-null>, "props":[{"name":"--w", "x":<expr>}]}` | an element's style attribute with `style:prop={v}` properties set over it |
 | if | `{"t":"if", "c":<cond>, "then":<tree>, "else":<tree-or-null>}` | branch, each arm a tree |
-| for | `{"t":"for", "over":["items"], "as":"it", "index":"i", "key":["id"], "tree":<tree>}` | list; renders the engine's tree-list with per-item keys (`key` null → index keys); `index` (optional) names the item's position, 0 first, which paths starting with it read; `as` is `"_"` for `for i := range items` |
+| for | `{"t":"for", "over":["items"], "as":"it", "index":"i", "key":["id"], "tree":<tree>}` | list; renders the engine's tree-list with per-item keys (`key` null → index keys); `index` (optional) names the item's position, 0 first, which paths starting with it read; `as` is `"_"` for `for i := range items`. **Loop over a count** (Go's range over an integer): `{"t":"for", "count":<operand>, "as":"i", "tree":…}` has `count`, a path, a literal or an expression, in place of `over`: the tree renders for 0 up to the count, `as` (when not `"_"`) the number, keyed as a list's items by `key` (`[]` for the number). A zero or negative count renders nothing; a count that is no whole number fails the render, as does one beyond 1,000,000 iterations. A loop that names only its index over a path whose Go type the compiler knows (a list, or a whole number) is written as a `count` (the list's `len`, or the number), so `key={i}` keys by the number as a Go shape's does; of unknown type it stays an `over` path. A loop with `as` `"_"` over an `over` path that holds a number counts too (the compiler can't tell an integer field from a list by its path); with an item named it is "not a list". The compiler writes `for range 4`, `for i := range n * 2`, `for range len(xs)` with `count`, and a range over a path as `over` |
 | let | `{"t":"let", "name":"n", "x":<expr>, "set":true}` | a statement binding a name where it stands (`n := x`), for the rest of its tree and the trees inside it; with `set` it changes the nearest `n` already bound (`n = x`, `n++`), in whichever tree binds it; renders nothing. A tree's lets end with it, as a block's names do. The value is computed where the node stands |
 | send | `{"t":"send", "event":"Add", "on":"click", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; `on` names the DOM event (default `click`; the compiler derives it from the attribute, `onInput` → `input`); args are resolved at render time |
 | submit | `{"t":"submit", "event":"Save", "on":"submit"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
@@ -695,6 +695,36 @@ doesn't fit the type is E0366, and a param the tag leaves out is passed the
 type's zero value (`false`, `""`, `0`) rather than `null`. The IR a build
 emits is the same: `params` carry a name and a kind.
 
+### Markup props
+
+A prop of full vuka's `ui.RawHTML` is a template param of kind `"html"` (a live
+component's state field of kind `html` with `"prop": true`). The template
+writes it as markup: a hole or `{"t":"v","esc":"html"}` reading it, as it
+does a page's field of kind `html`. The call's argument is the caller's trust,
+checked when the manifest is decoded: a state field of kind `html` read
+whole, one of the caller's own params of that kind, a string literal, or
+null, or an expression of those: `+` over trusted operands, and a call of the
+component's own method (`{"call":…,"self":true}`, no steps) that the manifest
+lists in the component's (or template's) `"html_methods"`, the methods whose Go
+result is `vuka.HTML`; anything else (a plain string field, a loop's item, an
+operation other than `+`, a method not listed) is an error naming the argument.
+The compiler checks the same shape and writes `"html_methods"` on a template
+from the template struct's methods.
+
+An `any` param holds an action as it holds any value: a call's argument
+`{"slot":{"tree":…,"act":true}}` (see Actions) and the component's `act` node
+forward it; the compiler writes the argument for an `any` prop when the tag gives
+it an event, a `ui.JS…` chain or statements, and `onClick={ui.On(Prop)}` on an
+element as the `act` node.
+
+### Keyed items
+
+A `for` node with a `key` may carry `"keyat": [i, off]`: where the item's key
+attribute goes among its root element's attributes, the `off`-th byte of the
+item tree's `i`-th static, as a Go page writes `data-vk-key` where `key=` is
+written (`<li class="row" key={o.ID} id={o.Ref}>` is `class`, `data-vk-key`,
+`id`). Without it the key follows the root tag's name.
+
 ### Slots
 
 A component's field that a caller fills with markup is a **slot**
@@ -739,6 +769,110 @@ parent rendered) and renders with its own state. They are no state and no
 props: the host's `mount`, `event` and `update` calls never carry them, and new
 slots alone don't call `update`. The param kind `"slot"` and the member
 `slots` are the Python SDK's to declare from its component's fields.
+
+### Props
+
+A component's declared param (HostParam) may carry more than a type:
+`Default` (a value, read as the prop's type by the host's compiler, which a tag
+leaving the prop out passes as a literal), `Optional` (a tag leaving it out
+passes null), `AutoID`, and `Enum`. A prop with `AutoID` a tag leaves out is
+passed the expression
+
+```json
+{"op": "autoid", "args": [{"lit": "<the tag's place>"}]}
+```
+
+which the engine evaluates, where the call renders, to an id (`vk-…`) named by
+the place, the instance rendering it and the loop items around it: the same in
+every render, unique on the page. The operation `suffix` (`{"op":"suffix",
+"args":[<id>, <part>]}`) is `ID.Suffix(part)`: the id, a dash and the part, empty
+for an empty id; an attribute node set to an AutoID or a suffix omits itself when
+the value is empty. `Enum` (a type's name and its constants by name and value,
+and whether it is open) makes the compiler refuse a quoted value or whole
+number that is none of them: E0196, with the closest value.
+
+### Modals
+
+`<ui.ModalOf>` compiles to nodes the engine has: a teleport around a root
+shown while the state isn't nil (`show` with a fade), a backdrop and a dialog
+whose chains write nil to the state, pop the focus, debounce and reload the
+dialog's region or push the `onClose` event, and a `lazy` region, `each` and
+`bare`, holding the content. Four additions carry it:
+
+- `{"sigval": ["s"]}`, an expression, is the server's read of a synced signal's
+  replica: the value the state holds as the host would be given it. A `let` of
+  it names the value for the content, which the lazy region renders when the
+  browser asks, after the browser's write (an event's states) reached the
+  replica.
+- A `lazy` node's `"init"`, a tree of one binding, is attributes written last in
+  its region's start tag (the modal's focus chain).
+- A `reload` step's `"sel"` may be an expression (`"#"` and the modal's id)
+  where it was a string.
+- A `state_set`'s `"v"` may be an operation: a struct built where the chain
+  renders (`&Repo{ID: r.ID}` is `{"op":"object",…}`).
+
+An `icon` node, `{"t":"icon","name":"x","class":"…"}`, between tags, is
+`ui.Icon(name, class)`: the close button's icon is the kit's.
+
+The modal's id, one value for the whole tag, is a `let` of the `autoid`
+operation at the tag's place, or the tag's `id`.
+
+### Actions
+
+A component prop that takes what an event does (full vuka's `ui.Action` and
+`ui.JSChain`) is a param of kind `slot`. A caller's value is the slot
+expression of an event binding with `"act": true`:
+
+```json
+{"slot": {"tree": {"s": ["", ""], "d": [{"t": "send", "event": "Pick", "args": [{"p": ["id"]}]}]}, "act": true}}
+```
+
+The tree is one `send` or `js` node (a server event, a chain of browser
+commands or signal statements), rendered in the caller's scope: its event ids,
+arguments and signals are the caller's. The component forwards the prop to an
+element with an `act` node between the start tag's attributes, naming the DOM
+event the element listens to:
+
+```json
+{"t": "act", "p": ["OnClick"], "on": "click"}
+```
+
+The engine renders the binding as the attribute of that event (`data-vk-on-click`
+or `data-vk-js-click`, whatever the binding's own `on` says). A prop the caller
+left out (`null`) writes nothing. A prop passes on to another component's
+action prop by its path. The compiler reads a tag's attribute as an action when
+the component declares the prop (HostParam type `"action"`), under the prop's
+name in any case (`func=`, `onClick=` for `OnClick`), and checks the value as an
+event as an element's own would be. A live component takes no action prop yet.
+
+### Fallthrough field and AutoID on live components
+
+A component declaring `Fallthrough` of kind `attrs` takes everything its tag
+passes on, as one declaring `Attrs` does. Its markup writes it with a `spread`
+node, whose optional `"mode"` is `"attrs"` (`ui.Fallthrough.Attrs()`) or
+`"all"` (`.All()`), and with the server operations `ftclass`, `ftmerge` (the
+element's own class pieces after the param), `fthas` and `ftor`, whose first
+argument is the param's path, as `ui.Fallthrough`'s methods.
+
+A state field of an embedded component with `"autoid": true` is a string
+prop: a tag that leaves it out gets the instance's own id (a hash of the
+component and the instance's id), the same for its life; the tag's value wins.
+
+### Markup funcs and generic instantiations
+
+A markup func is a `let` whose value is a slot expression. A `let` with
+`"set": true` that rebinds a name to a slot makes the slot see that name bound
+to itself, so a func declared with `var tree func(…) ui.Node` (a `let` of
+`null`) and assigned later calls itself, `{"t":"cslot","p":["tree"],…}`; the
+funcs bound so far also see the name as it is assigned, so funcs declared
+together call each other. A slot nests at most `MaxCallDepth` (64) calls: beyond
+it the render fails, naming the markup func.
+
+A generic component registered for several instantiations is one template per
+instantiation, named after the file's component and the instantiation's type
+arguments without their packages, `components.Grid_Task`; the compiler picks the
+name from the type arguments a tag writes (`<components.Grid[Task]>`). The engine
+sees ordinary templates (or live components) of those names.
 
 ### Fallthrough and asChild
 
@@ -1613,6 +1747,11 @@ table by content, once per process, and an instance holds a pointer to it
 that has `Sleep(UnmountRequest)` (`host.SleepBridge`), so a host drops what it
 kept for it; a woken page holds its values again and sends no revision.
 
+**The kept instance rides on the page's record.** A result's `Kept` (never on the
+wire) is stored on the instance and sent back in the next call's `Revision`;
+`Session.Trim`, sleep and a failed call drop it. An in-process host therefore
+keeps no table of instances of its own.
+
 ### Caps: update and resubscribe
 
 `ready`'s params may list `"caps"`, the optional parts of the protocol the
@@ -1946,8 +2085,40 @@ sets the manifest's `"forms"`.
 A form's `Init` is the host's: the values its mount result sets are the form's
 starting values.
 
-Not in this version: formsets (`ui.Rows`) and file fields in a form (an upload
-field is a page's, see Uploads).
+**File fields.** A field of kind `file` is a Go form's `ui.File`, its tags
+`accept` (the HTML attribute's list) and `max_size` (bytes; 10 MiB when
+absent), `validate: "required"` when it must be filled. The browser sends the
+file as it does a Go form's, ahead, with its ticket and a progress bar, or
+posted as multipart without script, and the form keeps a signed reference, so a
+submit failing elsewhere keeps the file. The field's value in the state is
+`{"name", "size", "type"}`, or `null` for none: a host never sets one, and
+returns it as it was given it or clears it with `null`. The submit's
+event is given the same object with a `"ref"` as its argument, which
+`read_upload` (or, in process, `Uploads.Open`) reads while that event runs; the
+form consumes the file as a Go form does, when the submit succeeds.
+
+Not in this version: formsets (`ui.Rows`).
+
+**Forms in stream rows.** A stream's rows are forgotten once sent, and so is a
+form in one (docs/ui/forms.md, "Forms in Stream Rows"). For a host: a component
+declares the form's *type* without a state field, `"row_forms": {"rename":
+{"type": "Rename", "fields": […]}}` (the same field declarations as a form's),
+and a row's markup places it from the row's record: `<ui.RowForm form="rename"
+values={t} key={t.id} onSubmit={rename(t.id)} submitLabel="Save"/>`. The engine
+builds the form from `values` at each render (a transient host form; the key is
+its identity's, `rename-form-<key>`), and the row's submit is a push of an event
+of the component the engine names by itself (`vkrow~<form>~<event>`), not by a
+method. On a submit it binds the fields into the form's type, runs the form's
+checks (rules, `clean`) and, when they pass, calls the host's event with the
+bound arguments and the checked values last. Failing checks, and the field
+errors the host answers (`form_errors`), come back as the row's report, put in
+place without rendering the row; a row's form checks only as it is submitted
+(no `on_change`). Bound arguments are strings, numbers or booleans.
+
+The Python SDK declares a row form as it does a form; the Go embed declares it
+as the trailing struct of an event no `vuka.Form[F]` field holds, named by the
+event: `func (p *Tasks) Rename(ctx, id int, f RenameForm) error`, placed by
+`<ui.RowForm form="Rename" …/>`.
 
 ## Context processors
 

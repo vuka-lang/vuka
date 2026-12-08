@@ -24,6 +24,7 @@ import vuka
     <label for={signup.email}/>
     <input model={signup.email}/>
   </ui.Form>
+  <ui.Form for={signup} onSubmit={save} onSuccess={ui.JS.Hide(ui.Sel("#dialog"))} onError={ui.JS.Show(ui.Sel("#help"))} onInvalid={ui.JS.AddClass(ui.Sel("#f"), "bad")}/>
   <footer><button form={signup} type="button" class="secondary">Cancel</button></footer>
   <label for="plain">Not a form's</label>
   <input id="plain" name="q"/>

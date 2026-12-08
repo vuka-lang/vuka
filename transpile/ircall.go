@@ -35,7 +35,14 @@ import (
 // declared browser-owned (irjs.go), which its markup reads in bindings and
 // writes in on… attributes.
 type HostTemplate struct {
-	Name    string
+	Name string
+	// Inst names the instantiation of a generic component this template is
+	// one of ("Task", "Task,Order": its type arguments as a tag writes them,
+	// without package qualifiers), when an app registers several of one
+	// generic: the same file compiles once per instantiation, each a
+	// component of its own, components.Grid_Task, which a tag picks by the
+	// type arguments it writes.
+	Inst    string
 	Src     []byte
 	Signals []string
 	// GoHome says where the page's Go is ("`Counter` in handlers/pages"),
@@ -58,6 +65,9 @@ type HostTemplate struct {
 	// calls them as it calls a function, {Crumbs()}, and the host runs them
 	// on the struct its state makes.
 	Methods []string
+	// HTMLMethods are the computed methods whose result is markup the
+	// struct trusts (vuka.HTML): a tag may give one to a prop of markup.
+	HTMLMethods []string
 	// Type is the Go type of the template's struct, which types its reads
 	// (hosttypes.go); nil: untyped, the state's names as written.
 	Type *HostType
@@ -71,6 +81,11 @@ type HostTemplate struct {
 	// names it) and the events it sends. Params are its props; its tags
 	// pass props by name, leave the others unset, and take a key.
 	Live bool
+	// PathType is the Go type of a path into the template's state (a page's
+	// or component's fields, by their names), as its type's text, "" when
+	// it has none: a tag of a generic registered for several
+	// instantiations infers which from its attributes' types (irgeneric.go).
+	PathType func(path []string) string
 	// fwdMode writes the template's forward element for a tag to pass
 	// attributes on to (irfwd.go).
 	fwdMode bool
@@ -82,6 +97,10 @@ type HostTemplate struct {
 type HostParam struct {
 	Name string
 	Type string
+	// GoType is the prop's Go type as text, and GoKind its kind ("int64",
+	// "string", "slice"…): what a tag of a generic component registered for
+	// several instantiations matches its attributes' types with.
+	GoType, GoKind string
 	// Class marks the prop tagged vuka:"class": the caller's class, which
 	// the component merges into the class attribute that uses it.
 	Class bool
@@ -90,6 +109,17 @@ type HostParam struct {
 	Slot *HostSlot
 	// Required: every tag sets it (vuka:"required", E0158).
 	Required bool
+	// Optional: an Option[T] prop, whose Type is T's: a plain T given
+	// wraps, and a tag leaving it out passes none (null).
+	Optional bool
+	// Default is the value a tag that leaves the prop out gives it
+	// (vuka:"default=…"), read as the prop's type, when HasDefault.
+	Default    any
+	HasDefault bool
+	// AutoID: an id a tag that leaves it out gets, named by its place.
+	AutoID bool
+	// Enum is the constants a defined type of the prop declares (irprops.go).
+	Enum *HostEnum
 }
 
 // tplExtra is what a template is compiled with beyond its source: the
@@ -97,6 +127,8 @@ type HostParam struct {
 type tplExtra struct {
 	declared map[string]bool
 	params   []HostParam
+	actions  actionSet
+	insts    *instSet
 }
 
 // HostBuild is a host build's template IR: each page's tree by its file
@@ -119,6 +151,67 @@ type HostBuild struct {
 // components.OrderRow).
 func HostComponentName(name string) string {
 	return hostPackage(name) + "." + ShapeTypeName(name)
+}
+
+// ComponentName is the component the template declares: HostComponentName
+// of its file, and the instantiation's name when it is one of several.
+func (c HostTemplate) ComponentName() string {
+	n := HostComponentName(c.Name)
+	if c.Inst != "" {
+		n += "_" + InstIdent(c.Inst)
+	}
+	return n
+}
+
+// Key identifies the template among those of one file: the file's name,
+// with its instantiation's.
+func (c HostTemplate) Key() string {
+	if c.Inst == "" {
+		return c.Name
+	}
+	return c.Name + "#" + c.Inst
+}
+
+// InstIdent is an instantiation's text as a name's part: Task,Order is
+// Task_Order.
+func InstIdent(inst string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+			return r
+		}
+		return '_'
+	}, inst)
+}
+
+// InstText is the type arguments a tag or a registration writes, [pkg.A,
+// B], as the text instantiations are named by: the packages left off.
+func InstText(args string) string {
+	args = strings.TrimSpace(args)
+	args = strings.TrimSuffix(strings.TrimPrefix(args, "["), "]")
+	var out []string
+	depth, start := 0, 0
+	add := func(end int) {
+		a := strings.TrimSpace(args[start:end])
+		if i := strings.LastIndexAny(a, "./"); i >= 0 && !strings.Contains(a[:i], "[") {
+			a = a[i+1:]
+		}
+		out = append(out, a)
+	}
+	for i, r := range args {
+		switch r {
+		case '[':
+			depth++
+		case ']':
+			depth--
+		case ',':
+			if depth == 0 {
+				add(i)
+				start = i + 1
+			}
+		}
+	}
+	add(len(args))
+	return strings.Join(out, ",")
 }
 
 // hostPackage is a template's package: its directory's name.
@@ -150,14 +243,16 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	types := map[string]map[string]HostParam{}
 	declared := map[string]bool{}
 	for _, c := range components {
-		declared[HostComponentName(c.Name)] = true
+		declared[c.ComponentName()] = true
 	}
+	actions := hostActions(components)
+	insts := hostInsts(components)
 	var units []*irWriter
 	live := map[string]bool{}
 	for _, c := range components {
-		name := HostComponentName(c.Name)
+		name := c.ComponentName()
 		if c.Live {
-			w, t := emitTemplate(c.Name, c.Src, c, append(c.Signals, signalParams(c.Params)...), false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params})
+			w, t := emitTemplate(c.Name, c.Src, c, append(c.Signals, signalParams(c.Params)...), false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params, actions: actions, insts: insts})
 			if w == nil {
 				continue
 			}
@@ -173,30 +268,30 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 			sort.Slice(d.Params, func(i, j int) bool { return d.Params[i].Name < d.Params[j].Name })
 			d.Children = w.children
 			for _, p := range c.Params {
-				if p.Slot != nil && !strings.EqualFold(p.Name, "children") {
+				if (p.Slot != nil || p.Type == "action") && !strings.EqualFold(p.Name, "children") {
 					if out.LiveSlots == nil {
 						out.LiveSlots = map[string][]string{}
 					}
-					out.LiveSlots[c.Name] = append(out.LiveSlots[c.Name], p.Name)
+					out.LiveSlots[c.Key()] = append(out.LiveSlots[c.Key()], p.Name)
 				}
 			}
 			if w.children {
 				if out.LiveChildren == nil {
 					out.LiveChildren = map[string]bool{}
 				}
-				out.LiveChildren[c.Name] = true
+				out.LiveChildren[c.Key()] = true
 			}
 			decls[name], live[name] = d, true
 			types[name] = map[string]HostParam{}
 			for _, p := range c.Params {
 				types[name][p.Name] = p
 			}
-			out.Pages[c.Name] = t
+			out.Pages[c.Key()] = t
 			w.decl = d
 			units = append(units, w)
 			continue
 		}
-		w, t := emitTemplate(c.Name, c.Src, c, signalParams(c.Params), true, false, &errs, hc, isl, tplExtra{declared, c.Params})
+		w, t := emitTemplate(c.Name, c.Src, c, signalParams(c.Params), true, false, &errs, hc, isl, tplExtra{declared, c.Params, actions, insts})
 		if w == nil {
 			continue
 		}
@@ -205,7 +300,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 				Help = "rename one of the files, or move it to a directory of another name"
 			continue
 		}
-		d := &hostir.Component{Name: name, Params: w.paramList(), Children: w.children, IR: *t}
+		d := &hostir.Component{Name: name, Params: w.paramList(), Children: w.children, HTMLMethods: nameList(w.htmlMethods), IR: *t}
 		decls[name] = d
 		if w.typed != nil {
 			types[name] = w.typed
@@ -215,7 +310,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, p, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, tplExtra{declared: declared})
+		w, t := emitTemplate(p.Name, p.Src, p, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, tplExtra{declared: declared, actions: actions, insts: insts})
 		if w == nil {
 			continue
 		}
@@ -226,7 +321,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		units = append(units, w)
 	}
 	for _, l := range layouts {
-		w, t := emitTemplate(l.Name, l.Src, l, nil, false, true, &errs, hc, isl, tplExtra{declared: declared})
+		w, t := emitTemplate(l.Name, l.Src, l, nil, false, true, &errs, hc, isl, tplExtra{declared: declared, actions: actions, insts: insts})
 		if w == nil {
 			continue
 		}
@@ -237,7 +332,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	byName := map[string]HostTemplate{}
 	for _, c := range components {
 		if !c.Live {
-			byName[HostComponentName(c.Name)] = c
+			byName[c.ComponentName()] = c
 		}
 	}
 	for _, w := range units {
@@ -266,7 +361,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 				w2s[name] = true
 				again = true
 				ht.fwdMode = true
-				w, t := emitTemplate(ht.Name, ht.Src, ht, nil, true, false, &errs, hc, isl, tplExtra{declared, ht.Params})
+				w, t := emitTemplate(ht.Name, ht.Src, ht, nil, true, false, &errs, hc, isl, tplExtra{declared, ht.Params, actions, insts})
 				if w == nil {
 					continue
 				}
@@ -290,22 +385,27 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 // irCalls is what an irWriter keeps of a template's components: the calls
 // it writes, and, for a component's own template, its params.
 type irCalls struct {
-	comp      bool                 // a component's template
-	liveTpl   bool                 // a live component's template: its {children} is its tag's content
-	pkg       string               // its package: its directory's name
-	params    map[string]string    // a component's params, by name: their kinds
-	typed     map[string]HostParam // a component's declared params, by name; nil: inferred
-	children  bool                 // a component's {children} is in its markup
-	calls     []*irCall
-	inCond    int               // inside an if's condition
-	guard     int               // the ifs, loops and call contents around what is written
-	decl      *hostir.Component // the component, once compiled
-	declared  map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
-	fwd       *fwdInfo          // a stateless component's forward element (irfwd.go)
-	classUsed bool              // a class attribute merges the Class prop tagged vuka:"class"
-	fwdMode   bool              // its forward element is written as a fwdel node
-	fwds      map[string]*fwdInfo
-	need      map[string]bool // the components a call passes attributes on to, or gives a child
+	comp        bool                 // a component's template
+	liveTpl     bool                 // a live component's template: its {children} is its tag's content
+	pkg         string               // its package: its directory's name
+	params      map[string]string    // a component's params, by name: their kinds
+	typed       map[string]HostParam // a component's declared params, by name; nil: inferred
+	children    bool                 // a component's {children} is in its markup
+	calls       []*irCall
+	inCond      int                   // inside an if's condition
+	guard       int                   // the ifs, loops and call contents around what is written
+	decl        *hostir.Component     // the component, once compiled
+	mfuncs      map[string]int        // the markup funcs the template binds, by name: their parameters (irmfunc.go)
+	htmlMethods map[string]bool       // the template's methods returning markup it trusts
+	actions     actionSet             // the components' action props (iract.go)
+	genPathType func([]string) string // the Go type of a path into the template's state (HostTemplate.PathType)
+	insts       *instSet              // the generic components registered for several instantiations (irgeneric.go)
+	declared    map[string]bool       // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
+	fwd         *fwdInfo              // a stateless component's forward element (irfwd.go)
+	classUsed   bool                  // a class attribute merges the Class prop tagged vuka:"class"
+	fwdMode     bool                  // its forward element is written as a fwdel node
+	fwds        map[string]*fwdInfo
+	need        map[string]bool // the components a call passes attributes on to, or gives a child
 }
 
 // irCall is a component tag written as a call.
@@ -356,10 +456,12 @@ func typeKind(t string) string {
 		return hostir.KindObject
 	case "attrs":
 		return hostir.KindAttrs
+	case "slot", "action":
+		return hostir.KindSlot
+	case "html":
+		return hostir.KindHTML
 	case "signal":
 		return hostir.KindSignal
-	case "slot":
-		return hostir.KindSlot
 	}
 	return hostir.KindAny
 }
@@ -373,7 +475,7 @@ func (w *irWriter) paramList() []hostir.Param {
 		}
 	}
 	for n, p := range w.typed {
-		if p.Slot != nil && strings.EqualFold(n, "children") {
+		if p.Slot != nil && strings.EqualFold(n, "children") && p.Slot.Kind != slotFunc {
 			continue // the content between the tags: a children node
 		}
 		out = append(out, hostir.Param{Name: n, Kind: typeKind(p.Type)})
@@ -470,6 +572,8 @@ func typeText(t string) string {
 		return "an object"
 	case "int", "float":
 		return "a number (" + t + ")"
+	case "html":
+		return "markup (vuka.HTML)"
 	}
 	return "a " + t
 }
@@ -516,11 +620,11 @@ func (w *irWriter) slot(s span) bool {
 // call writes a component tag: a call of the component it names, which
 // resolve checks once every template is compiled.
 func (w *irWriter) call(b *irBuilder, el *jsxElem) {
-	if el.tagEnd != el.start+1+len(el.tag) {
-		w.unsupported(el.start, "type arguments on a component tag, <"+string(w.f.src[el.start+1:el.tagEnd])+">,", "a host build's component takes JSON values: drop the type arguments")
+	tag, found := w.pickInst(el)
+	if !found {
 		return
 	}
-	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0, slotSet: map[string]bool{}}
+	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0, slotSet: map[string]bool{}}
 	ok := true
 	lazy, kids := w.lazyContent(el)
 	for _, a := range el.attrs {
@@ -543,6 +647,12 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 			continue
 		}
 		n := len(*w.errs)
+		if w.takeAction(c, a) {
+			if len(*w.errs) > n {
+				ok = false
+			}
+			continue
+		}
 		if w.passOn(c, el, a) {
 			if len(*w.errs) > n {
 				ok = false
@@ -610,6 +720,17 @@ func (w *irWriter) keyOperand(c *irCall) bool {
 // a path read in the caller's scope.
 func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 	name := a.name
+	if a.mfn {
+		s, ok := w.mfuncSlot(a.expr.start)
+		if !ok {
+			w.unsupported(a.off, "a func literal on "+name+" that isn't a markup func", "a prop of a func type takes markup: "+name+"={func(p Person) { <i>{p.Name}</i> }}")
+			return false
+		}
+		c.attrs[name] = a
+		c.node.Args[name] = hostir.Expression(hostir.Expr{Slot: s})
+		c.slotSet[name] = true
+		return true
+	}
 	switch {
 	case a.name == "children":
 		w.errs.add("E0367", w.f.at(a.off), "children={…} on <%s>: a component's content goes between its tags", c.tag).
@@ -751,11 +872,12 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 			continue
 		}
 		if p, ok := typed[n]; ok {
-			if why := litTypeFits(c.node.Args[n], p.Type); why != "" {
+			if why := w.argFits(c.node.Args[n], p.Type); why != "" {
 				w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, typeText(p.Type)).
 					Help = "pass " + typeHelp(p.Type, n)
 				continue
 			}
+			w.checkEnum(c, a, p, c.node.Args[n])
 		}
 		if why := litFits(c.node.Args[n], kind); why != "" {
 			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s: it takes a state path or nil there", n, c.tag, why, d.Name, n, kindText(kind)).
@@ -770,7 +892,7 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 				w.errs.add("E0366", w.f.at(c.off), "<%s> needs its %s: a signal of this component's, passed on: %s={open}", c.tag, n, n)
 				continue
 			}
-			c.node.Args[n] = zeroArg(typed[n].Type)
+			c.node.Args[n] = w.omittedArg(c, typed[n], false)
 		}
 	}
 	w.requiredFields(c)
@@ -835,13 +957,19 @@ func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]
 		if typeKind(p.Type) == hostir.KindSignal {
 			continue
 		}
-		if why := litTypeFits(c.node.Args[n], p.Type); why != "" {
+		if why := w.argFits(c.node.Args[n], p.Type); why != "" {
 			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, typeText(p.Type)).
 				Help = "pass " + typeHelp(p.Type, n)
 			continue
 		}
 		if why := litFits(c.node.Args[n], typeKind(p.Type)); why != "" {
 			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, kindText(typeKind(p.Type)))
+		}
+		w.checkEnum(c, a, p, c.node.Args[n])
+	}
+	for _, n := range names {
+		if p := typed[n]; c.attrs[n] == nil && !c.slotSet[n] && p.HasDefault {
+			c.node.Args[n] = w.omittedArg(c, p, true)
 		}
 	}
 	if c.content && !d.Children {
@@ -888,7 +1016,7 @@ func (w *irWriter) unknownComponent(c *irCall, decls map[string]*hostir.Componen
 // litFits is why a literal argument can't be a param of kind's value; ""
 // when it can (a path is the caller's to fit).
 func litFits(o hostir.Operand, kind string) string {
-	if o.P != nil || kind == hostir.KindAny || kind == hostir.KindSlot {
+	if o.P != nil || kind == hostir.KindAny || kind == hostir.KindSlot || kind == hostir.KindHTML {
 		return ""
 	}
 	var v any
@@ -900,6 +1028,16 @@ func litFits(o hostir.Operand, kind string) string {
 		return "a string"
 	case bool:
 		return "a bool"
+	case []any:
+		if kind == hostir.KindList || kind == hostir.KindSlot {
+			return ""
+		}
+		return "a list"
+	case map[string]any:
+		if kind == hostir.KindObject || kind == hostir.KindSlot {
+			return ""
+		}
+		return "an object"
 	}
 	return "a number"
 }
@@ -907,6 +1045,23 @@ func litFits(o hostir.Operand, kind string) string {
 // litTypeFits is why a literal argument can't be a param of the declared
 // type; "" when it can (a path is the caller's to fit).
 func litTypeFits(o hostir.Operand, typ string) string {
+	return (*irWriter)(nil).argFits(o, typ)
+}
+
+// argFits is litTypeFits in the scope of the template making the call: an
+// expression of markup it trusts fits a prop of markup.
+func (w *irWriter) argFits(o hostir.Operand, typ string) string {
+	if typ == "html" {
+		switch {
+		case o.X != nil && o.If == nil && o.El == nil && w.htmlExpr(*o.X):
+			return ""
+		case o.X != nil || o.If != nil || o.El != nil:
+			return "an expression of something that isn't markup it trusts: markup is trusted from a vuka.HTML field, a string literal, a concatenation of those, or a method of the component that returns vuka.HTML"
+		case o.P == nil && !strings.HasPrefix(string(o.Lit), `"`) && string(o.Lit) != "null" && string(o.Lit) != "":
+			return "a literal that is no string"
+		}
+		return ""
+	}
 	if o.P != nil || typ == "any" || typ == "" {
 		return ""
 	}
@@ -1057,16 +1212,18 @@ type HostComponentInfo struct {
 func HostComponents(components []HostTemplate) []HostComponentInfo {
 	declared := map[string]bool{}
 	for _, c := range components {
-		declared[HostComponentName(c.Name)] = true
+		declared[c.ComponentName()] = true
 	}
+	actions := hostActions(components)
+	insts := hostInsts(components)
 	var out []HostComponentInfo
 	for _, c := range components {
 		var errs ErrorList
-		w, _ := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, nil, nil, tplExtra{declared, c.Params})
+		w, _ := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, nil, nil, tplExtra{declared, c.Params, actions, insts})
 		if w == nil {
 			continue
 		}
-		info := HostComponentInfo{Name: HostComponentName(c.Name), File: c.Name, Children: w.children, Typed: c.Params}
+		info := HostComponentInfo{Name: c.ComponentName(), File: c.Name, Children: w.children, Typed: c.Params}
 		for _, p := range w.paramList() {
 			if p.Name == hostir.ChildrenParam {
 				info.Children = true

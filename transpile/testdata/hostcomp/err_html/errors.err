@@ -1,1 +1,1 @@
-E0385 components/card.vuka.html:1:21: <section innerHTML={body}> can't be compiled for a host build: a component's params carry no kind, and markup is written as is only from a state field of kind html; pass the markup to the page's own markup: <div innerHTML={body}/> in the page
+E0385 components/card.vuka.html:1:21: <section innerHTML={body}> can't be compiled for a host build: markup is written as is only from a state field of kind html, or a component's prop of that kind; declare the prop a vuka.HTML on the component's struct and read it whole: <div innerHTML={Body}/>

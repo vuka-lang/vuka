@@ -1,0 +1,1 @@
+E0318 err_range_count.vuka.html:2:3: for _, x := range 4 can't be compiled for a host build: a loop is for _, it := range items, over a state path, and this ranges over a int literal of no JSON kind; range over a state path with the item named: for _, it := range items { … }

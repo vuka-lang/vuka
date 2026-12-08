@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const authoringData = `package main
@@ -89,9 +90,16 @@ func (a *authoring) complete(old, new string) (string, []map[string]any) {
 	a.v++
 	a.c.notify("textDocument/didChange", map[string]any{"textDocument": map[string]any{"uri": a.uri, "version": a.v},
 		"contentChanges": []any{map[string]any{"text": text}}})
-	got := a.c.call("textDocument/completion", map[string]any{"textDocument": map[string]any{"uri": a.uri},
-		"position": positionOf([]byte(text), cur)})
-	return text, items(got)
+	// the server answers from the text it has analysed, which a loaded
+	// machine (-race) may not have caught up with: ask again until it answers
+	var list []map[string]any
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		list = items(a.c.call("textDocument/completion", map[string]any{"textDocument": map[string]any{"uri": a.uri},
+			"position": positionOf([]byte(text), cur)}))
+		if len(list) > 0 || time.Now().After(deadline) {
+			return text, list
+		}
+	}
 }
 
 func itemNamed(list []map[string]any, label string) map[string]any {

@@ -13,7 +13,7 @@ import (
 )
 
 var importsGenApp = map[string]string{
-	"go.mod": "module lsptest\n\ngo 1.25\n",
+	"go.mod": "module lsptest\n",
 	"main.go": `package main
 
 import "github.com/vuka-lang/vuka/embed/v2"
@@ -27,9 +27,12 @@ func main() { vuka.New(vuka.Dir("resources/pages")) }
 func importsGenModule(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
+	mod, sum := testModule(t, "lsptest")
+	own, _ := os.ReadFile(filepath.Join("..", "..", "embed", "go.sum"))
+	os.WriteFile(filepath.Join(dir, "go.sum"), append([]byte(sum), own...), 0o644)
 	for rel, src := range files {
 		if rel == "go.mod" {
-			src = embedModFile(src)
+			src = embedModFile(mod)
 		}
 		p := filepath.Join(dir, rel)
 		os.MkdirAll(filepath.Dir(p), 0o755)
@@ -160,7 +163,7 @@ func TestVetTypeChecksEmbedPages(t *testing.T) {
 	for k, v := range importsGenApp {
 		files[k] = v
 	}
-	files["pages/counter.go"] = "package pages\n\nimport \"github.com/vuka-lang/vuka/embed/v2\"\n\ntype Counter struct {\n\tembed.Page\n\tTitle string\n\tFee   int64\n}\n"
+	files["pages/counter.go"] = "package pages\n\nimport \"github.com/vuka-lang/vuka/embed/v2\"\n\ntype Counter struct {\n\tvuka.Component\n\tTitle string\n\tFee   int64\n}\n"
 	files["resources/pages/counter.vuka.html"] = strings.Replace(importsGenApp["resources/pages/counter.vuka.html"], "strings.ToUpper(Title)", "strings.ToUpper(1)", 1)
 	dir := importsGenModule(t, files)
 	ds := vetEmbedPages(dir)

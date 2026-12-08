@@ -60,8 +60,9 @@ laravel.Run(laravel.Options{
   and runs its middleware (`Config.SocketEvents` opts out); `Config.Shared`
   feeds `ctx.shared`, `Config.Abilities` and `Config.Policies` feed
   `ctx.can("perm")` and `ctx.can("update", record)`, flash reaches
-  `{messages}`, `vukalaravel.Validate` returns field errors, and the errors
-  and old input a redirect left show on the page.
+  `{messages}`, `vukalaravel.Validate` returns field errors, a `vuka.Form[F]`
+  whose struct has a `Rules()` method is checked by the framework's
+  validation, and the errors and old input a redirect left show on the page.
 - **Pages are embedded**: `laravel vuka:install` writes `resources/pages.go`
   (`//go:embed all:pages`, exported `Pages`; beside `resources/resources.go`
   when that exists, never over an existing `pages.go`); pass it as

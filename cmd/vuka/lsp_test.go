@@ -202,6 +202,10 @@ func startLSPMod(t *testing.T, files map[string]string, opts lspOptions, edit fu
 	mod, sum := testModule(t, "lsptest")
 	if edit != nil {
 		mod = edit(mod)
+		if strings.Contains(mod, "vuka/embed/v2") {
+			own, _ := os.ReadFile(filepath.Join("..", "..", "embed", "go.sum"))
+			sum += string(own)
+		}
 	}
 	os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o644)
 	os.WriteFile(filepath.Join(dir, "go.sum"), []byte(sum), 0o644)

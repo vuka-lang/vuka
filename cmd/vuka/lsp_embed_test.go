@@ -44,10 +44,31 @@ func (c *Counter) Mount(ctx context.Context) error { return nil }
 }
 
 // embedModFile requires the embed package, replaced by this checkout's so
-// the go command finds its source (ctx.user's definition).
+// the go command finds its source (ctx.user's definition), and what that
+// package requires: a module lists the modules its packages come from.
 func embedModFile(mod string) string {
 	dir, _ := filepath.Abs(filepath.Join("..", "..", "embed"))
-	return mod + "\nrequire github.com/vuka-lang/vuka/embed/v2 v2.28.3\n\nreplace github.com/vuka-lang/vuka/embed/v2 => " + dir + "\n"
+	have := map[string]bool{}
+	for _, line := range strings.Split(mod, "\n") {
+		if f := strings.Fields(line); len(f) >= 2 {
+			have[f[0]] = true
+		}
+	}
+	var reqs strings.Builder
+	embedMod, _ := os.ReadFile(filepath.Join(dir, "go.mod"))
+	in := false
+	for _, line := range strings.Split(string(embedMod), "\n") {
+		f := strings.Fields(line)
+		switch {
+		case len(f) == 2 && f[0] == "require" && f[1] == "(":
+			in = true
+		case len(f) == 1 && f[0] == ")":
+			in = false
+		case in && len(f) >= 2 && !have[f[0]] && f[0] != "github.com/vuka-lang/vuka/embed/v2":
+			reqs.WriteString("require " + f[0] + " " + f[1] + "\n")
+		}
+	}
+	return mod + "\n" + reqs.String() + "\nrequire github.com/vuka-lang/vuka/embed/v2 v2.28.3\n\nreplace github.com/vuka-lang/vuka/embed/v2 => " + dir + "\n"
 }
 
 // TestLSPEmbedPages: a host app's embed page — markup alone, its struct in

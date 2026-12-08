@@ -94,6 +94,17 @@ func (r *reads) expr(e Expr) {
 		for _, q := range e.Link.Query {
 			r.expr(q)
 		}
+	case e.Slot != nil:
+		// markup handed to a component as a value: it reads what its tree
+		// reads, besides the names its content is given and the ones bound
+		b := &reads{bound: append(slices.Clone(r.bound), e.Slot.Let...)}
+		b.tree(&e.Slot.Tree)
+		if b.opaque {
+			r.opaque = true
+		}
+		for f := range b.fields {
+			r.path(Path{f})
+		}
 	case e.P != nil:
 		r.path(e.P)
 	}
@@ -262,7 +273,7 @@ func init() {
 	})
 	// Not yet analysed: rendered every time, as before.
 	for _, n := range []Node{
-		&Slot{}, &Upload{}, &Stream{}, &Rows{}, &Children{}, &CSlot{}, &Await{}, &Part{}, &BindValue{}, &Island{},
+		&Slot{}, &Upload{}, &Stream{}, &Rows{}, &Children{}, &CSlot{}, &Act{}, &Icon{}, &Await{}, &Part{}, &BindValue{}, &Island{},
 		&JS{}, &Bind{}, &BindAttr{}, &Kit{}, &FwdEl{}, &Spread{},
 	} {
 		RegisterDeps(n, opaque)

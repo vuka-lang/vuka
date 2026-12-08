@@ -192,11 +192,14 @@ func (n *BindAttr) MarshalJSON() ([]byte, error) { return marshalTagged("battr",
 // "!=", "<", "<=", ">", ">=", "+", "-", "len"; or a link to a route by
 // name ({"url": …}), which the server writes.
 type Expr struct {
-	Lit  json.RawMessage
-	P    Path
-	Sig  Path
-	Op   string
-	Args []Expr
+	Lit json.RawMessage
+	P   Path
+	Sig Path
+	// SigVal is a server read of a synced signal ({"sigval": […]}): its
+	// replica's value at render, as the host would be given it.
+	SigVal Path
+	Op     string
+	Args   []Expr
 	// Link is a url expression: route("name", args…, query{…}) in markup.
 	Link *Link
 	// Call is a call expression: a function of the host's code, run where
@@ -309,7 +312,7 @@ var ExprOps = map[string]int{CanOp: 1, "!": 1, "neg": 1, "len": 1, "&&": 2, "||"
 // operands. A signal's expression, which the browser evaluates, holds none.
 // A count of -1 is any number of operands; an object's are its keys, string
 // literals, each followed by its value.
-var ServerExprOps = map[string]int{"*": 2, "/": 2, "%": 2, "index": 2, "list": -1, "object": -1, "has": 1}
+var ServerExprOps = map[string]int{"*": 2, "/": 2, "%": 2, "index": 2, "list": -1, "object": -1, "has": 1, "autoid": 1, "suffix": 2, "ftclass": 1, "ftmerge": -1, "fthas": 2, "ftor": 3}
 
 func (x Expr) MarshalJSON() ([]byte, error) {
 	switch {
@@ -334,6 +337,10 @@ func (x Expr) MarshalJSON() ([]byte, error) {
 		return encode(struct {
 			Sig Path `json:"sig"`
 		}{x.Sig})
+	case x.SigVal != nil:
+		return encode(struct {
+			SigVal Path `json:"sigval"`
+		}{x.SigVal})
 	case x.P != nil:
 		return encode(struct {
 			P Path `json:"p"`
@@ -355,6 +362,8 @@ func (x *Expr) UnmarshalJSON(b []byte) error {
 	}
 	*x = Expr{}
 	switch {
+	case raw["sigval"] != nil:
+		return json.Unmarshal(raw["sigval"], &x.SigVal)
 	case raw["slot"] != nil:
 		x.Slot = &SlotArg{}
 		return json.Unmarshal(raw["slot"], x.Slot)

@@ -1,0 +1,95 @@
+{
+"components": [
+  {
+    "name": "components.Article",
+    "params": [
+      {
+        "name": "Body",
+        "kind": "html"
+      },
+      {
+        "name": "Title",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<article><h1>",
+        "</h1><div>",
+        "</div>",
+        "</article>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "Title"
+          ],
+          "esc": "text",
+          "at": "components/article.vuka.html:1"
+        },
+        {
+          "t": "v",
+          "p": [
+            "Body"
+          ],
+          "esc": "html",
+          "at": "components/article.vuka.html:1"
+        },
+        {
+          "t": "v",
+          "p": [
+            "Body"
+          ],
+          "esc": "text",
+          "at": "components/article.vuka.html:1"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "",
+    "",
+    ""
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Article",
+      "args": {
+        "Body": {
+          "p": [
+            "note"
+          ]
+        },
+        "Title": {
+          "lit": "t"
+        }
+      },
+      "children": null,
+      "deps": [
+        "note"
+      ]
+    },
+    {
+      "t": "call",
+      "component": "components.Article",
+      "args": {
+        "Body": {
+          "lit": "<b>x</b>"
+        },
+        "Title": {
+          "lit": "u"
+        }
+      },
+      "children": null,
+      "deps": []
+    }
+  ]
+}
+}
+}

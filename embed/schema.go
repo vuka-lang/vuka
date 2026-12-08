@@ -33,6 +33,7 @@ type pageSchema struct {
 	groups                                 map[string]*groupInfo
 	assertDoc, forceLive                   bool                  // NotLive, Live
 	docWhy                                 string                // why the page is live; "" for a document
+	keepAtMount                            bool                  // Mount's instance is kept: it holds more than its scalars, which are read again as cheaply as kept
 	embedded                               bool                  // a live component: placed by a call, never routed
 	private                                []reflect.StructField // unexported fields: a component's own state and injected services; a page has none
 }
@@ -66,6 +67,8 @@ type fieldInfo struct {
 	form      *formSpec           // kindForm
 	class     bool                // a prop tagged vuka:"class": the caller's class, merged where the markup uses it
 	required  bool                // a prop tagged vuka:"required": every tag sets it
+	typ       reflect.Type        // the field's type
+	field     reflect.StructField // the field, for its tags
 	slot      *transpile.HostSlot // kindSlot
 	validated bool                // kindForm: the app's FormValidator checks it
 	probe     map[string]string   // its messages for an empty form, by field
@@ -78,11 +81,12 @@ type methodInfo struct {
 	name string
 	fn   reflect.Value
 	// params after the receiver, classified:
-	ctx  bool // first param is context.Context
-	deps []reflect.Type
-	args []reflect.Type // wire arguments, in order
-	form bool           // one trailing struct arg bound from a submit's form object
-	msg  bool           // Info: trailing Message param
+	ctx      bool // first param is context.Context
+	deps     []reflect.Type
+	args     []reflect.Type // wire arguments, in order
+	form     bool           // one trailing struct arg bound from a submit's form object
+	formSpec *formSpec      // that struct read as a form, when it is one
+	msg      bool           // Info: trailing Message param
 }
 
 var (
@@ -112,7 +116,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		return nil, fmt.Errorf("embed: a page is a non-nil pointer to a struct embedding vuka.Component, not %T", proto)
 	}
 	t := pv.Elem().Type()
-	s := &pageSchema{typ: t, typeName: t.Name(), events: map[string]*methodInfo{}}
+	s := &pageSchema{typ: t, typeName: baseTypeName(t), events: map[string]*methodInfo{}}
 	if s.typeName == "" {
 		return nil, fmt.Errorf("embed: a page struct needs a name (an anonymous struct has none)")
 	}
@@ -192,9 +196,13 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 // type has one.
 func (s *pageSchema) buildCodecs() {
 	probe := reflect.New(s.typ).Elem()
+	s.keepAtMount = false
 	for _, fi := range s.fields {
 		if fi.kind.spec().state && fi.codec == nil {
 			fi.codec = fi.fastCodec(fi.valueOf(probe.FieldByIndex(fi.idx)).Type())
+		}
+		if fi.kind.spec().state && (fi.codec == nil || !fi.codec.flat) {
+			s.keepAtMount = true
 		}
 	}
 }
@@ -350,6 +358,19 @@ func isComputed(t reflect.Type) bool {
 }
 
 // computedNames are the names of the computed methods markup calls, sorted.
+// htmlMethodNames are the computed methods that return vuka.HTML: markup
+// the struct trusts, which a tag may give a prop of markup.
+func (s *pageSchema) htmlMethodNames() []string {
+	var out []string
+	for n, m := range s.computed {
+		if m.Type.NumOut() > 0 && m.Type.Out(0) == htmlType {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (s *pageSchema) computedNames() []string {
 	out := make([]string, 0, len(s.computed))
 	for n := range s.computed {
@@ -396,6 +417,9 @@ func methodOf(m reflect.Method, deps *depSet) (*methodInfo, error) {
 			}
 			mi.form = true
 			mi.args = append(mi.args, p)
+			if spec, err := buildFormSpec(p); err == nil {
+				mi.formSpec = spec
+			}
 		default:
 			mi.args = append(mi.args, p)
 		}
@@ -489,8 +513,13 @@ func (s *pageSchema) emit(ctx context.Context, pv reflect.Value) (map[string]any
 // emitFast is emit with each state field's fingerprint taken: prev, the
 // fingerprints the last call left (nil: none), tells the fields the call
 // changed, and only those are encoded. changed is nil without prev.
-func (s *pageSchema) emitFast(ctx context.Context, pv reflect.Value, prev []uint64) (state map[string]any, streams map[string][]streamOp, fp []uint64, changed []string) {
-	state = map[string]any{}
+func (s *pageSchema) emitFast(ctx context.Context, pv reflect.Value, prev []uint64, buf map[string]any) (state map[string]any, streams map[string][]streamOp, fp []uint64, changed []string) {
+	state = buf
+	if state == nil {
+		state = map[string]any{}
+	} else {
+		clear(state)
+	}
 	fp = prev // updated in place, each field compared before it is written
 	if fp == nil {
 		fp = make([]uint64, len(s.fields))
@@ -594,6 +623,16 @@ func qualifyNames(schemas []*pageSchema) {
 			return
 		}
 	}
+}
+
+// baseTypeName is a type's name without the type arguments of an
+// instantiation: TfGrid[Task] pairs with the file of TfGrid.
+func baseTypeName(t reflect.Type) string {
+	n := t.Name()
+	if i := strings.IndexByte(n, '['); i >= 0 {
+		n = n[:i]
+	}
+	return n
 }
 
 // Crumb is a link of a page's breadcrumbs: what its Crumbs method returns a

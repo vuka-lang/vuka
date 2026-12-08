@@ -188,7 +188,7 @@ func (ts routeTrees) tidyOnly(keep func(dir string) bool) {
 
 // stub readies pkgs for the transpile, for every tree.
 func (ts routeTrees) stub(pkgs []*load.Package) ([]*load.Package, error) {
-	clear(routeStubs)
+	resetRouteStubs()
 	for _, t := range ts {
 		var err error
 		if pkgs, err = t.stub(pkgs); err != nil {
@@ -784,7 +784,35 @@ func packageName(name string, src []byte) string {
 // routeStubs are the stub files the transpile puts in the overlay after
 // each package (load.AfterPackage), by directory and target: they replace
 // any written to disk earlier, for the packages importing them too.
-var routeStubs = map[string][]load.Generated{}
+//
+// Builds run concurrently (the editor's build, a rename's plan), so the table
+// is only touched through these functions, which hold routeStubsMu.
+var (
+	routeStubsMu sync.Mutex
+	routeStubs   = map[string][]load.Generated{}
+)
+
+func resetRouteStubs() {
+	routeStubsMu.Lock()
+	clear(routeStubs)
+	routeStubsMu.Unlock()
+}
+
+func addRouteStub(dir string, g load.Generated, replace bool) {
+	routeStubsMu.Lock()
+	if replace {
+		routeStubs[dir] = []load.Generated{g}
+	} else {
+		routeStubs[dir] = append(routeStubs[dir], g)
+	}
+	routeStubsMu.Unlock()
+}
+
+func routeStubsOf(dir string) []load.Generated {
+	routeStubsMu.Lock()
+	defer routeStubsMu.Unlock()
+	return slices.Clone(routeStubs[dir])
+}
 
 // stub readies pkgs for the transpile: the package urls, as a stub with
 // every name a page could use (its paths' types taking ...any), and the
@@ -853,7 +881,7 @@ func (t *routeTree) stub(pkgs []*load.Package) ([]*load.Package, error) {
 	urls := t.urlsStub()
 	up := pkg(t.urlsDir(), t.urlsDir(), t.pagesPath+"/"+urlsDirName, urlsDirName, nil)
 	placeholder(up, urls)
-	routeStubs[up.Dir] = []load.Generated{{Target: filepath.Join(up.Dir, urlsGoName), Src: urls}}
+	addRouteStub(up.Dir, load.Generated{Target: filepath.Join(up.Dir, urlsGoName), Src: urls}, true)
 	root := t.root0()
 	rp := pkg(pagesDir, pagesDir, t.pagesPath, root.name, root.goFiles)
 	rp.Files = slices.DeleteFunc(rp.Files, func(f transpile.File) bool { return f.Name == routeGoName })
@@ -873,7 +901,7 @@ func (t *routeTree) stub(pkgs []*load.Package) ([]*load.Package, error) {
 			rp.Links = append(rp.Links, d.importPath)
 		}
 	}
-	routeStubs[pagesDir] = []load.Generated{{Target: filepath.Join(pagesDir, routeGoName), Src: stub}}
+	addRouteStub(pagesDir, load.Generated{Target: filepath.Join(pagesDir, routeGoName), Src: stub}, true)
 	// Each page package is transpiled, its route facts recorded, and its
 	// vuka_route_gen.go is a stub until the routes are assembled.
 	for _, d := range t.dirs {
@@ -881,7 +909,7 @@ func (t *routeTree) stub(pkgs []*load.Package) ([]*load.Package, error) {
 		if d.rel != "" {
 			placeholder(p, nil)
 		}
-		routeStubs[d.goDir] = append(routeStubs[d.goDir], load.Generated{Target: filepath.Join(d.goDir, load.RouteGoName), Src: []byte(routesHeading + "package " + d.name + "\n")})
+		addRouteStub(d.goDir, load.Generated{Target: filepath.Join(d.goDir, load.RouteGoName), Src: []byte(routesHeading + "package " + d.name + "\n")}, false)
 	}
 	for _, d := range t.dirs {
 		if !slices.ContainsFunc(d.funcs, func(f methodFunc) bool { return f.goName != f.method }) {
@@ -995,7 +1023,7 @@ func stubbed(g load.Generated) bool {
 	if filepath.Base(g.Target) == transpile.GoName(routesStub) {
 		return true
 	}
-	return slices.ContainsFunc(routeStubs[filepath.Dir(g.Target)], func(s load.Generated) bool { return s.Target == g.Target && bytes.Equal(s.Src, g.Src) })
+	return slices.ContainsFunc(routeStubsOf(filepath.Dir(g.Target)), func(s load.Generated) bool { return s.Target == g.Target && bytes.Equal(s.Src, g.Src) })
 }
 
 // routesResult is what finishing the folder routes gives: the route table,

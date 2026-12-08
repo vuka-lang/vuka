@@ -123,6 +123,9 @@ func (e *engine) slotArg(c *jsxComp, sl *jsxElem, t types.Type, kind byte, prev 
 			}
 		}
 	}
+	if kind != slotMany && len(sl.lets) == 0 && !hasContent(sl.kids) {
+		return nil, 0, "" // white space alone leaves the slot unfilled
+	}
 	switch kind {
 	case slotNode:
 		if len(sl.lets) > 0 {

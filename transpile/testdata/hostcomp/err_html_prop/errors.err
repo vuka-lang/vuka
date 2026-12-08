@@ -1,0 +1,2 @@
+E0385 components/article.vuka.html:1:26: <div innerHTML={Title}> can't be compiled for a host build: markup is written as is only from a state field of kind html, or a component's prop of that kind; declare the prop a vuka.HTML on the component's struct and read it whole: <div innerHTML={Body}/>
+E0366 pages/index.vuka.html:1:31: body on <components.Article> is a literal that is no string, and components.Article's Body is markup (vuka.HTML); pass a state path: Body={items}

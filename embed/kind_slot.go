@@ -2,6 +2,7 @@ package vuka
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/vuka-lang/vuka/v2/transpile"
 )
@@ -29,7 +30,11 @@ type Node struct{}
 var nodeType = reflect.TypeFor[Node]()
 
 // slotOf is how a field of type t takes a slot, nil when it takes none.
-func slotOf(t reflect.Type) *transpile.HostSlot {
+func slotOf(t reflect.Type) *transpile.HostSlot { return slotIn(t, nil) }
+
+// slotIn is slotOf with the element types being read: a struct holding a
+// slice of itself (a tree) is no repeated slot.
+func slotIn(t reflect.Type, open []reflect.Type) *transpile.HostSlot {
 	switch t.Kind() {
 	case reflect.Struct:
 		if t == nodeType {
@@ -41,7 +46,10 @@ func slotOf(t reflect.Type) *transpile.HostSlot {
 		}
 	case reflect.Slice:
 		if e := t.Elem(); e.Kind() == reflect.Struct && e != nodeType {
-			return repeatedOf(e)
+			if slices.Contains(open, e) {
+				return nil
+			}
+			return repeatedIn(e, append(open, e))
 		}
 	}
 	return nil
@@ -50,7 +58,9 @@ func slotOf(t reflect.Type) *transpile.HostSlot {
 // repeatedOf is a slice's element as a repeated slot's: its fields, and the
 // one its content fills (a func returning a Node, else Children, else its
 // one Node), nil for a struct that holds no slot.
-func repeatedOf(e reflect.Type) *transpile.HostSlot {
+func repeatedOf(e reflect.Type) *transpile.HostSlot { return repeatedIn(e, []reflect.Type{e}) }
+
+func repeatedIn(e reflect.Type, open []reflect.Type) *transpile.HostSlot {
 	sl := &transpile.HostSlot{Kind: 'r', Args: -1}
 	var fns, nodes []string
 	holds := false
@@ -60,7 +70,7 @@ func repeatedOf(e reflect.Type) *transpile.HostSlot {
 			continue
 		}
 		p := transpile.HostParam{Name: f.Name, Type: paramType(f.Type), Required: requiredTag(f)}
-		if s := slotOf(f.Type); s != nil && s.Kind != 'r' {
+		if s := slotIn(f.Type, open); s != nil && s.Kind != 'r' {
 			p.Slot, p.Type, holds = s, "slot", true
 			if s.Kind == 'f' {
 				fns = append(fns, f.Name)

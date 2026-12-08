@@ -203,17 +203,17 @@ the engine renders by the fields that changed.
 
 | | full vuka | embed |
 |---|---:|---:|
-| counter click: allocs / B/op | 69 / 3,670 | 74 / 4,274 |
-| 1,000 rows, the title changes: allocs / B/op | 74 / 4,037 (guarded) | 91 / 6,310 |
+| counter click: allocs / B/op | 69 / 3,652 | 72 / 4,005 |
+| 1,000 rows, the title changes: allocs / B/op | 75 / 4,011 (guarded) | 75 / 4,121 |
 | the same, unguarded: allocs | 36,416 | n/a: always kept |
-| a cell changes: allocs / B/op | 36,465 / 1.87 MB | 6,033 / 647 KB |
+| a cell changes: allocs / B/op | 36,463 / 1.87 MB | 4,813 / 635 KB |
 | patch bytes: counter, title, cell | 62, 62, 89 | 62, 62, 89 |
-| join of the 1,000-row page: bytes / allocs | 80,032 / 36,523 | 83,038 / 31,266 |
-| heap per joined session: counter / table | 3.8 KB / 266 KB | 5.4 KB / 8.4 KB |
-| heap per joined session, the shared nav: idle / after two clicks | 3.9 KB / 3.9 KB | 6.3 KB / 11 KB |
-| one broadcast to 100 sessions of a 100-row page: allocs | 328,961 | 54,783 |
+| join of the 1,000-row page: bytes / allocs | 80,032 / 36,548 | 83,038 / 30,809 |
+| heap per joined session: counter / table | 3.6 KB / 265 KB | 3.8 KB / 22 KB |
+| heap per joined session, the shared nav: idle / after two clicks | 3.5 KB / 3.6 KB | 3.8 KB / 3.9 KB |
+| one broadcast to 100 sessions of a 100-row page: allocs / B/op | 328,873 / 18.3 MB | 260,513 / 13.0 MB |
 
-An embedded table page's heap is small because the engine holds the page's
+The same page and events give the same HTML and the same patches, byte for byte, on both sides, after idling and after sleeping (`embed/parity_output_test.go`), so the lower rows are saved work, not missing work. An embedded table page's heap is small because the engine holds the page's
 state once for every page that shows the same and its render tree once; a
 Go page holds one closure per keyed handler. Where embed is over (the counter's
 bytes, the title change, the idle page's fixed cost) is listed in

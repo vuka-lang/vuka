@@ -76,7 +76,7 @@ func (e *engine) resolveStateful(f *fileState, c *jsxComp, expr ast.Expr, tn *ty
 			}
 		}
 	}
-	if len(el.kids) > 0 && !kids {
+	if hasContent(el.kids) && !kids {
 		fail("E0106", el.start, "<%s> takes no children: add a Children %sNode field to %s", el.tag, c.target.q, e.display(t))
 		return
 	}
@@ -468,6 +468,11 @@ func (e *engine) bindFields(c *jsxComp, st *types.Struct, attrs []*jsxAttr, node
 		a, off, msg := e.slotArg(c, sl, fields[i].typ, kind, prev, node)
 		if msg != "" {
 			return false, off, msg
+		}
+		if a == nil {
+			used[i] = true
+			slots++
+			continue
 		}
 		if prev == nil {
 			a.key, a.typ, a.nest = fields[i].name+": ", fields[i].typ, fields[i].nest

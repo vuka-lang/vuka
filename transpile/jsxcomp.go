@@ -820,7 +820,7 @@ func (e *engine) bindComp(c *jsxComp, sig *types.Signature, attrs []*jsxAttr, no
 		c.ctx = p.At(0).Type()
 		sig = types.NewSignatureType(nil, nil, nil, types.NewTuple(rest...), sig.Results(), sig.Variadic())
 	}
-	hasKids := len(el.kids) > 0
+	hasKids := hasContent(el.kids)
 	noKids := func(add string) string {
 		switch {
 		case !types.Identical(res, node) || !c.target.has("WithChildren"):
@@ -866,6 +866,7 @@ func (e *engine) bindComp(c *jsxComp, sig *types.Signature, attrs []*jsxAttr, no
 		args[i] = &compArg{attr: a}
 	}
 	slotAt := map[*compArg]int{}
+	blank := false // a <slot:x> of white space alone: unfilled
 	rest := el.kids[:0:0]
 	var typs []types.Type
 	for i := 0; i < params.Len(); i++ {
@@ -892,12 +893,16 @@ func (e *engine) bindComp(c *jsxComp, sig *types.Signature, attrs []*jsxAttr, no
 		if msg != "" {
 			return off, msg
 		}
+		if a == nil {
+			blank = true
+			continue
+		}
 		if prev == nil {
 			args[i] = a
 			slotAt[a] = sl.start
 		}
 	}
-	if len(slotAt) > 0 {
+	if len(slotAt) > 0 || blank {
 		c.rest, c.pre = splitStmts(rest)
 		hasKids = hasContent(c.rest)
 	}

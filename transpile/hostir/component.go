@@ -18,7 +18,10 @@ type Component struct {
 	Name     string  `json:"name"`
 	Params   []Param `json:"params"`
 	Children bool    `json:"children"`
-	IR       Tree    `json:"ir"`
+	// HTMLMethods are the component's own methods whose result is markup
+	// it trusts, which a prop of markup may be given.
+	HTMLMethods []string `json:"html_methods,omitempty"`
+	IR          Tree     `json:"ir"`
 }
 
 // Param is a component's param: a name its template reads that no loop
@@ -43,6 +46,9 @@ const (
 	// KindSlot is a slot a caller fills (slot.go): a value of markup, or
 	// null when the caller left it out.
 	KindSlot = "slot"
+	// KindHTML is markup its callers trust (a vuka.HTML prop): a call's
+	// argument is a state field of kind html, read whole.
+	KindHTML = "html"
 )
 
 // Call renders a component where it stands: its tree, executed against

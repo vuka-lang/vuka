@@ -1,0 +1,106 @@
+[
+ {
+  "name": "range over a literal",
+  "components": [],
+  "page": "<p>\nfor range 4 {\n<i>x</i>\n}\n</p>",
+  "want": "<p><i>x</i><i>x</i><i>x</i><i>x</i></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "range over a literal with the number",
+  "components": [],
+  "page": "<p>\nfor i := range 3 {\n<b>{i}</b>\n}\n</p>",
+  "want": "<p><b>0</b><b>1</b><b>2</b></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "range over an int field",
+  "components": [],
+  "page": "<p>\nfor i := range Count {\n<b>{i + 1}</b>\n}\n</p>",
+  "want": "<p><b>1</b><b>2</b><b>3</b></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "range over an int field, no variable",
+  "components": [],
+  "page": "<p>\nfor range Count {\n<u>-</u>\n}\n</p>",
+  "want": "<p><u>-</u><u>-</u><u>-</u></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "range over an expression",
+  "components": [],
+  "page": "<p>\nfor i := range Count * 2 {\n<b>{i}</b>\n}\n</p>",
+  "want": "<p><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "range over a method's result",
+  "components": [],
+  "page": "<p>\nfor i := range Total() {\n<b>{i}</b>\n}\n</p>",
+  "want": "<p><b>0</b><b>1</b></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "range over a length",
+  "components": [],
+  "page": "<p>\nfor i := range len(Orders) {\n<b>{i}</b>\n}\n<i>{len(Orders)}</i>\n</p>",
+  "want": "<p><b>0</b><b>1</b><i>2</i></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "range over zero",
+  "components": [],
+  "page": "<p>\nfor range 0 {\n<i>no</i>\n}\n</p>",
+  "want": "<p></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a keyed range",
+  "components": [],
+  "page": "<ul>\nfor i := range 3 {\n<li key={i}>{i}</li>\n}\n</ul>",
+  "want": "<ul><li data-vk-key=\"0\">0</li><li data-vk-key=\"1\">1</li><li data-vk-key=\"2\">2</li></ul>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "nested ranges",
+  "components": [],
+  "page": "<p>\nfor i := range 2 {\nfor j := range 2 {\n<b>{i}{j}</b>\n}\n}\n</p>",
+  "want": "<p><b>00</b><b>01</b><b>10</b><b>11</b></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a keyed range over an int field",
+  "components": [],
+  "page": "<ul>\nfor i := range Count {\n<li key={i}>{i}</li>\n}\n</ul>",
+  "want": "<ul><li data-vk-key=\"0\">0</li><li data-vk-key=\"1\">1</li><li data-vk-key=\"2\">2</li></ul>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a keyed range over a list's index",
+  "components": [],
+  "page": "<ul>\nfor i := range Tasks {\n<li key={i}>{i}</li>\n}\n</ul>",
+  "want": "<ul><li data-vk-key=\"0\">0</li><li data-vk-key=\"1\">1</li><li data-vk-key=\"2\">2</li></ul>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a keyed range over a nested list's index",
+  "components": [],
+  "page": "<ul>\nfor i := range Board.Todo {\n<li key={i}>{i}</li>\n}\n</ul>",
+  "want": "<ul><li data-vk-key=\"0\">0</li></ul>",
+  "err": "",
+  "errText": ""
+ }
+]

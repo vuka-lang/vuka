@@ -216,6 +216,7 @@ type formSpec struct {
 	cleans  map[string]reflect.Method // by field name: Clean<Field>
 	clean   *reflect.Method           // Clean
 	init    *reflect.Method
+	files   bool // some field is a File
 }
 
 type formFieldSpec struct {
@@ -235,6 +236,8 @@ type formFieldSpec struct {
 	rows                                                     *formSpec // a rows field's row struct
 	min, max                                                 int
 	group, groupLabel                                        string // the struct field of fields this one is in
+	accept                                                   string
+	maxSize                                                  int64 // a file field's largest size, bytes
 }
 
 var formSpecs sync.Map // reflect.Type of F → *formSpec
@@ -271,6 +274,11 @@ func buildFormSpec(t reflect.Type) (*formSpec, error) {
 			}
 			seen[strings.ToLower(ff.name)] = f.Name
 			spec.fields = append(spec.fields, ff)
+		}
+	}
+	for _, ff := range spec.fields {
+		if ff.kind == "file" {
+			spec.files = true
 		}
 	}
 	if len(spec.fields) == 0 {
@@ -474,6 +482,21 @@ func formFieldOf(f reflect.StructField) (*formFieldSpec, error) {
 	}
 	if t == timeType {
 		ff.kind = "date"
+		return ff, formTags(ff, f.Tag)
+	}
+	if t == fileType {
+		if ff.optional {
+			return nil, fmt.Errorf("a file field is optional unless it validates required: a File, not a *File")
+		}
+		ff.kind = "file"
+		ff.accept = f.Tag.Get("accept")
+		if m := f.Tag.Get("max"); m != "" {
+			n, err := parseSize(m)
+			if err != nil {
+				return nil, fmt.Errorf("max:%q: %w", m, err)
+			}
+			ff.maxSize = n
+		}
 		return ff, formTags(ff, f.Tag)
 	}
 	switch t.Kind() {
@@ -728,6 +751,12 @@ func (s *formSpec) fieldDecls(probe map[string]string) []any {
 				d["max"] = ff.max
 			}
 		}
+		if ff.accept != "" {
+			d["accept"] = ff.accept
+		}
+		if ff.maxSize > 0 {
+			d["max_size"] = ff.maxSize
+		}
 		fields = append(fields, d)
 	}
 	return fields
@@ -946,6 +975,13 @@ func setDate(dst reflect.Value, raw any) error {
 // plainValue is a field's value as the engine holds it: a string, a number,
 // a bool, a list of strings, or nil for an empty pointer.
 func plainValue(v reflect.Value) any {
+	if v.Type() == fileType {
+		f := v.Interface().(FormFile)
+		if f.Empty() {
+			return nil
+		}
+		return map[string]any{"name": f.Name, "size": float64(f.Size), "type": f.Type}
+	}
 	switch v.Kind() {
 	case reflect.Ptr:
 		if v.IsNil() {
@@ -977,6 +1013,21 @@ func plainValue(v reflect.Value) any {
 
 // setPlain writes a value the engine sent into a field.
 func setPlain(dst reflect.Value, raw any) error {
+	if dst.Type() == fileType {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			return fmt.Errorf("a file is {name, size, type}, not %T", raw)
+		}
+		f := FormFile{}
+		f.Name, _ = m["name"].(string)
+		f.Type, _ = m["type"].(string)
+		f.ref, _ = m["ref"].(string)
+		if n, ok := m["size"].(float64); ok {
+			f.Size = int64(n)
+		}
+		dst.Set(reflect.ValueOf(f))
+		return nil
+	}
 	switch dst.Kind() {
 	case reflect.Ptr:
 		nv := reflect.New(dst.Type().Elem())

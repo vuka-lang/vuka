@@ -132,9 +132,13 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 		pkg = "components"
 	}
 	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, liveTpl: ht.Live, pkg: pkg, params: map[string]string{}},
-		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(name, comp), root: ht.Type}
+		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(ht, comp), root: ht.Type}
+	w.htmlMethods = methodSet(ht.HTMLMethods)
 	if len(ex) > 0 {
 		w.declared = ex[0].declared
+		w.actions = ex[0].actions
+		w.insts = ex[0].insts
+		w.genPathType = ht.PathType
 		w.setTyped(ex[0].params)
 	}
 	w.need, w.fwds = map[string]bool{}, map[string]*fwdInfo{}
@@ -357,11 +361,26 @@ func (f *fileState) parseHost(off int, errs *ErrorList) (root *jsxElem) {
 		}
 	}()
 	p.tree(off)
+	for _, t := range p.trees {
+		if t.fn {
+			if f.mfns == nil {
+				f.mfns = map[int]*jsxTree{}
+			}
+			f.mfns[t.lit] = t
+		}
+	}
 	return p.trees[len(p.trees)-1].root
 }
 
 // irBuilder builds a tree: statics written as they come, a dynamic closing
 // the static before it.
+// keyPos is where a loop item's key attribute is written: in the builder
+// b, after i dynamics and off bytes of the static there.
+type keyPos struct {
+	b      *irBuilder
+	i, off int
+}
+
 type irBuilder struct {
 	s   []string
 	cur strings.Builder
@@ -412,12 +431,14 @@ func (b *irBuilder) tree() hostir.Tree {
 }
 
 type irWriter struct {
-	script bool // the template has a <script lang="ts">, the component's browser script
-	f      *fileState
-	errs   *ErrorList
-	loops  []string          // the as names of the loops being written, innermost last, and the names statements bound (lets)
-	lets   int               // how many of loops are statements' names (irstmt.go)
-	keys   map[*jsxAttr]bool // the key attributes loops took
+	script  bool // the template has a <script lang="ts">, the component's browser script
+	f       *fileState
+	errs    *ErrorList
+	loops   []string            // the as names of the loops being written, innermost last, and the names statements bound (lets)
+	lets    int                 // how many of loops are statements' names (irstmt.go)
+	keys    map[*jsxAttr]bool   // the key attributes loops took
+	keyAt   map[*jsxAttr]keyPos // where each stood among its element's attributes
+	lastKey *jsxAttr            // the key attribute the last itemKey took
 
 	irCalls // the component tags it wrote, and a component's params (ircall.go)
 	irForms // the forms it is inside (irform.go)
@@ -509,6 +530,8 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 		return
 	case w.slot(n.expr):
 		b.dyn(&hostir.Children{})
+		return
+	case w.mfuncHole(b, n):
 		return
 	}
 	if p, ok := w.letErrorCall(n.expr); ok {
@@ -715,6 +738,10 @@ func (w *irWriter) attr(b *irBuilder, el *jsxElem, a *jsxAttr, classDone *bool, 
 		b.static(`"`)
 		return
 	case w.keys[a]:
+		if w.keyAt == nil {
+			w.keyAt = map[*jsxAttr]keyPos{}
+		}
+		w.keyAt[a] = keyPos{b, len(b.d), b.cur.Len()}
 		return
 	case a.kind == 'r':
 		if !w.spreadAttrs(b, el, a) {
@@ -969,6 +996,19 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		return
 	}
 	x = ast.Unparen(x)
+	if name, args, ok := uiCall(x); ok && name == "On" && len(args) == 1 {
+		// ui.On(Prop): the action an any prop holds, written to an element
+		if id, ok := ast.Unparen(args[0]).(*ast.Ident); ok {
+			if p := w.ownAnyOrAction(id.Name); p != nil {
+				if w.read(a.expr.start, p, "") {
+					b.dyn(&hostir.Act{P: p, On: on})
+				}
+				return
+			}
+		}
+		w.unsupported(a.off, "ui.On of something that isn't one of the component's own handler props,", "name a prop of the component that takes a handler: onClick={ui.On(OnClick)}")
+		return
+	}
 	if c, ok := x.(*ast.CallExpr); ok {
 		if _, ident := c.Fun.(*ast.Ident); !ident {
 			if js := w.jsChain(a, on, x); js != nil {
@@ -989,6 +1029,12 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 	}
 	switch x := x.(type) {
 	case *ast.Ident:
+		if p, ok := w.ownAction(x.Name); ok {
+			if w.readSlot(a.expr.start, p) {
+				b.dyn(&hostir.Act{P: p, On: on})
+			}
+			return
+		}
 		if w.signals[x.Name] {
 			w.signalRead(a.expr.start, x.Name, a.name+"={…}", "write the signal in the attribute's statements: "+a.name+"={"+x.Name+" = !"+x.Name+"}")
 			return
@@ -1333,7 +1379,15 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 	if rs.Value == nil && key != nil && key.Name != "_" {
 		val = &ast.Ident{Name: "_"}
 	}
+	bare := rs.Key == nil && rs.Value == nil && rs.Tok == token.ILLEGAL // for range n
+	if bare {
+		key, val = &ast.Ident{Name: "_"}, &ast.Ident{Name: "_"}
+	}
+	if rs.Value == nil && w.countLoop(b, n, rs, key, bare) {
+		return
+	}
 	switch {
+	case bare:
 	case key == nil || val == nil || rs.Tok != token.DEFINE:
 		bad("its index named or blank and its item named")
 		return
@@ -1380,12 +1434,17 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 	defer func() {
 		w.loops, w.guard, w.loopSrc = w.loops[:len(w.loops)-len(names)], w.guard-1, w.loopSrc[:len(w.loopSrc)-1]
 	}()
+	w.lastKey = nil
 	if k := w.itemKey(n.bodies[0], val.Name); k != nil && val.Name != "_" {
 		node.Key = k
 	}
+	keyAttr := w.lastKey
 	body2 := &irBuilder{}
 	w.nodes(body2, n.bodies[0], false)
 	node.Tree = body2.tree()
+	if p, ok := w.keyAt[keyAttr]; ok && keyAttr != nil && node.Key != nil && p.b == body2 {
+		node.KeyAt = []int{p.i, p.off}
+	}
 	b.dyn(node)
 }
 
@@ -1409,6 +1468,7 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 		return nil
 	}
 	w.keys[found] = true
+	w.lastKey = found
 	if found.kind != 'e' {
 		w.unfit(found.off, "E0318", "key on a loop's item can't be compiled for a host build: it is the item or a path in it, key={%s} or key={%s.id}", as, as)
 		return nil
