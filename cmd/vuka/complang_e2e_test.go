@@ -15,6 +15,7 @@ type compLangComp struct {
 	Fields   string `json:"fields"`
 	Children bool   `json:"children"`
 	Markup   string `json:"markup"`
+	GoMarkup string `json:"goMarkup"`
 	Methods  string `json:"methods"`
 	Imports  string `json:"imports"`
 	Extra    string `json:"extra"`
@@ -54,6 +55,9 @@ func compLangFiles(i int, c compLangCase, files map[string]string) {
 	for _, comp := range c.Components {
 		fields := comp.Fields
 		markup := comp.Markup
+		if comp.GoMarkup != "" {
+			markup = comp.GoMarkup
+		}
 		if comp.Children {
 			fields += "\nChildren ui.Node"
 			markup = strings.ReplaceAll(markup, "{{CHILDREN}}", "{Children}")
@@ -64,7 +68,7 @@ func compLangFiles(i int, c compLangCase, files map[string]string) {
 	if strings.Contains(c.Page, "components.") {
 		imp = fmt.Sprintf("import (\n\t\"example.com/app/c%d/components\"\n\t\"github.com/vuka-lang/ui/v2\"\n)\n\nvar _ ui.Node\n\n", i)
 	}
-	files[fmt.Sprintf("c%d/views/page.vuka.html", i)] = fmt.Sprintf("<script lang=\"go\">\npackage views\n\n%stype Page struct {\n\tEmail string\n\tBusy bool\n\tID string\n\tTarget string\n\tEmpty string\n\tItems []string\n\tNote ui.RawHTML\n\tOrders []Order\n}\n\ntype Order struct {\n\tID int\n\tRef string\n\tSeq int64\n\tTags []string\n}\n\nfunc (p Page) Go() {}\n</script>\n\n<main>\n%s\n</main>\n", imp, c.Page)
+	files[fmt.Sprintf("c%d/views/page.vuka.html", i)] = fmt.Sprintf("<script lang=\"go\">\npackage views\n\n%stype Page struct {\n\tEmail string\n\tBusy bool\n\tID string\n\tTarget string\n\tEmpty string\n\tItems []string\n\tNote ui.RawHTML\n\tOrders []Order\n}\n\ntype Order struct {\n\tID int\n\tRef string\n\tSeq int64\n\tTags []string\n}\n\nfunc (p Page) Go() {}\nfunc (p Page) Lead() ui.RawHTML { return \"<em>lead</em>\" }\nfunc (p Page) Plain() string { return \"plain\" }\n</script>\n\n<main>\n%s\n</main>\n", imp, c.Page)
 }
 
 var compLangMain = regexp.MustCompile(`(?s)<main[^>]*>(.*)</main>`)
@@ -75,7 +79,7 @@ func TestCompLangFallthroughGo(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command")
 	}
-	cases := loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json")
+	cases := loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json", "onany.json")
 	var ok []int
 	files := map[string]string{}
 	var main strings.Builder
@@ -131,7 +135,7 @@ func TestCompLangFallthroughErrors(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command")
 	}
-	for i, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json") {
+	for i, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json", "onany.json") {
 		if c.Err == "" {
 			continue
 		}

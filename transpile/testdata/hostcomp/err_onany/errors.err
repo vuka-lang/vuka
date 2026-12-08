@@ -1,0 +1,1 @@
+E0317 components/chip.vuka.html:1:9: ui.On of something that isn't one of the component's own handler props, can't be compiled for a host build: it is outside template IR v0; name a prop of the component that takes a handler: onClick={ui.On(OnClick)}

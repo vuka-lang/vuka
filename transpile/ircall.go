@@ -56,6 +56,9 @@ type HostTemplate struct {
 	// calls them as it calls a function, {Crumbs()}, and the host runs them
 	// on the struct its state makes.
 	Methods []string
+	// HTMLMethods are the computed methods whose result is markup the
+	// struct trusts (vuka.HTML): a tag may give one to a prop of markup.
+	HTMLMethods []string
 	// Params are a component's declared props, the exported fields of the
 	// struct paired with its file: the template reads them by those names
 	// and a tag's attributes name them in any case. nil: the params are
@@ -213,7 +216,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 				Help = "rename one of the files, or move it to a directory of another name"
 			continue
 		}
-		d := &hostir.Component{Name: name, Params: w.paramList(), Children: w.children, IR: *t}
+		d := &hostir.Component{Name: name, Params: w.paramList(), Children: w.children, HTMLMethods: nameList(w.htmlMethods), IR: *t}
 		decls[name] = d
 		if w.typed != nil {
 			types[name] = w.typed
@@ -298,24 +301,25 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 // irCalls is what an irWriter keeps of a template's components: the calls
 // it writes, and, for a component's own template, its params.
 type irCalls struct {
-	comp      bool                 // a component's template
-	liveTpl   bool                 // a live component's template: its {children} is its tag's content
-	pkg       string               // its package: its directory's name
-	params    map[string]string    // a component's params, by name: their kinds
-	typed     map[string]HostParam // a component's declared params, by name; nil: inferred
-	children  bool                 // a component's {children} is in its markup
-	calls     []*irCall
-	inCond    int               // inside an if's condition
-	guard     int               // the ifs, loops and call contents around what is written
-	decl      *hostir.Component // the component, once compiled
-	mfuncs    map[string]int    // the markup funcs the template binds, by name: their parameters (irmfunc.go)
-	actions   actionSet         // the components' action props (iract.go)
-	declared  map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
-	fwd       *fwdInfo          // a stateless component's forward element (irfwd.go)
-	classUsed bool              // a class attribute merges the Class prop tagged vuka:"class"
-	fwdMode   bool              // its forward element is written as a fwdel node
-	fwds      map[string]*fwdInfo
-	need      map[string]bool // the components a call passes attributes on to, or gives a child
+	comp        bool                 // a component's template
+	liveTpl     bool                 // a live component's template: its {children} is its tag's content
+	pkg         string               // its package: its directory's name
+	params      map[string]string    // a component's params, by name: their kinds
+	typed       map[string]HostParam // a component's declared params, by name; nil: inferred
+	children    bool                 // a component's {children} is in its markup
+	calls       []*irCall
+	inCond      int               // inside an if's condition
+	guard       int               // the ifs, loops and call contents around what is written
+	decl        *hostir.Component // the component, once compiled
+	mfuncs      map[string]int    // the markup funcs the template binds, by name: their parameters (irmfunc.go)
+	htmlMethods map[string]bool   // the template's methods returning markup it trusts
+	actions     actionSet         // the components' action props (iract.go)
+	declared    map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
+	fwd         *fwdInfo          // a stateless component's forward element (irfwd.go)
+	classUsed   bool              // a class attribute merges the Class prop tagged vuka:"class"
+	fwdMode     bool              // its forward element is written as a fwdel node
+	fwds        map[string]*fwdInfo
+	need        map[string]bool // the components a call passes attributes on to, or gives a child
 }
 
 // irCall is a component tag written as a call.
@@ -753,7 +757,7 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 			continue
 		}
 		if p, ok := typed[n]; ok {
-			if why := litTypeFits(c.node.Args[n], p.Type); why != "" {
+			if why := w.argFits(c.node.Args[n], p.Type); why != "" {
 				w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, typeText(p.Type)).
 					Help = "pass " + typeHelp(p.Type, n)
 				continue
@@ -828,7 +832,7 @@ func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]
 			}
 			continue
 		}
-		if why := litTypeFits(c.node.Args[n], p.Type); why != "" {
+		if why := w.argFits(c.node.Args[n], p.Type); why != "" {
 			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, typeText(p.Type)).
 				Help = "pass " + typeHelp(p.Type, n)
 			continue
@@ -916,10 +920,18 @@ func litFits(o hostir.Operand, kind string) string {
 // litTypeFits is why a literal argument can't be a param of the declared
 // type; "" when it can (a path is the caller's to fit).
 func litTypeFits(o hostir.Operand, typ string) string {
+	return (*irWriter)(nil).argFits(o, typ)
+}
+
+// argFits is litTypeFits in the scope of the template making the call: an
+// expression of markup it trusts fits a prop of markup.
+func (w *irWriter) argFits(o hostir.Operand, typ string) string {
 	if typ == "html" {
 		switch {
+		case o.X != nil && o.If == nil && o.El == nil && w.htmlExpr(*o.X):
+			return ""
 		case o.X != nil || o.If != nil || o.El != nil:
-			return "an expression: markup is trusted from a vuka.HTML field read whole, or a string literal"
+			return "an expression of something that isn't markup it trusts: markup is trusted from a vuka.HTML field, a string literal, a concatenation of those, or a method of the component that returns vuka.HTML"
 		case o.P == nil && !strings.HasPrefix(string(o.Lit), `"`) && string(o.Lit) != "null" && string(o.Lit) != "":
 			return "a literal that is no string"
 		}

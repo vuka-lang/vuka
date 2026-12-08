@@ -127,6 +127,7 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 				t.components[i].Params = ps
 				t.components[i].Live = cs.live
 				t.components[i].Methods = s.computedNames()
+				t.components[i].HTMLMethods = s.htmlMethodNames()
 				t.components[i].Checker = importChecker(&a.cfg, s)
 			}
 		}

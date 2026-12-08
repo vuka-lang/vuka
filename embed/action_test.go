@@ -146,3 +146,33 @@ func TestTypeArgumentsOnATagAreDropped(t *testing.T) {
 		t.Fatalf("type arguments change nothing in the JSON world:\n%s", body)
 	}
 }
+
+type AnyChip struct {
+	Component
+	Label string
+	On    any
+}
+
+func TestAnyPropHoldsAnEventForwardedWithUIOn(t *testing.T) {
+	app, err := New(Pages(fstest.MapFS{
+		"chiphome.vuka.html":            {Data: []byte(`<main><components.AnyChip label="E" on={Pick(3)}/><components.AnyChip label="V" on={Title}/><components.AnyChip label="N"/></main>`)},
+		"components/any-chip.vuka.html": {Data: []byte(`<button onClick={ui.On(On)}>{Label}</button>`)},
+	}), Components(&AnyChip{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(t.Context()) })
+	h := app.Page(&ChipHome{Title: "T"}, Route("/"))
+	if err := app.Ready(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/{$}", h)
+	body := compBody(t, app, mux)
+	if !strings.Contains(body, `data-vk-on-click="c1:Pick:3"`) {
+		t.Fatalf("an event given to an any prop:\n%s", body)
+	}
+	if strings.Count(body, "data-vk-on-") != 1 {
+		t.Fatalf("a value given to an any prop is no handler, and a prop left out writes nothing:\n%s", body)
+	}
+}

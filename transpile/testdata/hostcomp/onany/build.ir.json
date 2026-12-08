@@ -1,0 +1,103 @@
+{
+"components": [
+  {
+    "name": "components.Chip",
+    "params": [
+      {
+        "name": "Label",
+        "kind": "any"
+      },
+      {
+        "name": "On",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<button",
+        ">",
+        "</button>"
+      ],
+      "d": [
+        {
+          "t": "act",
+          "p": [
+            "On"
+          ],
+          "on": "click"
+        },
+        {
+          "t": "v",
+          "p": [
+            "Label"
+          ],
+          "esc": "text",
+          "at": "components/chip.vuka.html:1"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main><p data-vk-ref=\"p\">x</p>",
+    "",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Chip",
+      "args": {
+        "Label": {
+          "lit": "a"
+        },
+        "On": {
+          "slot": {
+            "tree": {
+              "s": [
+                "",
+                ""
+              ],
+              "d": [
+                {
+                  "t": "js",
+                  "on": "click",
+                  "ops": [
+                    [
+                      "toggle",
+                      {
+                        "to": {
+                          "ref": "p"
+                        }
+                      }
+                    ]
+                  ]
+                }
+              ]
+            },
+            "act": true
+          }
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "call",
+      "component": "components.Chip",
+      "args": {
+        "Label": {
+          "lit": "b"
+        },
+        "On": {
+          "lit": null
+        }
+      },
+      "children": null
+    }
+  ]
+}
+}
+}
