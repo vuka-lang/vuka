@@ -12,17 +12,15 @@ import (
 
 type Counter struct {
 	vuka.Component
-	total int
+	Total int
 }
 
-func (c *Counter) Add(ctx context.Context) error { c.total++; return nil }
-
-func (c *Counter) Total() int { return c.total }
+func (c *Counter) Add(ctx context.Context) error { c.Total++; return nil }
 
 func counterHandler(t *testing.T) http.Handler {
 	t.Helper()
 	app, err := vuka.New(vuka.Pages(fstest.MapFS{
-		"counter.vuka.html": {Data: []byte(`<main><p id="total">{Total()}</p><button onClick={Add()}>Add</button></main>`)},
+		"counter.vuka.html": {Data: []byte(`<main><p id="total">{Total}</p><button onClick={Add()}>Add</button></main>`)},
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +41,6 @@ func TestOpenReadsAnEmbeddedPage(t *testing.T) {
 }
 
 func TestOpenDrivesAnEmbeddedPage(t *testing.T) {
-	t.Skip("the click needs the engine's event attribute as viewtest reads it (W5's #801); remove with the rebase")
 	p := vukatest.Open(t, counterHandler(t), "/counter")
 	p.Expect("#total").Text("0")
 	p.Click("Add")
