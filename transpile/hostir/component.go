@@ -40,6 +40,9 @@ const (
 	// KindSlot is a slot a caller fills (slot.go): a value of markup, or
 	// null when the caller left it out.
 	KindSlot = "slot"
+	// KindHTML is markup its callers trust (a vuka.HTML prop): a call's
+	// argument is a state field of kind html, read whole.
+	KindHTML = "html"
 )
 
 // Call renders a component where it stands: its tree, executed against

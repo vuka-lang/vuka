@@ -356,6 +356,8 @@ func typeKind(t string) string {
 		return hostir.KindAttrs
 	case "slot", "action":
 		return hostir.KindSlot
+	case "html":
+		return hostir.KindHTML
 	}
 	return hostir.KindAny
 }
@@ -463,6 +465,8 @@ func typeText(t string) string {
 		return "an object"
 	case "int", "float":
 		return "a number (" + t + ")"
+	case "html":
+		return "markup (vuka.HTML)"
 	}
 	return "a " + t
 }
@@ -853,7 +857,7 @@ func (w *irWriter) unknownComponent(c *irCall, decls map[string]*hostir.Componen
 // litFits is why a literal argument can't be a param of kind's value; ""
 // when it can (a path is the caller's to fit).
 func litFits(o hostir.Operand, kind string) string {
-	if o.P != nil || kind == hostir.KindAny || kind == hostir.KindSlot {
+	if o.P != nil || kind == hostir.KindAny || kind == hostir.KindSlot || kind == hostir.KindHTML {
 		return ""
 	}
 	var v any
@@ -872,6 +876,15 @@ func litFits(o hostir.Operand, kind string) string {
 // litTypeFits is why a literal argument can't be a param of the declared
 // type; "" when it can (a path is the caller's to fit).
 func litTypeFits(o hostir.Operand, typ string) string {
+	if typ == "html" {
+		switch {
+		case o.X != nil || o.If != nil || o.El != nil:
+			return "an expression: markup is trusted from a vuka.HTML field read whole, or a string literal"
+		case o.P == nil && !strings.HasPrefix(string(o.Lit), `"`) && string(o.Lit) != "null" && string(o.Lit) != "":
+			return "a literal that is no string"
+		}
+		return ""
+	}
 	if o.P != nil || typ == "any" || typ == "" {
 		return ""
 	}

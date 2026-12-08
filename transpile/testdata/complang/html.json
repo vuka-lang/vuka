@@ -1,0 +1,62 @@
+[
+ {
+  "name": "a raw html prop through innerHTML",
+  "components": [
+   {
+    "name": "article",
+    "fields": "Title string\nBody ui.RawHTML",
+    "markup": "\u003carticle\u003e\u003ch1\u003e{Title}\u003c/h1\u003e\u003cdiv class=\"prose\" innerHTML={Body} /\u003e\u003c/article\u003e",
+    "methods": ""
+   }
+  ],
+  "page": "\u003ccomponents.Article title={Target} body={Note}/\u003e",
+  "want": "\u003carticle\u003e\u003ch1\u003ex\u003c/h1\u003e\u003cdiv class=\"prose\"\u003e\u003cb\u003ehi\u003c/b\u003e\u003c/div\u003e\u003c/article\u003e",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a raw html prop in a hole",
+  "components": [
+   {
+    "name": "article",
+    "fields": "Title string\nBody ui.RawHTML",
+    "markup": "\u003csection\u003e{Body}\u003cp\u003e{Title}\u003c/p\u003e\u003c/section\u003e",
+    "methods": ""
+   }
+  ],
+  "page": "\u003ccomponents.Article title={Target} body={Note}/\u003e",
+  "want": "\u003csection\u003e\u003cb\u003ehi\u003c/b\u003e\u003cp\u003ex\u003c/p\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a plain string for a raw html prop",
+  "components": [
+   {
+    "name": "article",
+    "fields": "Title string\nBody ui.RawHTML",
+    "markup": "\u003carticle\u003e\u003ch1\u003e{Title}\u003c/h1\u003e\u003cdiv class=\"prose\" innerHTML={Body} /\u003e\u003c/article\u003e",
+    "methods": ""
+   }
+  ],
+  "page": "\u003ccomponents.Article title=\"t\" body={Target}/\u003e",
+  "want": "",
+  "err": "E0002",
+  "errText": "kind html"
+ },
+ {
+  "name": "a literal for a raw html prop",
+  "components": [
+   {
+    "name": "article",
+    "fields": "Title string\nBody ui.RawHTML",
+    "markup": "\u003carticle\u003e\u003ch1\u003e{Title}\u003c/h1\u003e\u003cdiv class=\"prose\" innerHTML={Body} /\u003e\u003c/article\u003e",
+    "methods": ""
+   }
+  ],
+  "page": "\u003ccomponents.Article title=\"t\" body=\"\u003cb\u003ex\u003c/b\u003e\"/\u003e",
+  "want": "\u003carticle\u003e\u003ch1\u003et\u003c/h1\u003e\u003cdiv class=\"prose\"\u003e\u003cb\u003ex\u003c/b\u003e\u003c/div\u003e\u003c/article\u003e",
+  "err": "",
+  "errText": ""
+ }
+]

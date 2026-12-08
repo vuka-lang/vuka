@@ -62,11 +62,26 @@ type FtPage struct {
 	Target string
 	Empty  string
 	Items  []string
+	Note   HTML
+	Orders []FtOrder
+}
+
+type FtOrder struct {
+	ID   int
+	Ref  string
+	Seq  int64
+	Tags []string
+}
+
+type FtArticle struct {
+	Component
+	Title string
+	Body  HTML
 }
 
 // compLangProtos are the structs of the golden cases' components, by the
 // name of their files.
-var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "pill": &FtPill{}, "field": &FtField{}}
+var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "article": &FtArticle{}, "pill": &FtPill{}, "field": &FtField{}}
 
 type compLangCase struct {
 	Name       string `json:"name"`
@@ -115,7 +130,7 @@ func compLangApp(t *testing.T, c compLangCase) (*App, http.Handler, error) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { app.Close(context.Background()) })
-	h := app.Page(&FtPage{Email: "a@b.c", ID: "p1", Target: "x"}, Route("/"))
+	h := app.Page(&FtPage{Email: "a@b.c", ID: "p1", Target: "x", Note: "<b>hi</b>", Orders: []FtOrder{{ID: 7, Ref: "A-1", Seq: 70, Tags: []string{"x", "y"}}, {ID: 9, Ref: "B-2", Seq: 90}}}, Route("/"))
 	mux := http.NewServeMux()
 	mux.Handle("/{$}", h)
 	return app, mux, app.Ready(context.Background())
@@ -126,7 +141,7 @@ var compLangTag = regexp.MustCompile(`components\.([A-Z]\w*)`)
 var compLangMain = regexp.MustCompile(`(?s)<main[^>]*>(.*)</main>`)
 
 func TestComponentLanguageFallthrough(t *testing.T) {
-	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json") {
+	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json", "html.json", "keys.json") {
 		t.Run(c.Name, func(t *testing.T) {
 			app, h, err := compLangApp(t, c)
 			if c.Err != "" {

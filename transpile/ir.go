@@ -348,6 +348,13 @@ func (f *fileState) parseHost(off int, errs *ErrorList) (root *jsxElem) {
 
 // irBuilder builds a tree: statics written as they come, a dynamic closing
 // the static before it.
+// keyPos is where a loop item's key attribute is written: in the builder
+// b, after i dynamics and off bytes of the static there.
+type keyPos struct {
+	b      *irBuilder
+	i, off int
+}
+
 type irBuilder struct {
 	s   []string
 	cur strings.Builder
@@ -371,11 +378,13 @@ func (b *irBuilder) tree() hostir.Tree {
 }
 
 type irWriter struct {
-	f     *fileState
-	errs  *ErrorList
-	loops []string          // the as names of the loops being written, innermost last, and the names statements bound (lets)
-	lets  int               // how many of loops are statements' names (irstmt.go)
-	keys  map[*jsxAttr]bool // the key attributes loops took
+	f       *fileState
+	errs    *ErrorList
+	loops   []string            // the as names of the loops being written, innermost last, and the names statements bound (lets)
+	lets    int                 // how many of loops are statements' names (irstmt.go)
+	keys    map[*jsxAttr]bool   // the key attributes loops took
+	keyAt   map[*jsxAttr]keyPos // where each stood among its element's attributes
+	lastKey *jsxAttr            // the key attribute the last itemKey took
 
 	irCalls // the component tags it wrote, and a component's params (ircall.go)
 	irForms // the forms it is inside (irform.go)
@@ -664,6 +673,10 @@ func (w *irWriter) attr(b *irBuilder, el *jsxElem, a *jsxAttr, classDone *bool, 
 		b.static(`"`)
 		return
 	case w.keys[a]:
+		if w.keyAt == nil {
+			w.keyAt = map[*jsxAttr]keyPos{}
+		}
+		w.keyAt[a] = keyPos{b, len(b.d), b.cur.Len()}
 		return
 	case a.kind == 'r':
 		if !w.spreadAttrs(b, el, a) {
@@ -1322,12 +1335,17 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 	defer func() {
 		w.loops, w.guard, w.loopSrc = w.loops[:len(w.loops)-len(names)], w.guard-1, w.loopSrc[:len(w.loopSrc)-1]
 	}()
+	w.lastKey = nil
 	if k := w.itemKey(n.bodies[0], val.Name); k != nil && val.Name != "_" {
 		node.Key = k
 	}
+	keyAttr := w.lastKey
 	body2 := &irBuilder{}
 	w.nodes(body2, n.bodies[0], false)
 	node.Tree = body2.tree()
+	if p, ok := w.keyAt[keyAttr]; ok && keyAttr != nil && node.Key != nil && p.b == body2 {
+		node.KeyAt = []int{p.i, p.off}
+	}
 	b.dyn(node)
 }
 
@@ -1351,6 +1369,7 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 		return nil
 	}
 	w.keys[found] = true
+	w.lastKey = found
 	if found.kind != 'e' {
 		w.unfit(found.off, "E0318", "key on a loop's item can't be compiled for a host build: it is the item or a path in it, key={%s} or key={%s.id}", as, as)
 		return nil

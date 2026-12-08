@@ -402,5 +402,56 @@
   "err": "",
   "errText": "",
   "embedErr": ""
+ },
+ {
+  "name": "white space alone shows the fallback",
+  "components": [
+   {
+    "name": "dialog",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  \u003ch2\u003e{Title}\u003c/h2\u003e\n  \u003cslot:children\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003c/slot:children\u003e\n  \u003cmenu\u003e\n    \u003cslot:actions\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/slot:actions\u003e\n  \u003c/menu\u003e\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Dialog title=\"Edit\"\u003e\n  \u003cslot:actions\u003e\n  \u003c/slot:actions\u003e\n\u003c/components.Dialog\u003e",
+  "want": "\u003csection\u003e\u003ch2\u003eEdit\u003c/h2\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003cmenu\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/menu\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "has: white space alone",
+  "components": [
+   {
+    "name": "panel",
+    "fields": "Footer ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  {Children}\n  if ui.Has(Footer) {\n    \u003cfooter\u003e{Footer}\u003c/footer\u003e\n  }\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Panel\u003e\u003cp\u003ebody\u003c/p\u003e\u003cslot:footer\u003e  \u003c/slot:footer\u003e\u003c/components.Panel\u003e",
+  "want": "\u003csection\u003e\u003cp\u003ebody\u003c/p\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
+ },
+ {
+  "name": "white space in children shows the fallback",
+  "components": [
+   {
+    "name": "dialog",
+    "fields": "Title string\nActions ui.Node\nChildren ui.Node",
+    "markup": "\u003csection\u003e\n  \u003ch2\u003e{Title}\u003c/h2\u003e\n  \u003cslot:children\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003c/slot:children\u003e\n  \u003cmenu\u003e\n    \u003cslot:actions\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/slot:actions\u003e\n  \u003c/menu\u003e\n\u003c/section\u003e",
+    "extra": "",
+    "typeParams": ""
+   }
+  ],
+  "page": "\u003ccomponents.Dialog title=\"Edit\"\u003e  \u003c/components.Dialog\u003e",
+  "want": "\u003csection\u003e\u003ch2\u003eEdit\u003c/h2\u003e\u003cp\u003eNothing to show.\u003c/p\u003e\u003cmenu\u003e\u003cbutton\u003eClose\u003c/button\u003e\u003c/menu\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": "",
+  "embedErr": ""
  }
 ]

@@ -1,0 +1,50 @@
+[
+ {
+  "name": "a keyed loop of elements",
+  "components": [],
+  "page": "\u003cul\u003e\nfor _, o := range Orders {\n\u003cli key={o.ID}\u003e{o.Ref}\u003c/li\u003e\n}\n\u003c/ul\u003e",
+  "want": "\u003cul\u003e\u003cli data-vk-key=\"7\"\u003eA-1\u003c/li\u003e\u003cli data-vk-key=\"9\"\u003eB-2\u003c/li\u003e\u003c/ul\u003e",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a keyed loop of strings",
+  "components": [],
+  "page": "\u003cul\u003e\nfor _, o := range Orders {\nfor _, t := range o.Tags {\n\u003cli key={t}\u003e{t}\u003c/li\u003e\n}\n}\n\u003c/ul\u003e",
+  "want": "\u003cul\u003e\u003cli data-vk-key=\"x\"\u003ex\u003c/li\u003e\u003cli data-vk-key=\"y\"\u003ey\u003c/li\u003e\u003c/ul\u003e",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "the doc's keyed list",
+  "components": [],
+  "page": "\u003csection\u003e\n  if len(Orders) == 0 {\n    \u003cp\u003eNo orders yet.\u003c/p\u003e\n  } else {\n    \u003cul\u003e\n      for _, order := range Orders {\n        \u003cli key={order.ID}\u003e{order.Ref}\u003c/li\u003e\n      }\n    \u003c/ul\u003e\n  }\n\u003c/section\u003e",
+  "want": "\u003csection\u003e\u003cul\u003e\u003cli data-vk-key=\"7\"\u003eA-1\u003c/li\u003e\u003cli data-vk-key=\"9\"\u003eB-2\u003c/li\u003e\u003c/ul\u003e\u003c/section\u003e",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a keyed loop by an int64",
+  "components": [],
+  "page": "\u003cul\u003e\nfor _, o := range Orders {\n\u003cli key={o.Seq}\u003e{o.Ref}\u003c/li\u003e\n}\n\u003c/ul\u003e",
+  "want": "\u003cul\u003e\u003cli data-vk-key=\"70\"\u003eA-1\u003c/li\u003e\u003cli data-vk-key=\"90\"\u003eB-2\u003c/li\u003e\u003c/ul\u003e",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a keyed loop by a string field",
+  "components": [],
+  "page": "\u003cul\u003e\nfor _, o := range Orders {\n\u003cli key={o.Ref}\u003e{o.Ref}\u003c/li\u003e\n}\n\u003c/ul\u003e",
+  "want": "\u003cul\u003e\u003cli data-vk-key=\"A-1\"\u003eA-1\u003c/li\u003e\u003cli data-vk-key=\"B-2\"\u003eB-2\u003c/li\u003e\u003c/ul\u003e",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a keyed element with attributes",
+  "components": [],
+  "page": "\u003cul\u003e\nfor _, o := range Orders {\n\u003cli class=\"row\" key={o.ID} id={o.Ref}\u003e{o.Ref}\u003c/li\u003e\n}\n\u003c/ul\u003e",
+  "want": "\u003cul\u003e\u003cli class=\"row\" data-vk-key=\"7\" id=\"A-1\"\u003eA-1\u003c/li\u003e\u003cli class=\"row\" data-vk-key=\"9\" id=\"B-2\"\u003eB-2\u003c/li\u003e\u003c/ul\u003e",
+  "err": "",
+  "errText": ""
+ }
+]
