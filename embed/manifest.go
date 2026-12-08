@@ -288,7 +288,11 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	}
 	for _, cs := range comps {
 		if cs.live {
-			components = append(components, map[string]any{"name": cs.name, "ir": compiled[cs.pageSchema], "state": stateOf(cs.pageSchema), "events": eventNames(cs.pageSchema), "embedded": true})
+			lc := map[string]any{"name": cs.name, "ir": compiled[cs.pageSchema], "state": stateOf(cs.pageSchema), "events": eventNames(cs.pageSchema), "embedded": true}
+			if b.LiveChildren[cs.template] {
+				lc["children"] = true
+			}
+			components = append(components, lc)
 		}
 	}
 	m["routes"], m["components"] = routes, components

@@ -130,7 +130,7 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 	if layout {
 		pkg = "components"
 	}
-	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: pkg, params: map[string]string{}},
+	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, liveTpl: ht.Live, pkg: pkg, params: map[string]string{}},
 		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(name, comp)}
 	if len(ex) > 0 {
 		w.declared = ex[0].declared
