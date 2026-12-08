@@ -1,6 +1,7 @@
 package vuka
 
 import (
+	"bytes"
 	"context"
 	"html"
 	"regexp"
@@ -449,30 +450,35 @@ func BenchmarkParityBridge(b *testing.B) {
 func TestParityPatchBytes(t *testing.T) {
 	noVerify(t)
 	counter, table := parityPages(t)
+	// what a state's reference names differently on the two sides: its
+	// version (a counter of the process, its digits whatever the tests
+	// before it made them), its key (its field's on the embedded side, its
+	// declaration's site on the full one) and, in development, its name
+	version := regexp.MustCompile(`&#34;ver&#34;:[0-9]+|c1:[A-Za-z0-9]+:1|&#34;n&#34;:&#34;[A-Za-z0-9_.]+&#34;,`)
 	size := func(p parityPage, which func(parityPage) func(int) string, n int) int {
 		s := p.join(t)
 		var last int
 		for i := 0; i < n; i++ {
-			last = click(t, s, which(p)(i))
+			out := s.HandleJSON([]byte(which(p)(i)))
+			if bytes.HasPrefix(out, []byte(`{"type":"error",`)) {
+				t.Fatalf("event: %s", out)
+			}
+			last = len(version.ReplaceAll(out, nil))
 		}
 		return last
 	}
 	state := parityState(t)
-	// a state's key is named by its field on the embedded side, by its
-	// declaration's site on the full one: the patch names it once
-	keyDelta := len(stateKey(t, state["full"].join)) - len(stateKey(t, state["embed"].join))
 	for _, c := range []struct {
 		name        string
 		full, embed parityPage
 		which       func(parityPage) func(int) string
-		delta       int
 	}{
-		{"state", state["full"], state["embed"], titleOf, keyDelta},
-		{"counter", counter["full"], counter["embed"], titleOf, 0},
-		{"title", table["full-guarded"], table["embed"], titleOf, 0},
-		{"cell", table["full-guarded"], table["embed"], cellOfPage, 0},
+		{"state", state["full"], state["embed"], titleOf},
+		{"counter", counter["full"], counter["embed"], titleOf},
+		{"title", table["full-guarded"], table["embed"], titleOf},
+		{"cell", table["full-guarded"], table["embed"], cellOfPage},
 	} {
-		f, e := size(c.full, c.which, 3), size(c.embed, c.which, 3)+c.delta
+		f, e := size(c.full, c.which, 3), size(c.embed, c.which, 3)
 		if f != e {
 			t.Errorf("%s: a full vuka click patches %d bytes, an embedded one %d", c.name, f, e)
 		}

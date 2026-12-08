@@ -563,3 +563,58 @@ type Home struct{ embed.Page }
 		})
 	}
 }
+
+// lspStateApp is a page with browser state beside its server state: the
+// markup reads and writes the states the editor knows from the struct.
+var lspStateApp = map[string]string{
+	"pages/tabs.go": `package pages
+
+import (
+	"github.com/vuka-lang/vuka/embed/v2"
+)
+
+type Tabs struct {
+	vuka.Component
+	open  vuka.State[bool]
+	Tab   vuka.State[string] ` + "`notify:\"OnTab\"`" + `
+	Count vuka.State[int]
+	Price vuka.State[int]
+	Total vuka.Derived[int] ` + "`from:\"Count * Price\"`" + `
+	Seen  string
+}
+
+func (p *Tabs) OnTab(tab string) error { p.Seen = tab; return nil }
+`,
+	"resources/pages/tabs.vuka.html": `<section>
+  <button onClick={open = !open}>Toggle</button>
+  <button onClick.optimistic={Tab = "details"; open = true; OnTab("details")}>Details</button>
+  <p class:selected={Tab == "details"} hidden={!open}>{Total} {Seen}</p>
+  <div show={open} transition={ui.Fade(150 * time.Millisecond)}>x</div>
+</section>
+`,
+}
+
+// TestLSPEmbedBrowserState: the editor reads a struct's States and Deriveds
+// as the engine does, so the markup that reads and writes them is clean and
+// a read where the server renders is the compiler's E0377.
+func TestLSPEmbedBrowserState(t *testing.T) {
+	c, dir, _ := startLSPWithMod(t, lspStateApp, embedModFile)
+	name := "resources/pages/tabs.vuka.html"
+	uri := pathToURI(filepath.Join(dir, name))
+	src := lspStateApp[name]
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{"uri": uri, "languageId": "vuka-html", "version": 1, "text": src}})
+	c.waitDiags(uri, func(ds []any) bool {
+		if len(ds) > 0 {
+			t.Errorf("tabs.vuka.html: %s", jsonOf(ds))
+		}
+		return true
+	})
+	bad := strings.Replace(src, "<div show", "if open {\n    <p>wide</p>\n  }\n  <div show", 1)
+	c.notify("textDocument/didChange", map[string]any{"textDocument": map[string]any{"uri": uri, "version": 2}, "contentChanges": []any{map[string]any{"text": bad}}})
+	c.waitDiags(uri, func(ds []any) bool {
+		if len(ds) == 0 || !strings.Contains(jsonOf(ds), "E0377") {
+			return false
+		}
+		return true
+	})
+}
