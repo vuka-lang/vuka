@@ -103,9 +103,9 @@ type TfFall struct {
 	Fallthrough []string
 }
 
-func TestFallthroughFieldIsRefused(t *testing.T) {
+func TestFallthroughFieldOfAnotherTypeIsRefused(t *testing.T) {
 	_, err := tfBody(t, `<p>x</p>`, map[string]string{"tf-fall": "<b>x</b>"}, &TfFall{})
-	if err == nil || !strings.Contains(err.Error(), "declares a field Fallthrough") {
+	if err == nil || !strings.Contains(err.Error(), "takes what a tag passes on is a vuka.Fallthrough") {
 		t.Fatalf("a Fallthrough field: %v", err)
 	}
 }

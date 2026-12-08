@@ -607,6 +607,19 @@ the component declares the prop (HostParam type `"action"`), under the prop's
 name in any case (`func=`, `onClick=` for `OnClick`), and checks the value as an
 event as an element's own would be. A live component takes no action prop yet.
 
+### Fallthrough field and AutoID on live components
+
+A component declaring `Fallthrough` of kind `attrs` takes everything its tag
+passes on, as one declaring `Attrs` does. Its markup writes it with a `spread`
+node, whose optional `"mode"` is `"attrs"` (`ui.Fallthrough.Attrs()`) or
+`"all"` (`.All()`), and with the server operations `ftclass`, `ftmerge` (the
+element's own class pieces after the param), `fthas` and `ftor`, whose first
+argument is the param's path, as `ui.Fallthrough`'s methods.
+
+A state field of an embedded component with `"autoid": true` is a string
+prop: a tag that leaves it out gets the instance's own id (a hash of the
+component and the instance's id), the same for its life; the tag's value wins.
+
 ### Fallthrough and asChild
 
 What a tag writes that no param takes goes on to the component's **forward

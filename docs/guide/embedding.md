@@ -1323,9 +1323,21 @@ and checked by nothing.
 - **Action props on live components** work as on stateless ones: the tag's
   binding is the caller's, kept by the instance across its own events and the
   parent's renders.
-- **A `Fallthrough` field** isn't offered: the engine builds a component's
-  tag, so no Go code sets what it passes on. A struct declaring one is refused
-  with that reason; a component that wants every attribute declares `Attrs`.
+- **A `Fallthrough` field** (`vuka.Fallthrough`) declares that the component
+  writes what its tag passed on itself, where its markup puts it, as full
+  vuka's `Fallthrough ui.Fallthrough` field does for a component whose struct
+  declares it: the forward element takes nothing, and the markup uses
+  `{Fallthrough.Attrs()...}` (the caller's attributes but its class) and
+  `{Fallthrough.All()...}` (with it) on an element, `Fallthrough.Merge("card ", x)`
+  for the element's own class merged with the caller's, `Fallthrough.Class()`,
+  `Fallthrough.Has("id")` and `Fallthrough.Or("role", "note")`. `{Fallthrough...}`
+  spreads what was passed, as it was. It is byte-identical to Go's.
+  Where full vuka's Go code builds the component value and sets the field
+  (`Card{Fallthrough: ui.Fallthrough{…}}`), embed has no such site: the engine
+  builds every component from its tag, and a component's struct is its schema.
+  The field is filled from the tag; Go code never sets it. A field of another
+  type named `Fallthrough` is refused. A live component takes no tag attributes
+  (E0138), so the field is for stateless components.
 
 ### Event props
 
@@ -1363,6 +1375,10 @@ A component struct's exported fields are props, with what full vuka's
 `components.md` gives them:
 
 ```go
+type Tone string
+
+const ToneNeutral Tone = "neutral"
+
 type Button struct {
 	vuka.Component
 	Type  string          `vuka:"default=button"`   // a tag that leaves it out gets it
@@ -1410,10 +1426,10 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | the `any` prop given to `ui.On`, `let` on `ui.ModalOf` (it waits for browser state), a recursive markup func, a `Fallthrough` field | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
-| Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant, `AutoID` on a live component | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` on stateless components; markup reads an Optional's value only |
+| Component content | the `any` prop given to `ui.On`, `let` on `ui.ModalOf` (it waits for browser state), a recursive markup func | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
+| Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` (on live components it is the instance's own id, the same for its life); markup reads an Optional's value only |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
-| `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
+| `?=` on a bool | E0135 for a bool | no E0135 (a bool is left out when false) |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
 | Uploads with progress | yes | not available |

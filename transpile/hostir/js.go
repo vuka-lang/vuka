@@ -309,7 +309,7 @@ var ExprOps = map[string]int{CanOp: 1, "!": 1, "neg": 1, "len": 1, "&&": 2, "||"
 // operands. A signal's expression, which the browser evaluates, holds none.
 // A count of -1 is any number of operands; an object's are its keys, string
 // literals, each followed by its value.
-var ServerExprOps = map[string]int{"*": 2, "/": 2, "%": 2, "index": 2, "list": -1, "object": -1, "has": 1}
+var ServerExprOps = map[string]int{"*": 2, "/": 2, "%": 2, "index": 2, "list": -1, "object": -1, "has": 1, "autoid": 1, "suffix": 2, "ftclass": 1, "ftmerge": -1, "fthas": 2, "ftor": 3}
 
 func (x Expr) MarshalJSON() ([]byte, error) {
 	switch {

@@ -136,9 +136,6 @@ func (a *App) propsOf(s *pageSchema, live bool) ([]transpile.HostParam, error) {
 		}
 		if t == autoIDType {
 			ps[i].AutoID = true
-			if live {
-				return nil, fmt.Errorf("embed: component %s.%s is a vuka.AutoID, and %s is live: a live component takes no AutoID yet; use a stateless component", s.name, f.name, s.name)
-			}
 		}
 		var en *transpile.HostEnum
 		if t.Name() != "" && t.PkgPath() != "" && (t.Kind() == reflect.String || t.Kind() >= reflect.Int && t.Kind() <= reflect.Uint64 && t.Kind() != reflect.Uintptr) {

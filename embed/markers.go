@@ -186,3 +186,17 @@ type Attr struct {
 // on, where a template component otherwise passes them to its forward
 // element; its markup spreads them on an element, {Attrs...}.
 type Attrs []Attr
+
+// Fallthrough is a component's field that takes what its tag passes on, as
+// full vuka's ui.Fallthrough: a component that declares it writes the
+// attributes itself, where its markup puts them, instead of the forward
+// element taking them:
+//
+//	<div {Fallthrough.Attrs()...} class={Fallthrough.Merge("card ", Tone)}>
+//
+// Attrs() are the caller's attributes but its class, All() with it,
+// Class() its classes, Merge(own…) the element's own class merged with
+// them, Has(name) whether the caller sets an attribute and Or(name, v) v
+// unless it does. The engine fills the field from the tag: no Go code
+// builds a component to render, so none sets it (see the guide).
+type Fallthrough []Attr

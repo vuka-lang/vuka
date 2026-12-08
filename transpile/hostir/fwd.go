@@ -62,6 +62,9 @@ type FwdChild struct {
 type Spread struct {
 	P   Path   `json:"p"`
 	Tag string `json:"tag"`
+	// Mode is "attrs" or "all" for a spread written Fallthrough.Attrs()
+	// or Fallthrough.All(); else the attributes as they were passed.
+	Mode string `json:"mode,omitempty"`
 }
 
 func (*FwdEl) irNode()  {}
