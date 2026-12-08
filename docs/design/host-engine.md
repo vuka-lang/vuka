@@ -791,6 +791,29 @@ the value is empty. `Enum` (a type's name and its constants by name and value,
 and whether it is open) makes the compiler refuse a quoted value or whole
 number that is none of them: E0196, with the closest value.
 
+### Modals
+
+`<ui.ModalOf>` compiles to nodes the engine has: a teleport around a root
+shown while the state isn't nil (`show` with a fade), a backdrop and a dialog
+whose chains write nil to the state, pop the focus, debounce and reload the
+dialog's region or push the `onClose` event, and a `lazy` region, `each` and
+`bare`, holding the content. Four additions carry it:
+
+- `{"sigval": ["s"]}`, an expression, is the server's read of a synced signal's
+  replica: the value the state holds as the host would be given it. A `let` of
+  it names the value for the content, which the lazy region renders when the
+  browser asks, after the browser's write (an event's states) reached the
+  replica.
+- A `lazy` node's `"init"`, a tree of one binding, is attributes written last in
+  its region's start tag (the modal's focus chain).
+- A `reload` step's `"sel"` may be an expression (`"#"` and the modal's id)
+  where it was a string.
+- A `state_set`'s `"v"` may be an operation: a struct built where the chain
+  renders (`&Repo{ID: r.ID}` is `{"op":"object",…}`).
+
+The modal's id, one value for the whole tag, is a `let` of the `autoid`
+operation at the tag's place, or the tag's `id`.
+
 ### Actions
 
 A component prop that takes what an event does (full vuka's `ui.Action` and

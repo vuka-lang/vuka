@@ -83,7 +83,7 @@ func (w *irWriter) isOperation(x ast.Expr) bool {
 		_, lit := irLiteral(x)
 		return !lit
 	case *ast.CallExpr:
-		return isLen(x) || isRouteCall(x) || isCtxCan(x) || isHasCall(x) || w.callsUnimported(x) || w.suffixCall(x) != nil || w.fallCall(x) != ""
+		return isLen(x) || isPseudoCall(x) || isRouteCall(x) || isCtxCan(x) || isHasCall(x) || w.callsUnimported(x) || w.suffixCall(x) != nil || w.fallCall(x) != ""
 	}
 	return false
 }
@@ -173,6 +173,9 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		}
 		return hostir.Operation(op, l, r), true
 	case *ast.UnaryExpr:
+		if lit, ok := ast.Unparen(e.X).(*ast.CompositeLit); ok && e.Op == token.AND {
+			return w.irComposite(base, lit, "", where) // a pointer is its value in JSON
+		}
 		op, ok := exprUnary[e.Op]
 		if !ok {
 			w.notOperator(at, whole, "unary "+e.Op.String())
@@ -184,6 +187,9 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		}
 		return hostir.Operation(op, a), true
 	case *ast.CallExpr:
+		if isPseudoCall(e) {
+			return w.irPseudo(base, e, whole, where)
+		}
 		if id := w.suffixCall(e); id != nil && len(e.Args) == 1 && !e.Ellipsis.IsValid() {
 			part, ok := w.irExpr(base, e.Args[0], where)
 			if !ok {

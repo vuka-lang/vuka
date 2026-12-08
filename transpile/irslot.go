@@ -193,9 +193,9 @@ func (w *irWriter) slotHole(b *irBuilder, n *jsxHole) bool {
 // exprOperand is e as an operand.
 func exprOperand(e hostir.Expr) hostir.Operand {
 	switch {
-	case e.Op == "" && e.Call == nil && e.Link == nil && e.Slot == nil && e.Sig == nil && e.P == nil:
+	case e.Op == "" && e.Call == nil && e.Link == nil && e.Slot == nil && e.Sig == nil && e.SigVal == nil && e.P == nil:
 		return hostir.Operand{Lit: e.Lit}
-	case e.Op == "" && e.Call == nil && e.Link == nil && e.Slot == nil && e.Sig == nil:
+	case e.Op == "" && e.Call == nil && e.Link == nil && e.Slot == nil && e.Sig == nil && e.SigVal == nil:
 		return hostir.Operand{P: e.P}
 	}
 	return hostir.Expression(e)

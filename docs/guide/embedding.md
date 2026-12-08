@@ -673,8 +673,9 @@ content, and its named markup is a `<slot:name>`: `ui.Button`, `ui.Badge`,
   a Go page's do (`c1:7:0`), so an id sent before the list changed reaches the
   same row or none. A key that is a whole number is an `int`, a string is a
   string.
-- `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary` and
-  `ui.ShowOnce` follow browser state; `ui.Choices`, `ui.Error`, `ui.Summary`,
+- `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary` and `ui.ShowOnce` are
+  written as the `show` and `lazy` attributes and their tags (see Browser
+  state); `ui.ModalOf` is a tag of its own (see Modals below); `ui.Choices`, `ui.Error`, `ui.Summary`,
   `ui.Fieldset` and `ui.FormFor` follow forms; `ui.ConfirmBox` and `ui.Notice`
   are values a `ui.JS.Call` opens. They are not available yet, and a tag
   naming one says so (see Known gaps).
@@ -1593,6 +1594,47 @@ and checked by nothing.
   type named `Fallthrough` is refused. A live component takes no tag attributes
   (E0138), so the field is for stateless components.
 
+### Modals
+
+`<ui.ModalOf for={state} let={t}>` is a dialog driven by one browser state, as
+full vuka's: shown while a `vuka.State[*T]` holds a value, closed while it is
+nil, the value the content's, named by `let` (never nil there), in the tag and
+in `<slot:footer let={t}>`:
+
+```go
+type Repo struct {
+    ID   int
+    Name string
+}
+
+type Repos struct {
+    vuka.Component
+    Rows []Repo
+    sync vuka.State[*Repo]
+}
+```
+
+```html
+<tr onClick={sync = &Repo{ID: r.ID, Name: r.Name}}>…</tr>
+
+<ui.ModalOf for={sync} let={t} title={ui.Text("Sync")}>
+  <p>Sync {t.Name} now?</p>
+  <slot:footer let={t}><button onClick={RunSync(t.ID)}>Sync now</button></slot:footer>
+</ui.ModalOf>
+```
+
+Opening shows the modal at once and asks the server for the content, the
+state's new value riding the request, so the content is rendered for it; the
+close button, the backdrop and Escape write nil in the browser and give the
+focus back, and the server is told once the fade is over (`onClose`, when set,
+is called then). `title` (text), `subtitle`, `size`, `class`, `id`, `closed`
+and `onClose` are as Go's. The tag is written as ui's ModalOf renders it, so
+its markup is the Go page's but for the ids, which a host names itself, and the
+mark a host's state carries; a test keeps the two together
+(`transpile/testdata/complang/modalof.go.html`). `icon` isn't taken yet: it
+is refused with a message. A modal with no `id` takes one from its place, so
+one in a component rendered twice gets two.
+
 ### Event props
 
 A prop declared `any` takes the same forms: a tag that gives it an event, a chain
@@ -1687,11 +1729,11 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Browser state: `<script lang="ts">` of a component and its `watch` | yes | not available (`notify` calls the server) |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `for range n`, `for i := range n` over an integer (a literal, a field, an expression; `for i := range xs` over a list of known type counts too, so `key={i}` keys by the number), `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | `let` on `ui.ModalOf` (browser state landed, but the content renders on the server for the value the state holds: the engine has no template operand that reads a synced signal's replica, and the lazy request must carry the write before the content renders; ModalOf itself is a Teleport, a `show` with a fade, a bare each-lazy region and close chains, all nodes the engine has) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
+| Component content | (nothing: every form of the component language is supported) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
 | Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` (on live components it is the instance's own id, the same for its life); markup reads an Optional's value only |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool | E0135 for a bool | no E0135 (a bool is left out when false) |
-| ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
+| ui kit | the whole kit and the registry components that take state | 26 components. Not yet: the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
 | Uploads with progress | yes | not available |
 | Presence | `Track`, presence fields and diffs | not available |
