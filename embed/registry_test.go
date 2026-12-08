@@ -24,6 +24,16 @@ type Dialog struct {
 	Footer      Node
 }
 
+type Button struct {
+	Component
+	ID       string
+	Variant  string
+	Size     string
+	Type     string
+	Disabled bool
+	Class    string
+}
+
 type DropdownMenu struct {
 	Component
 	Show    State[bool]
@@ -73,7 +83,7 @@ type RegPage struct {
 func (p *RegPage) Choose() error { p.Pick = "chosen"; return nil }
 
 // kitFiles is the registry's host files as a project of the package kit has
-// them, the triggers' kit button a plain one.
+// them, with the vendored button the menu's trigger.
 func kitFiles(t *testing.T) fstest.MapFS {
 	t.Helper()
 	fsys := fstest.MapFS{
@@ -102,10 +112,15 @@ func kitFiles(t *testing.T) fstest.MapFS {
 			t.Fatal(err)
 		}
 		src := strings.ReplaceAll(string(b), "design.", "kit.")
-		src = strings.ReplaceAll(src, `<kit.Button variant="outline" onClick={Show = !Show} aria-haspopup="menu" aria-expanded={Show}>`, `<button class="trigger" type="button" onClick={Show = !Show} aria-haspopup="menu" aria-expanded={Show}>`)
-		src = strings.ReplaceAll(src, `</kit.Button>`, `</button>`)
 		fsys["components/kit/"+strings.ReplaceAll(n, "_", "-")+".vuka.html"] = &fstest.MapFile{Data: []byte(src)}
 	}
+	// the vendored button, as vuka ui add converts it: its params are read
+	// in lower case, which the struct's fields name in any case
+	b, err := os.ReadFile("../cmd/vuka/testdata/uihost/components/ui/button.vuka.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys["components/kit/button.vuka.html"] = &fstest.MapFile{Data: b}
 	return fsys
 }
 
@@ -133,7 +148,7 @@ func builtKit(t *testing.T, fsys fstest.MapFS) string {
 
 func TestRegistryHostCopies(t *testing.T) {
 	fsys := kitFiles(t)
-	srv := sigServer(t, fsys, &RegPage{}, "/regpage", Components(&Dialog{}, &DropdownMenu{}, &DropdownItem{}, &Tabs{}, &TabsList{}, &TabsTrigger{}, &TabsContent{}), Islands(builtKit(t, fsys)))
+	srv := sigServer(t, fsys, &RegPage{}, "/regpage", Components(&Button{}, &Dialog{}, &DropdownMenu{}, &DropdownItem{}, &Tabs{}, &TabsList{}, &TabsTrigger{}, &TabsContent{}), Islands(builtKit(t, fsys)))
 	tb := sigTab(t, srv.URL+"/regpage")
 	mounted := func(scope string) string {
 		return `!!document.querySelector('[data-vk-s="` + scope + `"]')`
@@ -159,13 +174,13 @@ func TestRegistryHostCopies(t *testing.T) {
 	// arrows move, a click outside hides it, an item's click runs its
 	// handler on the host and hides it.
 	tb.wait(`document.querySelector('[role=menu]').hidden`)
-	tb.eval(`document.querySelector(".trigger").click()`)
-	tb.wait(`!document.querySelector('[role=menu]').hidden && document.activeElement.classList.contains("edit") && document.querySelector(".trigger").getAttribute("aria-expanded") == "true"`)
+	tb.eval(`document.querySelector("[aria-haspopup=menu]").click()`)
+	tb.wait(`!document.querySelector('[role=menu]').hidden && document.activeElement.classList.contains("edit") && document.querySelector("[aria-haspopup=menu]").getAttribute("aria-expanded") == "true"`)
 	tb.eval(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true}))`)
 	tb.wait(`document.activeElement.classList.contains("del")`)
 	tb.eval(`document.body.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}))`)
 	tb.wait(`document.querySelector('[role=menu]').hidden`)
-	tb.eval(`document.querySelector(".trigger").click()`)
+	tb.eval(`document.querySelector("[aria-haspopup=menu]").click()`)
 	tb.wait(`!document.querySelector('[role=menu]').hidden`)
 	tb.eval(`document.querySelector(".edit").click()`)
 	tb.wait(`document.querySelector(".pick").textContent == "chosen" && document.querySelector('[role=menu]').hidden`)

@@ -1,0 +1,122 @@
+{
+"components": [
+  {
+    "name": "components.Chip",
+    "params": [
+      {
+        "name": "Class",
+        "kind": "any"
+      },
+      {
+        "name": "ID",
+        "kind": "any"
+      },
+      {
+        "name": "Type",
+        "kind": "any"
+      },
+      {
+        "name": "Variant",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<button",
+        "",
+        " class=\"",
+        "\">",
+        "</button>"
+      ],
+      "d": [
+        {
+          "t": "attr",
+          "name": "id",
+          "x": {
+            "p": [
+              "ID"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "t": "attr",
+          "name": "type",
+          "x": {
+            "op": "||",
+            "args": [
+              {
+                "p": [
+                  "Type"
+                ]
+              },
+              {
+                "lit": "button"
+              }
+            ]
+          }
+        },
+        {
+          "t": "cat",
+          "parts": [
+            {
+              "lit": "chip"
+            },
+            {
+              "p": [
+                "Variant"
+              ]
+            },
+            {
+              "p": [
+                "Class"
+              ]
+            }
+          ],
+          "merge": "tailwind",
+          "at": "components/chip.vuka.html:1"
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Chip",
+      "args": {
+        "Class": {
+          "lit": ""
+        },
+        "ID": {
+          "lit": ""
+        },
+        "Type": {
+          "lit": "submit"
+        },
+        "Variant": {
+          "lit": "soft"
+        }
+      },
+      "children": {
+        "s": [
+          "Go"
+        ],
+        "d": []
+      },
+      "deps": []
+    }
+  ]
+}
+}
+}
