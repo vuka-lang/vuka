@@ -292,6 +292,16 @@ func TestUIRegistry(t *testing.T) {
 				t.Errorf("%s isn't in package %s", f.Path, reg.Package)
 			}
 		}
+		for j := range it.Host {
+			f := &it.Host[j]
+			if listed[f.Path] {
+				t.Errorf("%s is listed twice", f.Path)
+			}
+			listed[f.Path] = true
+			if src := digest(f); src != nil && !bytes.HasPrefix(src, []byte("<!-- ")) {
+				t.Errorf("%s: a host template starts with its doc comment", f.Path)
+			}
+		}
 		if it.Tier > 0 && uiExample[it.Name] == "" {
 			t.Errorf("no example of %s for vuka ui add to print", it.Name)
 		}
@@ -329,7 +339,8 @@ func TestUIRegistry(t *testing.T) {
 		writeFile(t, "registry/index.json", b.String())
 	}
 	files, _ := fs.Glob(registryFS, "registry/ui/*")
-	for _, f := range files {
+	hosts, _ := fs.Glob(registryFS, "registry/host/*")
+	for _, f := range append(files, hosts...) {
 		if !listed[strings.TrimPrefix(f, "registry/")] {
 			t.Errorf("%s isn't in the index", f)
 		}

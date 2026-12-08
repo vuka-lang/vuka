@@ -154,6 +154,10 @@ var hostUIExample = map[string]string{
 	"alert":  `<ui.Alert variant="destructive" title="Payment failed">…</ui.Alert>`,
 	"input":  `<ui.Input id="email" name="email" type="email" />`,
 	"label":  `<ui.Label for="email">Email</ui.Label>`,
+
+	"dialog":        `<ui.Dialog show={open} title="Add scale">…</ui.Dialog>`,
+	"dropdown-menu": `<ui.DropdownMenu show={menu}><slot:trigger>Options</slot:trigger><ui.DropdownItem onClick={Edit()}>Edit</ui.DropdownItem></ui.DropdownMenu>`,
+	"tabs":          `<ui.Tabs><ui.TabsList><ui.TabsTrigger value={tab} name="account">Account</ui.TabsTrigger></ui.TabsList><ui.TabsContent value={tab} name="account">…</ui.TabsContent></ui.Tabs>`,
 }
 
 // hostFile is a file of a component as a host project gets it.
@@ -169,6 +173,9 @@ type hostFile struct {
 func hostFiles(reg *registry, cfg uiConfig, it *registryItem) ([]hostFile, error) {
 	if it.Name == "cn" {
 		return nil, nil
+	}
+	if len(it.Host) > 0 {
+		return hostCopies(reg, cfg, it)
 	}
 	for _, file := range it.Files {
 		if _, name, _ := strings.Cut(file.Path, "/"); !strings.HasSuffix(name, ".vuka.html") {
@@ -187,6 +194,23 @@ func hostFiles(reg *registry, cfg uiConfig, it *registryItem) ([]hostFile, error
 			return nil, fmt.Errorf("vuka ui add: %s has no copy for a host project yet: %s: %v", it.Name, name, err)
 		}
 		out = append(out, hostFile{rel: path.Join(cfg.Dir, name), src: conv.src})
+	}
+	return out, nil
+}
+
+// hostCopies are an item's host templates, written for a host project as
+// they are: a tag of another registry component, <design.Button> there,
+// names the project's directory here; the kit's, <ui.Teleport>, stays.
+func hostCopies(reg *registry, cfg uiConfig, it *registryItem) ([]hostFile, error) {
+	var out []hostFile
+	for _, file := range it.Host {
+		src, err := reg.file(file)
+		if err != nil {
+			return nil, err
+		}
+		src = bytes.ReplaceAll(src, []byte("<"+reg.Package+"."), []byte("<"+cfg.Package+"."))
+		src = bytes.ReplaceAll(src, []byte("</"+reg.Package+"."), []byte("</"+cfg.Package+"."))
+		out = append(out, hostFile{rel: path.Join(cfg.Dir, path.Base(file.Path)), src: src})
 	}
 	return out, nil
 }

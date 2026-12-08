@@ -204,11 +204,48 @@ source and render the same HTML:
   and named slots (a card's `action` and `footer`). A button submits its
   form (`type="submit"`); the events are the page's.
 
-Alert, Badge, Button, Card, Input and Label have a host copy. Dialog,
-Dropdown Menu, Skeleton and Tabs keep state in the browser or have Go code
-of their own: `vuka ui add` says so and writes nothing. `vuka ui diff`
+Alert, Badge, Button, Card, Input and Label have a host copy. Skeleton has
+Go code of its own: `vuka ui add` says so and writes nothing. `vuka ui diff`
 compares the app's copies with the registry's, converted the same way;
 `vuka ui theme` works as in a Go app.
+
+### Dialog, Dropdown Menu and Tabs
+
+These keep state in the browser, so their host copies are written for the
+host (the registry's `host` files) rather than converted, and they take a
+signal as a param, `show={open}`, the page's browser state. Each file's
+comment lists its params and their types; a host declares the signal
+and slot ones (a Python app's component class does).
+
+```html
+<ui.Dialog show={open} id="add" title="Add scale">
+  <input name="scale"/>
+  <slot:footer><ui.Button onClick={open = false}>Cancel</ui.Button></slot:footer>
+</ui.Dialog>
+
+<ui.DropdownMenu show={menu}>
+  <slot:trigger>Options</slot:trigger>
+  <ui.DropdownItem onClick={Edit()}>Edit</ui.DropdownItem>
+  <ui.DropdownItem destructive onClick={Delete()}>Delete</ui.DropdownItem>
+</ui.DropdownMenu>
+
+<ui.Tabs>
+  <ui.TabsList>
+    <ui.TabsTrigger value={tab} name="account">Account</ui.TabsTrigger>
+    <ui.TabsTrigger value={tab} name="password">Password</ui.TabsTrigger>
+  </ui.TabsList>
+  <ui.TabsContent value={tab} name="account">…</ui.TabsContent>
+  <ui.TabsContent value={tab} name="password">…</ui.TabsContent>
+</ui.Tabs>
+```
+
+A host copy has no repeated slots, so the menu's items and the tabs are tags
+of their own (`<ui.DropdownItem>`, `<ui.TabsTrigger>` and `<ui.TabsContent>`,
+as in shadcn), the tab shown a signal the page hands each one; the page's
+state starts it (`tab` holds `"account"`). Dialog and Dropdown Menu have a
+`<script lang="ts">`: focus on showing and hiding, a click outside, the arrow
+keys. `vuka islands -templates components` builds them into the islands
+directory the host serves ([component scripts](/guide/embedding#component-scripts)).
 
 ## Theming {#theming}
 

@@ -1,0 +1,4 @@
+<!-- TabsContent is the panel of a tab, shown while the Value signal holds its Name.
+   Params: Value (a signal: the page's, value={tab}), Name (a string: the tab's), Class (a string); each but Value may be left out.
+   Written by vuka ui add: a template for a host project, whose Go copy is the registry's tabs.vuka.html. -->
+<div role="tabpanel" tabindex="0" show={Value == Name} class={"flex-1 outline-none", Class}>{children}</div>
