@@ -61,7 +61,11 @@ func (c *Checker) CheckExpr(h transpile.HostCheck) []transpile.HostDiag {
 	}
 	page := c.Page
 	if page != nil && set.Pkgs[page.PkgPath] == nil {
-		page = nil
+		why := set.Errors[page.PkgPath]
+		if why == "" {
+			why = "not loaded"
+		}
+		return []transpile.HostDiag{{Len: len(h.Text), Code: CodeType, Msg: page.PkgPath + ": can't type-check, so the page's fields and methods aren't known: " + firstLine(why)}}
 	}
 	loops := make([]Loop, len(h.Loops))
 	for i, l := range h.Loops {
@@ -75,11 +79,12 @@ func (c *Checker) CheckExpr(h transpile.HostCheck) []transpile.HostDiag {
 }
 
 func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
+	for _, l := range strings.Split(strings.TrimSpace(s), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "# ") {
+			return l
+		}
 	}
-	return s
+	return strings.TrimSpace(s)
 }
 
 var _ transpile.HostChecker = (*Checker)(nil)
