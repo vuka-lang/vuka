@@ -1,7 +1,7 @@
 package vuka
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -221,15 +221,24 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 			}
 		}
 	}
+	liveNames := map[string]bool{}
+	for _, cs := range comps {
+		if cs.live {
+			liveNames[cs.name] = true
+		}
+	}
 	for _, s := range schemas {
-		if !s.notLive {
-			continue
+		why := s.liveWhy()
+		if why == "" {
+			why = irLiveWhy(compiled[s], liveNames)
 		}
-		for _, cs := range comps {
-			if cs.live && bytes.Contains(compiled[s], []byte(`"component":"`+cs.name+`"`)) {
-				return nil, fmt.Errorf("embed: %s is NotLive, and its markup places the live component %s", s.name, cs.name)
-			}
+		switch {
+		case s.assertDoc && why != "":
+			return nil, fmt.Errorf("embed: %s is NotLive, and %s needs a live page", s.name, why)
+		case s.forceLive && why == "":
+			why = "vuka.Live()"
 		}
+		s.docWhy = why
 	}
 	var tmpl []json.RawMessage
 	for _, comp := range b.Components {
@@ -313,7 +322,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	var routes, components []any
 	for _, s := range schemas {
 		comp := map[string]any{"name": s.name, "ir": compiled[s], "state": stateOf(s), "events": eventNames(s)}
-		if s.notLive {
+		if s.docWhy == "" {
 			comp["live"] = false
 		}
 		if s.onChange != nil {
@@ -535,4 +544,84 @@ func externalOf(c *config, schemas []*pageSchema) []map[string]string {
 		out = append(out, map[string]string{"name": x.Name, "path": x.Path})
 	}
 	return out
+}
+
+// docNodes are the dynamic nodes a page of plain HTML is made of: a value, a
+// condition, a loop, a binding of a local, a component's own call and its
+// content. Any other node (an event, a command of the browser, a binding, a
+// kit component, an island, an upload, a deferred section) needs the runtime,
+// so the page is live.
+var docNodes = map[string]bool{"v": true, "cat": true, "if": true, "for": true, "let": true, "call": true, "children": true, "cslot": true, "slot": true}
+
+// irLiveWhy is why the IR (a page's compiled tree) needs a live page: the
+// first node that does, or a call of a live component; "" for none.
+func irLiveWhy(ir json.RawMessage, live map[string]bool) string {
+	var v any
+	if json.Unmarshal(ir, &v) != nil {
+		return "its markup"
+	}
+	var why string
+	var walk func(v any)
+	walk = func(v any) {
+		if why != "" {
+			return
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			if st, ok := x["s"].([]any); ok {
+				for _, e := range st {
+					if str, _ := e.(string); strings.Contains(str, "<form") {
+						why = "a form in its markup"
+						return
+					}
+				}
+			}
+			if t, ok := x["t"].(string); ok {
+				switch {
+				case !docNodes[t]:
+					why = "a " + t + " node in its markup"
+					return
+				case t == "call":
+					if c, _ := x["component"].(string); live[c] {
+						why = "the live component " + c
+						return
+					}
+				}
+			}
+			for _, e := range x {
+				walk(e)
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	walk(v)
+	return why
+}
+
+// PageReport says whether a page is live, and why: what vuka:check lists.
+type PageReport struct {
+	Page  string // the page's name
+	Route string
+	Live  bool
+	Why   string // what needs the connection; "" for a document
+}
+
+// Report is the pages of the app, each live or a document, after the build.
+func (a *App) Report(ctx context.Context) ([]PageReport, error) {
+	b, err := a.ready(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []PageReport
+	for _, s := range b.br.schemas {
+		if s.embedded || s.route == "" {
+			continue
+		}
+		out = append(out, PageReport{Page: s.name, Route: s.route, Live: s.docWhy != "", Why: s.docWhy})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Route < out[j].Route })
+	return out, nil
 }

@@ -1579,16 +1579,28 @@ come with W1's. A domain tree's layouts take no struct yet.
 
 ## Pages that are documents
 
-A page with nothing live on it can be sent as a document, as a full vuka page with
-nothing live is: `app.Page(&Report{}, vuka.NotLive())` (`vuka.NotLive()` as a
-page option in a framework route too). The engine mounts it for the request,
-renders it, lets it go and sends plain HTML: no token, no runtime, no instance
-ids, no socket. It must have no event, no `Update`, `Info` or `OnChange`, no
-stream or bound field, no deferred field group and no live component in its
-markup; the build says which it has when it isn't one (`Report is NotLive, and
-the event Add needs a live page`). Streaming parts into such a page's first
-response and `//vuka:defer` methods are designed in `docs/design/embed-nonlive-parts.md`
-and are not there yet.
+A page with nothing live on it is sent as a document, as a full vuka shape without
+`ui.Live` is: plain HTML, no socket, no runtime script, no token, no instance ids.
+The engine mounts it for the request, renders it, lets it go.
+
+A page needs the connection, and so is live, when its markup holds an event
+(`onClick={Add()}`), a command of the browser, a binding, a kit component, an
+island, a form, an upload or a deferred section, or places a live component, or
+when its struct has an `Update`, `Info` or `OnChange`, a stream or bound field, or
+deferred fields. A method its markup never sends is no event, and `Mount` and the
+computed methods run once for the render as they do for any page. Anything else
+is a document. Two page options override the decision: `vuka.Live()` keeps a page
+live (its script or islands count on the runtime), and `vuka.NotLive()` asserts it
+is a document, so the build fails, saying what makes it live, when it isn't.
+`laravel vuka:check` lists each page, `document /about` or `live /orders  (a send
+node in its markup)`.
+
+**This changes pages that were already fully static**: they no longer load
+`live.js`. Add `vuka.Live()` to one that needs it. Streaming slow parts into a
+document's first response and `//vuka:defer` methods are designed in
+`docs/design/embed-nonlive-parts.md` and are not there yet; browser-only commands
+and kit components keep a page live until a document carries the small runtime
+they need.
 
 ## Islands
 

@@ -206,7 +206,8 @@ type Package[U any] struct {
 	routes []pageRoute
 	root   *routing.Router
 	trees  []treeCall
-	note   string // why ctx.shared stays untyped, as the last check found
+	note   string            // why ctx.shared stays untyped, as the last check found
+	report []vuka.PageReport // the pages, live or documents, as the last check found
 
 	// broadcasts is the pages' subscriptions to the app's channels, set
 	// as the package registers
@@ -498,8 +499,10 @@ func (p *Package[U]) check(ctx context.Context) error {
 	if err := app.Check(ctx); err != nil {
 		return err
 	}
+	rep, _ := app.Report(ctx)
 	p.mu.Lock()
 	p.note = app.SharedNote()
+	p.report = rep
 	p.mu.Unlock()
 	return nil
 }
@@ -509,6 +512,13 @@ func (p *Package[U]) sharedNote() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.note
+}
+
+// pageReport is which pages are live and which documents, after a check.
+func (p *Package[U]) pageReport() []vuka.PageReport {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.report)
 }
 
 // closeGrace bounds the engine's graceful close when the process is told to

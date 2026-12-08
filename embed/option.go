@@ -538,14 +538,18 @@ type pageDecl struct {
 	hasLayouts bool
 	tree       string
 	notLive    bool
+	forceLive  bool
 }
 
-// NotLive makes the page a document: rendered once per request, with no
-// instance kept, no socket and no runtime, sent as plain HTML, as a full
-// vuka page with nothing live on it is. It is for a page that has no event,
-// no Update, Info or OnChange, no stream or bound field, no deferred group
-// and no live component: the build says which it has when it isn't.
+// NotLive asserts the page is a document: one with nothing live on it is sent
+// as plain HTML, with no socket, as a full vuka page with no ui.Live is, and
+// the build refuses a page marked NotLive that needs a connection — saying
+// what does. It changes nothing a page without it does.
 func NotLive() PageOption { return func(d *pageDecl) { d.notLive = true } }
+
+// Live keeps the page live whatever is on it: the runtime joins it. For a page
+// whose script or islands count on the runtime being there.
+func Live() PageOption { return func(d *pageDecl) { d.forceLive = true } }
 
 // Route declares the page's path, with its parameters: what the
 // program's router mounts the handler on ("/orders/{id}"). Without it

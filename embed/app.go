@@ -49,6 +49,7 @@ type build struct {
 	broken   map[string]bool // Dev: routes of the pages a failed reload named
 	manifest []byte
 	br       *bridge
+	reports  []PageReport
 }
 
 // New collects the app's options. The engine builds on the first request
@@ -316,12 +317,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			s.file = p + ext
 		}
 		s.route = d.d.route
-		if d.d.notLive {
-			if why := s.liveWhy(); why != "" {
-				return nil, fmt.Errorf("embed: %s is NotLive, and %s needs a live page", s.name, why)
-			}
-			s.notLive = true
-		}
+		s.assertDoc, s.forceLive = d.d.notLive, d.d.forceLive
 		s.routeName = d.d.routeName
 		if s.routeName == "" && d.d.nameFn != nil {
 			s.routeName = d.d.nameFn()

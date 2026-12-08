@@ -31,7 +31,8 @@ type pageSchema struct {
 	mount, update, info, onChange, unmount *methodInfo
 	preset                                 map[string]any // the prototype's non-zero values (app.Page)
 	groups                                 map[string]*groupInfo
-	notLive                                bool                  // a document: NotLive
+	assertDoc, forceLive                   bool                  // NotLive, Live
+	docWhy                                 string                // why the page is live; "" for a document
 	embedded                               bool                  // a live component: placed by a call, never routed
 	private                                []reflect.StructField // unexported fields: a component's own state and injected services; a page has none
 }
@@ -637,8 +638,6 @@ func checkPageMethod(m reflect.Method) error {
 // to reach it; "" when nothing does.
 func (s *pageSchema) liveWhy() string {
 	switch {
-	case len(s.events) > 0:
-		return "the event " + eventNames(s)[0]
 	case s.update != nil:
 		return "its Update"
 	case s.info != nil:
