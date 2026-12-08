@@ -107,7 +107,11 @@
                 }
               ]
             },
-            "at": "lazy.vuka.html:10"
+            "at": "lazy.vuka.html:10",
+            "deps": [
+              "rows"
+            ],
+            "bdeps": []
           }
         ]
       }
@@ -141,7 +145,10 @@
           }
         ]
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "token"
+      ]
     }
   ]
 }
