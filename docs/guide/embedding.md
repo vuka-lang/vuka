@@ -926,6 +926,17 @@ func (p *Join) Save(ctx context.Context, f JoinForm, users *Users) error {
   for={r.Product}/>`, and the component adds a remove button to each row and
   an add button, up to `max`. Set the rows in `Mount` or `Init` with
   `Load`, and read them in the handler.
+- **Files.** A `vuka.FormFile` field takes a file, as a full vuka form's
+  `ui.File` does: `Avatar vuka.FormFile` with `accept:"image/*"` (what it
+  takes, as the HTML attribute lists it), `max:"5MB"` (its largest size; 10MB
+  when absent) and `validate:"required"` when it must be filled. The browser
+  sends the file as soon as it is chosen, over HTTP with a progress bar, its
+  size enforced as it streams; the form carries a reference to it, so a
+  submit failing on another field keeps it ("photo.jpg ✓ Change"), and
+  without script it posts as multipart. The handler reads it with
+  `f.Avatar.Open()` (an `io.ReadCloser`) while the submit's event runs, and
+  `Name`, `Size` and `Type` describe it: `Name` is what the visitor's device
+  called it, to show back, never to use as a path.
 - **The form's own markup.** `<ui.Form for={Signup}>` renders every field.
   `<form for={Signup} onSubmit={Save} class="stack">` is the page's own
   element (its `class`, `autocomplete`, `aria-*` and `data-*` stay) with its
