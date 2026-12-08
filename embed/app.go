@@ -398,6 +398,11 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			markValidated(c.pageSchema, v)
 		}
 	}
+	lcomps, err := a.layoutSchemas(deps, t)
+	if err != nil {
+		return nil, err
+	}
+	comps = append(comps, lcomps...)
 	for _, c := range comps {
 		if !c.live {
 			br.stateless[transpile.HostComponentName(c.template)] = c.pageSchema

@@ -1547,6 +1547,36 @@ reads untyped, as without a list; `vuka:check` says why, once, as a note.
 `Config.SharedFields` (or `vuka.Shared`'s field names) stays as the override,
 and wins when set.
 
+## Layouts with state
+
+A layout can have a struct, as a full vuka layout does: its own state, its `Mount`
+(full vuka's `Load`), events and injected services, on one instance the engine
+wraps around the page. Register it with `vuka.LayoutStructs(&Shell{})`
+(`Config.LayoutStructs` in the framework package); it pairs with
+`layouts/shell.vuka.html`, which writes `{children}` where the page goes:
+
+```go
+type Shell struct {
+    vuka.Component
+    user   string
+    opened int
+}
+
+func (s *Shell) Mount(ctx context.Context) error { s.user = "ada"; return nil }
+func (s *Shell) Toggle(ctx context.Context) error { s.opened++; return nil }
+```
+
+```html
+<nav><b>{user}</b><button onClick={Toggle()}>menu</button></nav>
+<main>{children}</main>
+```
+
+The instance is kept while a navigation goes to another page of the same layouts:
+its state and focus stay, its `Mount` doesn't run again, and only the page below it
+is replaced; a page outside it unmounts it. A layout takes no props, and a stateful
+layout is outside the stateless ones of a chain. Signals in a layout (browser state)
+come with W1's. A domain tree's layouts take no struct yet.
+
 ## Islands
 
 Markup may place browser components — `<Chart points={sales} client:load />`

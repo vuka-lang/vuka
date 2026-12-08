@@ -25,6 +25,7 @@ type config struct {
 	checkImports  bool // type-check the calls markup makes of imported packages (Dev, Check)
 	provides      []any
 	components    []any
+	layoutStructs []any
 	resolve       func(ctx context.Context, t reflect.Type) (any, bool)
 	identity      func(*http.Request) *User
 	users         func(ctx context.Context, id string) (*User, error)
@@ -661,4 +662,23 @@ func (d *depSet) get(t reflect.Type) (reflect.Value, error) {
 		return reflect.Value{}, fmt.Errorf("embed: %s isn't provided", t)
 	}
 	return v, nil
+}
+
+// LayoutStructs registers the structs behind layouts: a struct embedding
+// Component pairs with the layout of its name (Admin ↔ layouts/admin.vuka.html),
+// and is the layout's own, live state: its unexported fields, its Mount,
+// events and injected services run on one instance the engine places around
+// the page, kept while the pages of a navigation share it. The layout's markup
+// writes {children} where the page goes. A layout with no struct is the
+// stateless layout it was. A layout takes no props.
+func LayoutStructs(protos ...any) Option {
+	return func(c *config) error {
+		for _, p := range protos {
+			if p == nil {
+				return fmt.Errorf("vuka.LayoutStructs(nil)")
+			}
+		}
+		c.layoutStructs = append(c.layoutStructs, protos...)
+		return nil
+	}
 }

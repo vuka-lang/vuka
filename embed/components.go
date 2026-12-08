@@ -270,3 +270,45 @@ func treeFileOf(t *tree, file string) string {
 	}
 	return treeFile(t.name, file)
 }
+
+// layoutSchemas pairs the registered layout structs with their layouts of
+// tree t: each becomes a live component named layouts.<Name>, compiled from
+// the layout's markup, which the manifest's layout names.
+func (a *App) layoutSchemas(deps *depSet, t *tree) ([]*compSchema, error) {
+	var out []*compSchema
+	for _, proto := range a.cfg.layoutStructs {
+		s, err := schemaOf(proto, deps)
+		if err != nil {
+			return nil, err
+		}
+		key := transpile.HostPageKey(s.typeName)
+		var lname string
+		for n := range t.layouts {
+			if transpile.HostPageKey(n) == key {
+				lname = n
+			}
+		}
+		if lname == "" {
+			return nil, fmt.Errorf("embed: no layout for %s: no layouts/%s%s in %s (layouts: %s)", s.name, strings.ToLower(s.typeName), ext, t.describe(), strings.Join(sortedKeys(t.layouts), ", "))
+		}
+		if err := s.takePrivate(proto, deps); err != nil {
+			return nil, err
+		}
+		if err := checkComponent(s); err != nil {
+			return nil, err
+		}
+		if ps := paramsOf(s); len(ps) > 0 {
+			return nil, fmt.Errorf("embed: layout %s has the prop %s: the engine places a layout, so it takes none", s.name, ps[0].Name)
+		}
+		file := "layouts/" + lname + ext
+		s.file, s.embedded, s.name = file, true, transpile.HostComponentName(file)
+		cs := &compSchema{pageSchema: s, template: file, live: true}
+		t.components = append(t.components, transpile.HostTemplate{Name: file, Src: t.layouts[lname], GoHost: true, Params: paramsOf(s), Live: true, Methods: s.computedNames(), Checker: importChecker(&a.cfg, s)})
+		if t.layoutStruct == nil {
+			t.layoutStruct = map[string]*compSchema{}
+		}
+		t.layoutStruct[lname] = cs
+		out = append(out, cs)
+	}
+	return out, nil
+}

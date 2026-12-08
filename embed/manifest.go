@@ -33,6 +33,8 @@ type tree struct {
 	byPascal   map[string]string // PascalCase(path) → page path (sans ext)
 	byShort    map[string]string // the same without the path's [params]: [id]/edit pairs with Edit
 	src        map[string][]byte
+
+	layoutStruct map[string]*compSchema // layout name → the struct behind it
 }
 
 const ext = ".vuka.html"
@@ -349,6 +351,13 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	}
 	var layouts []any
 	for _, lname := range sortedKeys(t.layouts) {
+		if cs := t.layoutStruct[lname]; cs != nil {
+			if !b.LiveChildren[cs.template] {
+				return nil, fmt.Errorf("embed: %s: the layout's struct %s places the page where its markup writes {children}, and %s has none", cs.template, cs.typeName, cs.template)
+			}
+			layouts = append(layouts, map[string]any{"name": lname, "component": cs.name})
+			continue
+		}
 		ir, err := rawTree(b.Layouts["layouts/"+lname+ext])
 		if err != nil {
 			return nil, err
@@ -416,6 +425,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 func layoutTemplates(c *config, t *tree) []transpile.HostTemplate {
 	var out []transpile.HostTemplate
 	for _, lname := range sortedKeys(t.layouts) {
+		if t.layoutStruct[lname] != nil {
+			continue // compiled as the component it is
+		}
 		out = append(out, transpile.HostTemplate{Name: "layouts/" + lname + ext, Src: t.layouts[lname], GoHost: true, Checker: importChecker(c, nil)})
 	}
 	return out
