@@ -17,39 +17,40 @@ import (
 type Option func(*config) error
 
 type config struct {
-	pages        fs.FS
-	pagesDir     string // Dir: the real path, watched under Dev
-	trees        []*treeCfg
-	dev          bool
-	checkImports bool // type-check the calls markup makes of imported packages (Dev, Check)
-	provides     []any
-	components   []any
-	resolve      func(ctx context.Context, t reflect.Type) (any, bool)
-	identity     func(*http.Request) *User
-	users        func(ctx context.Context, id string) (*User, error)
-	guards       map[string]any
-	folderGuards []folderGuard
-	islands      string
-	islandsFS    fs.FS
-	islandSrc    string
-	store        string
-	db           *sql.DB
-	sessions     Sessions
-	httpEvents   bool
-	subscriber   Subscriber
-	vars         []ctxVar
-	can          func(ctx context.Context, ability string, record any) (bool, error)
-	flash        *flashStore
-	feedback     func(ctx context.Context) (map[string][]string, map[string]any)
-	dbDialect    string
-	relay        string
-	secure       bool
-	log          *log.Logger
-	name         string
-	shutdown     time.Duration
-	onMount      func(ctx context.Context, page any)
-	external     func() []ExternalRoute
-	forms        *FormsConfig
+	pages         fs.FS
+	pagesDir      string // Dir: the real path, watched under Dev
+	trees         []*treeCfg
+	dev           bool
+	checkImports  bool // type-check the calls markup makes of imported packages (Dev, Check)
+	provides      []any
+	components    []any
+	layoutStructs []any
+	resolve       func(ctx context.Context, t reflect.Type) (any, bool)
+	identity      func(*http.Request) *User
+	users         func(ctx context.Context, id string) (*User, error)
+	guards        map[string]any
+	folderGuards  []folderGuard
+	islands       string
+	islandsFS     fs.FS
+	islandSrc     string
+	store         string
+	db            *sql.DB
+	sessions      Sessions
+	httpEvents    bool
+	subscriber    Subscriber
+	vars          []ctxVar
+	can           func(ctx context.Context, ability string, record any) (bool, error)
+	flash         *flashStore
+	feedback      func(ctx context.Context) (map[string][]string, map[string]any)
+	dbDialect     string
+	relay         string
+	secure        bool
+	log           *log.Logger
+	name          string
+	shutdown      time.Duration
+	onMount       func(ctx context.Context, page any)
+	external      func() []ExternalRoute
+	forms         *FormsConfig
 }
 
 // Pages is the markup tree: pages at its root (orders.vuka.html,
@@ -628,4 +629,23 @@ func (d *depSet) get(t reflect.Type) (reflect.Value, error) {
 		return reflect.Value{}, fmt.Errorf("embed: %s isn't provided", t)
 	}
 	return v, nil
+}
+
+// LayoutStructs registers the structs behind layouts: a struct embedding
+// Component pairs with the layout of its name (Admin ↔ layouts/admin.vuka.html),
+// and is the layout's own, live state: its unexported fields, its Mount,
+// events and injected services run on one instance the engine places around
+// the page, kept while the pages of a navigation share it. The layout's markup
+// writes {children} where the page goes. A layout with no struct is the
+// stateless layout it was. A layout takes no props.
+func LayoutStructs(protos ...any) Option {
+	return func(c *config) error {
+		for _, p := range protos {
+			if p == nil {
+				return fmt.Errorf("vuka.LayoutStructs(nil)")
+			}
+		}
+		c.layoutStructs = append(c.layoutStructs, protos...)
+		return nil
+	}
 }

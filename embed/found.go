@@ -17,10 +17,11 @@ import (
 // structs, Layouts, SharedFields) wins over what is found.
 
 type foundFile struct {
-	root  string // the markup tree's directory, slash-separated, from the module root
-	file  string // the markup's path in the tree, without .vuka.html
-	proto any
-	comp  bool
+	root   string // the markup tree's directory, slash-separated, from the module root
+	file   string // the markup's path in the tree, without .vuka.html
+	proto  any
+	comp   bool
+	layout bool
 }
 
 type foundLayout struct {
@@ -44,6 +45,13 @@ func RegisterComponent(root, file string, proto any) {
 	register(foundFile{root: root, file: file, proto: proto, comp: true})
 }
 
+// RegisterLayoutStruct registers the struct at proto, found beside a layout:
+// layouts/shell.vuka.html (file is "layouts/shell") or a folder's
+// _layout.vuka.html (file is "(admin)/_layout"). Generated code calls it.
+func RegisterLayoutStruct(root, file string, proto any) {
+	register(foundFile{root: root, file: file, proto: proto, layout: true})
+}
+
 // RegisterPage registers the struct at proto, found beside the page file
 // (file, in the tree at root, without .vuka.html). Generated code calls it.
 func RegisterPage(root, file string, proto any) {
@@ -54,7 +62,7 @@ func register(f foundFile) {
 	found.mu.Lock()
 	defer found.mu.Unlock()
 	for i, g := range found.files {
-		if g.root == f.root && g.file == f.file && g.comp == f.comp {
+		if g.root == f.root && g.file == f.file && g.comp == f.comp && g.layout == f.layout {
 			found.files[i] = f
 			return
 		}
@@ -237,7 +245,7 @@ func foundPageFile(typ reflect.Type, t *tree) (string, error) {
 		return "", err
 	}
 	for _, f := range fs {
-		if f.comp {
+		if f.comp || f.layout {
 			continue
 		}
 		if pt := reflect.TypeOf(f.proto); pt != nil && pt.Kind() == reflect.Pointer && pt.Elem() == typ {

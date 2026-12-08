@@ -95,6 +95,9 @@ type HostBuild struct {
 	Pages      map[string]*hostir.Tree
 	Layouts    map[string]*hostir.Tree
 	Components []*hostir.Component
+	// LiveChildren lists the live components, by file name, whose markup
+	// renders their tag's content ({children}).
+	LiveChildren map[string]bool
 }
 
 // HostComponentName is the name of the component the template file name
@@ -155,6 +158,13 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 				d.Params = append(d.Params, hostir.Param{Name: p.Name, Kind: typeKind(p.Type)})
 			}
 			sort.Slice(d.Params, func(i, j int) bool { return d.Params[i].Name < d.Params[j].Name })
+			d.Children = w.children
+			if w.children {
+				if out.LiveChildren == nil {
+					out.LiveChildren = map[string]bool{}
+				}
+				out.LiveChildren[c.Name] = true
+			}
 			decls[name], live[name] = d, true
 			types[name] = map[string]HostParam{}
 			for _, p := range c.Params {
@@ -260,6 +270,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 // it writes, and, for a component's own template, its params.
 type irCalls struct {
 	comp      bool                 // a component's template
+	liveTpl   bool                 // a live component's template: its {children} is its tag's content
 	pkg       string               // its package: its directory's name
 	params    map[string]string    // a component's params, by name: their kinds
 	typed     map[string]HostParam // a component's declared params, by name; nil: inferred
@@ -461,7 +472,7 @@ func (w *irWriter) bindable(off int, name string) bool {
 
 // slot reports whether a hole is a component's {children}, and notes it.
 func (w *irWriter) slot(s span) bool {
-	if !w.comp || strings.TrimSpace(w.text(s)) != "children" || slices.Contains(w.loops, "children") {
+	if !w.comp && !w.liveTpl || strings.TrimSpace(w.text(s)) != "children" || slices.Contains(w.loops, "children") {
 		return false
 	}
 	w.children = true
@@ -761,9 +772,9 @@ func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]
 			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, kindText(typeKind(p.Type)))
 		}
 	}
-	if c.content {
-		w.errs.add("E0367", w.f.at(c.off), "<%s> has content, and a live component takes none: its markup is its own", c.tag).
-			Help = "close the tag: <" + c.tag + "/>, and pass what it shows as a prop"
+	if c.content && !d.Children {
+		w.errs.add("E0367", w.f.at(c.off), "<%s> has content, and %s has no {children} to render it", c.tag, d.Name).
+			Help = "write {children} in " + d.Name + "'s markup where the content goes, or close the tag: <" + c.tag + "/>"
 	}
 }
 

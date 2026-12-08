@@ -513,7 +513,11 @@ func tallyApp() (*vuka.App, error) {
   the page's own, and the reply patches the instance alone. A component
   `Subscribe`s to topics and receives broadcasts in `Info`, as a page does.
 - **Props.** Only exported plain fields are props. A tag passes any of them
-  and leaves the rest unset; it takes no content between its tags.
+  and leaves the rest unset. Content between its tags renders where its
+  markup writes `{children}`, in the parent's scope: it reads the parent's
+  fields, loops and handlers, and follows the parent's renders, while the
+  component keeps its own state. A component that writes no `{children}` takes
+  no content.
 - **Own state.** An unexported field is the instance's: the markup reads it
   by its name (`{total}`), events and `Mount` write it, and it survives the
   instance's events. The engine holds it as JSON between calls, so its type
@@ -1099,6 +1103,42 @@ A function it can't follow (keys computed, maps merged from calls) leaves the
 reads untyped, as without a list; `vuka:check` says why, once, as a note.
 `Config.SharedFields` (or `vuka.Shared`'s field names) stays as the override,
 and wins when set.
+## Layouts with state
+
+A layout can have a struct, as a full vuka layout does: its own state, its `Mount`
+(full vuka's `Load`), events and injected services, on one instance the engine
+wraps around the page. Register it with `vuka.LayoutStructs(&Shell{})`
+(`Config.LayoutStructs` in the framework package); it pairs with
+`layouts/shell.vuka.html`, which writes `{children}` where the page goes:
+
+```go
+type Shell struct {
+    vuka.Component
+    user   string
+    opened int
+}
+
+func (s *Shell) Mount(ctx context.Context) error { s.user = "ada"; return nil }
+func (s *Shell) Toggle(ctx context.Context) error { s.opened++; return nil }
+```
+
+```html
+<nav><b>{user}</b><button onClick={Toggle()}>menu</button></nav>
+<main>{children}</main>
+```
+
+The instance is kept while a navigation goes to another page of the same layouts:
+its state and focus stay, its `Mount` doesn't run again, and only the page below it
+is replaced; a page outside it unmounts it. A layout takes no props, and a stateful
+layout is outside the stateless ones of a chain. Signals in a layout (browser state)
+come with W1's. A domain tree's layouts take no struct yet.
+
+A struct beside the layout's markup needs no registration, as a page's or a
+component's ([found structs](#structs-found-beside-their-markup)):
+`layouts/shell.go` declaring `Shell` is `layouts/shell.vuka.html`'s. A folder's
+`_layout.vuka.html` takes one too, named `Layout` or for its folder's words: the
+`AdminLayout` beside `(admin)/_layout.vuka.html`; `vuka.LayoutStructs` lists a
+struct kept elsewhere (it pairs by the same names).
 
 ## Islands
 
@@ -1312,7 +1352,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | named, scoped and repeated slots, `{children}` in a live component, events passed as props, type arguments | `{children}` in a stateless component only |
+| Component content | named, scoped and repeated slots, events passed as props, type arguments | `{children}` in stateless and live components |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |

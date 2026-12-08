@@ -387,7 +387,7 @@ func Folder(fsys fs.FS, protos ...any) ([]FolderPage, error) {
 		return nil, err
 	}
 	for _, f := range fs {
-		if f.comp {
+		if f.comp || f.layout {
 			continue
 		}
 		if _, taken := seen[f.file]; taken || isPrivate(f.file) {

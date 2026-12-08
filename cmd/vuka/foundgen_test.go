@@ -343,3 +343,22 @@ func TestGenerateRoutesWritesTypedURLs(t *testing.T) {
 		t.Fatalf("a new page leaves it stale: %v", err)
 	}
 }
+
+func TestFoundLayoutStructsBesideTheirMarkup(t *testing.T) {
+	files := map[string]string{}
+	for k, v := range foundApp {
+		files[k] = v
+	}
+	files["resources/pages/layouts/shell.vuka.html"] = "<main>{children}</main>\n"
+	files["resources/pages/layouts/shell.go"] = "package layouts\n\nimport \"github.com/vuka-lang/vuka/embed/v2\"\n\ntype Shell struct{ vuka.Component }\n"
+	files["resources/pages/(admin)/_layout.vuka.html"] = "<div>{children}</div>\n"
+	files["resources/pages/(admin)/layout.go"] = "package admin\n\nimport \"github.com/vuka-lang/vuka/embed/v2\"\n\ntype AdminLayout struct{ vuka.Component }\n"
+	dir := importsGenModule(t, files)
+	got := foundFiles(t, dir)
+	if g := got["resources/pages/layouts/vuka_pages_gen.go"]; !strings.Contains(g, `vukaembed.RegisterLayoutStruct("resources/pages", "layouts/shell", &Shell{})`) {
+		t.Errorf("layouts/shell:\n%s", g)
+	}
+	if g := got["resources/pages/group_admin/vuka_pages_gen.go"]; !strings.Contains(g, `vukaembed.RegisterLayoutStruct("resources/pages", "(admin)/_layout", &AdminLayout{})`) {
+		t.Errorf("(admin)/_layout:\n%s", g)
+	}
+}

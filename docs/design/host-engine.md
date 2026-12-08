@@ -587,7 +587,12 @@ call of a template that no loop's body keys is E0366.
 
 For an embedded target, `args` must be a subset of its props. An unknown arg
 or a field that is not a prop is an error with a did-you-mean. A non-null
-literal must fit the prop's kind. `children` is an error. Omitted props are
+literal must fit the prop's kind. `children` is an error unless the component
+declares `"children": true` (embedded components only): its tree may then hold
+`{"t":"children"}`, which renders the call's content tree, rendered by the
+parent in the parent's scope at each of its renders. The instance keeps the
+latest content between them; new content re-renders the instance and is no
+prop, so the host's `update` isn't called for it. Omitted props are
 not passed. An embedded component declares none of the following; each is an
 error at manifest check: broadcast `key`, `deferred`, `title`, `crumbs`,
 `reads`, `mount`, `writes`, and url, upload, presence or form fields.
