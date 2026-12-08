@@ -568,22 +568,44 @@ stacks per page by the ramp's slope, before this work and after (c) and (d)
 
 | Scenario (10,000 pages, KB a page: heap and stacks) | Before | Awake | Asleep, `LiveHibernateAfter(5s)` | Session asleep |
 |---|---:|---:|---:|---:|
-| `mem` | 83.8 | 71.9 (-14%) | 31.9 (-62%) | 593 bytes |
+| `mem` | 83.8 | 68.7 (-18%) | 31.9 (-62%) | 593 bytes |
 | `admin-popular` | 93.6 | 74.4 (-20%) | 33.2 (-65%) | 742 bytes |
 | `admin-unique` | 62.0 | 48.8 (-21%) | 35.1 (-43%) | 502 bytes |
 
 The session of a page asleep is 593 bytes (`mem`), 742 (`admin-popular`) and 502
 (`admin-unique`), under the 2 KB the target asks; the page as a whole, 32 to 35 KB, is
 its socket, its two goroutines, its connection and the hub's entries. Awake, the
-three scenarios fell 14 to 21% by the stacks, the buffers and three small
-allocations of an instance (a map of children for a leaf, a key set for a table,
-a count map in each render), and admin-popular reached the 20% the target asks
-by 74.4 against 93.6 KB. The runs were made while other work shared the machine
-(load average 5 to 270); memory by slope doesn't depend on it, the latencies do:
-event round trips (`BenchmarkToolbarLiveEvent`, a socket's event end to end) moved
-from 146 to 145 allocations and 8,952 to 8,911 bytes, and their time in the noise
-of that load (medians 338 and 337 µs over six alternating runs each, ranges 176 to
-405 µs and 267 to 464 µs).
+three scenarios fell 18 to 21% by the stacks (13.0 to 8.7-9.5 KB), the buffers
+(8 KB to 2 KB), the messages queue (2.6 KB) and three small allocations of an
+instance (a map of children for a leaf, a key set for a table, a count map in each
+render); `admin-popular` reached the 20% the target asks, 74.4 against 93.6 KB. The
+gain of the instance's allocations alone, in process on ui's demo page, is 32.6 to
+30.3 KB a session; the first two steps alone left `admin-popular` at 75.7 KB.
+
+*Latency.* Event round trips and the broadcast to the last page were measured in
+the `mem` scenario (10,000 pages, a tenth sending an event every 5 seconds, 20
+broadcasts to 8,800 subscribers, then a storm), on a machine that other work shared;
+what a run's load average did is in the table. The same binary moves a run's numbers
+as much as the changes do:
+
+| run | binary | load average, start and end | event p50 | event p99 | to the last page, p50 | p99 | storm: other pages' events p50 | p99 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | before | 5.7 and 11.7 | 0.41 ms | 7.6 | 522 ms | 904 | 121 | 460 |
+| 2 | before | 5.8 and 13.4 | 0.73 | 16.8 | 545 | 1,155 | 271 | 692 |
+| 3 | before | 6.0 and 32.5 | 0.85 | 9.2 | 1,241 | 5,425 | 310 | 878 |
+| 4 | (d) only | 5.8 and 6.4 | 0.46 | 8.1 | 488 | 683 | 61 | 431 |
+| 5 | final | 5.6 and 6.0 | 0.70 | 8.7 | 543 | 1,441 | 253 | 761 |
+
+(Run 3's load rose past 30 during the broadcasts; its broadcast numbers are the machine's.)
+Event p50 spans 0.41 to 0.85 ms, p99 7.6 to 16.8 ms, the broadcast to the last page
+522 to 545 ms at the median with a worst of 904 to 1,441 ms over 20 broadcasts, whichever
+binary ran: the final run's event and median broadcast numbers are inside the range of the
+base's, and its worst broadcast (1,441 ms, one of three slow broadcasts in the middle of the
+run) is above the two clean base runs' worst (904, 1,155 ms) and inside run 3's, so neither a
+regression nor its absence can be told from these runs. What does not move with the machine:
+an event's round trip over a socket (`BenchmarkToolbarLiveEvent`) allocates 8,952 bytes in
+146 allocations before and 8,911 in 145 after, and its time over six alternating runs was
+338 and 337 µs at the median (ranges 176 to 405 and 267 to 464, under a load of 100 to 270).
 
 Together (a) to (e) take an admin page of the harness's mix from 93.6 to
 74.4 KB awake and to 33.2 KB asleep, against the 12 to 25% shared

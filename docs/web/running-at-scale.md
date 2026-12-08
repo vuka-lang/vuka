@@ -23,7 +23,7 @@ An open live page holds, in the app's process:
 
 | Scenario (10,000 pages, KB a page: heap and stacks) | Before | Awake | Asleep, `LiveHibernateAfter(5s)` | Session asleep |
 |---|---:|---:|---:|---:|
-| `mem` | 83.8 | 71.9 (-14%) | 31.9 (-62%) | 593 bytes |
+| `mem` | 83.8 | 68.7 (-18%) | 31.9 (-62%) | 593 bytes |
 | `admin-popular` | 93.6 | 74.4 (-20%) | 33.2 (-65%) | 742 bytes |
 | `admin-unique` | 62.0 | 48.8 (-21%) | 35.1 (-43%) | 502 bytes |
 
