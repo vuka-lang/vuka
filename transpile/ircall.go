@@ -369,7 +369,7 @@ func (w *irWriter) paramList() []hostir.Param {
 		}
 	}
 	for n, p := range w.typed {
-		if p.Slot != nil && strings.EqualFold(n, "children") {
+		if p.Slot != nil && strings.EqualFold(n, "children") && p.Slot.Kind != slotFunc {
 			continue // the content between the tags: a children node
 		}
 		out = append(out, hostir.Param{Name: n, Kind: typeKind(p.Type)})
