@@ -2013,7 +2013,7 @@ of browser commands or statements (`on={ui.JS.Toggle(ui.Ref("panel"))}`,
 the component forwards it to an element as `onClick={ui.On(On)}`. A value given to an
 `any` prop (a state field, a literal) stays a value, and forwarding one with `ui.On`
 writes nothing. In a full vuka component the same forwarding is a Go method
-returning `[]ui.Attr{{Name: "onClick", Value: ui.On(h)}}` spread on the element
+returning a one-entry `[]ui.Attr` (name `onClick`, value `ui.On(h)`) spread on the element
 (`{Handler()...}`): a host component has no Go, so `ui.On(prop)` on an element's
 `on…` attribute is its spelling; the golden compares both as bytes.
 
