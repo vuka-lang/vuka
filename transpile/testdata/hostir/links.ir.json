@@ -134,7 +134,11 @@
           }
         ]
       },
-      "at": "links.vuka.html:6"
+      "at": "links.vuka.html:6",
+      "deps": [
+        "items"
+      ],
+      "bdeps": []
     }
   ]
 }

@@ -476,7 +476,10 @@
           ]
         }
       },
-      "children": null
+      "children": null,
+      "deps": [
+        "note"
+      ]
     }
   ]
 }

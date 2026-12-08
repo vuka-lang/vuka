@@ -41,7 +41,11 @@
                 }
               ]
             },
-            "at": "suspense.vuka.html:5"
+            "at": "suspense.vuka.html:5",
+            "deps": [
+              "tiles"
+            ],
+            "bdeps": []
           },
           {
             "t": "v",

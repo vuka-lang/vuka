@@ -27,7 +27,3 @@ func decodeLet(b json.RawMessage) (Node, error) {
 	}
 	return x, nil
 }
-
-func init() {
-	RegisterDeps(&Let{}, opaque)
-}

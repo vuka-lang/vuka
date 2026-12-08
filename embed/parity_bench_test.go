@@ -2,10 +2,15 @@ package vuka
 
 import (
 	"context"
+	"encoding/json"
+	"math/rand/v2"
 	"runtime"
+	"slices"
 	"strconv"
+	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/vuka-lang/ui/v2"
 	"github.com/vuka-lang/ui/v2/live"
@@ -51,14 +56,23 @@ type fullTable struct {
 	ui.Live
 	N         int
 	Unguarded bool
+	Sub       bool // subscribed to "tick" (the broadcast benchmark)
 	title     uigen.Assign[int]
 	cells     uigen.Assign[[]int]
 }
 
 func (t *fullTable) mount(ctx context.Context) error {
 	t.cells.Set(make([]int, t.N))
+	if t.Sub {
+		t.Subscribe("tick")
+	}
 	return nil
 }
+
+// ParityTick is the broadcast the feeds take: one cell to add to.
+type ParityTick struct{ I int }
+
+func (t *fullTable) Update(m ParityTick) { t.Bump(m.I) }
 
 func (t *fullTable) Title() { t.title.Set(t.title.Get() + 1) }
 
@@ -120,8 +134,96 @@ func (t *ParityTable) Retitle(ctx context.Context) error { t.Title++; return nil
 
 func (t *ParityTable) Bump(ctx context.Context, i int) error { t.Cells[i].V++; return nil }
 
+// ParityFeed is the table with 100 rows, subscribed to "tick".
+type ParityFeed struct {
+	Component
+	Title int
+	Cells []ParityCell
+}
+
+func (t *ParityFeed) Mount(ctx context.Context) error {
+	t.Cells = make([]ParityCell, 100)
+	for i := range t.Cells {
+		t.Cells[i].I = i
+	}
+	t.Subscribe("tick")
+	return nil
+}
+
+func (t *ParityFeed) Info(ctx context.Context, m Message) error {
+	var tk ParityTick
+	if err := json.Unmarshal(m.Data, &tk); err != nil {
+		return err
+	}
+	t.Cells[tk.I].V++
+	return nil
+}
+
+// The same nav and props on every page: 100 links and a few settings a page
+// shows, one value for all the pages. Full vuka's pages point at it; an
+// embedded page holds what its Mount made, the same on each.
+type NavItem struct {
+	ID    int
+	Label string
+	URL   string
+}
+
+var sharedNav = func() []NavItem {
+	nav := make([]NavItem, 100)
+	for i := range nav {
+		nav[i] = NavItem{i, "Section " + strconv.Itoa(i), "/section/" + strconv.Itoa(i)}
+	}
+	return nav
+}()
+
+type fullNav struct {
+	ui.Live
+	nav *[]NavItem
+	n   uigen.Assign[int]
+}
+
+func (c *fullNav) Inc() { c.n.Update(func(n int) int { return n + 1 }) }
+
+func (c *fullNav) mount(ctx context.Context) error { c.nav = &sharedNav; return nil }
+
+func (c *fullNav) Render() ui.Node {
+	var items []ui.Node
+	for _, it := range *c.nav {
+		items = append(items, ui.HTML(`<li key={it.ID}><a href={it.URL}>{it.Label}</a></li>`, it.ID, it.URL, it.Label))
+	}
+	return ui.HTML(`<main><ul>{items}</ul><p>{c.n.Get()}</p><button onClick={c.Inc}>+</button></main>`, items, c.n.Get(), c.Inc)
+}
+
+func (c *fullNav) LiveSchema(l *ui.LiveSchema) { l.Mount(c.mount) }
+
+type ParityNav struct {
+	Component
+	Nav   []NavItem
+	Count int
+}
+
+func (c *ParityNav) Mount(ctx context.Context) error {
+	c.Nav = append([]NavItem(nil), sharedNav...)
+	return nil
+}
+
+func (c *ParityNav) Inc(ctx context.Context) error { c.Count++; return nil }
+
 var parityFS = fstest.MapFS{
+	"paritynav.vuka.html": {Data: []byte(`<main><ul>
+for _, it := range Nav {
+<li key={it.ID}><a href={it.URL}>{it.Label}</a></li>
+}
+</ul><p>{Count}</p><button onClick={Inc()}>+</button></main>`)},
 	"paritycounter.vuka.html": {Data: []byte(`<main><p>{Count}</p><button onClick={Inc()}>+</button></main>`)},
+	"parityfeed.vuka.html": {Data: []byte(`<div><h1>Table {Title}</h1><table>
+for _, c := range Cells {
+<tr key={c.I}>
+  <td>row {c.I}</td>
+  <td class="n">{c.V}</td>
+</tr>
+}
+</table></div>`)},
 	"paritytable.vuka.html": {Data: []byte(`<div><h1 onClick={Retitle()}>Table {Title}</h1><table>
 for _, c := range Cells {
 <tr key={c.I}>
@@ -149,6 +251,8 @@ func newEmbedded(tb testing.TB) *embedded {
 	tb.Cleanup(func() { app.Close(context.Background()) })
 	app.Page(&ParityCounter{}, Route("/counter"))
 	app.Page(&ParityTable{}, Route("/table"))
+	app.Page(&ParityFeed{}, Route("/feed"))
+	app.Page(&ParityNav{}, Route("/nav"))
 	b, err := app.ready(context.Background())
 	if err != nil {
 		tb.Fatal(err)
@@ -396,6 +500,205 @@ func TestParityPatchBytes(t *testing.T) {
 		f, e := size(c.full, c.which, 3), size(c.embed, c.which, 3)
 		if f != e {
 			t.Errorf("%s: a full vuka click patches %d bytes, an embedded one %d", c.name, f, e)
+		}
+	}
+}
+
+// One broadcast delivered to 100 joined sessions of a 100-row page, each
+// changing one cell: what a socket server's connections do between them for
+// one message (InfoBatch and the patch's JSON, run one after another), so
+// ns/op is the CPU a delivery costs the process. Embed without a broadcast
+// key renders once per session, as full vuka does without one.
+func BenchmarkParityBroadcast(b *testing.B) {
+	e := newEmbedded(b)
+	const k = 100
+	mk := map[string]func(tb testing.TB) *live.Session{
+		"full": func(tb testing.TB) *live.Session {
+			return fullPage(func(context.Context) ui.Node {
+				return ui.Component("b#1", nil, &fullTable{N: 100, Sub: true})
+			}, nil, nil).join(tb)
+		},
+		"embed": func(tb testing.TB) *live.Session { return e.page("/feed", nil, nil).join(tb) },
+	}
+	for _, impl := range []string{"full", "embed"} {
+		b.Run(impl, func(b *testing.B) {
+			noVerify(b)
+			ss := make([]*live.Session, k)
+			for i := range ss {
+				ss[i] = mk[impl](b)
+				b.Cleanup(ss[i].Close)
+			}
+			b.ReportAllocs()
+			bytes, i := 0, 0
+			for b.Loop() {
+				msg := ParityTick{I: i * 37 % 100}
+				for _, s := range ss {
+					p, err := s.InfoBatch([]live.Delivery{{Topic: "tick", Msg: msg}})
+					if err != nil {
+						b.Fatal(err)
+					}
+					bytes += len(live.Marshal(live.PatchMessage(0, p)))
+				}
+				i++
+			}
+			b.ReportMetric(float64(bytes)/float64(i*k), "B/patch")
+		})
+	}
+}
+
+// Events across many joined sessions, as a server with that many pages
+// answers them: workers click random sessions' buttons, and the latency of
+// each click is taken. p50 and p99 are what the benchmark reports, with the
+// heap the sessions hold; compare an impl's rows, not machines. (The
+// socket and the HTTP are on neither side; web's examples/loadtest has them.)
+func BenchmarkParityLoad(b *testing.B) {
+	counter, _ := parityPages(b)
+	for _, n := range []int{1000, 5000} {
+		for _, impl := range []string{"full", "embed"} {
+			b.Run(strconv.Itoa(n)+"/"+impl, func(b *testing.B) {
+				noVerify(b)
+				p := counter[impl]
+				ss := make([]*live.Session, n)
+				for i := range ss {
+					ss[i] = p.join(b)
+				}
+				b.Cleanup(func() {
+					for _, s := range ss {
+						s.Close()
+					}
+				})
+				workers := runtime.GOMAXPROCS(0)
+				per := max(b.N/workers, 1)
+				lat := make([][]time.Duration, workers)
+				msg := p.title(0)
+				var wg sync.WaitGroup
+				b.ResetTimer()
+				for w := 0; w < workers; w++ {
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						r := rand.New(rand.NewPCG(uint64(w), 7))
+						ls := make([]time.Duration, 0, per)
+						for i := 0; i < per; i++ {
+							s := ss[r.IntN(n)]
+							t0 := time.Now()
+							s.HandleJSON([]byte(msg))
+							ls = append(ls, time.Since(t0))
+						}
+						lat[w] = ls
+					}()
+				}
+				wg.Wait()
+				b.StopTimer()
+				var all []time.Duration
+				for _, l := range lat {
+					all = append(all, l...)
+				}
+				slices.Sort(all)
+				b.ReportMetric(float64(all[len(all)/2].Nanoseconds()), "p50-ns")
+				b.ReportMetric(float64(all[len(all)*99/100].Nanoseconds()), "p99-ns")
+			})
+		}
+	}
+}
+
+// A page idle for longer than its instance is kept, and one put to sleep and
+// woken, patch the same bytes a full vuka page does for the same clicks: the
+// hidden work (reading the state again, holding it in the table) changes
+// nothing a visitor or a browser sees.
+func TestParityPatchBytesAfterIdle(t *testing.T) {
+	noVerify(t)
+	app, err := New(Pages(parityFS), KeepInstances(20*time.Millisecond))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	app.Page(&ParityTable{}, Route("/table"))
+	b, err := app.ready(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := host.DecodeManifest(b.manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ha, err := host.NewApp(m, b.br)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &embedded{app: ha, br: b.br}
+	_, table := parityPages(t)
+	full := table["full-guarded"].join(t)
+	emb := e.page("/table", nil, nil).join(t)
+	embTitle := func(int) string { return `{"type":"event","target":"c1:Retitle","event":"click"}` }
+	embCell := func(i int) string {
+		return `{"type":"event","target":"c1:Bump:` + strconv.Itoa(i*37%parityRows) + `","event":"click"}`
+	}
+	fullTitle := table["full-guarded"].title
+	fullCell := table["full-guarded"].cell
+	steps := []struct {
+		name string
+		f, e func(int) string
+	}{{"title", fullTitle, embTitle}, {"cell", fullCell, embCell}, {"title", fullTitle, embTitle}, {"cell", fullCell, embCell}, {"cell", fullCell, embCell}}
+	for i, st := range steps {
+		time.Sleep(60 * time.Millisecond) // the kept instance is dropped between clicks
+		if i == 3 {
+			h, err := emb.Hibernate()
+			if err != nil {
+				t.Fatalf("hibernate: %v", err)
+			}
+			if emb, err = live.Wake(h, nil, nil); err != nil {
+				t.Fatalf("wake: %v", err)
+			}
+		}
+		fo, eo := full.HandleJSON([]byte(st.f(i))), emb.HandleJSON([]byte(st.e(i)))
+		if string(fo) != string(eo) {
+			t.Fatalf("step %d (%s) after idle:\nfull  %s\nembed %s", i, st.name, fo, eo)
+		}
+	}
+}
+
+// The heap of pages that all show the same nav and settings, idle after
+// their join, then each used once (the typed instance a used page keeps).
+func BenchmarkParityShared(b *testing.B) {
+	e := newEmbedded(b)
+	pages := map[string]parityPage{
+		"full":  fullPage(func(context.Context) ui.Node { return ui.Component("b#1", nil, &fullNav{}) }, nil, nil),
+		"embed": e.page("/nav", nil, nil),
+	}
+	for _, impl := range []string{"full", "embed"} {
+		for _, used := range []bool{false, true} {
+			name := impl + "/idle"
+			if used {
+				name = impl + "/used"
+			}
+			b.Run(name, func(b *testing.B) {
+				noVerify(b)
+				const n = 50
+				var per float64
+				for b.Loop() {
+					runtime.GC()
+					var before, after runtime.MemStats
+					runtime.ReadMemStats(&before)
+					ss := make([]*live.Session, n)
+					for i := range ss {
+						ss[i] = pages[impl].join(b)
+						if used {
+							target := `{"type":"event","target":"c1:Inc","event":"click"}`
+							if impl == "full" {
+								target = `{"type":"event","target":"c1:0","event":"click"}`
+							}
+							click(b, ss[i], target)
+							click(b, ss[i], target)
+						}
+					}
+					runtime.GC()
+					runtime.ReadMemStats(&after)
+					per = float64(after.HeapAlloc-before.HeapAlloc) / n
+					runtime.KeepAlive(ss)
+				}
+				b.ReportMetric(per, "B/session")
+			})
 		}
 	}
 }

@@ -191,6 +191,34 @@ A kept block costs the comparison of its deps and nothing for its rows: the
 diff skips the kept frame by identity. A block that renders again costs a
 walk of what it built, to see that it can be kept, about 5–10% of its render.
 
+### Embedded pages {#embedded-numbers}
+
+The same pages as a host framework's embedded pages (`vuka/embed`), driven
+through the same sessions, from `embed/parity_bench_test.go` (the counter, a
+1,000-row table under a title, and a page of 100 links shown by every page).
+Allocations, bytes and heap are deterministic; times wait for a quiet machine
+(`benchstat -count 10`), so none is given. Embed's state is the host's: the
+engine keeps it as JSON, the bridge keeps the struct of a page being used, and
+the engine renders by the fields that changed.
+
+| | full vuka | embed |
+|---|---:|---:|
+| counter click: allocs / B/op | 69 / 3,670 | 74 / 4,274 |
+| 1,000 rows, the title changes: allocs / B/op | 74 / 4,037 (guarded) | 91 / 6,310 |
+| the same, unguarded: allocs | 36,416 | n/a: always kept |
+| a cell changes: allocs / B/op | 36,465 / 1.87 MB | 6,033 / 647 KB |
+| patch bytes: counter, title, cell | 62, 62, 89 | 62, 62, 89 |
+| join of the 1,000-row page: bytes / allocs | 80,032 / 36,523 | 83,038 / 31,266 |
+| heap per joined session: counter / table | 3.8 KB / 266 KB | 5.4 KB / 8.4 KB |
+| heap per joined session, the shared nav: idle / after two clicks | 3.9 KB / 3.9 KB | 6.3 KB / 11 KB |
+| one broadcast to 100 sessions of a 100-row page: allocs | 328,961 | 54,783 |
+
+An embedded table page's heap is small because the engine holds the page's
+state once for every page that shows the same and its render tree once; a
+Go page holds one closure per keyed handler. Where embed is over (the counter's
+bytes, the title change, the idle page's fixed cost) is listed in
+[the embedding guide](../guide/embedding.md#known-gaps-v2-29-0-in-progress).
+
 A v2 render builds a tree instead of a string, so a component that renders
 again costs about 1.5× the CPU of v1; skipping tracked components is what makes large
 pages cheap, and v2 makes the replies small.

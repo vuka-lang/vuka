@@ -86,9 +86,11 @@ anything to it. The session gives out these forms:
 | `c2:!3:0` | a handler inside a key two of the render's items share. Such items pair by position in a morph and so do their handlers: the number among such handlers, under a generation that moves when which handlers those are changes. |
 | `c2:0p` | a push in a command the server pushed ([below](#commands-pushed-by-the-server)) |
 | `c2:Inc` | a method of the component by name, sent by its scripts (`root.getAttribute("data-vk-id") + ":" + name`), which `AllowPush` must allow |
+| `c2:Bump:5`, `c2:Pick:7,"a"` | an event of a host component (embedded and Python pages) with its arguments written whole: its name, a colon, then the arguments as JSON, comma-separated, without brackets. It is what a keyed handler is for a page with no closures: the markup is the registry, so nothing is kept per row and a kept row's id needs no replay. A runtime sends it as any id and the component adds the arguments to the event's own (`args`); an argument the browser reads as the event fires (`this.value`) is not written so, and its element has a `data-vk-js-<event>` Push step. |
 
 A number and a method's name have no colon of their own, so a target with a
-second colon only ever names a keyed handler. These characters need no escaping
+second colon names a keyed handler, or, when no keyed handler has the name, an
+event of a component that answers events by name (a host component's `c2:Bump:5`). These characters need no escaping
 in an attribute, in JSON or in a selector, whatever a key holds.
 
 An id inside a key survives the items before it coming and going, so inserting
