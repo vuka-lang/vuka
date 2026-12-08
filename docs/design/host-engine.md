@@ -1003,6 +1003,43 @@ them at startup — the component exists, the args are exactly its params,
 that a template's `send`/`submit` events, through the templates it calls,
 are among the `events` of every live component rendering it.
 
+### Shared components
+
+A manifest component with `"shared": true` (and `"embedded": true`) is the
+host form of a Go component embedding `ui.SharedLive`: one instance per
+engine, rendered once for every page that shows it, whose frame goes to every
+viewer as one slice. A host declaring the cap `"shared"` in `ready` may
+declare them; without it a manifest with one fails `ready`.
+
+What a shared component may not have is what a viewer would change, each an
+error at manifest check naming the cause: events, props, slots or content
+(its call node passes no `args`, `children` or `key`), url, bind, stream,
+presence, upload, form or signal fields, `on_change`, a read of any built-in
+or personal template variable (`ctx`, `csrfToken`, `messages`, `page`,
+`request`, the host's `personal` ones), a js chain that pushes, and a call of
+another shared component (they don't nest). A host's `context` variable that
+is not `personal` may be read.
+
+The engine mounts the instance once per engine, when the first page shows it
+or the first broadcast reaches it, with no visitor in the call (`mount` has
+no `visitor`) and an empty URL state. It holds the state as for any
+instance. A change for everyone is a broadcast to the component:
+
+- Host to engine, `publish` with `"shared": "<Component>"` and `"data"` (no
+  `topic`; naming both is `bad_params`, a name that is not a shared component
+  of the manifest is `unknown_component`).
+- Engine to host, one `info` call per delivery to the single instance:
+  `{"component": "<Component>", "session": <the instance's>, "topic":
+  "<Component>", "data": <data>, "state": <held state>}`; the result is a
+  state result as for any `info`. A batch of deliveries is one render and one
+  frame, however many pages are attached.
+- Across engines the broadcast travels the relay as any publish does, and
+  each engine makes its own `info` call.
+
+Engine side, the fragment is a `live.Shared` as `ui.SharedLive`'s is: a page's
+tag is a reference to the instance, late joiners get a snapshot, and a page
+holding a shared component stays awake under `hibernate_after`.
+
 ### Class lists
 
 (vuka-lang/vuka#636.) `class={a, "b", c}` — a class attribute whose hole
@@ -1665,7 +1702,7 @@ Host → engine:
 | method | params | result |
 |---|---|---|
 | `ready` | `{"manifest": <manifest>, "caps": [...]}` — first frame after connecting; `caps` optional | `{"addr", "caps": [...]}` — where the engine is serving, and the caps it uses |
-| `publish` | `{"topic", "data"}` | `{}` |
+| `publish` | `{"topic", "data"}`, or `{"shared": "<Component>", "data"}` for a shared component (cap `"shared"`, see Shared components) | `{}` |
 | `read_upload` | `{"ref", "offset", "max"?}` — during the event that was given `ref` (cap `"uploads"`) | `{"data": "<standard base64>", "eof"}` |
 | `config` | `{"key", "kind"}` — after `ready`, with the `config` cap | `{"value", "layer", "from"}`, `{}` when unset |
 | `run_cron` | `{"name"}` — after `ready`: run one of the manifest's crons now (see Crons) | `{}` once the run is done |
