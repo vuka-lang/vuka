@@ -459,6 +459,8 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 	case n.json:
 		w.unsupported(n.expr.start, "a {json(…)} in a script", "")
 		return
+	case w.slotHole(b, n):
+		return
 	case w.slot(n.expr):
 		b.dyn(&hostir.Children{})
 		return

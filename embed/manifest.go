@@ -292,6 +292,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 			if b.LiveChildren[cs.template] {
 				lc["children"] = true
 			}
+			if sl := b.LiveSlots[cs.template]; len(sl) > 0 {
+				lc["slots"] = sl
+			}
 			components = append(components, lc)
 		}
 	}

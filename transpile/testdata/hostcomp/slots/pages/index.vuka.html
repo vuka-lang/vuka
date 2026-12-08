@@ -1,0 +1,8 @@
+<components.Panel title="T" footer="plain text">
+  <p>{n}</p>
+  <slot:actions><b>{n}</b></slot:actions>
+  <slot:row let={x, i}>{x}{i}</slot:row>
+  <slot:column header="H" let={a, b}>{a}{b}</slot:column>
+</components.Panel>
+<components.Plain><slot:note>hi</slot:note></components.Plain>
+<components.Plain />

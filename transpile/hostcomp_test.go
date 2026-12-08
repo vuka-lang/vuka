@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -43,14 +44,19 @@ func TestHostComponents(t *testing.T) {
 				}
 			}
 			if b, err := os.ReadFile(filepath.Join(dir, "params.json")); err == nil {
-				var m map[string][][2]string
+				var m map[string][][]string
 				if err := json.Unmarshal(b, &m); err != nil {
 					t.Fatal(err)
 				}
 				for f, ps := range m {
 					declared[f] = []transpile.HostParam{}
 					for _, p := range ps {
-						declared[f] = append(declared[f], transpile.HostParam{Name: p[0], Type: p[1]})
+						hp := transpile.HostParam{Name: p[0], Type: p[1]}
+						if len(p) > 2 {
+							hp.Slot = slotSpec(t, p[2])
+						}
+						hp.Required = len(p) > 3
+						declared[f] = append(declared[f], hp)
 					}
 				}
 			}
@@ -204,4 +210,35 @@ func TestHostComponentRoundTrip(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"s":["",""],"d":[{"t":"call","args":{}}]}`), &tr); err == nil {
 		t.Error("a call without its component decoded")
 	}
+}
+
+// slotSpec reads a params.json slot: "n" a Node, "f2" a func of two
+// values, "r:Cell|Header=n,Cell=f2,Align" a repeated slot whose element
+// has those fields and fills its Cell with the tag's content.
+func slotSpec(t *testing.T, s string) *transpile.HostSlot {
+	t.Helper()
+	switch {
+	case s == "n":
+		return &transpile.HostSlot{Kind: 'n'}
+	case strings.HasPrefix(s, "f"):
+		n, err := strconv.Atoi(s[1:])
+		if err != nil {
+			t.Fatalf("slot %q", s)
+		}
+		return &transpile.HostSlot{Kind: 'f', Args: n}
+	case strings.HasPrefix(s, "r:"):
+		content, fields, _ := strings.Cut(s[2:], "|")
+		sl := &transpile.HostSlot{Kind: 'r', Args: -1, Content: content}
+		for _, f := range strings.Split(fields, ",") {
+			name, kind, has := strings.Cut(f, "=")
+			p := transpile.HostParam{Name: name, Type: "string"}
+			if has {
+				p.Type, p.Slot = "slot", slotSpec(t, kind)
+			}
+			sl.Elem = append(sl.Elem, p)
+		}
+		return sl
+	}
+	t.Fatalf("slot %q", s)
+	return nil
 }

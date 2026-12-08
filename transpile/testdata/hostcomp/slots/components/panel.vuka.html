@@ -1,0 +1,15 @@
+<section>
+  <h2>{Title}</h2>
+  <slot:children><p>nothing</p></slot:children>
+  {Actions}
+  if ui.Has(Footer) {
+    <footer>{Footer}</footer>
+  }
+  <slot:footer />
+  for i, r := range Rows {
+    {Row(r, i)}
+  }
+  for _, c := range Columns {
+    <th>{c.Header}</th>{c.Cell(Title, 1)}
+  }
+</section>

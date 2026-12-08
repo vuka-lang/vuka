@@ -1,0 +1,1 @@
+{"components/panel.vuka.html": [["Title","string"],["Actions","slot","n"],["Footer","slot","n"],["Children","slot","n"],["Rows","list"],["Row","slot","f2"],["Columns","list","r:Cell|Header=n,Cell=f2,Align"]]}

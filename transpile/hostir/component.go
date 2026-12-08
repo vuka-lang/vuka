@@ -37,6 +37,9 @@ const (
 	// KindAttrs is a component's Attrs: the attributes its tag passes on,
 	// which its markup spreads on an element ({Attrs...}).
 	KindAttrs = "attrs"
+	// KindSlot is a slot a caller fills (slot.go): a value of markup, or
+	// null when the caller left it out.
+	KindSlot = "slot"
 )
 
 // Call renders a component where it stands: its tree, executed against

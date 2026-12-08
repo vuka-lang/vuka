@@ -78,6 +78,7 @@ func classify(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 	for _, o := range strings.Split(f.Tag.Get("vuka"), ",") {
 		fi.class = fi.class || strings.TrimSpace(o) == "class"
 	}
+	fi.required = requiredTag(f)
 	for _, k := range matchOrder {
 		if kindTable[k].match(f, deps) {
 			fi.kind = k
@@ -90,6 +91,16 @@ func classify(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 		}
 	}
 	return fi, nil
+}
+
+// requiredTag reports whether a field is tagged vuka:"required".
+func requiredTag(f reflect.StructField) bool {
+	for _, o := range strings.Split(f.Tag.Get("vuka"), ",") {
+		if strings.TrimSpace(o) == "required" {
+			return true
+		}
+	}
+	return false
 }
 
 // settable makes an unexported field writable, as full vuka's generated

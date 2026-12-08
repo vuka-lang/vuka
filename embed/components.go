@@ -179,8 +179,11 @@ func liveReason(s *pageSchema) string {
 func paramsOf(s *pageSchema) []transpile.HostParam {
 	ps := []transpile.HostParam{}
 	for _, f := range s.fields {
-		if f.kind == kindPlain {
-			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Class: f.class})
+		switch f.kind {
+		case kindPlain:
+			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Class: f.class, Required: f.required})
+		case kindSlot:
+			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Slot: f.slot, Required: f.required})
 		}
 	}
 	return ps

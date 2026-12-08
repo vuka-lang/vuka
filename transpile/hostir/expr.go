@@ -145,6 +145,9 @@ func (o *Operand) unmarshalOperandX(raw map[string]json.RawMessage, b []byte) (b
 	if _, call := raw["call"]; call {
 		op = true
 	}
+	if _, slot := raw["slot"]; slot {
+		op = true
+	}
 	cond, hasIf := raw["if"]
 	if !op && !hasIf {
 		return false, nil

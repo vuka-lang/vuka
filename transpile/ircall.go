@@ -80,6 +80,11 @@ type HostParam struct {
 	// Class marks the prop tagged vuka:"class": the caller's class, which
 	// the component merges into the class attribute that uses it.
 	Class bool
+	// Slot is set for a field a caller fills with markup (irslot.go), its
+	// Type "slot", or "list" for a repeated one.
+	Slot *HostSlot
+	// Required: every tag sets it (vuka:"required", E0158).
+	Required bool
 }
 
 // tplExtra is what a template is compiled with beyond its source: the
@@ -98,6 +103,9 @@ type HostBuild struct {
 	// LiveChildren lists the live components, by file name, whose markup
 	// renders their tag's content ({children}).
 	LiveChildren map[string]bool
+	// LiveSlots are the slot fields, by file name, of the live components
+	// whose tags fill slots (irslot.go).
+	LiveSlots map[string][]string
 }
 
 // HostComponentName is the name of the component the template file name
@@ -159,6 +167,14 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 			}
 			sort.Slice(d.Params, func(i, j int) bool { return d.Params[i].Name < d.Params[j].Name })
 			d.Children = w.children
+			for _, p := range c.Params {
+				if p.Slot != nil && !strings.EqualFold(p.Name, "children") {
+					if out.LiveSlots == nil {
+						out.LiveSlots = map[string][]string{}
+					}
+					out.LiveSlots[c.Name] = append(out.LiveSlots[c.Name], p.Name)
+				}
+			}
 			if w.children {
 				if out.LiveChildren == nil {
 					out.LiveChildren = map[string]bool{}
@@ -301,6 +317,9 @@ type irCall struct {
 	el       *jsxElem
 	cands    []*fwdCand // the attributes that are params, or are passed on, in written order
 	asChild  *jsxAttr   // its bare asChild
+	slots    []*slotUse // the <slot:x> its tag holds
+	slotSet  map[string]bool
+	missing  []string // the required fields it leaves out
 }
 
 func (w *irWriter) prevFile(d *hostir.Component, units []*irWriter) string {
@@ -332,6 +351,8 @@ func typeKind(t string) string {
 		return hostir.KindObject
 	case "attrs":
 		return hostir.KindAttrs
+	case "slot":
+		return hostir.KindSlot
 	}
 	return hostir.KindAny
 }
@@ -345,6 +366,9 @@ func (w *irWriter) paramList() []hostir.Param {
 		}
 	}
 	for n, p := range w.typed {
+		if p.Slot != nil && strings.EqualFold(n, "children") {
+			continue // the content between the tags: a children node
+		}
 		out = append(out, hostir.Param{Name: n, Kind: typeKind(p.Type)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -486,7 +510,7 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 		w.unsupported(el.start, "type arguments on a component tag, <"+string(w.f.src[el.start+1:el.tagEnd])+">,", "a host build's component takes JSON values: drop the type arguments")
 		return
 	}
-	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0}
+	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0, slotSet: map[string]bool{}}
 	ok := true
 	for _, a := range el.attrs {
 		if a.name == "key" {
@@ -521,10 +545,12 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 		if !w.fwdChild(c, el) {
 			ok = false
 		}
-	} else if hasContent(el.kids) {
+	} else if content, good := w.callSlots(c, el); !good {
+		ok = false
+	} else if hasContent(content) {
 		cb := &irBuilder{}
 		w.guard++
-		w.nodes(cb, el.kids, false)
+		w.nodes(cb, content, false)
 		w.guard--
 		t := cb.tree()
 		c.node.Children = &t
@@ -673,6 +699,8 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 		}
 	}
 	w.takeFwd(c, d, params, names)
+	w.fillSlots(c, typed, inferredSlots(d))
+	w.slotText(c, typed)
 	argNames := make([]string, 0, len(c.attrs))
 	for n := range c.attrs {
 		argNames = append(argNames, n)
@@ -707,10 +735,11 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 	for _, n := range names {
 		// a param left out is null, as a Go component's field left out
 		// is its zero value
-		if c.attrs[n] == nil {
+		if c.attrs[n] == nil && !c.slotSet[n] {
 			c.node.Args[n] = zeroArg(typed[n].Type)
 		}
 	}
+	w.requiredFields(c)
 	if c.content && !d.Children {
 		w.errs.add("E0367", w.f.at(c.off), "<%s> has content, and %s has no {children} to render it", c.tag, d.Name).
 			Help = "write {children} in " + d.Name + "'s template where the content goes, or close the tag: <" + c.tag + "/>"
@@ -720,6 +749,9 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 // resolveLive checks a call of a live component: its arguments are props, the
 // ones it leaves out stay unset, and it takes no content.
 func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]HostParam) {
+	w.fillSlots(c, typed, nil)
+	w.slotText(c, typed)
+	defer w.requiredFields(c)
 	names := make([]string, 0, len(typed))
 	for n := range typed {
 		names = append(names, n)
@@ -816,7 +848,7 @@ func (w *irWriter) unknownComponent(c *irCall, decls map[string]*hostir.Componen
 // litFits is why a literal argument can't be a param of kind's value; ""
 // when it can (a path is the caller's to fit).
 func litFits(o hostir.Operand, kind string) string {
-	if o.P != nil || kind == hostir.KindAny {
+	if o.P != nil || kind == hostir.KindAny || kind == hostir.KindSlot {
 		return ""
 	}
 	var v any

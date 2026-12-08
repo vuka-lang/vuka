@@ -426,6 +426,12 @@ func decodeNode(b json.RawMessage) (Node, error) {
 		return decodeLet(b)
 	case "children":
 		return &Children{}, nil
+	case "cslot":
+		x := &CSlot{}
+		if err := json.Unmarshal(b, (*cslot)(x)); err != nil {
+			return nil, err
+		}
+		return x, nil
 	case "kit":
 		return decodeKit(b)
 	case "await":
