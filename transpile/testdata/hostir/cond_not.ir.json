@@ -22,7 +22,10 @@
         ],
         "d": []
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "ready"
+      ]
     }
   ]
 }

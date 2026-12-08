@@ -136,7 +136,11 @@
           }
         ]
       },
-      "at": "expr_send.vuka.html:4"
+      "at": "expr_send.vuka.html:4",
+      "deps": [
+        "items"
+      ],
+      "bdeps": []
     }
   ]
 }

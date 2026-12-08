@@ -81,7 +81,11 @@
             ],
             "d": []
           },
-          "else": null
+          "else": null,
+          "deps": [
+            "__children",
+            "empty"
+          ]
         }
       ]
     }
@@ -121,7 +125,10 @@
             "at": "pages/index.vuka.html:1"
           }
         ]
-      }
+      },
+      "deps": [
+        "title"
+      ]
     },
     {
       "t": "call",
@@ -134,7 +141,8 @@
           "lit": "nothing"
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     }
   ]
 }

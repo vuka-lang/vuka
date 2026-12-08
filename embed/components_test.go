@@ -171,32 +171,6 @@ func typeName(p any) string {
 	return s.typeName
 }
 
-type Signal struct {
-	Component
-	Open State[bool]
-}
-
-// State is browser state, which a build refuses until it exists: on a page
-// and on a component alike, so the name never means a server field.
-func TestStateIsRefusedUntilBrowserState(t *testing.T) {
-	app, err := New(Pages(fstest.MapFS{"signal.vuka.html": {Data: []byte(`<p>x</p>`)}}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer app.Close(context.Background())
-	app.Page(&Signal{}, Route("/"))
-	if err := app.Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "vuka.State is browser state") {
-		t.Fatalf("a page with a State field: %v", err)
-	}
-	fsys := fstest.MapFS{
-		"comphome.vuka.html":          {Data: []byte(`<p>x</p>`)},
-		"components/signal.vuka.html": {Data: []byte(`<p>x</p>`)},
-	}
-	if _, err := compApp(t, fsys, &Signal{}); err == nil || !strings.Contains(err.Error(), "an unexported field") {
-		t.Fatalf("a component with a State field: %v", err)
-	}
-}
-
 type Toggle struct {
 	Component
 	Label string

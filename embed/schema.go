@@ -69,6 +69,8 @@ type fieldInfo struct {
 	slot      *transpile.HostSlot // kindSlot
 	validated bool                // kindForm: the app's FormValidator checks it
 	probe     map[string]string   // its messages for an empty form, by field
+	sig       *sigInfo            // kindState, kindDerived
+	codec     *codec              // the fast form of its value (fastcodec.go); nil: the JSON path
 }
 
 type methodInfo struct {
@@ -122,7 +124,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 			s.fields = append(s.fields, &fieldInfo{name: f.Name, idx: f.Index, kind: kindPageEmbed})
 			continue
 		}
-		if !f.IsExported() {
+		if !f.IsExported() && !isStateType(f.Type) {
 			s.private = append(s.private, f)
 			continue
 		}
@@ -176,7 +178,19 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 	if err := s.bindGroups(); err != nil {
 		return nil, err
 	}
+	s.buildCodecs()
 	return s, nil
+}
+
+// buildCodecs gives each state field the fast form of its value, where its
+// type has one.
+func (s *pageSchema) buildCodecs() {
+	probe := reflect.New(s.typ).Elem()
+	for _, fi := range s.fields {
+		if fi.kind.spec().state && fi.codec == nil {
+			fi.codec = fi.fastCodec(fi.valueOf(probe.FieldByIndex(fi.idx)).Type())
+		}
+	}
 }
 
 // bindGroups pairs each deferred group with its loader, Load<Group>,
@@ -272,6 +286,7 @@ func (s *pageSchema) takePrivate(proto any, deps *depSet) error {
 	}
 	s.private = nil
 	s.presetFrom(reflect.ValueOf(proto).Elem())
+	s.buildCodecs()
 	return nil
 }
 
@@ -476,6 +491,63 @@ func (s *pageSchema) emit(ctx context.Context, pv reflect.Value) (map[string]any
 		}
 	}
 	return state, streams, nil
+}
+
+// emitFast is emit with each state field's fingerprint taken: prev, the
+// fingerprints the last call left (nil: none), tells the fields the call
+// changed, and only those are encoded. changed is nil without prev.
+func (s *pageSchema) emitFast(ctx context.Context, pv reflect.Value, prev []uint64) (state map[string]any, streams map[string][]streamOp, fp []uint64, changed []string) {
+	state = map[string]any{}
+	fp = prev // updated in place, each field compared before it is written
+	if fp == nil {
+		fp = make([]uint64, len(s.fields))
+	} else {
+		changed = []string{}
+	}
+	for i, fi := range s.fields {
+		fv := pv.Elem().FieldByIndex(fi.idx)
+		k := fi.kind.spec()
+		switch {
+		case k.state:
+			if k.emit != nil || k.hydrate != nil {
+				fp[i] = 0
+				state[fi.name] = fi.get(fv)
+				if prev != nil {
+					changed = append(changed, fi.name)
+				}
+				continue
+			}
+			h := fi.fingerprint(fv)
+			same := prev != nil && prev[i] == h
+			fp[i] = h
+			if same {
+				continue
+			}
+			state[fi.name] = fi.get(fv)
+			if prev != nil {
+				changed = append(changed, fi.name)
+			}
+		case k.drain != nil:
+			if ops := k.drain(fv); len(ops) > 0 {
+				if streams == nil {
+					streams = map[string][]streamOp{}
+				}
+				streams[fi.name] = ops
+			}
+		}
+	}
+	return state, streams, fp, changed
+}
+
+// fieldNamed is the position of the state field called name in s.fields, -1
+// for none.
+func (s *pageSchema) fieldNamed(name string) int {
+	for i, fi := range s.fields {
+		if fi.name == name && fi.kind.spec().state {
+			return i
+		}
+	}
+	return -1
 }
 
 // qualified is the page type's name behind its package's last n path

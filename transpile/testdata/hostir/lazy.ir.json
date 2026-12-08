@@ -1,0 +1,154 @@
+{
+  "s": [
+    "<div><button",
+    ">open</button>",
+    "",
+    "",
+    "<div id=\"vk-once-token\" data-vk-once=\"",
+    "\" class=\"box\">",
+    "</div></div>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_set",
+          {
+            "sig": [
+              "open"
+            ],
+            "v": {
+              "lit": true
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "lazy",
+      "when": {
+        "sig": [
+          "open"
+        ]
+      },
+      "tree": {
+        "s": [
+          "<p>",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "greeting"
+            ],
+            "esc": "text",
+            "at": "lazy.vuka.html:5"
+          }
+        ]
+      },
+      "loading": {
+        "s": [
+          "<p>Loading orders</p>"
+        ],
+        "d": []
+      },
+      "each": true,
+      "seen": true
+    },
+    {
+      "t": "lazy",
+      "when": {
+        "lit": true
+      },
+      "tree": {
+        "s": [
+          "<p>now</p>"
+        ],
+        "d": []
+      },
+      "loading": null
+    },
+    {
+      "t": "temporary",
+      "of": {
+        "p": [
+          "rows"
+        ]
+      },
+      "tree": {
+        "s": [
+          "<ul>",
+          "</ul>"
+        ],
+        "d": [
+          {
+            "t": "for",
+            "over": [
+              "rows"
+            ],
+            "as": "r",
+            "key": null,
+            "tree": {
+              "s": [
+                "<li>",
+                "</li>"
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "r"
+                  ],
+                  "esc": "text",
+                  "at": "lazy.vuka.html:10"
+                }
+              ]
+            },
+            "at": "lazy.vuka.html:10",
+            "deps": [
+              "rows"
+            ],
+            "bdeps": []
+          }
+        ]
+      }
+    },
+    {
+      "t": "v",
+      "p": [
+        "token"
+      ],
+      "esc": "attr",
+      "at": "lazy.vuka.html:13"
+    },
+    {
+      "t": "if",
+      "c": [
+        "token"
+      ],
+      "then": {
+        "s": [
+          "<code>",
+          "</code>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "token"
+            ],
+            "esc": "text",
+            "at": "lazy.vuka.html:14"
+          }
+        ]
+      },
+      "else": null,
+      "deps": [
+        "token"
+      ]
+    }
+  ]
+}

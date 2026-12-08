@@ -31,7 +31,11 @@
           }
         ]
       },
-      "at": "key_item.vuka.html:2"
+      "at": "key_item.vuka.html:2",
+      "deps": [
+        "counters"
+      ],
+      "bdeps": []
     }
   ]
 }

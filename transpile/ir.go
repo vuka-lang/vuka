@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/vuka-lang/vuka/v2/diag"
 	"github.com/vuka-lang/vuka/v2/transpile/hostir"
@@ -151,6 +152,10 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 		kids = w.documentBody(kids) // a root layout's <body> (irdoc.go)
 	}
 	w.nodes(b, kids, false)
+	if w.script && len(*errs) == n0 && !b.scopeRoot(&hostir.Scope{Name: HostScopeID(name), States: signals}) {
+		errs.add("E0317", token.Position{Filename: name, Line: 1, Column: 1}, "%s has a <script lang=\"ts\"> and its markup doesn't start with an element: the script is found by its root", name).
+			Help = "wrap the markup in one element the script's el is"
+	}
 	w.checkRefs()
 	if comp && w.classTag() && !w.classUsed && len(*errs) == n0 {
 		e := errs.add("E0123", token.Position{Filename: name, Line: 1, Column: 1}, "%s's Class is tagged vuka:\"class\" and no class attribute uses it: a caller's class={…} would be lost", ShapeTypeName(name))
@@ -382,6 +387,33 @@ type irBuilder struct {
 	d   []hostir.Node
 }
 
+// scopeRoot writes n between the root element's tag name and its
+// attributes; false when the markup doesn't start with an element.
+func (b *irBuilder) scopeRoot(n hostir.Node) bool {
+	first := b.cur.String()
+	if len(b.s) > 0 {
+		first = b.s[0]
+	}
+	i := strings.IndexFunc(first, func(r rune) bool { return !unicode.IsSpace(r) })
+	if i < 0 || first[i] != '<' || i+1 >= len(first) || !(first[i+1] >= 'a' && first[i+1] <= 'z' || first[i+1] >= 'A' && first[i+1] <= 'Z') {
+		return false
+	}
+	j := i + 1
+	for j < len(first) && (first[j] == '-' || first[j] == ':' || first[j] == '.' || first[j] >= '0' && first[j] <= '9' || first[j] >= 'a' && first[j] <= 'z' || first[j] >= 'A' && first[j] <= 'Z') {
+		j++
+	}
+	if len(b.s) == 0 {
+		b.s = []string{first[:j]}
+		b.cur.Reset()
+		b.cur.WriteString(first[j:])
+		b.d = []hostir.Node{n}
+		return true
+	}
+	b.s = append([]string{first[:j], first[j:]}, b.s[1:]...)
+	b.d = append([]hostir.Node{n}, b.d...)
+	return true
+}
+
 func (b *irBuilder) static(s string) { b.cur.WriteString(s) }
 
 func (b *irBuilder) dyn(n hostir.Node) {
@@ -399,6 +431,7 @@ func (b *irBuilder) tree() hostir.Tree {
 }
 
 type irWriter struct {
+	script  bool // the template has a <script lang="ts">, the component's browser script
 	f       *fileState
 	errs    *ErrorList
 	loops   []string            // the as names of the loops being written, innermost last, and the names statements bound (lets)
@@ -591,6 +624,12 @@ func (w *irWriter) element(b *irBuilder, el *jsxElem) {
 		return
 	case el.comp != nil:
 		w.call(b, el)
+		return
+	case el.asset && el.tag == "script":
+		if w.script {
+			w.errs.add("E0317", w.f.at(el.start), "a template has one <script lang=\"ts\">: the browser script of its component")
+		}
+		w.script = true
 		return
 	case el.asset:
 		w.unsupported(el.start, "a component's <"+el.tag+"> asset", "")

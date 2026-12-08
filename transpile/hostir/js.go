@@ -302,7 +302,7 @@ type Link struct {
 // ExprOps are the operations an Expr may hold, by their operand count;
 // "can" (CanOp) the server's alone, and takes a second operand: the record
 // an ability is asked of.
-var ExprOps = map[string]int{CanOp: 1, "!": 1, "neg": 1, "len": 1, "&&": 2, "||": 2, "==": 2, "!=": 2, "<": 2, "<=": 2, ">": 2, ">=": 2, "+": 2, "-": 2}
+var ExprOps = map[string]int{CanOp: 1, "!": 1, "neg": 1, "len": 1, "&&": 2, "||": 2, "==": 2, "!=": 2, "<": 2, "<=": 2, ">": 2, ">=": 2, "+": 2, "-": 2, "*": 2}
 
 // ServerExprOps are the operations only the server evaluates, where it
 // renders: arithmetic, an index, and a list or an object built from its

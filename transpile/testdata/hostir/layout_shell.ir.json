@@ -37,7 +37,10 @@
           }
         ]
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "user"
+      ]
     },
     {
       "t": "slot"
@@ -83,7 +86,11 @@
           }
         ]
       },
-      "at": "layout_shell.vuka.html:11"
+      "at": "layout_shell.vuka.html:11",
+      "deps": [
+        "links"
+      ],
+      "bdeps": []
     }
   ]
 }

@@ -44,7 +44,11 @@
           }
         ]
       },
-      "at": "comments.vuka.html:8"
+      "at": "comments.vuka.html:8",
+      "deps": [
+        "items"
+      ],
+      "bdeps": []
     },
     {
       "t": "if",
@@ -57,7 +61,10 @@
         ],
         "d": []
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "ready"
+      ]
     }
   ]
 }

@@ -16,6 +16,7 @@ import (
 type Option func(*config) error
 
 type config struct {
+	keep          time.Duration // how long an idle page's instance is kept (KeepInstances); 0: the default
 	pages         fs.FS
 	pagesDir      string // Dir: the real path, watched under Dev
 	trees         []*treeCfg
@@ -76,6 +77,19 @@ func Pages(fsys fs.FS) Option {
 func Dir(path string) Option {
 	return func(c *config) error {
 		c.pagesDir = path
+		return nil
+	}
+}
+
+// KeepInstances sets how long the instance a page's last call ran on is
+// kept for its next: events of a page being used find it as it was left,
+// and read none of the page's state again. A page idle for longer is
+// dropped, and holds the engine's copy of its state alone, which pages with
+// the same state share; its next event reads it again. The default is 30
+// seconds; a negative duration keeps none.
+func KeepInstances(d time.Duration) Option {
+	return func(c *config) error {
+		c.keep = d
 		return nil
 	}
 }

@@ -187,7 +187,8 @@
           "lit": "n"
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     },
     {
       "t": "for",

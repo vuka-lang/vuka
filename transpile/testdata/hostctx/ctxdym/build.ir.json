@@ -76,7 +76,10 @@
           }
         ]
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "ctx"
+      ]
     },
     {
       "t": "if",
@@ -119,7 +122,11 @@
           }
         ]
       },
-      "at": "index.vuka.html:10"
+      "at": "index.vuka.html:10",
+      "deps": [
+        "n"
+      ],
+      "bdeps": []
     }
   ]
 }

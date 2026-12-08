@@ -1,0 +1,11 @@
+<form>
+  <input onInput.debounce.300ms={Search(this.value)} />
+  <input onKeydown.ctrl.enter.prevent={Send(q)} />
+  <input onInput.throttle={Track(this.value)} />
+  <button onClick.stop={open = !open}>toggle</button>
+  <button onClick.once={Start()}>start</button>
+  <button onClick.optimistic={liked = !liked; Like(id)}>like</button>
+  <button onClick={ui.JS.Optimistic().Push(Like, id)}>chain</button>
+  <input onKeydown.enter.esc={Add(this.value)} />
+  <form onSubmit.prevent={Save()}>x</form>
+</form>

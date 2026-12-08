@@ -135,6 +135,7 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 				t.components[i].Params = ps
 				t.components[i].PathType = s.pathType()
 				t.components[i].Live = cs.live
+				t.components[i].Signals = signalNames(s)
 				t.components[i].Methods = s.computedNames()
 				t.components[i].HTMLMethods = s.htmlMethodNames()
 				t.components[i].Type = s.hostType()
@@ -162,6 +163,14 @@ func checkComponent(s *pageSchema) error {
 			return fmt.Errorf("embed: component %s.%s is a vuka.URL: the URL belongs to the page; pass its value as a prop", s.name, f.name)
 		case kindBind, kindStream:
 			return fmt.Errorf("embed: component %s.%s: a component holds props and its own unexported state; Bind and Stream belong to pages", s.name, f.name)
+		case kindDerived:
+			if f.exported(s) {
+				return fmt.Errorf("embed: component %s.%s: a Derived is computed from the component's own states, so it is unexported; a prop is a State its parent passes", s.name, f.name)
+			}
+		case kindState:
+			if f.exported(s) && (f.sig.keep != "" || f.sig.shared || f.sig.page || f.sig.notify != "") {
+				return fmt.Errorf("embed: component %s.%s: a State prop is the parent's state: its tags (keep, shared, scope, notify) belong where the parent declares it", s.name, f.name)
+			}
 		}
 	}
 	return nil
@@ -174,6 +183,9 @@ func liveReason(s *pageSchema) string {
 	for _, f := range s.fields {
 		if f.kind == kindServer {
 			return "its own state " + f.name
+		}
+		if f.isSignal() && !f.exported(s) {
+			return "its browser state " + f.name
 		}
 	}
 	for _, m := range []struct {
@@ -207,6 +219,10 @@ func paramsOf(s *pageSchema) []transpile.HostParam {
 			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Required: f.required})
 		case kindAction:
 			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Required: f.required})
+		case kindState:
+			if f.exported(s) {
+				ps = append(ps, transpile.HostParam{Name: f.name, Type: "signal"})
+			}
 		case kindSlot:
 			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Slot: f.slot, Required: f.required})
 		}

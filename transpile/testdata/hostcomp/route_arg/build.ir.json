@@ -75,7 +75,11 @@
           "lit": "Profile"
         }
       },
-      "children": null
+      "children": null,
+      "deps": [
+        "tab",
+        "user"
+      ]
     },
     {
       "t": "call",
@@ -99,7 +103,10 @@
           ]
         }
       },
-      "children": null
+      "children": null,
+      "deps": [
+        "user"
+      ]
     }
   ]
 }

@@ -23,6 +23,7 @@ type callState struct {
 	signOut bool
 	pushState
 	trackState
+	signalState
 }
 
 type flashMsg struct {

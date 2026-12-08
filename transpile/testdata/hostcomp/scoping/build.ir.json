@@ -55,7 +55,11 @@
               }
             ]
           },
-          "at": "components/row.vuka.html:3"
+          "at": "components/row.vuka.html:3",
+          "deps": [
+            "item"
+          ],
+          "bdeps": []
         },
         {
           "t": "for",
@@ -90,7 +94,14 @@
               }
             ]
           },
-          "at": "components/row.vuka.html:6"
+          "at": "components/row.vuka.html:6",
+          "deps": [
+            "item",
+            "labels"
+          ],
+          "bdeps": [
+            "item"
+          ]
         },
         {
           "t": "children"
@@ -161,11 +172,25 @@
                   "at": "pages/list.vuka.html:4"
                 }
               ]
-            }
+            },
+            "deps": [
+              "it",
+              "labels",
+              "title"
+            ]
           }
         ]
       },
-      "at": "pages/list.vuka.html:2"
+      "at": "pages/list.vuka.html:2",
+      "deps": [
+        "items",
+        "labels",
+        "title"
+      ],
+      "bdeps": [
+        "labels",
+        "title"
+      ]
     }
   ]
 }

@@ -192,6 +192,9 @@ func (a *App) Close(ctx context.Context) error {
 	if b == nil || b.e == nil {
 		return nil
 	}
+	if b.br != nil {
+		b.br.cache.close()
+	}
 	return b.e.Close(ctx)
 }
 
@@ -248,6 +251,11 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		trees = append(trees, dt)
 	}
 	br := &bridge{app: a, stateless: map[string]*pageSchema{}, schemas: map[string]*pageSchema{}, aliases: map[string]*pageSchema{}, deps: deps, guards: map[string]*guardFn{}, users: map[string]*User{}}
+	keep := a.cfg.keep
+	if keep == 0 {
+		keep = defaultKeep
+	}
+	br.cache = newInstCache(keep)
 	for name, fn := range a.cfg.guards {
 		g, err := guardOf(fn, deps)
 		if err != nil {
@@ -399,7 +407,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	e, err := engine.New(ctx, engine.Config{
 		Manifest:        mb,
 		Host:            br,
-		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "forms", "kit"},
+		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "forms", "kit", "signals"},
 		Dev:             a.cfg.dev,
 		SecureCookie:    a.cfg.secure,
 		Store:           a.cfg.store,

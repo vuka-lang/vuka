@@ -271,7 +271,8 @@
                 "lit": "One account per person"
               }
             },
-            "children": null
+            "children": null,
+            "deps": []
           }
         ]
       }

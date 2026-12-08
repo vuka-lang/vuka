@@ -126,7 +126,7 @@ func (a *App) propsOf(s *pageSchema, live bool) ([]transpile.HostParam, error) {
 	var set *embedimports.Set
 	loaded := false
 	for i := range ps {
-		f := s.fieldNamed(ps[i].Name)
+		f := s.propField(ps[i].Name)
 		if f == nil || f.typ == nil {
 			continue
 		}
@@ -248,8 +248,8 @@ func parseDefault(comp string, f *fieldInfo, t reflect.Type, val string, en *tra
 	return v, nil
 }
 
-// fieldNamed is the schema's field of that name, nil for none.
-func (s *pageSchema) fieldNamed(name string) *fieldInfo {
+// propField is the schema's field of that name, nil for none.
+func (s *pageSchema) propField(name string) *fieldInfo {
 	for _, f := range s.fields {
 		if f.name == name {
 			return f

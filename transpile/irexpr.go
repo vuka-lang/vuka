@@ -418,6 +418,7 @@ func (w *irWriter) innerHTML(b *irBuilder, n *jsxHole) {
 type classToggle struct {
 	name string
 	on   *hostir.Expr
+	sig  bool // on reads signals: the browser follows it
 }
 
 // classList writes a class attribute with toggles as Go's class merge with
@@ -454,7 +455,12 @@ func (w *irWriter) classList(b *irBuilder, off int, base []hostir.Operand, toggl
 		return
 	}
 	parts := slices.Clone(base)
+	on := map[string]hostir.Expr{}
 	for _, t := range toggles {
+		if t.sig {
+			on[t.name] = *t.on
+			continue
+		}
 		parts = append(parts, hostir.Literal(" "))
 		if t.on == nil {
 			parts = append(parts, hostir.Literal(t.name))
@@ -463,6 +469,10 @@ func (w *irWriter) classList(b *irBuilder, off int, base []hostir.Operand, toggl
 		part := hostir.Literal(t.name)
 		part.If = t.on
 		parts = append(parts, part)
+	}
+	if len(on) > 0 {
+		b.dyn(&hostir.BindClass{Parts: joinLits(parts), On: on})
+		return
 	}
 	b.static(` class="`)
 	b.dyn(&hostir.Cat{Parts: joinLits(parts), Classes: true, At: w.locate(off)})
@@ -480,6 +490,14 @@ func (w *irWriter) classToggle(a *jsxAttr) (classToggle, bool) {
 	case 'b':
 		return t, true
 	case 'e':
+		if x, err := parser.ParseExpr(w.text(a.expr)); err == nil && w.readsSignal(x) {
+			bx, ok := w.bindExpr(a.expr, x)
+			if !ok {
+				return t, false
+			}
+			t.on, t.sig = &bx, true
+			return t, true
+		}
 		op, ok := w.exprOperand(a.expr, "a class toggle")
 		if !ok {
 			return t, false

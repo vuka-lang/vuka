@@ -3,6 +3,8 @@ package transpile
 import (
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
 	"go/token"
 	"path/filepath"
 	"slices"
@@ -250,7 +252,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	for _, c := range components {
 		name := c.ComponentName()
 		if c.Live {
-			w, t := emitTemplate(c.Name, c.Src, c, nil, false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params, actions: actions, insts: insts})
+			w, t := emitTemplate(c.Name, c.Src, c, append(c.Signals, signalParams(c.Params)...), false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params, actions: actions, insts: insts})
 			if w == nil {
 				continue
 			}
@@ -289,7 +291,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 			units = append(units, w)
 			continue
 		}
-		w, t := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params, actions, insts})
+		w, t := emitTemplate(c.Name, c.Src, c, signalParams(c.Params), true, false, &errs, hc, isl, tplExtra{declared, c.Params, actions, insts})
 		if w == nil {
 			continue
 		}
@@ -458,6 +460,8 @@ func typeKind(t string) string {
 		return hostir.KindSlot
 	case "html":
 		return hostir.KindHTML
+	case "signal":
+		return hostir.KindSignal
 	}
 	return hostir.KindAny
 }
@@ -622,7 +626,11 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 	}
 	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0, slotSet: map[string]bool{}}
 	ok := true
+	lazy, kids := w.lazyContent(el)
 	for _, a := range el.attrs {
+		if a == lazy.attr {
+			continue // the content's, below
+		}
 		if a.name == "key" {
 			// a loop's item key, and the key of a live component's instance
 			c.key, c.keyTaken = a, w.keys[a]
@@ -661,7 +669,7 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 		if !w.fwdChild(c, el) {
 			ok = false
 		}
-	} else if content, good := w.callSlots(c, el); !good {
+	} else if content, good := w.callSlots(c, kids); !good {
 		ok = false
 	} else if hasContent(content) {
 		cb := &irBuilder{}
@@ -669,6 +677,9 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 		w.nodes(cb, content, false)
 		w.guard--
 		t := cb.tree()
+		if lazy.attr != nil {
+			t = w.lazyChildren(el, lazy, t)
+		}
 		c.node.Children = &t
 		c.content = true
 	}
@@ -735,7 +746,7 @@ func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 		w.unsupported(a.off, "an event passed to a component, "+a.name+",", "bind the event in the component's markup: its sends reach the page rendering it")
 		return false
 	case a.pass || a.emods != nil || a.model || a.ref || a.of || a.idStr || a.scope != nil || a.classList ||
-		strings.Contains(a.name, ":") || a.name == "ref" || a.name == "show" || a.name == "transition":
+		strings.Contains(a.name, ":") || a.name == "ref":
 		w.unsupported(a.off, "the attribute "+w.writtenName(a)+" on a component tag", "pass a param by its bare name: title={post.title}")
 		return false
 	case c.attrs[name] != nil:
@@ -750,7 +761,14 @@ func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 		op = hostir.Literal(a.val)
 	case 'e':
 		var ok bool
-		if op, ok = w.exprOperand(a.expr, "a component's argument"); !ok {
+		if p, handed := w.signalArg(a.expr); handed {
+			op = hostir.Operand{X: &hostir.Expr{Sig: p}}
+		} else if x, isExpr := w.signalExprArg(a.expr); isExpr {
+			if x == nil {
+				return false
+			}
+			op = hostir.Operand{X: x}
+		} else if op, ok = w.exprOperand(a.expr, "a component's argument"); !ok {
 			return false
 		}
 	default:
@@ -847,6 +865,12 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 			}
 			continue
 		}
+		if !w.signalMatch(c, a, n, kind) {
+			continue
+		}
+		if kind == hostir.KindSignal {
+			continue
+		}
 		if p, ok := typed[n]; ok {
 			if why := w.argFits(c.node.Args[n], p.Type); why != "" {
 				w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, typeText(p.Type)).
@@ -864,6 +888,10 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 		// a param left out is null, as a Go component's field left out
 		// is its zero value
 		if c.attrs[n] == nil && !c.slotSet[n] {
+			if params[n] == hostir.KindSignal {
+				w.errs.add("E0366", w.f.at(c.off), "<%s> needs its %s: a signal of this component's, passed on: %s={open}", c.tag, n, n)
+				continue
+			}
 			c.node.Args[n] = w.omittedArg(c, typed[n], false)
 		}
 	}
@@ -921,6 +949,12 @@ func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]
 			} else {
 				e.Help = d.Name + "'s props are " + strings.Join(names, ", ")
 			}
+			continue
+		}
+		if !w.signalMatch(c, a, n, typeKind(p.Type)) {
+			continue
+		}
+		if typeKind(p.Type) == hostir.KindSignal {
 			continue
 		}
 		if why := w.argFits(c.node.Args[n], p.Type); why != "" {
@@ -1204,4 +1238,163 @@ func HostComponents(components []HostTemplate) []HostComponentInfo {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// signalParams are the names of the declared params that are signals.
+func signalParams(ps []HostParam) []string {
+	var out []string
+	for _, p := range ps {
+		if p.Type == "signal" {
+			out = append(out, p.Name)
+		}
+	}
+	return out
+}
+
+// signalArg reports whether the argument at s is a signal of the template
+// handed on whole (open, or open.panel), and its path.
+func (w *irWriter) signalArg(s span) (hostir.Path, bool) {
+	if len(w.signals) == 0 {
+		return nil, false
+	}
+	x, err := parser.ParseExpr(w.text(s))
+	if err != nil {
+		return nil, false
+	}
+	p, why := irPath(ast.Unparen(x))
+	if why != "" || !w.signals[p[0]] || slices.Contains(w.loops, p[0]) {
+		return nil, false
+	}
+	return p, true
+}
+
+// signalExprArg is the argument at s when it is an expression reading
+// signals, compiled as a binding's: the child reads it and never writes
+// it. isExpr false for an argument that reads none; x nil after reporting.
+func (w *irWriter) signalExprArg(s span) (x *hostir.Expr, isExpr bool) {
+	if len(w.signals) == 0 {
+		return nil, false
+	}
+	e, err := parser.ParseExpr(w.text(s))
+	if err != nil || !w.readsSignal(e) {
+		return nil, false
+	}
+	bx, ok := w.bindExpr(s, e)
+	if !ok {
+		return nil, true
+	}
+	return &bx, true
+}
+
+// exprSignals reports whether x reads a signal.
+func exprSignals(x *hostir.Expr) bool {
+	if x == nil {
+		return false
+	}
+	if x.Sig != nil {
+		return true
+	}
+	for i := range x.Args {
+		if exprSignals(&x.Args[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// signalMatch checks an argument against the kind of the param it is for:
+// a signal param takes a signal handed on, and any other param takes none
+// (the server renders its argument and never sees a signal). It reports
+// whether the argument is fine for the other checks.
+func (w *irWriter) signalMatch(c *irCall, a *jsxAttr, name, kind string) bool {
+	arg := c.node.Args[name]
+	handed := exprSignals(arg.X)
+	switch {
+	case kind == hostir.KindSignal && !handed:
+		e := w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is a signal param: it takes a signal of this template handed on, or an expression of them, not a value", a.name, c.tag)
+		e.Help = a.name + "={open}"
+		return false
+	case kind != hostir.KindSignal && handed:
+		w.signalRead(a.off, firstSignal(arg.X), "a component's argument", "pass its value from the server's state, or give the component a signal param: a State field of its struct")
+		return false
+	}
+	return true
+}
+
+// lazyUse is a component tag's lazy attribute (state.md "Rendering When
+// First Shown"): the component's content renders the first time its show
+// holds.
+type lazyUse struct {
+	attr    *jsxAttr
+	each    bool
+	loading *jsxElem
+	bad     bool
+}
+
+// lazyContent finds a component tag's lazy attribute and its
+// <slot:loading>, and the content without it.
+func (w *irWriter) lazyContent(el *jsxElem) (lazyUse, []jsxNode) {
+	var u lazyUse
+	for _, a := range el.attrs {
+		if !a.pass && a.name == "lazy" {
+			u.attr = a
+		}
+	}
+	if u.attr == nil {
+		return u, el.kids
+	}
+	switch {
+	case u.attr.kind == 'b':
+	case u.attr.kind == 's' && u.attr.val == "each":
+		u.each = true
+	default:
+		w.errs.add("E0106", w.f.at(u.attr.off), "lazy on <%s> takes no value, or \"each\" (lazy=\"each\": the children render again each time it shows)", el.tag)
+		u.bad = true
+	}
+	var kids []jsxNode
+	for _, k := range el.kids {
+		if s, ok := k.(*jsxElem); ok && s.isSlot() && strings.TrimPrefix(s.tag, "slot:") == "loading" && u.loading == nil {
+			u.loading = s
+			continue
+		}
+		kids = append(kids, k)
+	}
+	return u, kids
+}
+
+// lazyChildren is a component's content t held back by its lazy attribute:
+// a lazy region of the show it passes, leaving showing to the component.
+func (w *irWriter) lazyChildren(el *jsxElem, u lazyUse, t hostir.Tree) hostir.Tree {
+	show := attrNamed(el, "show")
+	if show == nil {
+		w.errs.add("E0106", w.f.at(u.attr.off), "<%s lazy> renders its children the first time its show holds, and it takes no show={…}: lazy goes on a component taking show, or wrap the children in <ui.Lazy when={…}>", el.tag)
+		return t
+	}
+	when, ok := w.showWhen(show, "<"+el.tag+" show>")
+	if !ok || u.bad {
+		return t
+	}
+	n := &hostir.Lazy{When: when, Tree: t, Each: u.each, Bare: true}
+	if u.loading != nil && hasContent(u.loading.kids) {
+		lb := &irBuilder{}
+		w.nodes(lb, u.loading.kids, false)
+		lt := lb.tree()
+		n.Loading = &lt
+	}
+	var b irBuilder
+	b.dyn(n)
+	return b.tree()
+}
+
+// firstSignal is the name of the first signal x reads.
+func firstSignal(x *hostir.Expr) string {
+	if x.Sig != nil {
+		return x.Sig[0]
+	}
+	for i := range x.Args {
+		if n := firstSignal(&x.Args[i]); n != "" {
+			return n
+		}
+	}
+	return ""
 }

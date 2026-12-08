@@ -153,8 +153,7 @@ func (c *Counter) Add(ctx context.Context, n int) error {               // an ev
   `debounce:"300ms"`), `vuka.Stream[T]` (append-only rows: `Insert`,
   `Prepend`, `Delete`, `Reset`; `key:"id"`, `limit:"200"`). A `vuka:"-"` field
   is skipped. `vuka.State[T]` is browser state, as in full vuka and the Python
-  SDK; it is [not available yet](#known-gaps-v2-29-0-in-progress), and a
-  struct that declares one is refused at the build. A page keeps its state in
+  SDK: see [Browser state](#browser-state). A page keeps its state in
   its exported fields; a live component also has fields of its own, see [Live
   components](#live-components).
 - **Dependencies by shape**: a field or method parameter whose type is a
@@ -245,6 +244,160 @@ does not yet give an embedded page everything a full vuka page has, and the
 list of what is missing is [Known gaps](#known-gaps-v2-29-0-in-progress):
 browser state and signals, `show`, event modifiers, slots, forms, uploads,
 presence and more are on it, each marked until it lands.
+
+## Browser state
+
+A `vuka.State[T]` field is browser state, as full vuka's `ui.State[T]`: a
+value that only matters in the browser, like an open panel or a selected tab,
+changed with no round trip. The markup reads it as a plain variable and
+writes it by assignment in an `on…` attribute; the page's methods read the
+value the browser holds and write it back. The zero value is the initial
+value, or the `default` tag's.
+
+```go
+type Tabs struct {
+    vuka.Component
+    open  vuka.State[bool]
+    tab   vuka.State[string]
+    count vuka.State[int]
+    Saved string
+}
+
+func (p *Tabs) Save() error {
+    p.Saved = p.tab.Get()   // the value the browser holds, as of the click
+    p.open.Set(false)       // the browser takes it with the reply
+    return nil
+}
+```
+
+```html
+<section>
+  <button onClick={open = !open}>Toggle</button>
+  <button onClick={tab = "details"; open = true}>Details</button>
+  <button onClick={count++}>Count: {count}</button>
+  <button onClick={open = false; Save()}>Save</button>
+  <div hidden={!open} class:selected={tab == "details"}>Details</div>
+</section>
+```
+
+The server renders the initial value, so the page is right before any script
+runs. A write in the browser sends nothing; the dirty values ride the next
+event, so `Save` above reads what the visitor did, however many clicks ago.
+What a method writes with `Set` reaches the browser with the reply, whatever
+the browser wrote since. A browser state is the visitor's: never trust its
+value for authorization.
+
+A field may be exported or not (exported ones of a component are
+[props](#components)); the tags are:
+
+| Tag | |
+|---|---|
+| `default:"…"` | the initial value, as JSON |
+| `keep:"theme"` | keeps it in the browser's `localStorage` (`vuka:theme`): the stored value wins over the rendered one, every write is stored; each key names one field |
+| `shared:"true"` | sends its writes to the page's other tabs, which apply them as their own |
+| `scope:"page"` | one value every component of the page shares by the field's name; the browser's alone, which a method can't read |
+| `notify:"OnTab"` | calls the method `OnTab(ctx?, deps…, v T)` with each value the browser writes; `debounce:"300ms"` or `throttle:"1s"` pace it. A write the server makes calls nothing |
+
+A `vuka.Derived[T]` with `from:"Count * Price"` is a value the browser
+computes from the struct's states (`!`, `-`, `&&`, `||`, comparisons, `+`,
+`-`, `*`, `len`) and keeps; the server renders it from their initial values.
+It is read like a state and never written, and derived values may read
+other derived ones; a cycle is a build error.
+
+`class:name={…}`, `hidden={…}` and any attribute or text reading a state
+follow it in the browser. `show={open}` hides an element while the value
+doesn't hold, and `transition={ui.Fade(150 * time.Millisecond)}` animates
+it (`Fade`, `Scale`, `Slide`, `Animate`, with constant durations). The
+components of the same names as full vuka's work: `<ui.Show when={open}>`,
+`<ui.Lazy when={open} seen each>` (its `<slot:loading>`; `lazy` or `lazy="each"` on
+a component tag that takes `show` does the same for its content), `<ui.Teleport
+to="#modals">`, `<ui.Temporary of={Rows}>` (content the browser keeps and
+the server forgets, sent again when the value changes) and `<ui.ShowOnce
+id="token" key={token}>`.
+
+Event modifiers run in the browser before the handler:
+`onInput.debounce.300ms={Search(this.value)}`,
+`onKeydown.ctrl.enter.prevent={Send()}`, `onClick.stop`, `.once`, `.throttle`
+and `.optimistic`, which makes the state writes before a push predictions of
+it: when the push's reply is an error, the browser puts them back
+(`onClick.optimistic={liked = !liked; Like()}`).
+
+### Passing state to a child
+
+An exported `vuka.State[T]` field of a component is a state prop: the
+parent passes its own state, and the child's field is that state, not a
+copy of its value. The dialog's button and the page's button write one
+value; a live component's method that sets it sets the page's; and a state
+the page only hands on, and events set, needs no read of its own:
+
+```go
+type Modal struct {
+    vuka.Component
+    Show vuka.State[bool]
+}
+
+type Shipments struct {
+    vuka.Component
+    open     vuka.State[bool]
+    Archived int
+}
+
+func (p *Shipments) Archive() error { p.Archived++; p.open.Set(false); return nil }
+```
+
+```html
+<button onClick={open = true}>Archive…</button>
+<components.Modal show={open}>
+  <p>Archive every shipped order?</p>
+  <button onClick={Archive()}>Archive</button>
+</components.Modal>
+```
+
+```html
+<div class="modal" show={Show}>
+  {children}
+  <button onClick={Show = false}>Close</button>
+</div>
+```
+
+A stateless component takes the state in its template (`Show` is read in
+bindings and `show=`, written in `on…` attributes); a live component takes
+it in its struct and reads it with `Get` and writes it with `Set`, as the
+page does. A state is passed whole, or as an expression of states
+(`show={open && size > 1}`), which the child reads and never writes; an
+island takes one as a prop (a state, two-way, or an expression of states,
+read only).
+
+A browser state is read in text and attributes, never in an `if`, a loop or
+a component's argument (the server renders those and never sees it: a method
+reads it with `Get`).
+
+### Component scripts
+
+A stateless component may carry the `<script lang="ts">` of
+[component scripts](../ui/scripts.md) below its markup, and watch its
+states in the browser:
+
+```html
+<div class="modal" show={Show}>{children}</div>
+
+<script lang="ts">
+import { component, state } from 'vuka:component'
+
+export default component((el) => {
+  state('show').watch((shown) => { if (shown) el.querySelector('button')?.focus() })
+})
+</script>
+```
+
+`state('show')` is the `Show` state the caller passed, read, written and
+watched in the browser: a write that shows the modal reaches the script and
+sends nothing. The markup starts with the one element the script's `el`
+is. Build the scripts with `vuka islands -templates templates` (the
+directory of your templates; repeatable) into the directory you give
+`vuka.Islands`; a component without a script builds nothing. A state only a
+script reacts to needs no `notify`: the script is the browser's own handler,
+and nothing reaches the server.
 
 ## Deferred parts
 
@@ -409,7 +562,7 @@ element to give (E0138); a live component has none.
 |---|---|---|---|
 | exported plain fields | state | props, set by the tag | props |
 | unexported fields (not pointers or interfaces) | never touched | — | its own state, per instance |
-| `vuka.State[T]` | an error (browser state, not available yet) | an error | an error |
+| `vuka.State[T]`, `vuka.Derived[T]` | browser state | a prop (the parent's state, see below) | an exported field is a prop; an unexported one is its own browser state |
 | `vuka.URL[T]` | bound from the URL | an error | an error |
 | event methods | events | — | its own events |
 | `Mount(ctx, deps…)` | on load | — | on first appearance |
@@ -1008,6 +1161,39 @@ ends asleep. A component whose state the engine holds a part of (stream rows,
 presence, uploads, form fields) keeps its page awake. Memory per page, with the
 measurements, is in [Running at Scale](/web/running-at-scale#hibernation).
 
+## What a click costs
+
+A page's state lives in two places: the engine holds it as JSON between calls,
+and the struct your methods run on is built from it. A page being used keeps
+its struct: the first event reads the state, and the next events find the
+struct as the last one left it, so an event costs what its method does, not
+the size of the page's state. The bridge then answers with the fields the
+method changed (it tells them by a fingerprint of each field's value), and the
+engine renders what reads those fields and keeps the rest, as a Go page's
+tracked state does: a click on a title above a 1,000-row table renders none of
+its rows, and a click on one row's cell renders that row.
+
+`vuka.KeepInstances(d)` sets how long a page's struct is kept once idle (30
+seconds; a negative duration keeps none). An idle page holds the engine's copy
+of its state alone, and a page whose state is the same as other pages' (a nav,
+a lookup list) shares one copy of it, so ten thousand pages sitting on a
+dashboard hold the dashboard once. The next event of an idle page reads its
+state again. A method that fails, or a form it refuses, drops the struct: the
+page's next event reads the state the engine kept. A page put to sleep by the
+engine (hibernation) drops it too.
+
+Three things to know of it:
+
+- A field's type is fingerprinted without JSON when it is a number, string,
+  bool, pointer, slice, array, map with string keys, or a struct of them with
+  plain `json` tags (name, `omitempty`, `-`). A field of any other type (an
+  interface, a `json.Marshaler`, `time.Time`, a struct embedding another) takes
+  the JSON path, which costs the field's size on each call.
+- A method that changes state outside the struct, in a variable it shares
+  with others, isn't seen: state lives in the page's fields.
+- A button with arguments renders `data-vk-on-click="c1:Bump:5"`; a read of
+  the element (`this.value`) keeps its Push step.
+
 ## Events as requests
 
 By default a live page's events travel over its socket and run on the
@@ -1028,6 +1214,8 @@ has no method, so it does; a pattern naming `GET` only sends events to
 runtime says so once in the console). The event runs with the request's
 context, so its session, sign-in and request-scoped services are the
 event's, and the reply and later pushes come down the stream, in order.
+[Browser state](#browser-state) the visitor wrote rides these requests as it
+rides socket frames, and what a method writes comes down the stream.
 
 What your middleware answers shows in the page: a 401, 403, 419 or 429
 reaches the page as an error (`vk:error`) and a `vk:http-error` event
@@ -1496,10 +1684,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 
 | Area | Full vuka | Embedded today |
 |---|---|---|
-| Browser state, `vuka.State[T]` | browser-only writes with no round trip; `Keep`, `Shared`, `Derived`, `Notify`, `optimistic` | refused at the build; every interaction is a server call |
-| Mixed handlers (`open = false; Save()`), writes to browser state from a method | yes | no |
-| `show=`, `transition=`, `<ui.Show>`, `<ui.Lazy>`, `<ui.Teleport>`, `<ui.Temporary>`, `<ui.ShowOnce>` | yes | not available |
-| Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
+| Browser state: `<script lang="ts">` of a component and its `watch` | yes | not available (`notify` calls the server) |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `for range n`, `for i := range n` over an integer (a literal, a field, an expression; `for i := range xs` over a list of known type counts too, so `key={i}` keys by the number), `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
 | Component content | `let` on `ui.ModalOf` (it waits for browser state) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
@@ -1510,6 +1695,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
 | Uploads with progress | yes | not available |
 | Presence | `Track`, presence fields and diffs | not available |
+| Cost of a click and of an idle page | one struct per session, tracked state | a click costs 7% more allocations (counter) and 16-56% more bytes; an idle page holds 1.4-1.6x the bytes of a Go page's (`HostComponent` and the page's state as a map); a page used once holds a copy of its struct beside the engine's state |
 | Shared broadcast renders | one render per group of viewers | one render per viewer |
 | Deferred parts | streamed in the first response; deferred methods | load after the socket joins; fields only |
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page |

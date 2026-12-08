@@ -78,7 +78,8 @@ type embedField struct {
 	name, typ, doc string
 	pos            token.Position
 	state          bool   // read in markup: plain, URL, Bind or Stream, or a component's own; not a dependency
-	marker         string // the embed marker the type is: URL, State, Bind or Stream
+	marker         string // the embed marker the type is: URL, State, Derived, Bind or Stream
+	signal         bool   // browser state: a State or a Derived, read in markup, never the host's
 	private        bool   // unexported: a live component's own state (or its service); a page's own Go, never read in markup
 	ptype          string // the type a component's prop is declared as (transpile.HostParam)
 	dep            bool   // injected, never state
@@ -712,9 +713,10 @@ func paramTypeOf(e ast.Expr) string {
 // embedStruct is the struct ts when it embeds vuka.Component (by value), its
 // fields classified as the engine's schema classifies them (embed's
 // fieldOf): a pointer or a non-empty interface is a dependency, the
-// markers URL, Bind and Stream are state; State is browser state, which
-// the engine doesn't have yet. An unexported field is a live component's
-// own state (a pointer or interface: an injected service).
+// markers URL, Bind and Stream are state; State and Derived are browser
+// state, read in markup and never the host's, exported or not. An
+// unexported field is a live component's own state (a pointer or
+// interface: an injected service).
 func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embedName string, isSel func(ast.Expr, string, string) bool) *embedType {
 	t := &embedType{name: ts.Name.Name, pos: fset.Position(ts.Name.Pos())}
 	page := false
@@ -739,10 +741,13 @@ func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embe
 				fd.state, fd.dep = false, true
 			}
 		case *ast.IndexExpr:
-			for _, m := range []string{"URL", "State", "Bind", "Stream"} {
+			for _, m := range []string{"URL", "State", "Derived", "Bind", "Stream"} {
 				if isSel(x.X, embedName, m) || m == "URL" && isSel(x.X, embedName, "Url") {
 					fd.marker = m
 				}
+			}
+			if fd.marker == "State" || fd.marker == "Derived" {
+				fd.state, fd.signal = false, true
 			}
 		}
 		names := fl.Names
@@ -981,7 +986,19 @@ func (pg *embedPage) components() []transpile.HostTemplate {
 func (t *embedType) state() []string {
 	var fields []string
 	for _, f := range t.fields {
-		if f.state && !f.private {
+		if f.state && !f.private || f.signal {
+			fields = append(fields, f.name)
+		}
+	}
+	return fields
+}
+
+// signals are the names of the browser state the markup of a page or a
+// component reads and writes: its States and Deriveds.
+func (t *embedType) signals() []string {
+	var fields []string
+	for _, f := range t.fields {
+		if f.signal {
 			fields = append(fields, f.name)
 		}
 	}
@@ -993,7 +1010,7 @@ func (t *embedType) state() []string {
 func (t *embedType) liveState() []string {
 	var fields []string
 	for _, f := range t.fields {
-		if f.state {
+		if f.state || f.signal {
 			fields = append(fields, f.name)
 		}
 	}
@@ -1009,8 +1026,11 @@ func (f *embedField) isProp() bool { return f.state && f.marker == "" && !f.priv
 func (t *embedType) params() []transpile.HostParam {
 	ps := []transpile.HostParam{}
 	for _, f := range t.fields {
-		if f.isProp() {
+		switch {
+		case f.isProp():
 			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.ptype})
+		case f.marker == "State" && !f.private:
+			ps = append(ps, transpile.HostParam{Name: f.name, Type: "signal"}) // the parent's state
 		}
 	}
 	return ps
@@ -1022,7 +1042,7 @@ func (t *embedType) params() []transpile.HostParam {
 func (t *embedType) live() (bool, string) {
 	for _, f := range t.fields {
 		switch {
-		case f.private && f.state:
+		case f.private && (f.state || f.signal):
 			return true, "its own state " + f.name
 		case f.dep:
 			return true, "the injected " + f.name
@@ -1070,6 +1090,8 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 		if pg.typ != nil && pg.role == transpile.HostTreePage {
 			page.Methods = pg.typ.computed()
 			page.Type = pg.mod.hostType(pg.typ)
+
+			page.Signals = pg.typ.signals()
 		}
 		for i := range comps {
 			comps[i].Checker = &embedimports.Checker{Root: pg.mod.root}
@@ -1077,6 +1099,8 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 				comps[i].Params = t.params()
 				comps[i].Methods = t.computed()
 				comps[i].Type = pg.mod.hostType(t)
+
+				comps[i].Signals = t.signals()
 				if live, _ := t.live(); live {
 					comps[i].Live = true
 					hctx.State[comps[i].Name] = t.liveState()
@@ -1310,7 +1334,7 @@ func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) a
 				}
 			}
 			for _, f := range pg.typ.fields {
-				if f.state && !event && (!f.private || pg.role == transpile.HostTreeComponent) {
+				if (f.state || f.signal) && !event && (!f.private || f.signal || pg.role == transpile.HostTreeComponent) {
 					item(f.name, 5, f.typ, f.doc, f.name, false)
 				}
 			}
@@ -1658,8 +1682,12 @@ func (pg *embedPage) fieldRole(f *embedField) string {
 		return "a dependency of the " + thing + ", injected, never state"
 	case f.marker == "URL":
 		return "bound from the URL, the path parameter of its name else the query's, for the " + thing
+	case f.marker == "State" && f.private || f.marker == "State" && pg.role != transpile.HostTreeComponent:
+		return "browser state of the " + thing + ": written in the browser with no round trip, read by its methods with Get"
 	case f.marker == "State":
-		return "browser state, which this build doesn't have yet (a live component's own state is an unexported field), of the " + thing
+		return "browser state the parent passes: the component's field is the parent's state, not a copy"
+	case f.marker == "Derived":
+		return "a value the browser computes from the " + thing + "'s states (its from tag), never written"
 	case f.private && f.state && pg.role == transpile.HostTreeComponent:
 		return "the instance's own state, kept on the server per placement of the " + thing
 	case f.private:

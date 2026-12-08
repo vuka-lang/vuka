@@ -227,3 +227,44 @@ func TestIRCmdIslands(t *testing.T) {
 		t.Errorf("-islands nowhere: %v", err)
 	}
 }
+
+// TestIslandsCmdTemplateScripts: -templates builds the <script lang="ts">
+// of the host's template components into c/, each a scope of the
+// manifest named as the compiler's scope node names it; a component
+// without a script has none, and one built no more goes.
+func TestIslandsCmdTemplateScripts(t *testing.T) {
+	dir := hostProject(t, map[string]string{
+		"templates/components/ui/dialog.vuka.html": "<div class=\"d\" show={Show}>{children}</div>\n<script lang=\"ts\">\nimport { component, state } from 'vuka:component'\nexport default component((el) => { state('show').watch((v) => { el.dataset.shown = String(v) }) })\n</script>\n",
+		"templates/components/ui/badge.vuka.html":  "<b>{children}</b>\n",
+	})
+	var out, errb strings.Builder
+	if err := islandsCmd([]string{"-templates", "templates"}, &out, &errb); err != nil {
+		t.Fatalf("%v\n%s", err, errb.String())
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ".vuka/islands/manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mf struct {
+		Scopes map[string]struct{ Module string }
+	}
+	if err := json.Unmarshal(b, &mf); err != nil {
+		t.Fatalf("%v: %s", err, b)
+	}
+	sc, ok := mf.Scopes["ui.dialog"]
+	if !ok || len(mf.Scopes) != 1 || !regexp.MustCompile(`^ui\.dialog\.[0-9a-f]+\.js$`).MatchString(sc.Module) {
+		t.Fatalf("scopes: %s", b)
+	}
+	js, err := os.ReadFile(filepath.Join(dir, ".vuka/islands/c", sc.Module))
+	if err != nil || !strings.Contains(string(js), "data-vk-st") || !strings.Contains(string(js), "dataset.shown") {
+		t.Fatalf("the module: %v\n%s", err, js)
+	}
+	os.WriteFile(filepath.Join(dir, "templates/components/ui/dialog.vuka.html"), []byte("<div>{children}</div>\n"), 0o644)
+	out.Reset()
+	if err := islandsCmd([]string{"-templates", "templates"}, &out, &errb); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".vuka/islands/c/*.js")); len(left) != 0 {
+		t.Fatalf("a module no more built stays: %v", left)
+	}
+}

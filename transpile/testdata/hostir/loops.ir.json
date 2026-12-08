@@ -78,7 +78,13 @@
                 }
               ]
             },
-            "at": "loops.vuka.html:5"
+            "at": "loops.vuka.html:5",
+            "deps": [
+              "room"
+            ],
+            "bdeps": [
+              "room"
+            ]
           },
           {
             "t": "for",
@@ -105,11 +111,19 @@
                 }
               ]
             },
-            "at": "loops.vuka.html:8"
+            "at": "loops.vuka.html:8",
+            "deps": [
+              "room"
+            ],
+            "bdeps": []
           }
         ]
       },
-      "at": "loops.vuka.html:2"
+      "at": "loops.vuka.html:2",
+      "deps": [
+        "rooms"
+      ],
+      "bdeps": []
     },
     {
       "t": "for",
@@ -134,7 +148,11 @@
           }
         ]
       },
-      "at": "loops.vuka.html:13"
+      "at": "loops.vuka.html:13",
+      "deps": [
+        "tags"
+      ],
+      "bdeps": []
     },
     {
       "t": "for",
@@ -166,7 +184,11 @@
           }
         ]
       },
-      "at": "loops.vuka.html:17"
+      "at": "loops.vuka.html:17",
+      "deps": [
+        "counters"
+      ],
+      "bdeps": []
     }
   ]
 }

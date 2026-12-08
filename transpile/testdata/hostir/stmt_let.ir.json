@@ -208,7 +208,11 @@
           }
         ]
       },
-      "at": "stmt_let.vuka.html:13"
+      "at": "stmt_let.vuka.html:13",
+      "deps": [
+        "orders"
+      ],
+      "bdeps": []
     },
     {
       "t": "for",
@@ -234,7 +238,11 @@
           }
         ]
       },
-      "at": "stmt_let.vuka.html:16"
+      "at": "stmt_let.vuka.html:16",
+      "deps": [
+        "orders"
+      ],
+      "bdeps": []
     },
     {
       "t": "for",
@@ -278,7 +286,11 @@
           }
         ]
       },
-      "at": "stmt_let.vuka.html:19"
+      "at": "stmt_let.vuka.html:19",
+      "deps": [
+        "orders"
+      ],
+      "bdeps": []
     }
   ]
 }

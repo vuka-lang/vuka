@@ -48,11 +48,16 @@ func islandsCmd(args []string, stdout, stderr io.Writer) error {
 	dev := fs.Bool("dev", false, "a development build, as vuka run's: unminified, with source maps")
 	watch := fs.Bool("watch", false, "a development build, kept built as the islands and what they import change, until stdin closes or interrupted")
 	frontend := fs.String("frontend", "", "the `dir` framework islands' packages (node_modules) and Vite config are in (default: the current directory)")
+	var templates []string
+	fs.Func("templates", "the `dir` of the host's templates, whose components' <script lang=\"ts\"> are built too (repeatable)", func(v string) error {
+		templates = append(templates, v)
+		return nil
+	})
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 1 {
-		return errors.New("usage: vuka islands [-o dir] [-dev | -watch] [-frontend dir] [islands-dir]")
+		return errors.New("usage: vuka islands [-o dir] [-dev | -watch] [-frontend dir] [-templates dir]... [islands-dir]")
 	}
 	root, err := os.Getwd()
 	if err != nil {
@@ -70,12 +75,15 @@ func islandsCmd(args []string, stdout, stderr io.Writer) error {
 	if *frontend != "" {
 		front = abs(root, *frontend)
 	}
-	pa, err := hostIslandAssets(root, src, front)
+	for i, t := range templates {
+		templates[i] = abs(root, t)
+	}
+	pa, err := hostIslandAssets(root, src, front, templates)
 	if err != nil {
 		return err
 	}
 	if *watch {
-		return watchHostIslands(root, src, front, dst, pa, stderr)
+		return watchHostIslands(root, src, front, templates, dst, pa, stderr)
 	}
 	summary, err := buildHostIslands(pa, dst, *dev, stderr)
 	if err != nil {
@@ -161,7 +169,7 @@ func relSlash(root, p string) string {
 
 // hostIslandAssets is the islands of the directory dir, as compileAssets
 // builds them: each imported (its props its component's own).
-func hostIslandAssets(root, dir, frontend string) (*pageAssets, error) {
+func hostIslandAssets(root, dir, frontend string, templates []string) (*pageAssets, error) {
 	islands, files, err := hostIslands(root, dir)
 	if err != nil {
 		return nil, err
@@ -183,7 +191,66 @@ func hostIslandAssets(root, dir, frontend string) (*pageAssets, error) {
 		}
 		pa.islands = append(pa.islands, ic)
 	}
+	if pa.comps, err = hostTemplateScripts(root, templates); err != nil {
+		return nil, err
+	}
 	return pa, nil
+}
+
+// hostTemplateScripts are the browser scripts of the host templates under
+// dirs: each component whose template has a <script lang="ts"> is one,
+// found by its scope (transpile.HostScopeID), as a Go component's is.
+func hostTemplateScripts(root string, dirs []string) ([]*assetComp, error) {
+	var out []*assetComp
+	by := map[string]string{}
+	var errs transpile.ErrorList
+	for _, dir := range dirs {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if p != dir && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(d.Name(), ".vuka.html") {
+				return nil
+			}
+			rel, _ := filepath.Rel(dir, p)
+			rel = filepath.ToSlash(rel)
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			sc := extractBrowserScript(rel, b)
+			if sc == nil {
+				return nil
+			}
+			label := relSlash(root, p)
+			if prev, ok := by[sc.scope]; ok {
+				e := &transpile.Error{Code: "E0369", Pos: token.Position{Filename: label, Line: sc.line, Column: 1},
+					Msg: fmt.Sprintf("%s declares component %s, which %s declares too: a component's name is its directory's and its file's", label, sc.scope, prev)}
+				e.Help = "rename one of the files, or move it to a directory of another name"
+				errs = append(errs, e)
+				return nil
+			}
+			by[sc.scope] = label
+			out = append(out, &assetComp{
+				dir: filepath.Dir(p), importPath: filepath.Base(filepath.Dir(rel)), name: transpile.ShapeTypeName(rel), id: sc.scope,
+				scripts: []assetSrc{{inline: sc.src, label: label, line: sc.line - 1, dir: filepath.Dir(p)}},
+			})
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	return out, nil
 }
 
 // hostIslandsSummary is what vuka islands prints: where it wrote, and each
@@ -245,8 +312,24 @@ func buildHostIslands(pa *pageAssets, dst string, dev bool, warn io.Writer) (*ho
 			os.Remove(filepath.Join(dst, "i", e.Name()))
 		}
 	}
+	if err := os.MkdirAll(filepath.Join(dst, "c"), 0o755); err != nil {
+		return nil, err
+	}
+	kept := map[string]bool{}
+	for _, b := range out.bundles {
+		kept[b.name] = true
+		if err := writeIfChanged(filepath.Join(dst, "c", b.name), b.js); err != nil {
+			return nil, err
+		}
+	}
+	scripts, _ := load.ReadDir(filepath.Join(dst, "c"))
+	for _, e := range scripts {
+		if !kept[e.Name()] {
+			os.Remove(filepath.Join(dst, "c", e.Name()))
+		}
+	}
 	manifest := out.manifest
-	if len(pa.islands) == 0 {
+	if len(pa.islands) == 0 && len(pa.comps) == 0 {
 		manifest = []byte("{}")
 	}
 	if err := writeIfChanged(filepath.Join(dst, assetsManifest), manifest); err != nil {
@@ -290,7 +373,7 @@ func gitignoreVuka(root, dst string) {
 // read builds again, a failure kept in state.json beside the manifest,
 // which the engine's development pages show), an island added or removed
 // found again, until stdin closes or a signal comes.
-func watchHostIslands(root, dir, frontend, dst string, pa *pageAssets, stderr io.Writer) error {
+func watchHostIslands(root, dir, frontend string, templates []string, dst string, pa *pageAssets, stderr io.Writer) error {
 	gitignoreVuka(root, dst)
 	d := newDevAssetsAt(root, dst, stderr)
 	defer d.close()
@@ -309,7 +392,7 @@ func watchHostIslands(root, dir, frontend, dst string, pa *pageAssets, stderr io
 			return nil
 		case <-time.After(250 * time.Millisecond):
 		}
-		next, err := hostIslandAssets(root, dir, frontend)
+		next, err := hostIslandAssets(root, dir, frontend, templates)
 		if err != nil {
 			continue // the next look says it again, once the files are fixed
 		}
@@ -326,6 +409,11 @@ func hostIslandsKey(pa *pageAssets) string {
 	var b strings.Builder
 	for _, ic := range pa.islands {
 		b.WriteString(ic.name + "\x00" + ic.src + "\x00")
+	}
+	for _, c := range pa.comps {
+		for _, sc := range c.scripts {
+			b.WriteString(c.id + "\x00" + sc.inline + "\x00")
+		}
 	}
 	return b.String()
 }

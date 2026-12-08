@@ -75,6 +75,10 @@ A **dynamic** is one of:
 | js | `{"t":"js", "on":"click", "ops":[[<name>, {<args>}]…]}` | a JS command chain, between a start tag's attributes: the browser runtime's op list, rendered as its `data-vk-js-<on>` attribute — see "Chains and signals" |
 | bind | `{"t":"bind", "x":<expr>}` | a binding of the page's signals between tags: the runtime's `<vk-t data-vk-b>`, kept up to date in the browser |
 | battr | `{"t":"battr", "name":"hidden", "x":<expr>}` | an attribute binding the page's signals, between a start tag's attributes: its value at render, then `data-vk-b-<name>` |
+| show | `{"t":"show", "x":<expr>, "as":"attr"\|"el"}` | the visibility of an element, between its start tag's attributes: the `show=` attribute (`hidden`, `data-vk-v`) or `<ui.Show>`'s `<vk-show>` (`data-vk-show`, `display: contents`) — see "Showing, laziness and forgetting" |
+| bclass | `{"t":"bclass", "parts":[<value-or-literal>…], "on":{"selected":<expr>}}` | a class attribute whose `class:name` toggles read signals: the classes that hold at render and the runtime's `data-vk-b-class` |
+| temporary | `{"t":"temporary", "of":<value-or-literal>, "tree":<tree>}` | content the browser keeps and the server forgets (`ui.Temporary`) |
+| lazy | `{"t":"lazy", "when":<expr>, "tree":<tree>, "loading":<tree-or-null>, "each":true, "seen":true, "bare":true}` | a region rendered when the browser first shows it (`ui.Lazy`) |
 | bindvalue | `{"t":"bindvalue", "field":"q", "pace":null}` | `bind:value={q}`: the field's value as the element's and the binding writing it back — see "Element reads and bound fields" below |
 
 An expression (an `expr` node's `x`, an `attr`'s, an operand) may also be
@@ -325,6 +329,179 @@ key, a class, an event's or a component's argument — is E0377; a write
 that isn't a signal's, or sets one to a value reading another, is E0378.
 A server patch renders a signal's initial value again; the runtime puts
 the browser's value back, so the browser's value wins.
+
+### Synced, kept, shared, derived and notified signals
+
+A signal declares more than its initial value, as `ui.State` does
+(docs/ui/state.md); every key is optional:
+
+```json
+"tab":   {"kind":"signal", "initial":"all", "sync":true, "keep":"tab", "shared":true,
+          "notify":{"event":"OnTab", "debounce":300}},
+"theme": {"kind":"signal", "initial":"light", "scope":"page"},
+"total": {"kind":"signal", "from":{"op":"*","args":[{"sig":["count"]},{"sig":["price"]}]}}
+```
+
+- **`sync`**: the host reads and writes the signal. It is **one state with
+  two replicas**, the browser's and the engine's, every write versioned.
+  The browser's dirty writes ride each event (`ui.Event.States`: the
+  runtime sends the keys of the signals written since the last reply);
+  the engine applies them to its replica of the instance before it calls
+  the host. A browser-only write sends nothing. A signal that isn't
+  `sync` is the browser's alone and the host never hears of it.
+- **`keep`**: the browser stores the value in `localStorage` under
+  `vuka:<key>` and starts with the stored value, which wins over the
+  rendered one. **`shared`**: its writes reach the page's other tabs
+  (`BroadcastChannel`), which apply them as their own. Each `keep` key
+  names one field.
+- **`scope: "page"`**: one value every component of the page shares by the
+  field's name (key `g:<name>`), the browser's alone: it is never `sync`
+  and takes no `notify`, as a Go package-level `ui.State` is.
+- **`notify`**: the browser calls the declared event with each value it
+  writes, on the event path a click takes, paced by `debounce` or
+  `throttle` (milliseconds, one of them). The event takes the value as its
+  one argument. A write the host makes calls nothing. The event is
+  declared in `events` like any.
+- **`from`**: a derived signal, an expression of other signals (literals,
+  `sig` reads and `!`, `neg`, `&&`, `||`, comparisons, `+`, `-`, `*`,
+  `len`) the browser computes and keeps, again when a signal it reads
+  changes; the server renders it from the signals' values at render. It
+  takes no `initial`, `sync`, `keep`, `shared`, `scope` or `notify`, is
+  never written (a state op naming one is a manifest error) and may read
+  other derived signals; a cycle is a manifest error naming the path.
+
+**The `signals` cap** (ready's `caps`). With it:
+
+- the requests of `event`, `info`, `update`, `change` and `load` carry
+  `"signals": {"tab": "env"}`: the values of the instance's `sync` signals
+  that were written, by field; a signal absent holds its manifest
+  `initial`. The host reads them as a Go method reads a `ui.State`, as of
+  the event that called it. A `mount` carries those of the signals its
+  parent handed the instance (a live component's signal props, below)
+  that were written: every other signal starts at its initial value.
+- the results of `mount`, `event`, `info`, `update`, `change` (not `load`)
+  may carry `"signals": {"open": false}`: the host's writes. The engine
+  checks each (a signal of the component, `sync`, not derived, of the
+  type of its `initial`) before taking the result, as it checks the state.
+  A write is versioned and rides the next render's references, which the
+  browser adopts as a Go method's write of a `ui.State` is, whatever the
+  browser wrote since; the next call carries it as the signal's value.
+  A host writing a value the browser already holds still bumps the version.
+
+Without the cap the host sees none of them and its results' `signals` are
+dropped; the browser's writes still sync into the engine's replica. A
+component with a broadcast `key` shares one `info` call among the viewers
+of a group, as it shares the state: the call carries the first viewer's
+signals, and a signal its result writes is every viewer's, so a keyed
+component's `info` neither reads nor writes signals.
+
+A signal's **reference** in a binding or state op is the runtime's own:
+`{"s": key, "i": value, "p"?: path, "sy"?: 1, "ver"?, "sw"?|"bn"?, "k"?, "sh"?,
+"w"?, "x"?, "n"?}` — `sy` synced, `ver` the replica's version (`sw` when the
+host wrote it, else `bn`, the browser's write number it covers), `k` the
+`keep` key, `sh` the shared channel name, `w` the notify push (the pace,
+then `["push", {"h": "<instance>:<event>", "args": [null]}]`, the runtime
+filling the argument), `x` a derived signal's expression, `n` the field's
+name in development. The `optimistic` op passes through, as `ui.JS.Optimistic()`
+with no effects: the signal writes before a push in its chain are its
+predictions, put back when the push's reply is an error.
+
+**State props** pass a signal to a component (below, "Passing signals").
+
+### Passing signals
+
+A call's argument may be the caller's signal, `{"sig": ["open"]}` (an
+operand form beside `p`, `lit` and `op`), to
+
+- a template component's param of kind `"signal"`
+  (`{"name": "Show", "kind": "signal"}` in its `params`), whose tree then
+  reads and writes `Show` as a signal of its own: a `bind`, a `battr`, a
+  `show`, a state op. The call must give each signal param, and a signal
+  param takes only a signal handed on whole (a path into its value, `open.panel`, is
+  fine); no other param takes one: the server renders its arguments and never
+  sees a signal;
+- a live component's prop of kind `"signal"` (`"Show": {"kind":"signal",
+  "prop": true, "initial": false, "sync": true}`), which may be left out: the
+  component then keeps a signal of its own;
+- an island's prop, `{"sig": [...]}`, or an expression of signals
+  (`{"op": "+", …}`), rendered as the runtime's `{"$vk": "state", …}`
+  prop: the island reads the value, follows writes made elsewhere and
+  writes back; an expression is read only.
+
+The child's field **is** the caller's signal, not a copy of its value: its
+references carry the caller's key (`c1:open:1`), so the runtime keeps one
+value and every write, the page's, the child's and the host's, reaches
+every element reading it. A param or prop also takes an **expression** over
+the caller's signals (`{"op": "!", "args": [{"sig": ["open"]}]}`,
+`show={open && size > 1}`): the child reads it as a signal of its own and
+sees it follow its operands, but it is read only, so a state op on it, or the
+host writing a prop that holds one, is a render error. For a live child the engine answers its host
+calls from the caller's replica: the child's requests carry the caller's
+written value under the child's prop name, a result of the child writing
+the prop is a write of the caller's signal (checked against the caller's
+field), and the child's `mount` carries the value too.
+
+**Keyed components.** A component with a broadcast `key` shares one render
+and one `info` call across its viewers, so an `info` request carries no
+`signals`, and an `info` result that writes one fails the render: signals
+are each viewer's own, and a broadcast reads or writes only state.
+
+### Component scripts
+
+A template component may carry a `<script lang="ts">` below its markup, the
+script of docs/ui/scripts.md: `component((el, props, ctx) => …)` with
+`state('show').watch(fn)`. The compiler writes a **scope** node between its
+root element's tag name and attributes,
+
+    {"t": "scope", "name": "ui.dialog", "states": ["Show"]}
+
+which renders ` data-vk-s="ui.dialog" data-vk-st="{…}"`: the component's id
+(`transpile.HostScopeID`: its name, lower-case) and its signals by name
+(the first letter lower-cased: `Show` is `state('show')`), each the
+signal's reference as an island's state prop is (`{"$vk":"state",…}`), so a
+script reads, writes and watches the caller's signal under the caller's key.
+The names are the component's signal params (and a page's or live
+component's own signals); a name that is none is a manifest error. The
+markup must start with an element (E0317 otherwise): the script's `el`.
+
+The scripts are built by `vuka islands -templates <dir>` (repeatable) into
+the islands directory the manifest's `islands.dir` names: each script's
+module under `c/<id>.<hash>.js` and a `scopes` entry of manifest.json, laid
+out as a Go app's built component scripts are. The loader the engine serves
+imports a module when an element carrying the id renders. A write the
+script watches never reaches the host: the watch runs in the browser.
+
+### Showing, laziness and forgetting
+
+- **show** renders between a start tag's attributes. `"as":"attr"` (the
+  default) is the `show=` attribute: ` hidden` while the expression doesn't
+  hold, and ` data-vk-v="<expr>"` when it reads signals, which the runtime
+  follows. `"as":"el"` is `<ui.Show>`'s `<vk-show` start tag: ` data-vk-show`
+  and ` style="display: contents"`, or ` hidden`. An expression reading no
+  signal is the server's, with no binding; one that isn't a bool at render
+  fails the render. `transition=` is a static `data-vk-transition` the
+  compiler writes (the JSON of `ui.Fade`, `Scale`, `Slide`, `Animate` with
+  constant durations).
+- **bclass** is the element's class attribute: the classes of `parts` (a
+  `cat` with classes; its toggles of the server's), then each name of `on`
+  whose expression holds, and ` data-vk-b-class="[\"class\", {name: <expr>}]"`,
+  which toggles the names in the browser and leaves the other classes be.
+- **temporary** renders `tree` as a region the browser keeps: it is sent
+  whole the first time and whenever the value of `of` is another, which the
+  engine compares by content (the host returns its state afresh each call,
+  so identity says nothing), and the session drops it from the render it
+  keeps. The region sits inside an element of the component.
+- **lazy** is `ui.Lazy` rendered by the Go component: the first render has
+  an empty region, `aria-busy`, showing `loading` (an empty "Loading…"
+  placeholder by default); the browser's init event, sent when `when`
+  first holds (and, with `seen`, the region is near the viewport), renders
+  `tree`, which stays unless `each`; `bare` leaves showing to the element
+  around it. A layout holds none.
+
+`ui.Teleport` and `ui.ShowOnce` need no node: the compiler writes the
+`<vk-teleport data-vk-teleport="body" style="display: contents">` element,
+and for `ShowOnce` a `<div id="vk-once-<id>" data-vk-once="<key>">` whose
+content is an `if` on the key.
 
 ### Expressions and attributes
 
@@ -1438,9 +1615,9 @@ Engine → host:
 | method | params | result |
 |---|---|---|
 | `mount` | `{"component", "session", "url", "state"}` — state pre-filled from URL bindings | `{"state", "subscribe": ["topic", …]}` |
-| `event` | `{"component", "session", "state", "event", "args": […], "uploads"?}` — `uploads` only for a component with upload fields holding files (see "Uploads") | `{"state"}` (with the `push` cap: `navigate`, `patch`, `js`, `events`, `result`) |
-| `info` | `{"component", "session", "state", "topic", "data"}` | `{"state"}` (with the `push` cap: as event's, no `result`) |
-| `update` | `{"component", "session", "state", "url", "params"}` — only with the `update` cap | `{"state"}` |
+| `event` | `{"component", "session", "state", "event", "args": […], "uploads"?, "signals"?}` — `uploads` only for a component with upload fields holding files (see "Uploads") | `{"state"}` (with the `push` cap: `navigate`, `patch`, `js`, `events`, `result`; with the `signals` cap: `signals`) |
+| `info` | `{"component", "session", "state", "topic", "data", "signals"?}` | `{"state"}` (with the `push` cap: as event's, no `result`) |
+| `update` | `{"component", "session", "state", "url", "params", "signals"?}` — only with the `update` cap | `{"state"}` |
 | `unmount` | `{"component", "session"}` | `{}` |
 | `guard` | `{"guard", "component", "route", "url", "params", "state"}` — before a guarded route's page mounts (cap `"guards"`) | `{"ok": true}` \| `{"redirect": url}` \| `{"error": {"code", "message"}}` |
 | `change` | `{"component", "session", "state", "changed": ["field", …]}` — after a bound field's write, for a component declaring `on_change` (cap `"bind"`) | `{"state"}` |
@@ -1493,6 +1670,56 @@ An `event` whose handler raises maps to the engine's error reply for that
 event (the session keeps its previous state); a failed `mount` is the page's
 error response. The engine logs `err` frames with the host's message under
 development verbosity.
+
+### Kept state: deps, revisions and deltas
+
+What a Go component gets from tracked state (docs/ui/stateful.md, "Change
+Tracking"), a host component gets from three additions, each optional and
+none changing what a host that ignores them sees.
+
+**Deps.** The compiler writes `"deps": ["rows", "title"]` on the nodes the
+engine may keep: `if`, `for` and `call`. They are the top segments of the state
+paths the node reads, its children's included, minus the names a loop inside it
+binds; `[]` is a node that reads no state. A node that reads more (a template
+variable, a signal, a function of the host's code, an ability, a stream, a
+form) carries none and renders every time, as does a node naming a field of
+another kind than string, int, float, bool, any or html. A `for` also carries
+`"bdeps"`, what its body reads besides its item: with it, and a body of values,
+class lists, branches, loops and event bindings, the engine keeps the frame
+of each item whose value is the one it rendered from, by key. The engine keeps
+a version for each top-level field, new when its value is not equal to the old
+one, and a kept node is the one its fields' versions rendered
+(`VUKA_LIVE_VERIFY` renders it again and compares). A keyed `for`'s item has its
+key written on its root element, `data-vk-key`, as a Go page's does, unless the
+markup writes it.
+
+**Revisions.** A result may carry `"rev"`, a number the host gives the state it
+returns. The engine sends it back as `"rev"` in the next `event`, `info` and
+`update`, and only while it holds exactly that state, with `"wrote"`, the fields
+the engine wrote itself since (a bound input, a URL's field), so a host that
+kept the instance reads those fields alone. A call without `rev` is one whose
+host reads the whole state, as before. A revision is the host's to make unique:
+a state passed on to another instance (a shared broadcast's) is never taken
+for the one the host kept.
+
+**Deltas.** A host answering a call that carried a `rev` may answer
+`"changed": [names]` with `state` holding those fields alone; a field named and
+absent is null. The engine lays it over the state it holds. Any other result is
+the whole state, as before. An in-process host may mark its values owned
+(`Owned`, not on the wire): canonical JSON types, held by nothing else, which
+the engine keeps without copying.
+
+**Event targets.** A send with arguments the markup writes whole renders its
+arguments after the event's name, `data-vk-on-click="c1:Bump:5"`, where the
+browser would hold a Push step carrying them; the session resolves such a name
+by asking the component that answers events by name. An argument the browser
+reads as the event fires (`this.value`) keeps its Push step.
+
+**Equal state is held once.** A field's value of 24 nodes or more is held in a
+table by content, once per process, and an instance holds a pointer to it
+(`host.StateStats`). A page put to sleep lets its values go and tells a bridge
+that has `Sleep(UnmountRequest)` (`host.SleepBridge`), so a host drops what it
+kept for it; a woken page holds its values again and sends no revision.
 
 ### Caps: update and resubscribe
 
