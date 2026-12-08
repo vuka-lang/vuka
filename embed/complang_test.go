@@ -40,6 +40,13 @@ type FtField struct {
 	Attrs Attrs
 }
 
+type FtTile struct {
+	Component
+	Label   string
+	OnClick Action
+	OnKey   Action
+}
+
 type FtChip struct {
 	Component
 	On bool
@@ -59,7 +66,7 @@ type FtPage struct {
 
 // compLangProtos are the structs of the golden cases' components, by the
 // name of their files.
-var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "pill": &FtPill{}, "field": &FtField{}}
+var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "pill": &FtPill{}, "field": &FtField{}}
 
 type compLangCase struct {
 	Name       string `json:"name"`
@@ -75,15 +82,19 @@ type compLangCase struct {
 	ErrText string `json:"errText"`
 }
 
-func loadCompLang(t *testing.T, file string) []compLangCase {
+func loadCompLang(t *testing.T, files ...string) []compLangCase {
 	t.Helper()
-	raw, err := os.ReadFile("../transpile/testdata/complang/" + file)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var cases []compLangCase
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
+	for _, file := range files {
+		raw, err := os.ReadFile("../transpile/testdata/complang/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var more []compLangCase
+		if err := json.Unmarshal(raw, &more); err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases, more...)
 	}
 	return cases
 }
@@ -115,7 +126,7 @@ var compLangTag = regexp.MustCompile(`components\.([A-Z]\w*)`)
 var compLangMain = regexp.MustCompile(`(?s)<main[^>]*>(.*)</main>`)
 
 func TestComponentLanguageFallthrough(t *testing.T) {
-	for _, c := range loadCompLang(t, "fallthrough.json") {
+	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json") {
 		t.Run(c.Name, func(t *testing.T) {
 			app, h, err := compLangApp(t, c)
 			if c.Err != "" {

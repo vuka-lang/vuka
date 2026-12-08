@@ -27,15 +27,19 @@ type compLangCase struct {
 	ErrText    string         `json:"errText"`
 }
 
-func loadCompLang(t *testing.T, file string) []compLangCase {
+func loadCompLang(t *testing.T, files ...string) []compLangCase {
 	t.Helper()
-	raw, err := os.ReadFile("../../transpile/testdata/complang/" + file)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var cases []compLangCase
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
+	for _, file := range files {
+		raw, err := os.ReadFile("../../transpile/testdata/complang/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var more []compLangCase
+		if err := json.Unmarshal(raw, &more); err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases, more...)
 	}
 	return cases
 }
@@ -69,7 +73,7 @@ func TestCompLangFallthroughGo(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command")
 	}
-	cases := loadCompLang(t, "fallthrough.json")
+	cases := loadCompLang(t, "fallthrough.json", "actions.json")
 	var ok []int
 	files := map[string]string{}
 	var main strings.Builder
@@ -125,7 +129,7 @@ func TestCompLangFallthroughErrors(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command")
 	}
-	for i, c := range loadCompLang(t, "fallthrough.json") {
+	for i, c := range loadCompLang(t, "fallthrough.json", "actions.json") {
 		if c.Err == "" {
 			continue
 		}
