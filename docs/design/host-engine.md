@@ -654,8 +654,9 @@ string type; `values` its constants' values, `consts` their names), `node`
 (text, or markup by a slot), `event` (an `any` field named `On…`; `args`,
 how many values the component passes its handler: a pager's page number, a
 search box's text), `slot` (a `func(T) Node`), `slots` (a slice of structs
-with one markup field: `slot` the element's tag, `content` that field,
-`props` the element's), `any`, `list`, `object` (JSON decoded into the
+with one markup field, or an event: `slot` the element's tag, `content` that
+field or empty, `props` the element's; a `slots` prop with no `content`, `ui.Tabs`'
+`tab`, also takes a JSON list as a value), `any`, `list`, `object` (JSON decoded into the
 field), and `go` (a func, `[]ui.Attr`, a Go struct: a Go page's alone).
 Generated from the types, not written by hand, the schema follows the kit;
 the vuka CLI links it from the ui module it is built with (`vuka ir -kit`
@@ -717,11 +718,15 @@ renders the kit.
 The engine checks every kit node at `ready` against the same schema —
 the component, each prop and its literal's kind, an event among the
 component's `events`, content and attributes only where taken — so a
-manifest from any host is held to what the compiler checks. Not in this
-version: kit components inside a host loop get handler ids by position,
-not by the item's key (a Go page's keyed ids); a `Tab`'s `on` in a
-`tabs` list (no JSON names a Go handler: tabs take `href`); icons as props
-(`icon={ui.Icon("plus")}` is a call).
+manifest from any host is held to what the compiler checks. A kit
+component inside a host loop with a `key` gets handler ids named by the
+item's key, as a Go page's keyed ids are (`c1:7:0`: the key a whole number is
+an int, a string a string, the item's handlers counted from 0 under it).
+Not in this version: the components that follow browser state (`ui.ModalOf`,
+`ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce`) or
+forms (`ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor`),
+the presentations a `ui.JS.Call` opens (`ui.ConfirmBox`, `ui.Notice`), and
+props of Go values.
 
 ## The component manifest
 

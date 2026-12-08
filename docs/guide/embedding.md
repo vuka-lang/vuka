@@ -200,7 +200,7 @@ The engine gives every page loops and conditionals, streams, bound inputs,
 layouts (`layouts/app.vuka.html` wraps pages; `layouts/head.vuka.html` is every
 page's `<head>`), components (`components/`), error pages
 (`errors/404.vuka.html`, `errors/default.vuka.html`), deferred parts, the
-24 components of the ui kit it carries, guards and broadcast/subscribe. It
+26 components of the ui kit it carries, guards and broadcast/subscribe. It
 does not yet give an embedded page everything a full vuka page has, and the
 list of what is missing is [Known gaps](#known-gaps-v2-29-0-in-progress):
 browser state and signals, `show`, event modifiers, slots, forms, uploads,
@@ -314,6 +314,65 @@ A component is **stateless** when it is its props alone: its template compiles
 once and the engine renders it with no call into your Go. It is **live** when
 it has an unexported field of its own, an event method, `Mount`, `Update` or
 `Info`, or anything that needs your code to run, such as an injected service.
+
+## The ui kit
+
+A `<ui.X>` tag renders the kit's own Go component, the code a full vuka page's
+tag runs, so the HTML is byte for byte a Go page's. The kit's props are its Go
+struct's fields (`variant="primary"`, `size="sm"`), its content is the tag's
+content, and its named markup is a `<slot:name>`: `ui.Button`, `ui.Badge`,
+`ui.Card`, `ui.Alert`, `ui.Modal`, `ui.Dialog`, `ui.Drawer`, `ui.Popover`,
+`ui.Toast`, `ui.ToastContainer`, `ui.Tabs`, `ui.Table`, `ui.DataTable`, `ui.Link`,
+`ui.Image`, `ui.Skeleton`, `ui.Tile`, `ui.ActionMenu` and the form controls
+(`ui.Input`, `ui.Field`, `ui.Select`, `ui.Textarea`, `ui.Checkbox`,
+`ui.Password`, `ui.Submit`, `ui.Form`).
+
+```html
+<ui.Drawer title="Order" side="left"><p>{Note}</p></ui.Drawer>
+<ui.Modal ref="m" title="Edit" icon={ui.Icon("plus", "size-4")} open/>
+<ui.Tabs>
+  <slot:tab label="Open" on={ShowOpen} active count={3}/>
+  <slot:tab label="Archive" href="/archive" icon="folder"/>
+</ui.Tabs>
+<ul>
+  for _, r := range Rows {
+    <li key={r.ID}><ui.Button on={Remove}>Remove</ui.Button></li>
+  }
+</ul>
+```
+
+- A node prop takes `ui.Icon("name")` or `ui.Icon("name", "class")` with string
+  literals: the icon is written by the engine as the kit writes it.
+- `ui.Tabs` takes one `<slot:tab>` per tab, its attributes the tab's fields
+  (`label`, `icon`, `count`, `href`, `patch`, `on`, `active`, `id`), or a
+  `tabs={…}` list from your state; a `<slot:tab>` has no content. (A Go page
+  writes the list in Go.)
+- A kit component inside a keyed loop names its handlers by the item's key, as
+  a Go page's do (`c1:7:0`), so an id sent before the list changed reaches the
+  same row or none. A key that is a whole number is an `int`, a string is a
+  string.
+- `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary` and
+  `ui.ShowOnce` follow browser state; `ui.Choices`, `ui.Error`, `ui.Summary`,
+  `ui.Fieldset` and `ui.FormFor` follow forms; `ui.ConfirmBox` and `ui.Notice`
+  are values a `ui.JS.Call` opens. They are not available yet, and a tag
+  naming one says so (see Known gaps).
+
+### Raw HTML
+
+A field of type `vuka.HTML` is markup you trust, as full vuka's `ui.RawHTML`:
+`<div innerHTML={Body}></div>` writes it as is, where a `string` field would
+be escaped. Never put what a visitor typed in one.
+
+```text
+type Article struct {
+    vuka.Component
+    Body vuka.HTML
+}
+```
+
+It is a field of a page. A component's prop can't be one: a component can't
+know its caller trusts the value, so a component with a `vuka.HTML` field is an
+error at the build; take a `string` and write the `innerHTML` in the page.
 
 ## Live components
 
@@ -962,7 +1021,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression, indexing, `*` `/` `%`, loop index, local declarations, `switch` | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `len` |
 | Component content | named, scoped and repeated slots, `{children}` in a live component, events and attribute sets passed to a component, fallthrough attrs, type arguments | `{children}` in a stateless component only |
-| ui kit | the whole kit and the registry components that take state | 24 components; `ui.Tabs` takes no content, keyed ids in loops |
+| ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
 | Forms | `<form for>`, `vuka.Form`, widgets, choices, formsets, no-JS POST | a plain `<form onSubmit>` taking a struct, `vuka.Invalid` |
 | Uploads with progress | yes | not available |
 | Presence | `Track`, presence fields and diffs | not available |
@@ -971,7 +1030,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |
-| Raw HTML | `ui.RawHTML` | not available |
+| Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
 | Testing | `viewtest` | the Laravel package's `vukatest` |
 | Debug toolbar | yes | not wired |

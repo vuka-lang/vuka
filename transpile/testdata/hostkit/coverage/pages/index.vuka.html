@@ -1,0 +1,17 @@
+<main>
+  <ui.Drawer title="Order" side="left" class="wide"><p>{note}</p></ui.Drawer>
+  <ui.Popover><slot:title>Help</slot:title>hi</ui.Popover>
+  <ui.Modal ref="m" title="T" icon={ui.Icon("plus", "size-4")} open/>
+  <ui.Modal ref="n" title="U" icon={ui.Icon("minus")} open/>
+  <ui.Tabs>
+    <slot:tab label="A" on={pick} active count={3}/>
+    <slot:tab label="B" href="/b" icon="users"/>
+  </ui.Tabs>
+  <ui.Tabs tabs={tabs}/>
+  <components.Note label="n"/>
+  <ul>
+    for _, r := range rows {
+      <li key={r.id}><ui.Button on={remove(r.id)}>x</ui.Button></li>
+    }
+  </ul>
+</main>

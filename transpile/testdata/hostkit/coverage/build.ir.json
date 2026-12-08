@@ -1,0 +1,237 @@
+{
+"components": [
+  {
+    "name": "components.Note",
+    "params": [
+      {
+        "name": "label",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<i>",
+        "</i>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "label"
+          ],
+          "esc": "text",
+          "at": "components/note.vuka.html:1"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "<ul>",
+    "</ul></main>"
+  ],
+  "d": [
+    {
+      "t": "kit",
+      "component": "ui.Drawer",
+      "props": {
+        "class": {
+          "lit": "wide"
+        },
+        "side": {
+          "lit": "left"
+        },
+        "title": {
+          "lit": "Order"
+        }
+      },
+      "children": {
+        "s": [
+          "<p>",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "note"
+            ],
+            "esc": "text",
+            "at": "pages/index.vuka.html:2"
+          }
+        ]
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Popover",
+      "props": {
+        "title": {
+          "tree": {
+            "s": [
+              "Help"
+            ],
+            "d": []
+          }
+        }
+      },
+      "children": {
+        "s": [
+          "hi"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Modal",
+      "props": {
+        "icon": {
+          "icon": "plus",
+          "class": "size-4"
+        },
+        "open": {
+          "lit": true
+        },
+        "ref": {
+          "lit": "m"
+        },
+        "title": {
+          "lit": "T"
+        }
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Modal",
+      "props": {
+        "icon": {
+          "icon": "minus"
+        },
+        "open": {
+          "lit": true
+        },
+        "ref": {
+          "lit": "n"
+        },
+        "title": {
+          "lit": "U"
+        }
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Tabs",
+      "props": {
+        "tabs": {
+          "items": [
+            {
+              "props": {
+                "active": {
+                  "lit": true
+                },
+                "count": {
+                  "lit": 3
+                },
+                "label": {
+                  "lit": "A"
+                },
+                "on": {
+                  "event": "pick"
+                }
+              }
+            },
+            {
+              "props": {
+                "href": {
+                  "lit": "/b"
+                },
+                "icon": {
+                  "lit": "users"
+                },
+                "label": {
+                  "lit": "B"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Tabs",
+      "props": {
+        "tabs": {
+          "p": [
+            "tabs"
+          ]
+        }
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Note",
+      "args": {
+        "label": {
+          "lit": "n"
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "for",
+      "over": [
+        "rows"
+      ],
+      "as": "r",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<li>",
+          "</li>"
+        ],
+        "d": [
+          {
+            "t": "kit",
+            "component": "ui.Button",
+            "props": {
+              "on": {
+                "event": "remove",
+                "args": [
+                  {
+                    "p": [
+                      "r",
+                      "id"
+                    ]
+                  }
+                ]
+              }
+            },
+            "children": {
+              "s": [
+                "x"
+              ],
+              "d": []
+            }
+          }
+        ]
+      },
+      "at": "pages/index.vuka.html:13"
+    }
+  ]
+}
+}
+}
