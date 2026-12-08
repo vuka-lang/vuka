@@ -333,7 +333,7 @@ func (p *Package[U]) build(dev bool) {
 
 // options are the embed options the package's configuration makes.
 func (p *Package[U]) options(dev bool) []vuka.Option {
-	opts := []vuka.Option{vuka.OnMount(onMount)}
+	opts := []vuka.Option{vuka.OnMount(onMount), vuka.FormValidation(formValidator{})}
 	if p.appName != "" {
 		opts = append(opts, vuka.Name(p.appName))
 	}

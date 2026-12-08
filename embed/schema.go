@@ -61,6 +61,7 @@ type fieldInfo struct {
 	depType   reflect.Type
 	form      *formSpec // kindForm
 	class     bool      // a prop tagged vuka:"class": the caller's class, merged where the markup uses it
+	validated bool      // kindForm: the app's FormValidator checks it
 }
 
 type methodInfo struct {

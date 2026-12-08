@@ -387,7 +387,7 @@ func TestFormFieldNamedByPointer(t *testing.T) {
 }
 
 type BadForm struct {
-	When time.Time
+	When map[string]string
 }
 
 type BadPage struct {
@@ -421,7 +421,7 @@ func TestFormDeclarationErrors(t *testing.T) {
 		page any
 		want string
 	}{
-		{&BadPage{}, "a time.Time field isn't one a form takes"},
+		{&BadPage{}, "a map[string]string field isn't one a form takes"},
 		{&TwicePage{}, "are one name to a form"},
 		{&StrayPage{}, "gives the choices of a field StrayChoices hasn't"},
 	} {
@@ -497,5 +497,257 @@ func TestFormLive(t *testing.T) {
 	got = submit(3, map[string][]string{"Name": {"Ann"}, "Email": {"ann@example.com"}, "Plan": {"pro"}, "Agree": {"true"}})
 	if !strings.Contains(got, "Ann/pro") || !strings.Contains(got, "/welcome") {
 		t.Fatalf("a passing submit over the socket: %s", got)
+	}
+}
+
+type Accounts struct{ taken map[string]bool }
+
+type RegisterForm struct {
+	Email    string `validate:"required,email"`
+	Password string `input:"password" validate:"required,min=8"`
+}
+
+// CleanEmail checks what the rules can't: an address already registered.
+// A lookup waits for the submit.
+func (f *RegisterForm) CleanEmail(ctx context.Context, users *Accounts) error {
+	if FormLive(ctx) {
+		return nil
+	}
+	if users.taken[f.Email] {
+		return Errorf("That email address is already registered")
+	}
+	return nil
+}
+
+// Clean checks the form as a whole, after every field.
+func (f *RegisterForm) Clean(ctx context.Context) error {
+	switch {
+	case f.Password == f.Email:
+		return Invalid{}.Field("Password", "Choose a password that isn't your email")
+	case f.Password == "password1":
+		return Errorf("That password is too common")
+	}
+	return nil
+}
+
+type Register struct {
+	Page
+	Form  Form[RegisterForm]
+	Count int
+}
+
+func (r *Register) Save(ctx context.Context, f RegisterForm) error {
+	r.Count++
+	return nil
+}
+
+var registerFS = fstest.MapFS{"register.vuka.html": {Data: []byte(`<main><p class="count">{Count}</p><ui.Form for={Form} onSubmit={Save}/></main>`)}}
+
+func registerServer(t *testing.T, opts ...Option) (*httptest.Server, *http.Client) {
+	return formPage(t, registerFS, "/register", &Register{}, append([]Option{Provide(&Accounts{taken: map[string]bool{"taken@example.com": true}})}, opts...)...)
+}
+
+// Clean<Field> and Clean are the form's checks after its rules, with their
+// dependencies injected; their errors land at their fields and the summary.
+func TestFormCleanMethods(t *testing.T) {
+	srv, c := registerServer(t)
+	page := get(t, c, srv.URL+"/register")
+	post := func(email, pw string) (int, string, string) {
+		return postForm(t, c, srv.URL+"/register", page, url.Values{"Email": {email}, "Password": {pw}})
+	}
+	if status, _, body := post("taken@example.com", "longenough"); status != 422 || !strings.Contains(body, "That email address is already registered") {
+		t.Fatalf("Clean<Field>: %d\n%s", status, body)
+	}
+	if status, _, body := post("ann@example.com", "ann@example.com"); status != 422 || !strings.Contains(body, "Choose a password that isn&#39;t your email") {
+		t.Fatalf("Clean at a field: %d\n%s", status, body)
+	}
+	status, _, body := post("ann@example.com", "password1")
+	if status != 422 || !strings.Contains(body, "That password is too common") || !strings.Contains(body, "There is a problem") {
+		t.Fatalf("Clean in the summary: %d\n%s", status, body)
+	}
+	// a field failing its rules is never asked: the rule's message shows
+	if status, _, body := post("bad", "longenough"); status != 422 || !strings.Contains(body, "Enter an email address in the correct format") || strings.Contains(body, "already registered") {
+		t.Fatalf("rules first: %d\n%s", status, body)
+	}
+	if status, _, body := post("ann@example.com", "longenough"); status != 200 && status != 303 {
+		t.Fatalf("a passing form: %d\n%s", status, body)
+	}
+}
+
+func TestFormCleanLiveFlag(t *testing.T) {
+	app, err := New(Pages(registerFS), Provide(&Accounts{taken: map[string]bool{"taken@example.com": true}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Page(&Register{})
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	b := app.built.Load().br
+	req := host.CleanRequest{Component: "embed.Register", Form: "Form", Field: "Email", Values: map[string]any{"Email": "taken@example.com", "Password": "x"}}
+	res, err := b.Clean(context.Background(), req)
+	if err != nil || len(res.Errors[""]) != 1 {
+		t.Fatalf("a submit's check: %+v %v", res, err)
+	}
+	req.Live = true
+	if res, err = b.Clean(context.Background(), req); err != nil || len(res.Errors) != 0 {
+		t.Fatalf("a live check passes: %+v %v", res, err)
+	}
+	if _, err := b.Clean(context.Background(), host.CleanRequest{Component: "embed.Register", Form: "Form", Field: "Password"}); err == nil {
+		t.Fatal("a field without a Clean was asked")
+	}
+}
+
+// failingForm's Clean returns an error that isn't a message for the
+// visitor: the check fails to run.
+type brokenForm struct{ Name string }
+
+func (f *brokenForm) Clean(ctx context.Context) error {
+	return fmt.Errorf("the lookup service is down")
+}
+
+type BrokenPage struct {
+	Page
+	Form Form[brokenForm]
+}
+
+func TestFormCleanFailureIsNoMessage(t *testing.T) {
+	app, err := New(Pages(fstest.MapFS{"brokenpage.vuka.html": {Data: []byte(`<ui.Form for={Form}/>`)}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Page(&BrokenPage{})
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = app.built.Load().br.Clean(context.Background(), host.CleanRequest{Component: "embed.BrokenPage", Form: "Form", Values: map[string]any{"Name": "x"}})
+	if err == nil || !strings.Contains(err.Error(), "the lookup service is down") {
+		t.Fatalf("a failing Clean: %v", err)
+	}
+}
+
+type frameworkChecker struct{ seen []string }
+
+func (c *frameworkChecker) Handles(t reflect.Type) bool { return t == reflect.TypeFor[JoinForm]() }
+func (c *frameworkChecker) Validate(ctx context.Context, form any) (Invalid, error) {
+	f := form.(*JoinForm)
+	c.seen = append(c.seen, f.Name)
+	if f.Name == "Bob" {
+		return Invalid{"Name": {"The name field is reserved."}, "": {"Fix the form."}}, nil
+	}
+	return nil, nil
+}
+
+// An app's validator checks the forms it handles as their Clean.
+func TestFormValidationByTheFramework(t *testing.T) {
+	ck := &frameworkChecker{}
+	srv, c := formPage(t, joinFS, "/join", &Join{}, FormValidation(ck))
+	page := get(t, c, srv.URL+"/join")
+	status, _, body := postForm(t, c, srv.URL+"/join", page, url.Values{"Name": {"Bob"}, "Email": {"bob@example.com"}, "Plan": {"pro"}, "Agree": {"true"}})
+	if status != 422 || !strings.Contains(body, "The name field is reserved.") || !strings.Contains(body, "Fix the form.") {
+		t.Fatalf("the validator's errors: %d\n%s", status, body)
+	}
+	status, loc, _ := postForm(t, c, srv.URL+"/join", page, url.Values{"Name": {"Ann"}, "Email": {"ann@example.com"}, "Plan": {"pro"}, "Agree": {"true"}})
+	if status != 303 || loc != "/welcome" || len(ck.seen) == 0 {
+		t.Fatalf("a passing form: %d %q seen %v", status, loc, ck.seen)
+	}
+}
+
+var ownFS = fstest.MapFS{"join.vuka.html": {Data: []byte(`<main>
+  <p class="saved">{Saved}</p>
+  <form for={Signup} onSubmit={Save} class="stack" autocomplete="off">
+    <label for={Signup.Name}/>
+    <ui.Error for={Signup.Name}/>
+    <input model={Signup.Name} class="input" placeholder="Ann Lee"/>
+    <label for={Signup.Email}>Your address</label>
+    <input model.lazy={Signup.Email} class="input"/>
+    <select model={Signup.Plan} class="select"/>
+    <input type="checkbox" model={Signup.Agree}/>
+    <ui.Summary/>
+    <button class="go">Join</button>
+  </form>
+</main>`)}}
+
+// A form lays itself out with <form for>, <label for> and <input model>:
+// the engine writes what the form's tags write, and the page's own
+// classes and attributes stay.
+func TestFormOwnMarkup(t *testing.T) {
+	srv, c := formPage(t, ownFS, "/join", &Join{})
+	page := get(t, c, srv.URL+"/join")
+	for _, want := range []string{
+		`<form class="stack" method="post" id="join-form"`,
+		`autocomplete="off"`,
+		`<label for="join-form-name">Full name</label>`,
+		`<label for="join-form-email">Your address</label>`,
+		`name="Name" id="join-form-name"`,
+		`placeholder="Ann Lee"`,
+		`class="input"`,
+		`<select name="Plan" id="join-form-plan"`,
+		`<option value="pro">Pro</option>`,
+		`type="checkbox"`,
+		`<button class="go">Join</button>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %q:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, `class="vk-form"`) || strings.Contains(page, "vk-field__label") {
+		t.Errorf("the page's own form carries the kit's:\n%s", page)
+	}
+	status, _, body := postForm(t, c, srv.URL+"/join", page, url.Values{"Email": {"bad"}, "Plan": {"pro"}})
+	if status != 422 || !strings.Contains(body, "Enter full name") || !strings.Contains(body, "There is a problem") {
+		t.Fatalf("a failing submit: %d\n%s", status, body)
+	}
+}
+
+type BookingForm struct {
+	Day    time.Time  `input:"date"`
+	Starts *time.Time `input:"datetime-local"`
+}
+
+type Booking struct {
+	Page
+	Form  Form[BookingForm]
+	Taken string
+}
+
+func (b *Booking) Book(ctx context.Context, f BookingForm) error {
+	b.Taken = f.Day.Format("2006-01-02")
+	if f.Starts != nil {
+		b.Taken += " " + f.Starts.Format("15:04")
+	}
+	b.PushNavigate("/booked?" + b.Taken)
+	return nil
+}
+
+func (b *Booking) Mount(ctx context.Context) error {
+	b.Form.Load(BookingForm{Day: time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)})
+	return nil
+}
+
+var bookingFS = fstest.MapFS{"booking.vuka.html": {Data: []byte(`<ui.Form for={Form} onSubmit={Book}/>`)}}
+
+// A date is a time.Time field: its control is a date's, empty is nil for a
+// pointer, and the handler gets times.
+func TestFormDates(t *testing.T) {
+	srv, c := formPage(t, bookingFS, "/booking", &Booking{})
+	page := get(t, c, srv.URL+"/booking")
+	for _, want := range []string{`type="date"`, `value="2026-12-25"`, `type="datetime-local"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %q:\n%s", want, page)
+		}
+	}
+	status, loc, body := postForm(t, c, srv.URL+"/booking", page, url.Values{"Day": {"2026-12-31"}, "Starts": {"2026-12-31T18:30"}})
+	if status != 303 || loc != "/booked?2026-12-31 18:30" {
+		t.Fatalf("a date submit: %d %q\n%s", status, loc, body)
+	}
+	page = get(t, c, srv.URL+"/booking")
+	status, loc, body = postForm(t, c, srv.URL+"/booking", page, url.Values{"Day": {"2027-01-02"}, "Starts": {""}})
+	if status != 303 || loc != "/booked?2027-01-02" {
+		t.Fatalf("an empty optional date: %d %q\n%s", status, loc, body)
+	}
+	page = get(t, c, srv.URL+"/booking")
+	if status, _, body = postForm(t, c, srv.URL+"/booking", page, url.Values{"Day": {"someday"}}); status != 422 {
+		t.Fatalf("a bad date: %d\n%s", status, body)
 	}
 }

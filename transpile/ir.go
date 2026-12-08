@@ -377,6 +377,7 @@ type irWriter struct {
 	keys  map[*jsxAttr]bool // the key attributes loops took
 
 	irCalls // the component tags it wrote, and a component's params (ircall.go)
+	irForms // the forms it is inside (irform.go)
 
 	isl  *islandSet   // the islands its tags may place (irisland.go); nil: none
 	hctx *hostContext // the template variables it may read (irctx.go); nil: none

@@ -642,9 +642,15 @@ var Config = vukalaravel.Config[User]{
   `success`, `warning`, `error`) shows in `{messages}` on the page's first
   render, and `Page.Flash` before a `PushNavigate` flashes into the session
   for the page it lands on.
-- **Validation.** `vukalaravel.Validate(ctx, &form)` runs the framework's
-  rules and returns the failures as the form's field errors, the same map
-  an Inertia page gets; the form keeps what the visitor typed.
+- **Validation.** A [`vuka.Form[F]`](/guide/embedding#forms) whose struct has
+  a `Rules() validation.Rules` method is checked by the framework's own
+  validation, as its `Clean`: it runs as the visitor fills the form and
+  on submit once the struct's tags and `Clean` methods passed, its messages
+  are the framework's, they show at the fields the rules' `json` names give,
+  and the handler runs only once they passed. `vukalaravel.Validate(ctx,
+  &form)` runs the rules of any struct a handler takes and returns the
+  failures as the form's field errors, the same map an Inertia page gets;
+  the form keeps what the visitor typed.
 - **Errors and old input after a redirect.** A form posted to a Laravel
   handler that validates and redirects back
   (`r.Validate[Form]()` then `web.Fail(err)`, or `web.Redirect(...).WithErrors(...).WithInput()`)
@@ -662,8 +668,13 @@ var Config = vukalaravel.Config[User]{
   default has none.
 
 ```text
+type Profile struct {
+    vuka.Component
+    Form vuka.Form[SaveForm] // SaveForm has a Rules() method: the framework checks it
+}
+
 func (p *Profile) Save(ctx context.Context, f SaveForm) error {
-    return vukalaravel.Validate(ctx, &f) // SaveForm has a Rules() method
+    return nil // f passed the rules
 }
 ```
 

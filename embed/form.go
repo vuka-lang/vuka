@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unsafe"
 )
@@ -211,6 +212,8 @@ type formSpec struct {
 	name    string
 	fields  []*formFieldSpec
 	choices map[string]reflect.Method // by field name: <Field>Choices
+	cleans  map[string]reflect.Method // by field name: Clean<Field>
+	clean   *reflect.Method           // Clean
 	init    *reflect.Method
 }
 
@@ -227,6 +230,7 @@ type formFieldSpec struct {
 	msg                                                      map[string]string
 	depends                                                  []string
 	dynamic                                                  bool // its choices come from <Field>Choices
+	clean                                                    bool // Clean<Field> checks it
 }
 
 var formSpecs sync.Map // reflect.Type of F → *formSpec
@@ -246,7 +250,7 @@ func buildFormSpec(t reflect.Type) (*formSpec, error) {
 	if t.Kind() != reflect.Struct || t.Name() == "" {
 		return nil, fmt.Errorf("a form is a named struct, not %s", t)
 	}
-	spec := &formSpec{typ: t, name: t.Name(), choices: map[string]reflect.Method{}}
+	spec := &formSpec{typ: t, name: t.Name(), choices: map[string]reflect.Method{}, cleans: map[string]reflect.Method{}}
 	seen := map[string]string{}
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
@@ -292,6 +296,22 @@ func buildFormSpec(t reflect.Type) (*formSpec, error) {
 		case m.Name == "Init":
 			mm := m
 			spec.init = &mm
+		case m.Name == "Clean":
+			if err := checkCleanMethod(m); err != nil {
+				return nil, fmt.Errorf("%s.Clean: %w", t.Name(), err)
+			}
+			mm := m
+			spec.clean = &mm
+		case strings.HasPrefix(m.Name, "Clean") && len(m.Name) > len("Clean"):
+			ff := byGo[strings.TrimPrefix(m.Name, "Clean")]
+			if ff == nil {
+				return nil, fmt.Errorf("%s.%s checks a field %s hasn't%s", t.Name(), m.Name, t.Name(), didYouMean(strings.TrimPrefix(m.Name, "Clean"), goNames(spec.fields)))
+			}
+			if err := checkCleanMethod(m); err != nil {
+				return nil, fmt.Errorf("%s.%s: %w", t.Name(), m.Name, err)
+			}
+			ff.clean = true
+			spec.cleans[ff.name] = m
 		case strings.HasSuffix(m.Name, "Choices") && len(m.Name) > len("Choices"):
 			ff := byGo[strings.TrimSuffix(m.Name, "Choices")]
 			if ff == nil {
@@ -322,6 +342,22 @@ func checkChoicesMethod(m reflect.Method) error {
 	t := m.Type
 	if t.NumOut() != 2 || t.Out(0) != choiceSlice || !t.Out(1).Implements(errType) {
 		return fmt.Errorf("returns %d values: a choices method is func(ctx, deps…) ([]vuka.Choice, error)", t.NumOut())
+	}
+	return checkLeadingCtx(t)
+}
+
+func goNames(fs []*formFieldSpec) []string {
+	out := make([]string, len(fs))
+	for i, f := range fs {
+		out[i] = f.goName
+	}
+	return out
+}
+
+func checkCleanMethod(m reflect.Method) error {
+	t := m.Type
+	if t.NumOut() != 1 || !t.Out(0).Implements(errType) {
+		return fmt.Errorf("a Clean method is func(ctx, deps…) error")
 	}
 	return checkLeadingCtx(t)
 }
@@ -363,6 +399,10 @@ func formFieldOf(f reflect.StructField) (*formFieldSpec, error) {
 		ff.optional = true
 		t = t.Elem()
 	}
+	if t == timeType {
+		ff.kind = "date"
+		return ff, formTags(ff, f.Tag)
+	}
 	switch t.Kind() {
 	case reflect.String:
 		ff.kind = "string"
@@ -387,7 +427,13 @@ func formFieldOf(f reflect.StructField) (*formFieldSpec, error) {
 	default:
 		return nil, fmt.Errorf("a %s field isn't one a form takes: strings, numbers, bools and []string", f.Type)
 	}
-	tag := f.Tag
+	return ff, formTags(ff, f.Tag)
+}
+
+var timeType = reflect.TypeFor[time.Time]()
+
+// formTags reads the tags a form's field carries.
+func formTags(ff *formFieldSpec, tag reflect.StructTag) error {
 	ff.label, ff.help, ff.placeholder = tag.Get("label"), tag.Get("help"), tag.Get("placeholder")
 	ff.widget, ff.autocomplete, ff.validate = tag.Get("input"), tag.Get("autocomplete"), tag.Get("validate")
 	if m := tag.Get("msg"); m != "" {
@@ -396,7 +442,7 @@ func formFieldOf(f reflect.StructField) (*formFieldSpec, error) {
 	if d := tag.Get("depends"); d != "" {
 		ff.depends = strings.Split(strings.ReplaceAll(d, " ", ""), ",")
 	}
-	return ff, nil
+	return nil
 }
 
 func validFormName(s string) bool {
@@ -464,7 +510,12 @@ func nextRule(rs []rune) bool {
 func (s *formSpec) values(v reflect.Value) map[string]any {
 	out := make(map[string]any, len(s.fields))
 	for _, ff := range s.fields {
-		out[ff.name] = jsonValue(v.FieldByIndex(ff.idx).Interface())
+		fv := v.FieldByIndex(ff.idx)
+		if ff.kind == "date" {
+			out[ff.name] = dateText(fv)
+			continue
+		}
+		out[ff.name] = jsonValue(fv.Interface())
 	}
 	return out
 }
@@ -482,6 +533,12 @@ func (s *formSpec) set(v reflect.Value, vals map[string]any) error {
 			dst.SetZero()
 			continue
 		}
+		if ff.kind == "date" {
+			if err := setDate(dst, raw); err != nil {
+				return fmt.Errorf("%s: %w", ff.name, err)
+			}
+			continue
+		}
 		if err := setPlain(dst, raw); err != nil {
 			return fmt.Errorf("%s: %w", ff.name, err)
 		}
@@ -490,7 +547,7 @@ func (s *formSpec) set(v reflect.Value, vals map[string]any) error {
 }
 
 // declaration is the form's declaration in the manifest.
-func (s *formSpec) declaration() map[string]any {
+func (s *formSpec) declaration(validated bool) map[string]any {
 	fields := make([]any, 0, len(s.fields))
 	for _, ff := range s.fields {
 		d := map[string]any{"name": ff.name, "kind": ff.kind}
@@ -517,9 +574,16 @@ func (s *formSpec) declaration() map[string]any {
 		if len(ff.depends) > 0 {
 			d["depends"] = ff.depends
 		}
+		if ff.clean {
+			d["clean"] = true
+		}
 		fields = append(fields, d)
 	}
-	return map[string]any{"type": s.name, "fields": fields}
+	decl := map[string]any{"type": s.name, "fields": fields}
+	if s.clean != nil || validated {
+		decl["clean"] = true
+	}
+	return decl
 }
 
 // callMethod runs one of the form's methods on a form holding values,
@@ -616,6 +680,96 @@ func assign(to, from reflect.Value) bool {
 		return false
 	}
 	return true
+}
+
+// Errorf is the error a Clean method returns for what its form's values
+// get wrong: its message shows at the field a Clean<Field> checks, or in
+// the form's summary for Clean's own. Any other error a Clean method
+// returns is a failure to check, not a message for the visitor.
+func Errorf(format string, args ...any) error {
+	if len(args) > 0 {
+		format = fmt.Sprintf(format, args...)
+	}
+	return Invalid{"": {format}}
+}
+
+type formLiveKey struct{}
+
+// FormLive reports whether a Clean method runs while the visitor is still
+// typing in the form, rather than on its submit, as forms.Live does: a
+// check that is slow or reaches outside returns nil early when it is, and
+// its error shows on submit.
+func FormLive(ctx context.Context) bool {
+	v, _ := ctx.Value(formLiveKey{}).(bool)
+	return v
+}
+
+// FormValidator checks a form's values with a host framework's own
+// validation, as the form's own Clean: Handles says which form structs the
+// framework validates, Validate checks one (a pointer to the struct, its
+// fields set) and answers its errors by field name, "" for the form's.
+type FormValidator interface {
+	Handles(t reflect.Type) bool
+	Validate(ctx context.Context, form any) (Invalid, error)
+}
+
+// FormValidation has every form the validator handles checked by it, once
+// the form's own rules and Clean methods have passed.
+func FormValidation(v FormValidator) Option {
+	return func(c *config) error {
+		c.formValidator = v
+		return nil
+	}
+}
+
+// dateText is a date field's value as the engine holds it: the day, or the
+// day and the time to the minute; null when empty.
+func dateText(v reflect.Value) any {
+	if v.Kind() == reflect.Ptr {
+		if v.IsNil() {
+			return nil
+		}
+		v = v.Elem()
+	}
+	t := v.Interface().(time.Time)
+	switch {
+	case t.IsZero():
+		return nil
+	case t.Hour() == 0 && t.Minute() == 0 && t.Second() == 0:
+		return t.Format(time.DateOnly)
+	}
+	return t.Format("2006-01-02T15:04")
+}
+
+// setDate reads a date field's text, in the layouts the engine writes it
+// in and an RFC 3339 time.
+func setDate(dst reflect.Value, raw any) error {
+	s, ok := raw.(string)
+	if !ok {
+		return fmt.Errorf("a date is text, not %T", raw)
+	}
+	var t time.Time
+	if s != "" {
+		var err error
+		for _, layout := range []string{time.DateOnly, "2006-01-02T15:04", "2006-01-02T15:04:05", time.RFC3339, "15:04"} {
+			if t, err = time.Parse(layout, s); err == nil {
+				break
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("%q isn't a date: 2026-12-08, 2026-12-08T14:30 or an RFC 3339 time", s)
+		}
+	}
+	if dst.Kind() == reflect.Ptr {
+		if s == "" {
+			dst.SetZero()
+			return nil
+		}
+		dst.Set(reflect.ValueOf(&t))
+		return nil
+	}
+	dst.Set(reflect.ValueOf(t))
+	return nil
 }
 
 // plainValue is a field's value as the engine holds it: a string, a number,

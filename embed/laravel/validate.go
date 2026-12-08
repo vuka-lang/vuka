@@ -2,6 +2,7 @@ package vukalaravel
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/vuka-lang/vuka/embed/v2"
 	"go.laravel.com/validation"
@@ -38,4 +39,29 @@ func Invalid(errs validation.Errors) error {
 		return nil
 	}
 	return out
+}
+
+// formValidator checks a vuka.Form[F] whose struct has a Rules method with
+// the framework's validation: the form's own Clean, run once its tags'
+// rules and Clean methods passed, over the values the visitor typed. The
+// errors come back under the json tags the rules name, which are the
+// form's field names.
+type formValidator struct{}
+
+type ruled interface{ Rules() validation.Rules }
+
+var ruledType = reflect.TypeFor[ruled]()
+
+func (formValidator) Handles(t reflect.Type) bool { return reflect.PointerTo(t).Implements(ruledType) }
+
+func (formValidator) Validate(ctx context.Context, form any) (vuka.Invalid, error) {
+	errs, err := validation.Validator{}.Validate(ctx, validation.Input{Target: form})
+	if err != nil {
+		return nil, err
+	}
+	inv := vuka.Invalid{}
+	for field, msgs := range errs.All() {
+		inv[field] = append(inv[field], msgs...)
+	}
+	return inv, nil
 }

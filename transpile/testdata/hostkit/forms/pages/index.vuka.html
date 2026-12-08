@@ -1,0 +1,25 @@
+<script lang="python">
+import vuka
+</script>
+
+<main>
+  <form for={signup} onSubmit={save} class="stack" autocomplete="off" aria-label="Sign up">
+    <label for={signup.email}/>
+    <ui.Error for={signup.email}/>
+    <input model={signup.email} class="input" placeholder="you@example.com"/>
+    <label for={signup.name}>Your name</label>
+    <input model.lazy={signup.name}/>
+    <select model={signup.plan} class="select"/>
+    <textarea model={signup.bio}/>
+    <input type="checkbox" model={signup.agree}/>
+    <ui.Summary/>
+    <components.Hint text="One account per person"/>
+    <button>Join</button>
+  </form>
+  <ui.Form for={signup} onSubmit={save}>
+    <label for={signup.email}/>
+    <input model={signup.email}/>
+  </ui.Form>
+  <label for="plain">Not a form's</label>
+  <input id="plain" name="q"/>
+</main>

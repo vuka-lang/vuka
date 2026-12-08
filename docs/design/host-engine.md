@@ -1538,6 +1538,49 @@ its handlers:
   for the first, focus moving to the summary and the title starting
   "Error: " are a Go form's, unchanged.
 
+**The clean call.** A form field with `"clean": true`, or a form with
+`"clean": true` of its own, is checked by the host as a Go form's
+`Clean<Field>` and `Clean` methods check it. The engine asks with `clean`
+(engine → host): the instance's `state`, the `form` field's name, the `field`
+to check (`""` for the form's own check), the form's current `values`, and
+`live`, true while the visitor is still typing (a Go form's `forms.Live`: a
+check that is slow or reaches outside answers no errors then, and its error
+shows on submit, staying until the field changes).
+
+```json
+← {"id": 22, "method": "clean", "params": {"component": "Join", "session": "9f2c…", "state": {…},
+   "form": "signup", "field": "email", "values": {"email": "taken@example.com", …}, "live": false}}
+→ {"id": 22, "r": {"errors": {"email": ["That email address is already registered"]}}}
+```
+
+The result's `errors` are messages by field, `""` the form's own (its summary);
+none, or `{}`, is a form that passes. A field's check runs once its rules
+passed, as a Go form's does, and the form's own after every field's; the
+answers of a field's check land at the field (`""` there means the field), and
+the form's check may answer any field of the form, or the summary. An error
+for a field the form hasn't, or an empty message, fails the call. As a Go form
+does, the engine keeps a field's error until that field changes and the form's
+until any does. A host that answers the clean call lists the `"forms"` cap, as
+for choices; a manifest declaring `clean` from a host without it fails
+`ready`.
+
+**Dates.** A field of kind `date` holds a time as text: `"2026-12-08"`, or
+`"2026-12-08T14:30"` when it has a time of day (an RFC 3339 time and
+`"15:04"` are read too). `optional` lets it stay empty (`null`); `widget`
+chooses the control: `date` (the default), `datetime-local` or `time`.
+
+**The form's own markup.** The form's tags are kit components too: the
+`<form for>` element is `ui.FormElement` (the same props as `ui.Form`, its
+`class` and the element's own attributes the page's, no `vk-form`), and in it
+`ui.FormLabel` (a field's label, or its content), `ui.FormControl` (`for`, `tag`
+`input|textarea|select`, `type`, `value`, `lazy`, `raw`, `number`: the control
+with the name, id, value, type, `autocomplete` and ARIA links the field's tags
+give), `ui.Error`, `ui.Choices`, `ui.Summary` (without `for`: the enclosing
+form's), `ui.Fieldset` and `ui.Field`; their `for` names a field as
+`ui.Field`'s does, `{"p": ["signup", "email"]}`. The compilers write them from
+`<form for={signup}>`, `<label for={signup.email}/>` and `<input
+model={signup.email}/>`.
+
 **The choices call.** A field with `choices_call` asks the host for its
 choices whenever the form needs them — once per change or render, as a
 Go form calls its `<Field>Choices` — with `choices` (engine → host): the
@@ -1582,8 +1625,8 @@ checks (`browser_checks`) are written where a Go form writes them.
 **Sharing.** An instance with a form shares no broadcast render: what its
 visitor typed is its own.
 
-**Caps.** `"forms"`: the host answers the `choices` call. A manifest
-with a `choices_call` field from a host without it fails `ready`; form
+**Caps.** `"forms"`: the host answers the `choices` and `clean` calls. A manifest
+with a `choices_call` or `clean` declaration from a host without it fails `ready`; form
 fields without one need no cap (the cap in the engine's reply tells the
 host the engine knows forms: an engine without them refuses kind `form`
 at `ready`). The Python SDK declares it when a page has a form.
@@ -1599,9 +1642,11 @@ vuka.Form[Signup]`. In a handler `self.signup` is the form: `values` (a
 method on the dataclass answers the `choices` call. `vuka.configure_forms`
 sets the manifest's `"forms"`.
 
-Not in this version: formsets (`ui.Rows`), file fields in a form (an
-upload field is a page's, see Uploads), the form's own `Clean` methods
-(the submit handler's errors stand in for them), `Init`, and dates.
+A form's `Init` is the host's: the values its mount result sets are the form's
+starting values.
+
+Not in this version: formsets (`ui.Rows`) and file fields in a form (an upload
+field is a page's, see Uploads).
 
 ## Context processors
 
@@ -1974,7 +2019,7 @@ take none of the three keys.
 **The control.** The template writes `<input type="file"
 upload={avatar}/>` (a static `class` allowed, nothing else); the compiler
 emits `{"t":"upload","field":"avatar"}` between tags, outside any `for`,
-in a page's tree only (not a layout's or a template component's). The
+in a page's or a live (embedded) component's tree (not a layout's or a stateless template component's); each instance of a live component has uploads of its own. The
 engine renders the markup of a `ui.File` field's control — the field's
 hidden reference, ticket and refusal inputs, the file input
 (`name="_vk_file.<field>"`, `accept`) and a `<progress>` bar — so the
@@ -2023,6 +2068,11 @@ params) because a file may be as large as `max_size`, which a frame
 shouldn't carry whole; an event that doesn't touch its files moves none
 of their bytes; and a host on another machine reads them over the same
 socket with no shared filesystem.
+
+**In process.** A host in the engine's own process (the embedded host) opens
+a file without the call: `Uploads.Open(ref)` (ui) and `engine.Engine.OpenUpload`
+(web) answer with a reader on the file kept, under `read_upload`'s rules
+(`gone`, `not_in_event`) and with the same consumption.
 
 **Cleanup, mirroring `ui.File`.** A file is consumed once: when an event
 that read it (any `read_upload` of its `ref`) succeeds, its file is

@@ -156,10 +156,9 @@ type Contact struct {
 	Sent string
 }
 
+// Send is only called once the framework's rules passed: the form's Rules
+// are its Clean, so the handler checks nothing.
 func (c *Contact) Send(ctx context.Context, f ContactForm) error {
-	if err := Validate(ctx, &f); err != nil {
-		return err
-	}
 	c.Sent = f.Email
 	return nil
 }
