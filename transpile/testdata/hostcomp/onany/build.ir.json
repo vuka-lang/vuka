@@ -82,7 +82,8 @@
           }
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     },
     {
       "t": "call",
@@ -95,7 +96,8 @@
           "lit": null
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     }
   ]
 }

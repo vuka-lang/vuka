@@ -87,7 +87,11 @@
               "lit": null
             }
           },
-          "children": null
+          "children": null,
+          "deps": [
+            "Label",
+            "OnClick"
+          ]
         }
       ]
     }
@@ -153,7 +157,8 @@
           }
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     },
     {
       "t": "call",
@@ -186,7 +191,8 @@
           }
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     }
   ]
 }

@@ -20,7 +20,9 @@
         ],
         "d": []
       },
-      "at": "range_count.vuka.html:2"
+      "at": "range_count.vuka.html:2",
+      "deps": [],
+      "bdeps": []
     },
     {
       "t": "for",
@@ -56,7 +58,9 @@
           }
         ]
       },
-      "at": "range_count.vuka.html:5"
+      "at": "range_count.vuka.html:5",
+      "deps": [],
+      "bdeps": []
     },
     {
       "t": "for",
@@ -91,7 +95,9 @@
           }
         ]
       },
-      "at": "range_count.vuka.html:8"
+      "at": "range_count.vuka.html:8",
+      "deps": [],
+      "bdeps": []
     },
     {
       "t": "for",
@@ -106,7 +112,11 @@
         ],
         "d": []
       },
-      "at": "range_count.vuka.html:11"
+      "at": "range_count.vuka.html:11",
+      "deps": [
+        "n"
+      ],
+      "bdeps": []
     }
   ]
 }

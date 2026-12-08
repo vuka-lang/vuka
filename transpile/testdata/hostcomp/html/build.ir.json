@@ -70,7 +70,10 @@
           "lit": "t"
         }
       },
-      "children": null
+      "children": null,
+      "deps": [
+        "note"
+      ]
     },
     {
       "t": "call",
@@ -83,7 +86,8 @@
           "lit": "u"
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     }
   ]
 }
