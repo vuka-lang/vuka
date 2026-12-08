@@ -224,22 +224,22 @@ func hostTemplateScripts(root string, dirs []string) ([]*assetComp, error) {
 			if err != nil {
 				return err
 			}
-			sc := transpile.ExtractBrowserScript(rel, b)
+			sc := extractBrowserScript(rel, b)
 			if sc == nil {
 				return nil
 			}
 			label := relSlash(root, p)
-			if prev, ok := by[sc.Scope]; ok {
-				e := &transpile.Error{Code: "E0369", Pos: token.Position{Filename: label, Line: sc.Line, Column: 1},
-					Msg: fmt.Sprintf("%s declares component %s, which %s declares too: a component's name is its directory's and its file's", label, sc.Scope, prev)}
+			if prev, ok := by[sc.scope]; ok {
+				e := &transpile.Error{Code: "E0369", Pos: token.Position{Filename: label, Line: sc.line, Column: 1},
+					Msg: fmt.Sprintf("%s declares component %s, which %s declares too: a component's name is its directory's and its file's", label, sc.scope, prev)}
 				e.Help = "rename one of the files, or move it to a directory of another name"
 				errs = append(errs, e)
 				return nil
 			}
-			by[sc.Scope] = label
+			by[sc.scope] = label
 			out = append(out, &assetComp{
-				dir: filepath.Dir(p), importPath: filepath.Base(filepath.Dir(rel)), name: transpile.ShapeTypeName(rel), id: sc.Scope,
-				scripts: []assetSrc{{inline: sc.Src, label: label, line: sc.Line - 1, dir: filepath.Dir(p)}},
+				dir: filepath.Dir(p), importPath: filepath.Base(filepath.Dir(rel)), name: transpile.ShapeTypeName(rel), id: sc.scope,
+				scripts: []assetSrc{{inline: sc.src, label: label, line: sc.line - 1, dir: filepath.Dir(p)}},
 			})
 			return nil
 		})
