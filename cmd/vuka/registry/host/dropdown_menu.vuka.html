@@ -1,0 +1,52 @@
+<!-- DropdownMenu is a menu under a button, shown while its Show signal holds; its items are <design.DropdownItem> tags in its content.
+   Params: Show (a signal: pass the page's, show={open}), Class (a string), Trigger (a slot, <slot:trigger>: the button's content); each may be left out.
+   Its button toggles it and says whether it is shown (aria-expanded); showing focuses the first item, and the arrow keys, Home and End move between them (its script, built by vuka islands -templates). Escape, a click outside and a click on an item write false into Show.
+   Written by vuka ui add: a template for a host project, whose Go copy is the registry's dropdown_menu.vuka.html. -->
+<div class={"relative inline-block", Class} onKeyDown={ui.JS.Key("Escape").Set(Show, false)}>
+  if ui.Has(Trigger) {
+    <design.Button variant="outline" onClick={Show = !Show} aria-haspopup="menu" aria-expanded={Show}>{Trigger}</design.Button>
+  }
+  <div
+    role="menu"
+    show={Show}
+    transition={ui.Scale(100 * time.Millisecond)}
+    class="absolute top-full left-0 z-50 mt-1 min-w-36 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+  >
+    {children}
+  </div>
+</div>
+
+<script lang="ts">
+import { component, state, listen } from 'vuka:component'
+
+// Showing focuses the first item, hiding gives the focus back; a click
+// outside or on an item hides it, and the arrow keys move between items.
+export default component((el) => {
+  const show = state('show')
+  const items = () => [...el.querySelectorAll<HTMLButtonElement>('[role=menuitem]:not([disabled])')]
+  let back: HTMLElement | null = null
+  show.watch((shown) => {
+    if (shown) {
+      back = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      items()[0]?.focus()
+      return
+    }
+    const lost = !document.activeElement || document.activeElement === document.body || el.contains(document.activeElement)
+    if (lost && back?.isConnected) back.focus()
+    back = null
+  })
+  listen(document, 'pointerdown', (e) => {
+    if (show.get() && !el.contains(e.target as Node)) show.set(false)
+  })
+  listen(el, 'click', (e) => {
+    if ((e.target as Element).closest('[role=menuitem]')) show.set(false)
+  })
+  listen(el, 'keydown', (e) => {
+    const all = items(), at = all.indexOf(document.activeElement as HTMLButtonElement)
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[e.key]
+    if (to === undefined || !show.get() || !all.length) return
+    e.preventDefault()
+    all[(to + all.length) % all.length].focus()
+  })
+})
+</script>

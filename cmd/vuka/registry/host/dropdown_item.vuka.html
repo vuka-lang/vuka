@@ -1,0 +1,10 @@
+<!-- DropdownItem is an item of a DropdownMenu, its content the label; what a click does is the tag's onClick, onClick={Delete()}.
+   Params: Disabled, Destructive (bools); each may be left out.
+   Written by vuka ui add: a template for a host project, whose Go copy is the registry's dropdown_menu.vuka.html. -->
+<button
+  type="button"
+  role="menuitem"
+  tabindex="-1"
+  disabled={Disabled}
+  class={"relative flex w-full cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground disabled:pointer-events-none disabled:opacity-50", Destructive && "text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive"}
+>{children}</button>
