@@ -1273,6 +1273,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
 | Uploads with progress | yes | not available |
 | Presence | `Track`, presence fields and diffs | not available |
+| Cost of a click and of an idle page | one struct per session, tracked state | a click costs 7% more allocations (counter) and 16-56% more bytes; an idle page holds 1.4-1.6x the bytes of a Go page's (`HostComponent` and the page's state as a map); a page used once holds a copy of its struct beside the engine's state |
 | Shared broadcast renders | one render per group of viewers | one render per viewer |
 | Deferred parts | streamed in the first response; deferred methods | load after the socket joins; fields only |
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page |

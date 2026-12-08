@@ -159,7 +159,62 @@ func (t *ParityFeed) Info(ctx context.Context, m Message) error {
 	return nil
 }
 
+// The same nav and props on every page: 100 links and a few settings a page
+// shows, one value for all the pages. Full vuka's pages point at it; an
+// embedded page holds what its Mount made, the same on each.
+type NavItem struct {
+	ID    int
+	Label string
+	URL   string
+}
+
+var sharedNav = func() []NavItem {
+	nav := make([]NavItem, 100)
+	for i := range nav {
+		nav[i] = NavItem{i, "Section " + strconv.Itoa(i), "/section/" + strconv.Itoa(i)}
+	}
+	return nav
+}()
+
+type fullNav struct {
+	ui.Live
+	nav *[]NavItem
+	n   uigen.Assign[int]
+}
+
+func (c *fullNav) Inc() { c.n.Update(func(n int) int { return n + 1 }) }
+
+func (c *fullNav) mount(ctx context.Context) error { c.nav = &sharedNav; return nil }
+
+func (c *fullNav) Render() ui.Node {
+	var items []ui.Node
+	for _, it := range *c.nav {
+		items = append(items, ui.HTML(`<li key={it.ID}><a href={it.URL}>{it.Label}</a></li>`, it.ID, it.URL, it.Label))
+	}
+	return ui.HTML(`<main><ul>{items}</ul><p>{c.n.Get()}</p><button onClick={c.Inc}>+</button></main>`, items, c.n.Get(), c.Inc)
+}
+
+func (c *fullNav) LiveSchema(l *ui.LiveSchema) { l.Mount(c.mount) }
+
+type ParityNav struct {
+	Component
+	Nav   []NavItem
+	Count int
+}
+
+func (c *ParityNav) Mount(ctx context.Context) error {
+	c.Nav = append([]NavItem(nil), sharedNav...)
+	return nil
+}
+
+func (c *ParityNav) Inc(ctx context.Context) error { c.Count++; return nil }
+
 var parityFS = fstest.MapFS{
+	"paritynav.vuka.html": {Data: []byte(`<main><ul>
+for _, it := range Nav {
+<li key={it.ID}><a href={it.URL}>{it.Label}</a></li>
+}
+</ul><p>{Count}</p><button onClick={Inc()}>+</button></main>`)},
 	"paritycounter.vuka.html": {Data: []byte(`<main><p>{Count}</p><button onClick={Inc()}>+</button></main>`)},
 	"parityfeed.vuka.html": {Data: []byte(`<div><h1>Table {Title}</h1><table>
 for _, c := range Cells {
@@ -197,6 +252,7 @@ func newEmbedded(tb testing.TB) *embedded {
 	app.Page(&ParityCounter{}, Route("/counter"))
 	app.Page(&ParityTable{}, Route("/table"))
 	app.Page(&ParityFeed{}, Route("/feed"))
+	app.Page(&ParityNav{}, Route("/nav"))
 	b, err := app.ready(context.Background())
 	if err != nil {
 		tb.Fatal(err)
@@ -598,6 +654,51 @@ func TestParityPatchBytesAfterIdle(t *testing.T) {
 		fo, eo := full.HandleJSON([]byte(st.f(i))), emb.HandleJSON([]byte(st.e(i)))
 		if string(fo) != string(eo) {
 			t.Fatalf("step %d (%s) after idle:\nfull  %s\nembed %s", i, st.name, fo, eo)
+		}
+	}
+}
+
+// The heap of pages that all show the same nav and settings, idle after
+// their join, then each used once (the typed instance a used page keeps).
+func BenchmarkParityShared(b *testing.B) {
+	e := newEmbedded(b)
+	pages := map[string]parityPage{
+		"full":  fullPage(func(context.Context) ui.Node { return ui.Component("b#1", nil, &fullNav{}) }, nil, nil),
+		"embed": e.page("/nav", nil, nil),
+	}
+	for _, impl := range []string{"full", "embed"} {
+		for _, used := range []bool{false, true} {
+			name := impl + "/idle"
+			if used {
+				name = impl + "/used"
+			}
+			b.Run(name, func(b *testing.B) {
+				noVerify(b)
+				const n = 50
+				var per float64
+				for b.Loop() {
+					runtime.GC()
+					var before, after runtime.MemStats
+					runtime.ReadMemStats(&before)
+					ss := make([]*live.Session, n)
+					for i := range ss {
+						ss[i] = pages[impl].join(b)
+						if used {
+							target := `{"type":"event","target":"c1:Inc","event":"click"}`
+							if impl == "full" {
+								target = `{"type":"event","target":"c1:0","event":"click"}`
+							}
+							click(b, ss[i], target)
+							click(b, ss[i], target)
+						}
+					}
+					runtime.GC()
+					runtime.ReadMemStats(&after)
+					per = float64(after.HeapAlloc-before.HeapAlloc) / n
+					runtime.KeepAlive(ss)
+				}
+				b.ReportMetric(per, "B/session")
+			})
 		}
 	}
 }
