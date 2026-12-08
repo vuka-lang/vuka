@@ -232,6 +232,11 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		if why == "" {
 			why = irLiveWhy(compiled[s], liveNames)
 		}
+		for _, ln := range s.layouts {
+			if why == "" && t.layoutStruct[ln] != nil {
+				why = "its layout " + ln + " (a struct)"
+			}
+		}
 		switch {
 		case s.assertDoc && why != "":
 			return nil, fmt.Errorf("embed: %s is NotLive, and %s needs a live page", s.name, why)

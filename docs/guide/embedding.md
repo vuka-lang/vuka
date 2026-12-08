@@ -1589,7 +1589,7 @@ island, a form, an upload or a deferred section, or places a live component, or
 when its struct has an `Update`, `Info` or `OnChange`, a stream or bound field, or
 deferred fields. A method its markup never sends is no event, and `Mount` and the
 computed methods run once for the render as they do for any page. Anything else
-is a document. Two page options override the decision: `vuka.Live()` keeps a page
+is a document, except that a page with a layout struct stays live (the layout's instance lives on the connection). Two page options override the decision: `vuka.Live()` keeps a page
 live (its script or islands count on the runtime), and `vuka.NotLive()` asserts it
 is a document, so the build fails, saying what makes it live, when it isn't.
 `laravel vuka:check` lists each page, `document /about` or `live /orders  (a send
