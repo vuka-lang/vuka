@@ -300,13 +300,13 @@ type Modal struct {
     Show vuka.State[bool]
 }
 
-type Orders struct {
+type Shipments struct {
     vuka.Component
     open     vuka.State[bool]
     Archived int
 }
 
-func (p *Orders) Archive() error { p.Archived++; p.open.Set(false); return nil }
+func (p *Shipments) Archive() error { p.Archived++; p.open.Set(false); return nil }
 ```
 
 ```html
