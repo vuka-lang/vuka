@@ -270,9 +270,9 @@ func (w *irWriter) hasOperation(base span, c *ast.CallExpr, whole string) (hosti
 
 // callSlots takes the <slot:x> out of a call's content, compiled where
 // they are written.
-func (w *irWriter) callSlots(c *irCall, el *jsxElem) (content []jsxNode, ok bool) {
+func (w *irWriter) callSlots(c *irCall, kids []jsxNode) (content []jsxNode, ok bool) {
 	ok = true
-	for _, k := range el.kids {
+	for _, k := range kids {
 		sl, isSlot := k.(*jsxElem)
 		if !isSlot || !sl.isSlot() {
 			content = append(content, k)

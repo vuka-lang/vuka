@@ -553,7 +553,7 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 		if !w.fwdChild(c, el) {
 			ok = false
 		}
-	} else if content, good := w.callSlots(c, el); !good {
+	} else if content, good := w.callSlots(c, kids); !good {
 		ok = false
 	} else if hasContent(content) {
 		cb := &irBuilder{}
