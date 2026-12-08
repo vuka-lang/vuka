@@ -1949,29 +1949,26 @@ starting values.
 Not in this version: formsets (`ui.Rows`) and file fields in a form (an upload
 field is a page's, see Uploads).
 
-**Forms in stream rows (design, not yet built).** A stream's rows are forgotten
-once sent, and so is a form in one (docs/ui/forms.md, "Forms in Stream Rows").
-For a host: a component declares the form's *type* without a state field,
-`"row_forms": {"rename": {"type": "Rename", "fields": […]}}`, and a row's markup
-places it from the row's record: `<ui.RowForm form="rename" values={t} key={t.id}
-onSubmit={rename(t.id)}/>`. The engine builds the form from `values` at each
-render (a transient host form, the key its identity's), and its submit is a
-push of a handler the engine makes whose last parameter is the form's type: it
-runs the form's checks on what was sent, then calls the host's event with the
-bound arguments and the checked values last; its errors come back as the row's
-report, put in place without rendering the row, and a row's form checks only as
-it is submitted. The host answers as it does any form's submit (`form_errors`).
+**Forms in stream rows.** A stream's rows are forgotten once sent, and so is a
+form in one (docs/ui/forms.md, "Forms in Stream Rows"). For a host: a component
+declares the form's *type* without a state field, `"row_forms": {"rename":
+{"type": "Rename", "fields": […]}}` (the same field declarations as a form's),
+and a row's markup places it from the row's record: `<ui.RowForm form="rename"
+values={t} key={t.id} onSubmit={rename(t.id)} submitLabel="Save"/>`. The engine
+builds the form from `values` at each render (a transient host form; the key is
+its identity's, `rename-form-<key>`), and the row's submit is a push of an event
+of the component the engine names by itself (`vkrow~<form>~<event>`), not by a
+method. On a submit it binds the fields into the form's type, runs the form's
+checks (rules, `clean`) and, when they pass, calls the host's event with the
+bound arguments and the checked values last. Failing checks, and the field
+errors the host answers (`form_errors`), come back as the row's report, put in
+place without rendering the row; a row's form checks only as it is submitted
+(no `on_change`). Bound arguments are strings, numbers or booleans.
 
-What the engine needs, found reading ui (`streamform.go`, `push.go`): a row form's
-submit is `ui.JS.Push(method, args…)` whose method takes the form as its last
-parameter, and a push names its method through the push registry
-(`RegisterPush`, keyed by the method's name, written by the generated code). A
-host's handlers are closures made at run time, which share one code pointer and
-so one name, so the engine needs a registration by an id of its own: the
-component's event name and its argument shape, with the form's type, made at
-the manifest's check. That registry change (ui `push.go`) is the one piece not
-built; the rest is the transient host form (`NewHostForm` + `Load` from the row's
-record) and the `ui.RowForm` kit tag.
+The Python SDK declares a row form as it does a form; the Go embed declares it
+as the trailing struct of an event no `vuka.Form[F]` field holds, named by the
+event: `func (p *Tasks) Rename(ctx, id int, f RenameForm) error`, placed by
+`<ui.RowForm form="Rename" …/>`.
 
 ## Context processors
 

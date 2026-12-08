@@ -882,3 +882,87 @@ func TestFormGroup(t *testing.T) {
 		t.Fatalf("a group submit: %d %q\n%s", status, loc, body)
 	}
 }
+
+type RenameForm struct {
+	Name string `validate:"required,max=12"`
+}
+
+type Task struct {
+	ID   int
+	Name string
+}
+
+type Tasks struct {
+	Page
+	List Stream[Task] `key:"ID"`
+	Last string
+}
+
+func (p *Tasks) Mount(ctx context.Context) error {
+	p.List.Insert(Task{ID: 1, Name: "one"}, Task{ID: 2, Name: "two"})
+	return nil
+}
+
+func (p *Tasks) Rename(ctx context.Context, id int, f RenameForm) error {
+	if f.Name == "taken" {
+		return Invalid{}.Field("Name", "That name is taken")
+	}
+	p.Last = fmt.Sprintf("%d=%s", id, f.Name)
+	return nil
+}
+
+var tasksFS = fstest.MapFS{"tasks.vuka.html": {Data: []byte(`<main>
+  <p class="last">{Last}</p>
+  <ul>
+    for _, t := range List.Rows() {
+      <li key={t.ID}>
+        <ui.RowForm form="Rename" values={t} key={t.ID} onSubmit={Rename(t.ID)} submitLabel="Save"/>
+      </li>
+    }
+  </ul>
+</main>`)}}
+
+// A form in a stream row is the event's last parameter's struct: built from
+// the row's record at each render, checked as it is submitted.
+func TestFormInStreamRows(t *testing.T) {
+	srv, c := formPage(t, tasksFS, "/tasks", &Tasks{})
+	page := get(t, c, srv.URL+"/tasks")
+	for _, want := range []string{`value="one"`, `value="two"`, `data-vk-row-form`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("the page lacks %q:\n%s", want, page)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, strings.Replace(srv.URL, "http://", "ws://", 1)+"/_vuka/live?t="+joinInfo(t, page), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	send(t, ctx, ws, map[string]any{"type": "join", "ref": 1, "v": 2})
+	if m := read(t, ctx, ws); m["type"] == "error" {
+		t.Fatalf("join: %v", m)
+	}
+	submit := func(ref int, name string) string {
+		send(t, ctx, ws, map[string]any{"type": "event", "ref": ref, "event": "submit", "target": "c1:vkrow~Rename~Rename", "args": []any{2}, "form": map[string][]string{
+			"Name": {name}, "_vk_form": {"rename-form-2"}, "_vk_row": {"2"}}})
+		var out strings.Builder
+		for i := 0; i < 4; i++ {
+			b, _ := json.Marshal(read(t, ctx, ws))
+			out.Write(b)
+			if strings.Contains(out.String(), `"ref":`+fmt.Sprint(ref)) {
+				break
+			}
+		}
+		return out.String()
+	}
+	if got := submit(2, ""); strings.Contains(got, "2=") {
+		t.Fatalf("a failing row form ran the handler: %s", got)
+	}
+	if got := submit(3, "taken"); !strings.Contains(got, "That name is taken") {
+		t.Fatalf("the handler's field error: %s", got)
+	}
+	if got := submit(4, "Zed"); !strings.Contains(got, "2=Zed") {
+		t.Fatalf("a passing row form: %s", got)
+	}
+}

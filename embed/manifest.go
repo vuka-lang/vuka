@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -330,6 +331,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		if s.docWhy == "" {
 			comp["live"] = false
 		}
+		if rf := rowFormsOf(s); len(rf) > 0 {
+			comp["row_forms"] = rf
+		}
 		if s.onChange != nil {
 			comp["on_change"] = true
 		}
@@ -363,6 +367,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 			}
 			if sl := b.LiveSlots[cs.template]; len(sl) > 0 {
 				lc["slots"] = sl
+			}
+			if rf := rowFormsOf(cs.pageSchema); len(rf) > 0 {
+				lc["row_forms"] = rf
 			}
 			components = append(components, lc)
 		}
@@ -491,6 +498,25 @@ func deferredOf(s *pageSchema) map[string]any {
 			d["when"] = "visible"
 		}
 		out[name] = d
+	}
+	return out
+}
+
+// rowFormsOf is a page's forms of stream rows: the form struct an event
+// takes last, when no Form[F] field of the page holds that struct; a
+// <ui.RowForm form="rename"> names it by the event.
+func rowFormsOf(s *pageSchema) map[string]any {
+	held := map[reflect.Type]bool{}
+	for _, f := range s.fields {
+		if f.form != nil {
+			held[f.form.typ] = true
+		}
+	}
+	out := map[string]any{}
+	for name, mi := range s.events {
+		if mi.formSpec != nil && !held[mi.formSpec.typ] {
+			out[name] = mi.formSpec.declaration(false, nil)
+		}
 	}
 	return out
 }

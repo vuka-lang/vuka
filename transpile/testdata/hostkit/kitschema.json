@@ -1653,6 +1653,42 @@
       ]
     },
     {
+      "name": "ui.RowForm",
+      "children": false,
+      "props": [
+        {
+          "name": "form",
+          "field": "Form",
+          "kind": "string"
+        },
+        {
+          "name": "values",
+          "field": "Values",
+          "kind": "any"
+        },
+        {
+          "name": "key",
+          "field": "Key",
+          "kind": "any"
+        },
+        {
+          "name": "onSubmit",
+          "field": "OnSubmit",
+          "kind": "event"
+        },
+        {
+          "name": "submitLabel",
+          "field": "SubmitLabel",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
       "name": "ui.Select",
       "children": false,
       "props": [

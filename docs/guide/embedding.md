@@ -989,6 +989,23 @@ func (p *Profile) Save(ctx context.Context, files *Files) error {
         p.Saved = f.Name
     }
     return nil
+### Forms in stream rows
+
+A stream's rows are forgotten once sent, so a row's form isn't a state field.
+Take the form struct as the last parameter of an event no `vuka.Form[F]` field
+holds and place it with `<ui.RowForm>`, which builds the form from the row's
+record and checks it as it is submitted:
+
+```go
+type RenameForm struct {
+	Name string `validate:"required,max=12"`
+}
+
+func (p *Tasks) Rename(ctx context.Context, id int, f RenameForm) error {
+	if taken(f.Name) {
+		return vuka.Invalid{}.Field("Name", "That name is taken")
+	}
+	...
 }
 ```
 
@@ -1024,6 +1041,16 @@ for _, e := range Avatar.entries {
   behind after 24 hours.
 - **Where.** A page's field, or a live component's own (an unexported field:
   `avatar vuka.Upload`); each instance's files are its own.
+for _, t := range List.Rows() {
+  <li key={t.ID}>
+    <ui.RowForm form="Rename" values={t} key={t.ID} onSubmit={Rename(t.ID)} submitLabel="Save"/>
+  </li>
+}
+```
+
+Failing rules and the handler's `Invalid` errors show on that row's form only;
+the row isn't rendered again. A row form has no `onChange`, and its bound
+arguments are strings, numbers or booleans.
 
 ## Calling Go packages from markup
 
