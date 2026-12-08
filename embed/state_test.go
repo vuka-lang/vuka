@@ -642,13 +642,12 @@ func (p *BadScope) OnA(s string) error { return nil }
 // carry the browser's states and bring the host's writes back as well.
 func TestStateOverHTTPEvents(t *testing.T) {
 	srv := sigServer(t, sigFS, &SigTabs{}, "/sigtabs", HTTPEvents())
-	tb := launchChrome(t).open(t)
-	tb.goTo(srv.URL + "/sigtabs")
-	tb.wait(`document.readyState == "complete" && window.__sockets.length > 0`)
+	tb := sigTab(t, srv.URL+"/sigtabs")
 	tb.eval(`document.querySelector(".details").click()`)
 	tb.wait(`!document.querySelector(".panel").hidden`)
 	tb.eval(`document.querySelector(".save").click()`)
 	tb.wait(`document.querySelector(".saved").textContent == "details/open" && document.querySelector(".panel").hidden`)
+	t.Log(tb.str(`window.__logs`))
 	if got := tb.str(`window.__sockets`); !strings.Contains(got, "EventSource") {
 		t.Fatalf("the page's events didn't go over HTTP: %s", got)
 	}
