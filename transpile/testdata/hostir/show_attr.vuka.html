@@ -1,0 +1,16 @@
+<div>
+  <button onClick={open = !open}>menu</button>
+  <ul show={open} transition={ui.Fade(150 * time.Millisecond)}>
+    <li>one</li>
+  </ul>
+  <p show={open && tab == "env"} transition={ui.Slide(ui.Left, 200 * time.Millisecond)}>env</p>
+  <p show={!done}>server</p>
+  <p show={true}>always</p>
+  <section show={open} transition={ui.Animate(300 * time.Millisecond, ui.Enter("transition duration-300", "opacity-0", "opacity-100"), ui.Leave("transition duration-150", "opacity-100", "opacity-0"))}>x</section>
+  <ui.Show when={open}>
+    <p>shown</p>
+  </ui.Show>
+  <ui.Teleport to="#modals" id="t">
+    <dialog>dialog</dialog>
+  </ui.Teleport>
+</div>

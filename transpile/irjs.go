@@ -319,17 +319,24 @@ var chainNoTarget = setOf("PopFocus CopyText Patch PatchReplace Navigate Reload 
 
 // unsupportedSteps are Commands steps a host build has no form of, and why.
 var unsupportedSteps = map[string]string{
-	"Into":       "a push's result goes into a target, and a host's event returns its state, no result",
-	"Options":    "it loads options from a Go method",
-	"Optimistic": "its effects are a Go component's",
-	"Closed":     "it follows a component a Call opened",
-	"Close":      "it closes a component a Call opened",
+	"Into":    "a push's result goes into a target, and a host's event returns its state, no result",
+	"Options": "it loads options from a Go method",
+	"Closed":  "it follows a component a Call opened",
+	"Close":   "it closes a component a Call opened",
 }
 
 var hostPushHooks = map[string]string{"Before": "before", "Success": "on_ok", "OnSuccess": "on_ok", "Error": "on_error", "OnError": "on_error", "After": "after"}
 
 func (b *chainB) step(k call) {
 	c := b.c
+	if k.name == "Optimistic" {
+		if len(k.args) > 0 {
+			c.fail(k.at, "write Optimistic() alone: the signals the chain writes before a push are its predictions", "Optimistic's effects are a Go component's: it has no host form")
+			return
+		}
+		b.add("optimistic")
+		return
+	}
 	if why, ok := unsupportedSteps[k.name]; ok {
 		c.fail(k.at, "", "%s has no host form: %s", k.name, why)
 		return

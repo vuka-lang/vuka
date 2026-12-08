@@ -70,6 +70,10 @@ func TestHostComponents(t *testing.T) {
 				}
 				rel, _ := filepath.Rel(dir, path)
 				tpl := transpile.HostTemplate{Name: filepath.ToSlash(rel), Src: src, Params: declared[filepath.ToSlash(rel)], Live: liveFiles[filepath.ToSlash(rel)]}
+				// a name.signals file lists the signals of its page, or of its live component
+				if sig, err := os.ReadFile(strings.TrimSuffix(path, ".vuka.html") + ".signals"); err == nil {
+					tpl.Signals = strings.Fields(string(sig))
+				}
 				switch {
 				case strings.Contains("/"+tpl.Name, "/components/"):
 					comps = append(comps, tpl)

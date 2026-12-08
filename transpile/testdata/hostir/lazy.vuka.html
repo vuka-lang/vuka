@@ -1,0 +1,16 @@
+<div>
+  <button onClick={open = true}>open</button>
+  <ui.Lazy when={open} seen each>
+    <slot:loading><p>Loading orders</p></slot:loading>
+    <p>{greeting}</p>
+  </ui.Lazy>
+  <ui.Lazy when={true}><p>now</p></ui.Lazy>
+  <ui.Temporary of={rows}>
+    <ul>
+      for _, r := range rows { <li>{r}</li> }
+    </ul>
+  </ui.Temporary>
+  <ui.ShowOnce id="token" key={token} class="box">
+    <code>{token}</code>
+  </ui.ShowOnce>
+</div>

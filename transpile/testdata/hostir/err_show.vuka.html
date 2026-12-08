@@ -1,0 +1,14 @@
+<div>
+  <p transition={ui.Fade(time.Second)}>no show</p>
+  <p show="yes">text</p>
+  <p show={open} transition={ui.Fade(delay)}>dynamic duration</p>
+  <p show={open} transition={ui.Wobble(time.Second)}>unknown</p>
+  <ui.Show>none</ui.Show>
+  <ui.Show when={open} class="x">class</ui.Show>
+  <ui.Lazy>no when</ui.Lazy>
+  <ui.Teleport to="nowhere">x</ui.Teleport>
+  <ui.Temporary>no of</ui.Temporary>
+  <ui.ShowOnce key={t}>no id</ui.ShowOnce>
+  <button onClick.optimistic={open = !open}>no push</button>
+  <button onClick={ui.JS.Optimistic(ui.Prop("x")).Push(Like)}>effects</button>
+</div>

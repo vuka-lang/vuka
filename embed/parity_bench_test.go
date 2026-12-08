@@ -1,7 +1,10 @@
 package vuka
 
 import (
+	"bytes"
 	"context"
+	"html"
+	"regexp"
 	"runtime"
 	"strconv"
 	"testing"
@@ -91,6 +94,24 @@ func (t *fullTable) Render() ui.Node {
 
 func (t *fullTable) LiveSchema(l *ui.LiveSchema) { l.Mount(t.mount) }
 
+// fullState is a counter beside a browser state its method reads: the state
+// is synced, so the browser's dirty writes ride each event.
+type fullState struct {
+	ui.Live
+	q   ui.State[string]
+	got uigen.Assign[int]
+}
+
+func init() { uigen.SyncFields[fullState]("q") }
+
+func (c *fullState) Submit() { c.got.Update(func(n int) int { return n + len(c.q.Get()) }) }
+
+func (c *fullState) Render() ui.Node {
+	return ui.HTML(`<main><b class="q">{q}</b><p>{got}</p><button onClick={c.Submit}>go</button></main>`, ui.BindExpr(c.q.Get(), `{"$":0}`, c.q), c.got.Get(), c.Submit)
+}
+
+func (c *fullState) LiveSchema(l *ui.LiveSchema) {}
+
 // the embedded side: the same pages as structs and markup.
 
 type ParityCounter struct {
@@ -99,6 +120,14 @@ type ParityCounter struct {
 }
 
 func (c *ParityCounter) Inc(ctx context.Context) error { c.Count++; return nil }
+
+type ParityState struct {
+	Component
+	q   State[string]
+	Got int
+}
+
+func (p *ParityState) Submit(ctx context.Context) error { p.Got += len(p.q.Get()); return nil }
 
 type ParityCell struct{ I, V int }
 
@@ -122,6 +151,7 @@ func (t *ParityTable) Bump(ctx context.Context, i int) error { t.Cells[i].V++; r
 
 var parityFS = fstest.MapFS{
 	"paritycounter.vuka.html": {Data: []byte(`<main><p>{Count}</p><button onClick={Inc()}>+</button></main>`)},
+	"paritystate.vuka.html":   {Data: []byte(`<main><b class="q">{q}</b><p>{Got}</p><button onClick={Submit()}>go</button></main>`)},
 	"paritytable.vuka.html": {Data: []byte(`<div><h1 onClick={Retitle()}>Table {Title}</h1><table>
 for _, c := range Cells {
 <tr key={c.I}>
@@ -149,6 +179,7 @@ func newEmbedded(tb testing.TB) *embedded {
 	tb.Cleanup(func() { app.Close(context.Background()) })
 	app.Page(&ParityCounter{}, Route("/counter"))
 	app.Page(&ParityTable{}, Route("/table"))
+	app.Page(&ParityState{}, Route("/state"))
 	b, err := app.ready(context.Background())
 	if err != nil {
 		tb.Fatal(err)
@@ -236,6 +267,37 @@ func parityPages(tb testing.TB) (counter, table map[string]parityPage) {
 	return counter, table
 }
 
+// stateKey is the key the browser knows a state of the page by, found in
+// its first render.
+func stateKey(tb testing.TB, join func(testing.TB) *live.Session) string {
+	tb.Helper()
+	s := join(tb)
+	m := regexp.MustCompile(`c1:[A-Za-z0-9]+:1`).FindString(html.UnescapeString(s.HTML()))
+	if m == "" {
+		tb.Fatalf("no state key in %s", s.HTML())
+	}
+	return m
+}
+
+// stateClick is a click on the page's button carrying the state's dirty
+// write number i+1: the browser wrote it since the last event.
+func stateClick(target, key string) func(int) string {
+	return func(i int) string {
+		return `{"type":"event","target":"` + target + `","event":"click","states":{"` + key + `":{"v":"` + strconv.Itoa(1000+i%9000) + `","n":` + strconv.Itoa(i+1) + `}}}`
+	}
+}
+
+// parityState are the pages with a synced browser state and a method reading
+// it, for both sides.
+func parityState(tb testing.TB) map[string]parityPage {
+	e := newEmbedded(tb)
+	full := fullPage(func(context.Context) ui.Node { return ui.Component("b#1", nil, &fullState{}) }, nil, nil)
+	emb := e.page("/state", nil, nil)
+	fk, ek := stateKey(tb, full.join), stateKey(tb, emb.join)
+	full.title, emb.title = stateClick("c1:0", fk), stateClick("c1:Submit", ek)
+	return map[string]parityPage{"full": full, "embed": emb}
+}
+
 func noVerify(tb testing.TB) {
 	tb.Helper()
 	old := live.Verify
@@ -272,6 +334,16 @@ func BenchmarkParityCounter(b *testing.B) {
 	counter, _ := parityPages(b)
 	for _, impl := range []string{"full", "embed"} {
 		b.Run(impl, func(b *testing.B) { benchClicks(b, counter[impl], titleOf) })
+	}
+}
+
+// A click on a button whose method reads a browser state the browser wrote
+// since the last event: the state rides the event, the method reads it, one
+// value is patched.
+func BenchmarkParityState(b *testing.B) {
+	pages := parityState(b)
+	for _, impl := range []string{"full", "embed"} {
+		b.Run(impl, func(b *testing.B) { benchClicks(b, pages[impl], titleOf) })
 	}
 }
 
@@ -314,11 +386,13 @@ func BenchmarkParityJoin(b *testing.B) {
 // The heap a joined session holds between events.
 func BenchmarkParityHeap(b *testing.B) {
 	counter, table := parityPages(b)
+	state := parityState(b)
 	for _, c := range []struct {
 		name string
 		page parityPage
 	}{
 		{"counter/full", counter["full"]}, {"counter/embed", counter["embed"]},
+		{"state/full", state["full"]}, {"state/embed", state["embed"]},
 		{"table/full", table["full-guarded"]}, {"table/embed", table["embed"]},
 	} {
 		b.Run(c.name, func(b *testing.B) {
@@ -376,19 +450,30 @@ func BenchmarkParityBridge(b *testing.B) {
 func TestParityPatchBytes(t *testing.T) {
 	noVerify(t)
 	counter, table := parityPages(t)
+	// what a state's reference names differently on the two sides: its
+	// version (a counter of the process, its digits whatever the tests
+	// before it made them), its key (its field's on the embedded side, its
+	// declaration's site on the full one) and, in development, its name
+	version := regexp.MustCompile(`&#34;ver&#34;:[0-9]+|c1:[A-Za-z0-9]+:1|&#34;n&#34;:&#34;[A-Za-z0-9_.]+&#34;,`)
 	size := func(p parityPage, which func(parityPage) func(int) string, n int) int {
 		s := p.join(t)
 		var last int
 		for i := 0; i < n; i++ {
-			last = click(t, s, which(p)(i))
+			out := s.HandleJSON([]byte(which(p)(i)))
+			if bytes.HasPrefix(out, []byte(`{"type":"error",`)) {
+				t.Fatalf("event: %s", out)
+			}
+			last = len(version.ReplaceAll(out, nil))
 		}
 		return last
 	}
+	state := parityState(t)
 	for _, c := range []struct {
 		name        string
 		full, embed parityPage
 		which       func(parityPage) func(int) string
 	}{
+		{"state", state["full"], state["embed"], titleOf},
 		{"counter", counter["full"], counter["embed"], titleOf},
 		{"title", table["full-guarded"], table["embed"], titleOf},
 		{"cell", table["full-guarded"], table["embed"], cellOfPage},

@@ -1,0 +1,253 @@
+{
+"components": [
+  {
+    "name": "components.Modal",
+    "params": [
+      {
+        "name": "Show",
+        "kind": "signal"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<div",
+        "",
+        ">",
+        "<button",
+        ">Close</button></div>"
+      ],
+      "d": [
+        {
+          "t": "bclass",
+          "parts": [
+            {
+              "lit": "modal"
+            }
+          ],
+          "on": {
+            "open": {
+              "sig": [
+                "Show"
+              ]
+            }
+          }
+        },
+        {
+          "t": "show",
+          "x": {
+            "sig": [
+              "Show"
+            ]
+          }
+        },
+        {
+          "t": "children"
+        },
+        {
+          "t": "js",
+          "on": "click",
+          "ops": [
+            [
+              "state_set",
+              {
+                "sig": [
+                  "Show"
+                ],
+                "v": {
+                  "lit": false
+                }
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"components/side-panel.vuka.html": {
+  "s": [
+    "<aside",
+    "><h2>",
+    "</h2><button",
+    ">Close</button></aside>"
+  ],
+  "d": [
+    {
+      "t": "show",
+      "x": {
+        "sig": [
+          "Show"
+        ]
+      }
+    },
+    {
+      "t": "v",
+      "p": [
+        "Title"
+      ],
+      "esc": "text",
+      "at": "components/side-panel.vuka.html:2"
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_set",
+          {
+            "sig": [
+              "Show"
+            ],
+            "v": {
+              "lit": false
+            }
+          }
+        ],
+        [
+          "push",
+          {
+            "event": "Close"
+          }
+        ]
+      ]
+    }
+  ]
+},
+"pages/index.vuka.html": {
+  "s": [
+    "<main><button",
+    ">Archive…</button>",
+    "",
+    "",
+    "",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_toggle",
+          {
+            "sig": [
+              "open"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "call",
+      "component": "components.Modal",
+      "args": {
+        "Show": {
+          "sig": [
+            "open"
+          ]
+        }
+      },
+      "children": {
+        "s": [
+          "<p>Sure?</p>"
+        ],
+        "d": []
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.SidePanel",
+      "args": {
+        "Show": {
+          "sig": [
+            "open"
+          ]
+        },
+        "Title": {
+          "lit": "Orders"
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "call",
+      "component": "components.Modal",
+      "args": {
+        "Show": {
+          "sig": [
+            "open"
+          ]
+        }
+      },
+      "children": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "lazy",
+            "when": {
+              "sig": [
+                "open"
+              ]
+            },
+            "tree": {
+              "s": [
+                "<p>orders</p>"
+              ],
+              "d": []
+            },
+            "loading": {
+              "s": [
+                "<i>Loading</i>"
+              ],
+              "d": []
+            },
+            "each": true,
+            "bare": true
+          }
+        ]
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Modal",
+      "args": {
+        "Show": {
+          "op": "&&",
+          "args": [
+            {
+              "sig": [
+                "open"
+              ]
+            },
+            {
+              "op": ">",
+              "args": [
+                {
+                  "sig": [
+                    "size"
+                  ]
+                },
+                {
+                  "lit": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "children": {
+        "s": [
+          "derived"
+        ],
+        "d": []
+      }
+    }
+  ]
+}
+}
+}

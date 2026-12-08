@@ -90,6 +90,9 @@ func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]a
 	}
 	pg := pv.Interface().(pageEmbedded).hooks()
 	pg.cc = cc
+	if err := cc.startSignals(s, pv); err != nil {
+		return reflect.Value{}, nil, err
+	}
 	return pv, pg, nil
 }
 
@@ -217,6 +220,9 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 		}
 		pg = pv.Interface().(pageEmbedded).hooks()
 		pg.cc = cc
+		if err := cc.startSignals(s, pv); err != nil {
+			return host.MountResult{}, err
+		}
 	} else {
 		pv, pg, err = b.instance(ctx, s, state, cc)
 		if err != nil {
@@ -275,6 +281,7 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 		return host.StateResult{}, &host.Error{Code: "unknown_event", Message: s.name + " has no event " + req.Event + didYouMean(req.Event, eventNames(s))}
 	}
 	cc := callStateOf(req.Session, req.Visitor)
+	cc.sigIn = req.Signals
 	pv, _, err := b.instance(ctx, s, req.State, cc)
 	if err != nil {
 		return host.StateResult{}, err
@@ -308,6 +315,7 @@ func (b *bridge) Load(ctx context.Context, req host.LoadRequest) (res host.State
 		return host.StateResult{}, &host.Error{Code: "unknown_group", Message: s.name + " defers no group " + req.Group}
 	}
 	cc := callStateOf(req.Session, nil)
+	cc.sigIn = req.Signals
 	if u, ok := ctx.Value(userCtxKey).(*User); ok {
 		cc.user = u
 	}
@@ -336,6 +344,7 @@ func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResu
 		return host.StateResult{State: req.State}, nil
 	}
 	cc := callStateOf(req.Session, req.Visitor)
+	cc.sigIn = req.Signals
 	pv, _, err := b.instance(ctx, s, req.State, cc)
 	if err != nil {
 		return host.StateResult{}, err
@@ -362,6 +371,7 @@ func (b *bridge) Update(ctx context.Context, req host.UpdateRequest) (host.State
 		return host.StateResult{}, err
 	}
 	cc := callStateOf(req.Session, req.Visitor)
+	cc.sigIn = req.Signals
 	pv, _, err := b.instance(ctx, s, req.State, cc)
 	if err != nil {
 		return host.StateResult{}, err
@@ -385,6 +395,7 @@ func (b *bridge) Change(ctx context.Context, req host.ChangeRequest) (host.State
 		return host.StateResult{}, err
 	}
 	cc := callStateOf(req.Session, nil)
+	cc.sigIn = req.Signals
 	pv, _, err := b.instance(ctx, s, req.State, cc)
 	if err != nil {
 		return host.StateResult{}, err

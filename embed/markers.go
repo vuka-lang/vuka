@@ -23,9 +23,29 @@ func (u URL[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(u.V) }
 func (u *URL[T]) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.V) }
 
 // State is browser state, as full vuka's ui.State: a value the browser
-// holds and writes with no round trip. It is not available yet, and a
-// struct that declares one is refused at the build. A live component's own
-// state, kept on the server per instance, is an unexported field:
+// holds and writes with no round trip. The markup reads it as a plain
+// variable and writes it by assignment in an on… attribute
+// (onClick={open = !open}); the server renders its initial value, and the
+// browser follows it from there.
+//
+//	Open vuka.State[bool]                        // starts false
+//	Tab  vuka.State[string] `default:"\"all\""`   // starts "all"
+//
+// A method reads the value the browser holds with Get, as of the event
+// that called it, and writes one with Set, which the browser takes with
+// the reply. The tags:
+//
+//	default:"…"    the initial value, JSON
+//	keep:"key"     keeps it in the browser's localStorage under the key
+//	shared:"true"  sends its writes to the page's other tabs
+//	scope:"page"   one value every component of the page shares by name,
+//	               browser-only: a method can't read it
+//	notify:"OnTab" calls the method with each value the browser writes,
+//	               paced by debounce:"300ms" or throttle:"1s"
+//
+// State is the browser's: never trust a value of it for authorization.
+// A live component's own state, kept on the server per instance, is an
+// unexported field of another type:
 //
 //	count int `default:"3"`   // {count} in markup
 type State[T any] struct{ V T }
@@ -33,11 +53,29 @@ type State[T any] struct{ V T }
 // Get is the current value.
 func (s State[T]) Get() T { return s.V }
 
-// Set changes the value the next render shows.
+// Set changes the value the browser shows once the reply is applied.
 func (s *State[T]) Set(v T) { s.V = v }
 
 func (s State[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(s.V) }
 func (s *State[T]) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &s.V) }
+
+// Derived is a value the browser computes from states and keeps, as full
+// vuka's ui.Derived: a cart's total from its count and price. The tag
+// `from` is the expression, written as markup writes one with the struct's
+// states by their names; the browser runs !, -, &&, ||, comparisons, +, -,
+// * and len. It is read in markup as a state is and never written.
+//
+//	Count vuka.State[int]
+//	Price vuka.State[int]
+//	Total vuka.Derived[int]  `from:"Count * Price"`
+//	Over  vuka.Derived[bool] `from:"Total > 100"`
+type Derived[T any] struct{ V T }
+
+// Get is the value as the server renders it.
+func (d Derived[T]) Get() T { return d.V }
+
+func (d Derived[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(d.V) }
+func (d *Derived[T]) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &d.V) }
 
 // Bind is a field written by the markup's bind:value inputs: the browser
 // writes it as the visitor types, the server sees the written value in
