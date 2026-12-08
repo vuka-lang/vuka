@@ -322,7 +322,7 @@ type ormResultMemo struct {
 
 func init() {
 	load.AfterPackage = func(dir, overlay string, gens []load.Generated) []load.Generated {
-		return append(packageTypedFields(dir, overlay, gens), routeStubs[dir]...)
+		return append(packageTypedFields(dir, overlay, gens), routeStubsOf(dir)...)
 	}
 }
 
