@@ -962,6 +962,57 @@ takes.) A plain `string` or number field must be filled, as for any form
 (declare an optional one as a pointer, as Laravel's own docs do), and what a
 form left empty says is the framework's own message.
 
+### Forms in stream rows
+
+A stream's rows are forgotten once sent, so a row's form isn't a state field.
+Take the form struct as the last parameter of an event no `vuka.Form[F]` field
+holds and place it with `<ui.RowForm>`, which builds the form from the row's
+record and checks it as it is submitted:
+
+```go
+type RenameForm struct {
+	Name string `validate:"required,max=12"`
+}
+
+type Task struct {
+	ID   int
+	Name string
+}
+
+type Tasks struct {
+	vuka.Component
+	List vuka.Stream[Task] `key:"ID"`
+}
+
+func (p *Tasks) Rename(ctx context.Context, id int, f RenameForm) error {
+	if f.Name == "taken" {
+		return vuka.Invalid{}.Field("Name", "That name is taken")
+	}
+	p.List.Insert(Task{ID: id, Name: f.Name})
+	return nil
+}
+```
+
+```html
+for _, t := range List.Rows() {
+  <li key={t.ID}>
+    <ui.RowForm form="Rename" values={t} key={t.ID} onSubmit={Rename(t.ID)} submitLabel="Save"/>
+  </li>
+}
+```
+
+Failing rules and the handler's `Invalid` errors show on that row's form only;
+the row isn't rendered again. A row form has no `onChange`, and its bound
+arguments are strings, numbers or booleans.
+
+A form's outcomes are `ui.JS` chains the browser runs after a submit's reply,
+as for a Go page: `<ui.Form for={Signup} onSubmit={Save}
+onSuccess={ui.JS.Hide(ui.Sel("#dialog"))} onError={ui.JS.Show(ui.Sel("#help"))}
+onInvalid={ui.JS.AddClass(ui.Sel("#f"), "bad")}/>`. `onSuccess` runs once the
+reply is in place without errors, `onError` once it shows errors (a field's or
+the summary), and `onInvalid` when the browser's own checks stop the submit
+before it is sent.
+
 ## Uploads
 
 A file a visitor chooses goes up on its own, over HTTP with a progress bar, as

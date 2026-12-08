@@ -1949,6 +1949,27 @@ starting values.
 Not in this version: formsets (`ui.Rows`) and file fields in a form (an upload
 field is a page's, see Uploads).
 
+**Forms in stream rows.** A stream's rows are forgotten once sent, and so is a
+form in one (docs/ui/forms.md, "Forms in Stream Rows"). For a host: a component
+declares the form's *type* without a state field, `"row_forms": {"rename":
+{"type": "Rename", "fields": […]}}` (the same field declarations as a form's),
+and a row's markup places it from the row's record: `<ui.RowForm form="rename"
+values={t} key={t.id} onSubmit={rename(t.id)} submitLabel="Save"/>`. The engine
+builds the form from `values` at each render (a transient host form; the key is
+its identity's, `rename-form-<key>`), and the row's submit is a push of an event
+of the component the engine names by itself (`vkrow~<form>~<event>`), not by a
+method. On a submit it binds the fields into the form's type, runs the form's
+checks (rules, `clean`) and, when they pass, calls the host's event with the
+bound arguments and the checked values last. Failing checks, and the field
+errors the host answers (`form_errors`), come back as the row's report, put in
+place without rendering the row; a row's form checks only as it is submitted
+(no `on_change`). Bound arguments are strings, numbers or booleans.
+
+The Python SDK declares a row form as it does a form; the Go embed declares it
+as the trailing struct of an event no `vuka.Form[F]` field holds, named by the
+event: `func (p *Tasks) Rename(ctx, id int, f RenameForm) error`, placed by
+`<ui.RowForm form="Rename" …/>`.
+
 ## Context processors
 
 A host app's template variables (vuka-lang/web#181) are Go's context

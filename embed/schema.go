@@ -78,11 +78,12 @@ type methodInfo struct {
 	name string
 	fn   reflect.Value
 	// params after the receiver, classified:
-	ctx  bool // first param is context.Context
-	deps []reflect.Type
-	args []reflect.Type // wire arguments, in order
-	form bool           // one trailing struct arg bound from a submit's form object
-	msg  bool           // Info: trailing Message param
+	ctx      bool // first param is context.Context
+	deps     []reflect.Type
+	args     []reflect.Type // wire arguments, in order
+	form     bool           // one trailing struct arg bound from a submit's form object
+	formSpec *formSpec      // that struct read as a form, when it is one
+	msg      bool           // Info: trailing Message param
 }
 
 var (
@@ -396,6 +397,9 @@ func methodOf(m reflect.Method, deps *depSet) (*methodInfo, error) {
 			}
 			mi.form = true
 			mi.args = append(mi.args, p)
+			if spec, err := buildFormSpec(p); err == nil {
+				mi.formSpec = spec
+			}
 		default:
 			mi.args = append(mi.args, p)
 		}
