@@ -1627,13 +1627,16 @@ Opening shows the modal at once and asks the server for the content, the
 state's new value riding the request, so the content is rendered for it; the
 close button, the backdrop and Escape write nil in the browser and give the
 focus back, and the server is told once the fade is over (`onClose`, when set,
-is called then). `title` (text), `subtitle`, `size`, `class`, `id`, `closed`
-and `onClose` are as Go's. The tag is written as ui's ModalOf renders it, so
-its markup is the Go page's but for the ids, which a host names itself, and the
-mark a host's state carries; a test keeps the two together
-(`transpile/testdata/complang/modalof.go.html`). `icon` isn't taken yet: it
-is refused with a message. A modal with no `id` takes one from its place, so
-one in a component rendered twice gets two.
+is called then). `title` is text, `ui.Text(…)` of text or of an expression
+(`title={ui.Text(Name)}`), or markup, `<slot:title>…</slot:title>`; `icon` is
+`icon={ui.Icon("plus")}` or markup, `<slot:icon>…</slot:icon>`; `subtitle`,
+`size`, `class`, `id`, `closed` and `onClose` are as Go's. The tag is written
+as ui's ModalOf renders it, the close button's icon through the same
+`ui.Icon`, so its markup is the Go page's but for the ids, which a host names
+itself, and the mark a host's state carries; a test keeps the two together
+(`transpile/testdata/complang/modalof.go.html`). A modal with no `id` takes one
+from its place and the component instance around it, as an `AutoID` does, so a
+component placed twice has two modals with two ids.
 
 ### Event props
 

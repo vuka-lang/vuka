@@ -811,6 +811,9 @@ dialog's region or push the `onClose` event, and a `lazy` region, `each` and
 - A `state_set`'s `"v"` may be an operation: a struct built where the chain
   renders (`&Repo{ID: r.ID}` is `{"op":"object",…}`).
 
+An `icon` node, `{"t":"icon","name":"x","class":"…"}`, between tags, is
+`ui.Icon(name, class)`: the close button's icon is the kit's.
+
 The modal's id, one value for the whole tag, is a `let` of the `autoid`
 operation at the tag's place, or the tag's `id`.
 

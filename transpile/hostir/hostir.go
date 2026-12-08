@@ -439,6 +439,8 @@ func decodeNode(b json.RawMessage) (Node, error) {
 		return decodeLet(b)
 	case "children":
 		return &Children{}, nil
+	case "icon":
+		return decodeIcon(b)
 	case "act":
 		x := &Act{}
 		if err := json.Unmarshal(b, (*act)(x)); err != nil {

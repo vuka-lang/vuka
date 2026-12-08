@@ -122,3 +122,100 @@ func TestModalOfOpensWithTheValueAndCloses(t *testing.T) {
 	tb.eval(`document.querySelectorAll(".row")[0].click()`)
 	tb.wait(`document.querySelector(".body") && document.querySelector(".body").textContent == "Sync alpha now?"`)
 }
+
+type MoTitled struct {
+	Component
+	Name string
+	sync State[*MoRepo]
+}
+
+func TestModalOfTitleAndIcon(t *testing.T) {
+	cases := []struct{ name, tag, want string }{
+		{"text", `title="A &amp; B"`, `<h2 class="vk-modal__title" id="`},
+		{"a path", `title={ui.Text(Name)}`, `>Ada</h2>`},
+		{"an expression", `title={ui.Text(Name + "!")}`, `>Ada!</h2>`},
+		{"an icon", `icon={ui.Icon("plus")} title="T"`, `<span class="vk-modal__icon"><svg class="vk-icon"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			app, err := New(Pages(fstest.MapFS{"motitled.vuka.html": {Data: []byte(`<ui.ModalOf for={sync} let={t} ` + c.tag + `><p>x</p></ui.ModalOf>`)}}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { app.Close(t.Context()) })
+			h := app.Page(&MoTitled{Name: "Ada"}, Route("/"))
+			if err := app.Ready(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			mux := http.NewServeMux()
+			mux.Handle("/{$}", h)
+			if body := compBody(t, app, mux); !strings.Contains(body, c.want) {
+				t.Fatalf("no %q in\n%s", c.want, body)
+			}
+		})
+	}
+	t.Run("markup", func(t *testing.T) {
+		body := moBody2(t, `<ui.ModalOf for={sync} let={t}><slot:icon><i class="ic">*</i></slot:icon><slot:title>The <b>title</b></slot:title><p>x</p></ui.ModalOf>`)
+		for _, want := range []string{`<span class="vk-modal__icon"><i class="ic">*</i></span>`, `>The <b>title</b></h2>`} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("no %q in\n%s", want, body)
+			}
+		}
+	})
+}
+
+func moBody2(t *testing.T, markup string) string {
+	t.Helper()
+	app, err := New(Pages(fstest.MapFS{"motitled.vuka.html": {Data: []byte(markup)}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(t.Context()) })
+	h := app.Page(&MoTitled{Name: "Ada"}, Route("/"))
+	if err := app.Ready(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/{$}", h)
+	return compBody(t, app, mux)
+}
+
+type MoPanel struct {
+	Component
+	Name string
+	sync State[*MoRepo]
+}
+
+func (p *MoPanel) Pick() error { return nil }
+
+type MoTwice struct{ Component }
+
+// A modal in a component placed twice gets an id of each placement, as the
+// AutoID of a Go tag is its place's: the ids of the two differ, and one
+// placement's chains reload its own region.
+func TestModalOfInAComponentPlacedTwice(t *testing.T) {
+	app, err := New(Pages(fstest.MapFS{
+		"motwice.vuka.html":            {Data: []byte(`<main><components.MoPanel name="a"/><components.MoPanel name="b"/></main>`)},
+		"components/mo-panel.vuka.html": {Data: []byte(`<button onClick={Pick()}>{Name}</button><ui.ModalOf for={sync} let={t}><p>x</p></ui.ModalOf>`)},
+	}), Components(&MoPanel{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(t.Context()) })
+	h := app.Page(&MoTwice{}, Route("/"))
+	if err := app.Ready(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/{$}", h)
+	body := compBody(t, app, mux)
+	ids := regexp.MustCompile(`<div id="(vk-[a-z0-9-]+)" class="vk-modal"`).FindAllStringSubmatch(body, -1)
+	if len(ids) != 2 || ids[0][1] == ids[1][1] {
+		t.Fatalf("the two placements' dialog ids: %v\n%s", ids, body)
+	}
+	for _, id := range ids {
+		if strings.Count(body, "#"+id[1]+"&#34;") < 3 {
+			t.Fatalf("the chains of %s reload another region:\n%s", id[1], body)
+		}
+	}
+}

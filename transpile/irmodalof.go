@@ -57,7 +57,7 @@ func (w *irWriter) modalOf(b *irBuilder, el *jsxElem) {
 		w.unsupported(el.start, "a <ui.ModalOf> in a layout", "a layout is stateless: put the modal in the page")
 		return
 	}
-	allowed := []string{"for", "let", "title", "subtitle", "closed", "onClose", "size", "class", "id"}
+	allowed := []string{"for", "let", "title", "icon", "subtitle", "closed", "onClose", "size", "class", "id"}
 	if !w.only(el, allowed...) {
 		return
 	}
@@ -97,13 +97,18 @@ func (w *irWriter) modalOf(b *irBuilder, el *jsxElem) {
 		}
 		closed = true
 	}
-	title, hasTitle := "", false
+	var titleW, iconW func(*irBuilder)
 	if a := attrNamed(el, "title"); a != nil {
-		t, ok := w.modalText(a)
-		if !ok {
+		var ok bool
+		if titleW, ok = w.modalText(a); !ok {
 			return
 		}
-		title, hasTitle = t, true
+	}
+	if a := attrNamed(el, "icon"); a != nil {
+		var ok bool
+		if iconW, ok = w.modalIcon(a); !ok {
+			return
+		}
 	}
 	letName := w.modalLet(el, attrNamed(el, "let"))
 	var onClose string
@@ -126,11 +131,24 @@ func (w *irWriter) modalOf(b *irBuilder, el *jsxElem) {
 				}
 				continue
 			}
-			if s.tag != "slot:footer" || footer != nil {
-				w.errs.add("E0106", w.f.at(s.start), "%s", unknownSlot(el.tag, strings.TrimPrefix(s.tag, "slot:"), []string{"footer"}))
+			var set *func(*irBuilder)
+			switch s.tag {
+			case "slot:title":
+				set = &titleW
+			case "slot:icon":
+				set = &iconW
+			case "slot:footer":
+				if footer == nil {
+					footer = s
+					continue
+				}
+			}
+			if set == nil || *set != nil {
+				w.errs.add("E0106", w.f.at(s.start), "%s", unknownSlot(el.tag, strings.TrimPrefix(s.tag, "slot:"), []string{"footer", "title", "icon"}))
 				return
 			}
-			footer = s
+			kids := s.kids
+			*set = func(b *irBuilder) { w.nodes(b, trimBody(kids), false) }
 			continue
 		}
 		body = append(body, k)
@@ -208,6 +226,7 @@ func (w *irWriter) modalOf(b *irBuilder, el *jsxElem) {
 	b.static(`></div><div id="`)
 	attr(dialogID)
 	b.static(`" class="` + html.EscapeString(classes) + `" role="dialog" aria-modal="true"`)
+	hasTitle, hasIcon := titleW != nil, iconW != nil
 	if hasTitle {
 		labelled, ok := expr(`__suffix(` + idx + `, "title")`)
 		if !ok {
@@ -226,8 +245,13 @@ func (w *irWriter) modalOf(b *irBuilder, el *jsxElem) {
 		b.dyn(js)
 	}
 	b.static(`>`)
-	if hasTitle || subtitle != "" || !closed {
+	if hasIcon || hasTitle || subtitle != "" || !closed {
 		b.static(`<div class="vk-modal__header">`)
+		if hasIcon {
+			b.static(`<span class="vk-modal__icon">`)
+			iconW(b)
+			b.static(`</span>`)
+		}
 		if hasTitle || subtitle != "" {
 			b.static(`<div class="vk-modal__heading">`)
 			if hasTitle {
@@ -237,7 +261,9 @@ func (w *irWriter) modalOf(b *irBuilder, el *jsxElem) {
 				}
 				b.static(`<h2 class="vk-modal__title" id="`)
 				attr(titleID)
-				b.static(`">` + html.EscapeString(title) + `</h2>`)
+				b.static(`">`)
+				titleW(b)
+				b.static(`</h2>`)
 			}
 			if subtitle != "" {
 				b.static(`<p class="vk-modal__subtitle">` + html.EscapeString(subtitle) + `</p>`)
@@ -251,7 +277,9 @@ func (w *irWriter) modalOf(b *irBuilder, el *jsxElem) {
 				return
 			}
 			b.dyn(js)
-			b.static(`>` + modalCloseIcon + `</button>`)
+			b.static(`>`)
+			b.dyn(&hostir.Icon{Name: "x"})
+			b.static(`</button>`)
 		}
 		b.static(`</div>`)
 	}
@@ -316,25 +344,74 @@ func (w *irWriter) modalLet(el *jsxElem, a *jsxAttr) string {
 	return strings.TrimSpace(name)
 }
 
-// modalText is a modal's title: text, or ui.Text("…").
-func (w *irWriter) modalText(a *jsxAttr) (string, bool) {
+// modalText is a modal's title as a function writing it: text, ui.Text("…")
+// or ui.Text(an expression) as a hole.
+func (w *irWriter) modalText(a *jsxAttr) (func(*irBuilder), bool) {
 	if a.kind == 's' {
-		return a.val, true
+		s := html.EscapeString(a.val)
+		return func(b *irBuilder) { b.static(s) }, true
 	}
 	if a.kind == 'e' {
-		if x, err := parser.ParseExpr(w.text(a.expr)); err == nil {
+		text := w.text(a.expr)
+		if x, err := parser.ParseExpr(text); err == nil {
 			if name, args, ok := uiCall(x); ok && name == "Text" && len(args) == 1 {
 				if lit, ok := irLiteral(ast.Unparen(args[0])); ok {
 					var s string
 					if json.Unmarshal(lit, &s) == nil {
-						return s, true
+						s = html.EscapeString(s)
+						return func(b *irBuilder) { b.static(s) }, true
 					}
+				}
+				arg := text[args[0].Pos()-1 : args[0].End()-1]
+				sp, _, ok := w.synth(arg)
+				if !ok {
+					return nil, false
+				}
+				op, ok := w.exprOperand(sp, "a modal's title")
+				if !ok {
+					return nil, false
+				}
+				return func(b *irBuilder) {
+					if op.P != nil {
+						b.dyn(&hostir.Value{P: op.P, Esc: hostir.Text})
+					} else {
+						b.dyn(&hostir.ExprValue{X: op.AsExpr(), Esc: hostir.Text})
+					}
+				}, true
+			}
+		}
+	}
+	w.unsupported(a.off, "a title that isn't text, "+a.name+",", `write it as text, title="Sync", title={ui.Text("Sync")} or title={ui.Text(Name)}, or as markup: <slot:title>…</slot:title>`)
+	return nil, false
+}
+
+// modalIcon is a modal's icon as a function writing it: ui.Icon("name").
+func (w *irWriter) modalIcon(a *jsxAttr) (func(*irBuilder), bool) {
+	if a.kind == 'e' {
+		if x, err := parser.ParseExpr(w.text(a.expr)); err == nil {
+			if name, args, ok := uiCall(x); ok && name == "Icon" && (len(args) == 1 || len(args) == 2) {
+				var strs []string
+				for _, arg := range args {
+					lit, ok := irLiteral(ast.Unparen(arg))
+					var s string
+					if !ok || json.Unmarshal(lit, &s) != nil {
+						strs = nil
+						break
+					}
+					strs = append(strs, s)
+				}
+				if len(strs) == len(args) {
+					n := &hostir.Icon{Name: strs[0]}
+					if len(strs) == 2 {
+						n.Class = strs[1]
+					}
+					return func(b *irBuilder) { b.dyn(n) }, true
 				}
 			}
 		}
 	}
-	w.unsupported(a.off, "a title that isn't text, "+a.name+",", `write it as text, title="Sync" or title={ui.Text("Sync")}`)
-	return "", false
+	w.unsupported(a.off, "an icon that isn't ui.Icon(\"name\"), "+a.name+",", `write icon={ui.Icon("plus")} with the icon's name as text, or the icon as markup: <slot:icon>…</slot:icon>`)
+	return nil, false
 }
 
 // modalFade is the transition the modal fades with.
@@ -350,6 +427,3 @@ func (w *irWriter) modalFade() (string, bool) {
 	j, _ := json.Marshal(t)
 	return string(j), true
 }
-
-// modalCloseIcon is ui.Icon("x"), the close button's icon.
-const modalCloseIcon = `<svg class="vk-icon" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-vk-icon="x"><path d="M6 6l12 12M18 6L6 18"/></svg>`
