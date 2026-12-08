@@ -537,7 +537,15 @@ type pageDecl struct {
 	layouts    []string
 	hasLayouts bool
 	tree       string
+	notLive    bool
 }
+
+// NotLive makes the page a document: rendered once per request, with no
+// instance kept, no socket and no runtime, sent as plain HTML, as a full
+// vuka page with nothing live on it is. It is for a page that has no event,
+// no Update, Info or OnChange, no stream or bound field, no deferred group
+// and no live component: the build says which it has when it isn't.
+func NotLive() PageOption { return func(d *pageDecl) { d.notLive = true } }
 
 // Route declares the page's path, with its parameters: what the
 // program's router mounts the handler on ("/orders/{id}"). Without it

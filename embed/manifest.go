@@ -1,6 +1,7 @@
 package vuka
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -220,6 +221,16 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 			}
 		}
 	}
+	for _, s := range schemas {
+		if !s.notLive {
+			continue
+		}
+		for _, cs := range comps {
+			if cs.live && bytes.Contains(compiled[s], []byte(`"component":"`+cs.name+`"`)) {
+				return nil, fmt.Errorf("embed: %s is NotLive, and its markup places the live component %s", s.name, cs.name)
+			}
+		}
+	}
 	var tmpl []json.RawMessage
 	for _, comp := range b.Components {
 		raw, err := hostir.MarshalComponent(comp, "")
@@ -302,6 +313,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	var routes, components []any
 	for _, s := range schemas {
 		comp := map[string]any{"name": s.name, "ir": compiled[s], "state": stateOf(s), "events": eventNames(s)}
+		if s.notLive {
+			comp["live"] = false
+		}
 		if s.onChange != nil {
 			comp["on_change"] = true
 		}

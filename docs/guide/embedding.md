@@ -1577,6 +1577,19 @@ is replaced; a page outside it unmounts it. A layout takes no props, and a state
 layout is outside the stateless ones of a chain. Signals in a layout (browser state)
 come with W1's. A domain tree's layouts take no struct yet.
 
+## Pages that are documents
+
+A page with nothing live on it can be sent as a document, as a full vuka page with
+nothing live is: `app.Page(&Report{}, vuka.NotLive())` (`vuka.NotLive()` as a
+page option in a framework route too). The engine mounts it for the request,
+renders it, lets it go and sends plain HTML: no token, no runtime, no instance
+ids, no socket. It must have no event, no `Update`, `Info` or `OnChange`, no
+stream or bound field, no deferred field group and no live component in its
+markup; the build says which it has when it isn't one (`Report is NotLive, and
+the event Add needs a live page`). Streaming parts into such a page's first
+response and `//vuka:defer` methods are designed in `docs/design/embed-nonlive-parts.md`
+and are not there yet.
+
 ## Islands
 
 Markup may place browser components — `<Chart points={sales} client:load />`

@@ -31,6 +31,7 @@ type pageSchema struct {
 	mount, update, info, onChange, unmount *methodInfo
 	preset                                 map[string]any // the prototype's non-zero values (app.Page)
 	groups                                 map[string]*groupInfo
+	notLive                                bool                  // a document: NotLive
 	embedded                               bool                  // a live component: placed by a call, never routed
 	private                                []reflect.StructField // unexported fields: a component's own state and injected services; a page has none
 }
@@ -630,4 +631,30 @@ func checkPageMethod(m reflect.Method) error {
 		}
 	}
 	return nil
+}
+
+// liveWhy is why a page can't be a document: what in it needs a joined page
+// to reach it; "" when nothing does.
+func (s *pageSchema) liveWhy() string {
+	switch {
+	case len(s.events) > 0:
+		return "the event " + eventNames(s)[0]
+	case s.update != nil:
+		return "its Update"
+	case s.info != nil:
+		return "its Info"
+	case s.onChange != nil:
+		return "its OnChange"
+	case len(s.groups) > 0:
+		return "its deferred fields"
+	}
+	for _, f := range s.fields {
+		switch f.kind {
+		case kindStream:
+			return "its stream " + f.name
+		case kindBind:
+			return "its bound field " + f.name
+		}
+	}
+	return ""
 }

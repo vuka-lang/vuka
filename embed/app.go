@@ -316,6 +316,12 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			s.file = p + ext
 		}
 		s.route = d.d.route
+		if d.d.notLive {
+			if why := s.liveWhy(); why != "" {
+				return nil, fmt.Errorf("embed: %s is NotLive, and %s needs a live page", s.name, why)
+			}
+			s.notLive = true
+		}
 		s.routeName = d.d.routeName
 		if s.routeName == "" && d.d.nameFn != nil {
 			s.routeName = d.d.nameFn()
