@@ -1,0 +1,11 @@
+<div class="dialog" show={Show}>
+  {children}
+</div>
+
+<script lang="ts">
+import { component, state } from 'vuka:component'
+
+export default component((el) => {
+  state('show').watch((shown) => { el.dataset.shown = String(shown) })
+})
+</script>

@@ -104,6 +104,9 @@ func decodeShowNode(t string, b json.RawMessage) (Node, bool, error) {
 	case "bclass":
 		x := &BindClass{}
 		n, into = x, (*bindClassN)(x)
+	case "scope":
+		x := &Scope{}
+		n, into = x, (*scopeN)(x)
 	default:
 		return nil, false, nil
 	}
@@ -114,7 +117,7 @@ func decodeShowNode(t string, b json.RawMessage) (Node, bool, error) {
 }
 
 func init() {
-	for _, n := range []Node{&Show{}, &Temporary{}, &Lazy{}, &BindClass{}} {
+	for _, n := range []Node{&Show{}, &Temporary{}, &Lazy{}, &BindClass{}, &Scope{}} {
 		RegisterDeps(n, opaque)
 	}
 }

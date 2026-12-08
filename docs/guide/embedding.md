@@ -327,15 +327,41 @@ func (p *Shipments) Archive() error { p.Archived++; p.open.Set(false); return ni
 A stateless component takes the state in its template (`Show` is read in
 bindings and `show=`, written in `on…` attributes); a live component takes
 it in its struct and reads it with `Get` and writes it with `Set`, as the
-page does. A state is passed whole, not an expression of states, and an
+page does. A state is passed whole, or as an expression of states
+(`show={open && size > 1}`), which the child reads and never writes; an
 island takes one as a prop (a state, two-way, or an expression of states,
 read only).
 
-Limits, until they are lifted: a browser state is read
-in text and attributes, never in an `if`, a loop or a component's argument
-(the server renders those and never sees it: a method reads it with `Get`);
-a `<script lang="ts">` of a component, and its `state('x').watch`, have no
-host form (`notify` calls the server instead).
+A browser state is read in text and attributes, never in an `if`, a loop or
+a component's argument (the server renders those and never sees it: a method
+reads it with `Get`).
+
+### Component scripts
+
+A stateless component may carry the `<script lang="ts">` of
+[component scripts](../ui/scripts.md) below its markup, and watch its
+states in the browser:
+
+```html
+<div class="modal" show={Show}>{children}</div>
+
+<script lang="ts">
+import { component, state } from 'vuka:component'
+
+export default component((el) => {
+  state('show').watch((shown) => { if (shown) el.querySelector('button')?.focus() })
+})
+</script>
+```
+
+`state('show')` is the `Show` state the caller passed, read, written and
+watched in the browser: a write that shows the modal reaches the script and
+sends nothing. The markup starts with the one element the script's `el`
+is. Build the scripts with `vuka islands -templates templates` (the
+directory of your templates; repeatable) into the directory you give
+`vuka.Islands`; a component without a script builds nothing. A state only a
+script reacts to needs no `notify`: the script is the browser's own handler,
+and nothing reaches the server.
 
 ## Deferred parts
 

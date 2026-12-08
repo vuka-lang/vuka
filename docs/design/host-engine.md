@@ -446,6 +446,31 @@ and one `info` call across its viewers, so an `info` request carries no
 `signals`, and an `info` result that writes one fails the render: signals
 are each viewer's own, and a broadcast reads or writes only state.
 
+### Component scripts
+
+A template component may carry a `<script lang="ts">` below its markup, the
+script of docs/ui/scripts.md: `component((el, props, ctx) => …)` with
+`state('show').watch(fn)`. The compiler writes a **scope** node between its
+root element's tag name and attributes,
+
+    {"t": "scope", "name": "ui.dialog", "states": ["Show"]}
+
+which renders ` data-vk-s="ui.dialog" data-vk-st="{…}"`: the component's id
+(`transpile.HostScopeID`: its name, lower-case) and its signals by name
+(the first letter lower-cased: `Show` is `state('show')`), each the
+signal's reference as an island's state prop is (`{"$vk":"state",…}`), so a
+script reads, writes and watches the caller's signal under the caller's key.
+The names are the component's signal params (and a page's or live
+component's own signals); a name that is none is a manifest error. The
+markup must start with an element (E0317 otherwise): the script's `el`.
+
+The scripts are built by `vuka islands -templates <dir>` (repeatable) into
+the islands directory the manifest's `islands.dir` names: each script's
+module under `c/<id>.<hash>.js` and a `scopes` entry of manifest.json, laid
+out as a Go app's built component scripts are. The loader the engine serves
+imports a module when an element carrying the id renders. A write the
+script watches never reaches the host: the watch runs in the browser.
+
 ### Showing, laziness and forgetting
 
 - **show** renders between a start tag's attributes. `"as":"attr"` (the
