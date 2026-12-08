@@ -187,6 +187,34 @@ type embedTree struct{ dir, owner string }
 
 var embedModules sync.Map // module root → *embedModule
 
+func init() { load.EmbedTree = dirInEmbedTree }
+
+// dirInEmbedTree reports whether dir is in a pages tree of the embed app at
+// root.
+func dirInEmbedTree(root, dir string) bool {
+	m := embedModuleOf(root)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	in := func(tree string) bool {
+		rel, err := filepath.Rel(tree, dir)
+		return err == nil && !strings.HasPrefix(rel, "..")
+	}
+	for _, d := range m.dirs {
+		if !filepath.IsAbs(d) {
+			d = filepath.Join(root, filepath.FromSlash(d))
+		}
+		if in(d) {
+			return true
+		}
+	}
+	for _, t := range m.trees {
+		if in(t.dir) {
+			return true
+		}
+	}
+	return false
+}
+
 // embedModuleOf is the scan of the module at root, brought up to date.
 func embedModuleOf(root string) *embedModule {
 	v, _ := embedModules.LoadOrStore(root, &embedModule{root: root, files: map[string]*embedFile{}})
@@ -800,6 +828,9 @@ func runtimeMarkup(path string, src []byte) bool {
 		if e.IsDir() {
 			continue
 		}
+		if strings.HasSuffix(n, ".go") && load.InEmbedTree(moduleRootOf(dir), dir) {
+			continue // an embed app's struct beside its markup
+		}
 		if strings.HasSuffix(n, ".go") || strings.HasSuffix(n, ".vuka") || strings.HasSuffix(n, ".templ") {
 			return false // a package of its own
 		}
@@ -1070,6 +1101,7 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 		pg.mod.mu.Lock()
 		hctx.Vars = append(hctx.Vars, pg.mod.ctxVars...)
 		pg.mod.mu.Unlock()
+		hctx.Vars = pg.mod.withSharedShape(hctx.Vars)
 	}
 	var errs error
 	switch pg.role {

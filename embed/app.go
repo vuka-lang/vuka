@@ -251,6 +251,17 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		dt.cfg = tc
 		trees = append(trees, dt)
 	}
+	for _, dt := range trees {
+		fs, _, err := foundIn(dt.stems())
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range fs {
+			if f.comp {
+				return nil, fmt.Errorf("embed: %s: a struct found beside %s: components of a domain tree take no struct yet (v2.29.0 known gap)", dt.describe(), f.file+ext)
+			}
+		}
+	}
 	br := &bridge{app: a, stateless: map[string]*pageSchema{}, schemas: map[string]*pageSchema{}, aliases: map[string]*pageSchema{}, deps: deps, guards: map[string]*guardFn{}, users: map[string]*User{}}
 	keep := a.cfg.keep
 	if keep == 0 {
@@ -280,6 +291,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		declOf = append(declOf, d)
 	}
 	qualifyNames(schemas)
+	routeNames := map[string]*pageSchema{}
 	bare := map[string]int{}
 	for _, s := range schemas {
 		bare[s.typeName]++
@@ -330,7 +342,12 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 				return nil, fmt.Errorf("embed: %s names guard %q, which no vuka.GuardFunc declares", s.name, g)
 			}
 		}
-		if d.d.hasLayouts {
+		if fl, ok := foundLayoutsOf(s.typ); ok && !d.d.hasLayouts {
+			if err := checkLayoutNames(s, fl, pt, t); err != nil {
+				return nil, err
+			}
+			s.layouts = layoutsOf(pt, t, fl.names)
+		} else if d.d.hasLayouts {
 			s.layouts = layoutsOf(pt, t, d.d.layouts)
 		} else {
 			s.layouts = defaultLayouts(pt, t)
@@ -359,6 +376,15 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			}
 		}
 		br.schemas[s.name] = s
+	}
+	for _, s := range schemas {
+		if s.routeName == "" {
+			continue
+		}
+		if prev := routeNames[s.routeName]; prev != nil {
+			return nil, fmt.Errorf("embed: the routes of %s (%s) and %s (%s) are both named %q: name one of them (.Name(…) or vuka.RouteName)", prev.name, prev.route, s.name, s.route, s.routeName)
+		}
+		routeNames[s.routeName] = s
 	}
 	comps, err := a.componentSchemas(deps, t, schemas)
 	if err != nil {

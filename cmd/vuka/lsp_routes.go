@@ -453,6 +453,13 @@ func (p *proxy) goRouteRequest(m *rpcMsg, path string) bool {
 	if !m.isRequest() || json.Unmarshal(m.Params, &params) != nil {
 		return false
 	}
+	if m.Method == "textDocument/completion" {
+		src := p.sourceText(path)
+		if items, ok := layoutDirectiveCompletion(path, src, offsetOf(src, params.Position)); ok {
+			_ = p.editor.send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": map[string]any{"isIncomplete": false, "items": items}})
+			return true
+		}
+	}
 	if bytes.Contains(p.sourceText(path), []byte("web.Route")) {
 		src := p.sourceText(path)
 		if h := p.routeNameRequest(m.Method, path, src, offsetOf(src, params.Position)); h != nil {
