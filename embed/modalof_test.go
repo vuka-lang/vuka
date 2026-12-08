@@ -195,7 +195,7 @@ type MoTwice struct{ Component }
 // placement's chains reload its own region.
 func TestModalOfInAComponentPlacedTwice(t *testing.T) {
 	app, err := New(Pages(fstest.MapFS{
-		"motwice.vuka.html":            {Data: []byte(`<main><components.MoPanel name="a"/><components.MoPanel name="b"/></main>`)},
+		"motwice.vuka.html":             {Data: []byte(`<main><components.MoPanel name="a"/><components.MoPanel name="b"/></main>`)},
 		"components/mo-panel.vuka.html": {Data: []byte(`<button onClick={Pick()}>{Name}</button><ui.ModalOf for={sync} let={t}><p>x</p></ui.ModalOf>`)},
 	}), Components(&MoPanel{}))
 	if err != nil {
