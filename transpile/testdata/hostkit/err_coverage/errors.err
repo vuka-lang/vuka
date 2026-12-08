@@ -1,0 +1,5 @@
+E0393 pages/index.vuka.html:2:3: <ui.ConfirmBox> doesn't render on a host page: a dialog the page opens with ui.JS.Call(ui.ConfirmBox{…}), a Go value: use <ui.Modal> and an event
+E0383 pages/index.vuka.html:3:21: icon on <ui.Modal> is a ui.Icon a host page can't render: it names a built-in icon by string literals, ui.Icon("plus") or ui.Icon("plus", "size-4"); name the icon in the markup: icon={ui.Icon("plus")}
+E0383 pages/index.vuka.html:4:21: icon on <ui.Modal> is a ui.Icon a host page can't render: it names a built-in icon by string literals, ui.Icon("plus") or ui.Icon("plus", "size-4"); name the icon in the markup: icon={ui.Icon("plus")}
+E0383 pages/index.vuka.html:5:12: <slot:tab> has content, and a tab takes none: set its props as attributes
+E0318 pages/index.vuka.html:6:20: {ui.Spinner()} can't be compiled for a host build: a kit component's prop is a state path (user.name) or a literal in template IR v0, and this is a call; compute the value in the host and keep it in the state: the template reads it by its path

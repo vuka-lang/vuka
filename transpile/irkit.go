@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"go/ast"
 	"go/parser"
+	"go/token"
 	"sort"
 	"strconv"
 	"strings"
@@ -227,6 +228,9 @@ func (w *irWriter) kitAttr(el *jsxElem, comp string, p *hostir.KitProp, a *jsxAt
 			Help = "a host page sets a prop from its state or a literal; set this one in a Go page"
 		return hostir.KitValue{}, false
 	case hostir.KitSlot, hostir.KitSlots:
+		if p.Kind == hostir.KitSlots && p.Content == "" {
+			break
+		}
 		slot := p.Name
 		if p.Kind == hostir.KitSlots {
 			slot = p.Slot
@@ -236,6 +240,10 @@ func (w *irWriter) kitAttr(el *jsxElem, comp string, p *hostir.KitProp, a *jsxAt
 		return hostir.KitValue{}, false
 	case hostir.KitEvent:
 		return w.kitEvent(el, a)
+	case hostir.KitNode:
+		if v, ok, handled := w.kitIcon(el, a); handled {
+			return v, ok
+		}
 	}
 	op, ok := w.kitOperand(a, p)
 	if !ok {
@@ -255,6 +263,49 @@ func (w *irWriter) kitAttr(el *jsxElem, comp string, p *hostir.KitProp, a *jsxAt
 		}
 	}
 	return hostir.KitValue{Op: &op}, true
+}
+
+// kitIcon is a node prop set to ui.Icon("name") or ui.Icon("name",
+// "class"), the built-in icon: an icon value the engine renders with
+// ui.Icon. handled is false for any other value.
+func (w *irWriter) kitIcon(el *jsxElem, a *jsxAttr) (v hostir.KitValue, ok, handled bool) {
+	if a.kind != 'e' {
+		return v, false, false
+	}
+	x, err := parser.ParseExpr(w.text(a.expr))
+	if err != nil {
+		return v, false, false
+	}
+	c, isCall := ast.Unparen(x).(*ast.CallExpr)
+	if !isCall || c.Ellipsis.IsValid() {
+		return v, false, false
+	}
+	sel, isSel := c.Fun.(*ast.SelectorExpr)
+	if !isSel || sel.Sel.Name != "Icon" {
+		return v, false, false
+	}
+	if pkg, isID := sel.X.(*ast.Ident); !isID || pkg.Name != "ui" {
+		return v, false, false
+	}
+	var lits []string
+	for _, arg := range c.Args {
+		l, isLit := arg.(*ast.BasicLit)
+		if !isLit || l.Kind != token.STRING {
+			break
+		}
+		s, _ := strconv.Unquote(l.Value)
+		lits = append(lits, s)
+	}
+	if len(lits) != len(c.Args) || len(lits) == 0 || len(lits) > 2 || lits[0] == "" {
+		w.errs.add("E0383", w.f.at(a.off), "%s on <%s> is a ui.Icon a host page can't render: it names a built-in icon by string literals, ui.Icon(\"plus\") or ui.Icon(\"plus\", \"size-4\")", a.name, el.tag).
+			Help = "name the icon in the markup: " + a.name + "={ui.Icon(\"plus\")}"
+		return v, false, true
+	}
+	v = hostir.KitValue{Icon: lits[0]}
+	if len(lits) == 2 {
+		v.IconClass = lits[1]
+	}
+	return v, true, true
 }
 
 // kitOperand is an attribute's value as a value-or-literal: a quoted
@@ -567,7 +618,7 @@ func kitLitFits(p *hostir.KitProp, lit json.RawMessage) string {
 		if have == "a bool" || have == "a list" || have == "an object" {
 			want = "text or markup"
 		}
-	case hostir.KitList:
+	case hostir.KitList, hostir.KitSlots:
 		if have != "a list" {
 			want = "a list"
 		}

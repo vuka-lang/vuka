@@ -26,14 +26,16 @@ type Kit struct {
 // KitValue is a prop's value, one of: a value-or-literal (Op); an event of
 // the page's (Event, with the Args a call binds), which the component
 // calls; markup (Tree, Let naming the value a func slot passes it); a
-// repeated slot's elements (Items).
+// repeated slot's elements (Items); a built-in icon, a node prop's
+// ui.Icon(name, class) (Icon, IconClass).
 type KitValue struct {
-	Op    *Operand
-	Event string
-	Args  []Operand
-	Tree  *Tree
-	Let   string
-	Items []KitItem
+	Op              *Operand
+	Event           string
+	Args            []Operand
+	Tree            *Tree
+	Let             string
+	Items           []KitItem
+	Icon, IconClass string
 }
 
 // KitItem is a repeated slot's element (<slot:column>): its props, and its
@@ -67,6 +69,11 @@ func (v KitValue) MarshalJSON() ([]byte, error) {
 	switch {
 	case v.Op != nil:
 		return encode(*v.Op)
+	case v.Icon != "":
+		return encode(struct {
+			Icon  string `json:"icon"`
+			Class string `json:"class,omitempty"`
+		}{v.Icon, v.IconClass})
 	case v.Event != "":
 		return encode(struct {
 			Event string    `json:"event"`
@@ -99,6 +106,15 @@ func (v *KitValue) UnmarshalJSON(b []byte) error {
 			return err
 		}
 		*v = KitValue{Op: &o}
+	case m["icon"] != nil:
+		var x struct {
+			Icon  string `json:"icon"`
+			Class string `json:"class"`
+		}
+		if err := json.Unmarshal(b, &x); err != nil {
+			return err
+		}
+		*v = KitValue{Icon: x.Icon, IconClass: x.Class}
 	case m["event"] != nil:
 		var x struct {
 			Event string    `json:"event"`
