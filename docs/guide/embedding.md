@@ -1375,6 +1375,10 @@ A component struct's exported fields are props, with what full vuka's
 `components.md` gives them:
 
 ```go
+type Tone string
+
+const ToneNeutral Tone = "neutral"
+
 type Button struct {
 	vuka.Component
 	Type  string          `vuka:"default=button"`   // a tag that leaves it out gets it
