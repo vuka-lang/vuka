@@ -216,6 +216,7 @@ type formSpec struct {
 	cleans  map[string]reflect.Method // by field name: Clean<Field>
 	clean   *reflect.Method           // Clean
 	init    *reflect.Method
+	files   bool // some field is a File
 }
 
 type formFieldSpec struct {
@@ -235,6 +236,8 @@ type formFieldSpec struct {
 	rows                                                     *formSpec // a rows field's row struct
 	min, max                                                 int
 	group, groupLabel                                        string // the struct field of fields this one is in
+	accept                                                   string
+	maxSize                                                  int64 // a file field's largest size, bytes
 }
 
 var formSpecs sync.Map // reflect.Type of F → *formSpec
@@ -271,6 +274,11 @@ func buildFormSpec(t reflect.Type) (*formSpec, error) {
 			}
 			seen[strings.ToLower(ff.name)] = f.Name
 			spec.fields = append(spec.fields, ff)
+		}
+	}
+	for _, ff := range spec.fields {
+		if ff.kind == "file" {
+			spec.files = true
 		}
 	}
 	if len(spec.fields) == 0 {
@@ -474,6 +482,21 @@ func formFieldOf(f reflect.StructField) (*formFieldSpec, error) {
 	}
 	if t == timeType {
 		ff.kind = "date"
+		return ff, formTags(ff, f.Tag)
+	}
+	if t == fileType {
+		if ff.optional {
+			return nil, fmt.Errorf("a file field is optional unless it validates required: a File, not a *File")
+		}
+		ff.kind = "file"
+		ff.accept = f.Tag.Get("accept")
+		if m := f.Tag.Get("max"); m != "" {
+			n, err := parseSize(m)
+			if err != nil {
+				return nil, fmt.Errorf("max:%q: %w", m, err)
+			}
+			ff.maxSize = n
+		}
 		return ff, formTags(ff, f.Tag)
 	}
 	switch t.Kind() {
@@ -727,6 +750,12 @@ func (s *formSpec) fieldDecls(probe map[string]string) []any {
 			if ff.max > 0 {
 				d["max"] = ff.max
 			}
+		}
+		if ff.accept != "" {
+			d["accept"] = ff.accept
+		}
+		if ff.maxSize > 0 {
+			d["max_size"] = ff.maxSize
 		}
 		fields = append(fields, d)
 	}

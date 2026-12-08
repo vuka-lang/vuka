@@ -1,11 +1,13 @@
 package vuka
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"html"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -95,7 +97,7 @@ func get(t *testing.T, c *http.Client, u string) string {
 	return string(b)
 }
 
-var hiddenRE = regexp.MustCompile(`<input type="hidden" name="(_vk_[a-z]+)" value="([^"]*)">`)
+var hiddenRE = regexp.MustCompile(`<input type="hidden" name="(_vk_[A-Za-z_.]+)" value="([^"]*)">`)
 
 // postForm posts what a browser without script would: the page's hidden
 // fields (the form's id, idempotency key, csrf token) and the values.
@@ -980,5 +982,74 @@ func TestFormOutcomeChains(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Fatalf("the page lacks %q:\n%s", want, page)
 		}
+	}
+}
+
+type PhotoForm struct {
+	Caption string
+	Avatar  FormFile `accept:"image/*,.txt" max:"1KB" validate:"required"`
+}
+
+type Photos struct {
+	Page
+	Form  Form[PhotoForm]
+	Saved string
+}
+
+func (p *Photos) Save(ctx context.Context, f PhotoForm) error {
+	r, err := f.Avatar.Open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	b, _ := io.ReadAll(r)
+	p.Saved = fmt.Sprintf("%s|%s|%d|%s|%s", f.Caption, f.Avatar.Name, f.Avatar.Size, f.Avatar.Type, b)
+	p.PushNavigate("/photos?saved=" + p.Saved)
+	return nil
+}
+
+var photosFS = fstest.MapFS{"photos.vuka.html": {Data: []byte(`<ui.Form for={Form} onSubmit={Save}/>`)}}
+
+// A file field is a form's own: the browser sends it ahead, or without
+// script with the post, and the submit's event reads it.
+func TestFormFileField(t *testing.T) {
+	srv, c := formPage(t, photosFS, "/photos", &Photos{})
+	page := get(t, c, srv.URL+"/photos")
+	for _, want := range []string{`type="file"`, `accept="image/*,.txt"`, `name="_vk_upload.Avatar"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %q:\n%s", want, page)
+		}
+	}
+	body := func(caption string, file []byte) (string, string) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		for _, m := range hiddenRE.FindAllStringSubmatch(page, -1) {
+			mw.WriteField(m[1], html.UnescapeString(m[2]))
+		}
+		mw.WriteField("Caption", caption)
+		if file != nil {
+			fw, _ := mw.CreateFormFile("_vk_file.Avatar", "note.txt")
+			fw.Write(file)
+		}
+		mw.Close()
+		return buf.String(), mw.FormDataContentType()
+	}
+	post := func(caption string, file []byte) (int, string, string) {
+		b, ct := body(caption, file)
+		res, err := c.Post(srv.URL+"/photos", ct, strings.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		out, _ := io.ReadAll(res.Body)
+		return res.StatusCode, res.Header.Get("Location"), string(out)
+	}
+	if status, _, out := post("hello", nil); status != 422 {
+		t.Fatalf("a form without its required file: %d\n%s", status, out)
+	}
+	page = get(t, c, srv.URL+"/photos")
+	status, loc, out := post("hello", []byte("file bytes"))
+	if status != 303 || !strings.Contains(loc, "hello|note.txt|10|text/plain; charset=utf-8|file bytes") {
+		t.Fatalf("a form with its file: %d %q\n%s", status, loc, out)
 	}
 }

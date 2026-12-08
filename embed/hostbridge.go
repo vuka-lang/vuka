@@ -359,6 +359,11 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 	if err != nil {
 		return host.StateResult{}, err
 	}
+	for _, w := range wire {
+		if w.Kind() == reflect.Struct {
+			b.bindFiles(ctx, w)
+		}
+	}
 	if err := b.invoke(ctx, mi, pv, wire); err != nil {
 		var inv Invalid
 		if errors.As(err, &inv) {
