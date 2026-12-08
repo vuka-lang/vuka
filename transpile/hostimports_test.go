@@ -146,3 +146,22 @@ func TestUnimportedPackageIsAGoHostsError(t *testing.T) {
 		t.Fatalf("another host's template keeps E0318: %v", err)
 	}
 }
+
+// TestHostTemplateImports: a host whose code isn't Go declares the modules
+// markup may call beside the template, and a call compiles as a script's does.
+func TestHostTemplateImports(t *testing.T) {
+	src := `<p>{money.format(Fee, "TZS")} {wf.label(State).upper()}</p>`
+	b0, err := EmitHost([]HostTemplate{{Name: "pages/p.vuka.html", Src: []byte(src), Imports: map[string]string{"money": "app.money", "wf": "app.workflow"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := hostir.Marshal(b0.Pages["pages/p.vuka.html"], "")
+	for _, want := range []string{
+		`{"call":"app.money.format","args":[{"p":["Fee"]},{"lit":"TZS"}]}`,
+		`{"call":"app.workflow.label","args":[{"p":["State"]}],"then":[{"method":"upper"}]}`,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("missing %s\n%s", want, b)
+		}
+	}
+}
