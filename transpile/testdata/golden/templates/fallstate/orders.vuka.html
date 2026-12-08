@@ -1,0 +1,14 @@
+<script lang="go">
+package main
+
+import ui "vukatest.local/stateui"
+
+type Orders struct {
+	open ui.State[bool]
+}
+</script>
+
+<main>
+  <button onClick={open = !open}>toggle</button>
+  <Card title="Orders" aria-expanded={open}>x</Card>
+</main>
