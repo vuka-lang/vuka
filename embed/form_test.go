@@ -773,3 +773,112 @@ func TestFormFieldsetAndBoundControl(t *testing.T) {
 		}
 	}
 }
+
+type LineItem struct {
+	Product  string `validate:"required"`
+	Quantity int    `validate:"min=1"`
+}
+
+type BasketForm struct {
+	Customer string
+	Lines    []LineItem `min:"1" max:"3" label:"Basket lines"`
+}
+
+type Basket struct {
+	Page
+	Form  Form[BasketForm]
+	Saved string
+}
+
+func (o *Basket) Mount(ctx context.Context) error {
+	o.Form.V.Lines = []LineItem{{Product: "mug", Quantity: 2}}
+	o.Form.Load(o.Form.V)
+	return nil
+}
+
+func (o *Basket) Save(ctx context.Context, f BasketForm) error {
+	var parts []string
+	for _, l := range f.Lines {
+		parts = append(parts, fmt.Sprintf("%sx%d", l.Product, l.Quantity))
+	}
+	o.Saved = strings.Join(parts, ";")
+	o.PushNavigate("/ordered?" + o.Saved)
+	return nil
+}
+
+var basketFS = fstest.MapFS{"basket.vuka.html": {Data: []byte(`<ui.Form for={Form} onSubmit={Save}>
+  <ui.Field for={Form.Customer}/>
+  <ui.FormRows for={Form.Lines} addLabel="Add line">
+    <slot:row let={r}>
+      <ui.Field for={r.Product}/>
+      <ui.Field for={r.Quantity}/>
+    </slot:row>
+  </ui.FormRows>
+</ui.Form>`)}}
+
+// A formset is a slice of row structs: the rows bind, check and submit with
+// the form, a row's error shows at its field, and the handler takes the rows.
+func TestFormRows(t *testing.T) {
+	srv, c := formPage(t, basketFS, "/basket", &Basket{})
+	page := get(t, c, srv.URL+"/basket")
+	for _, want := range []string{`name="Lines.r1.Product"`, `name="Lines.r1.Quantity"`, `value="mug"`, `value="2"`, "Add line", ">Remove<"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %q:\n%s", want, page)
+		}
+	}
+	status, _, body := postForm(t, c, srv.URL+"/basket", page, url.Values{"Customer": {"Ann"}, "Lines.r1.Product": {"mug"}, "Lines.r1.Quantity": {"0"}})
+	if status != 422 || !strings.Contains(body, "There is a problem") {
+		t.Fatalf("a bad row: %d\n%s", status, body)
+	}
+	page = get(t, c, srv.URL+"/basket")
+	status, loc, body := postForm(t, c, srv.URL+"/basket", page, url.Values{"Customer": {"Ann"}, "Lines.r1.Product": {"cap"}, "Lines.r1.Quantity": {"3"}})
+	if status != 303 || loc != "/ordered?capx3" {
+		t.Fatalf("a good row: %d %q\n%s", status, loc, body)
+	}
+}
+
+type Delivery struct {
+	Street string `validate:"required"`
+	City   string `validate:"required"`
+}
+
+type ShipForm struct {
+	Name    string
+	Address Delivery `label:"Delivery address"`
+}
+
+type Ship struct {
+	Page
+	Form Form[ShipForm]
+}
+
+func (s *Ship) Save(ctx context.Context, f ShipForm) error {
+	s.PushNavigate("/shipped?" + f.Address.Street + "," + f.Address.City)
+	return nil
+}
+
+var shipFS = fstest.MapFS{"ship.vuka.html": {Data: []byte(`<form for={Form} onSubmit={Save}>
+  <ui.Field for={Form.Name}/>
+  <fieldset for={Form.Address}>
+    <legend/>
+    <label for={Street}/>
+    <input model={Street}/>
+    <ui.Field for={City}/>
+  </fieldset>
+</form>`)}}
+
+// A struct of fields is a group: its fields are the form's, named by the
+// group and their own name, and a fieldset for it lays them out.
+func TestFormGroup(t *testing.T) {
+	srv, c := formPage(t, shipFS, "/ship", &Ship{})
+	page := get(t, c, srv.URL+"/ship")
+	for _, want := range []string{`<legend>Delivery address</legend>`, `name="Address_Street"`, `name="Address_City"`, `>Street</label>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %q:\n%s", want, page)
+		}
+	}
+	status, loc, body := postForm(t, c, srv.URL+"/ship", page, url.Values{"Name": {"Ann"}, "Address_Street": {"Main St"}, "Address_City": {"Dar"}})
+	if status != 303 || loc != "/shipped?Main St,Dar" {
+		t.Fatalf("a group submit: %d %q\n%s", status, loc, body)
+	}
+}

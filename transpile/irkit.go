@@ -318,6 +318,13 @@ func (w *irWriter) kitOperand(a *jsxAttr, p *hostir.KitProp) (hostir.Operand, bo
 	case 's':
 		return hostir.Literal(a.val), true
 	case 'e':
+		if a.viaPath != "" {
+			if x, err := parser.ParseExpr(a.viaPath); err == nil {
+				if op, why := irOperand(x); why == "" {
+					return joinFormPath(op, p), true
+				}
+			}
+		}
 		if p != nil && p.Kind == hostir.KitEnum {
 			if x, err := parser.ParseExpr(w.text(a.expr)); err == nil {
 				if sel, ok := ast.Unparen(x).(*ast.SelectorExpr); ok {
@@ -334,7 +341,8 @@ func (w *irWriter) kitOperand(a *jsxAttr, p *hostir.KitProp) (hostir.Operand, bo
 				}
 			}
 		}
-		return w.operand(a.expr, "a kit component's prop")
+		op, ok := w.operand(a.expr, "a kit component's prop")
+		return joinFormPath(op, p), ok
 	}
 	w.unfit(a.off, "E0318", "%s can't be compiled for a host build: a kit component's prop is a state path or a literal, not text with holes", a.name).
 		Help = "keep the text in the state and pass its path: " + a.name + "={label}"

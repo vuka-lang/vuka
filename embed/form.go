@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -229,8 +230,11 @@ type formFieldSpec struct {
 	label, help, placeholder, widget, autocomplete, validate string
 	msg                                                      map[string]string
 	depends                                                  []string
-	dynamic                                                  bool // its choices come from <Field>Choices
-	clean                                                    bool // Clean<Field> checks it
+	dynamic                                                  bool      // its choices come from <Field>Choices
+	clean                                                    bool      // Clean<Field> checks it
+	rows                                                     *formSpec // a rows field's row struct
+	min, max                                                 int
+	group, groupLabel                                        string // the struct field of fields this one is in
 }
 
 var formSpecs sync.Map // reflect.Type of F → *formSpec
@@ -257,15 +261,17 @@ func buildFormSpec(t reflect.Type) (*formSpec, error) {
 		if !f.IsExported() || f.Tag.Get("form") == "-" || f.Tag.Get("vuka") == "-" {
 			continue
 		}
-		ff, err := formFieldOf(f)
+		ffs, err := formFieldsOf(f)
 		if err != nil {
 			return nil, fmt.Errorf("%s.%s: %w", t.Name(), f.Name, err)
 		}
-		if other, dup := seen[strings.ToLower(ff.name)]; dup {
-			return nil, fmt.Errorf("%s.%s and %s are one name to a form (%s): rename one with a form:\"…\" tag", t.Name(), f.Name, other, ff.name)
+		for _, ff := range ffs {
+			if other, dup := seen[strings.ToLower(ff.name)]; dup {
+				return nil, fmt.Errorf("%s.%s and %s are one name to a form (%s): rename one with a form:\"…\" tag", t.Name(), f.Name, other, ff.name)
+			}
+			seen[strings.ToLower(ff.name)] = f.Name
+			spec.fields = append(spec.fields, ff)
 		}
-		seen[strings.ToLower(ff.name)] = f.Name
-		spec.fields = append(spec.fields, ff)
 	}
 	if len(spec.fields) == 0 {
 		return nil, fmt.Errorf("%s has no exported fields: a form's fields are the values the visitor edits", t.Name())
@@ -382,6 +388,73 @@ func checkLeadingCtx(t reflect.Type) error {
 	return nil
 }
 
+// formFieldsOf are the fields a struct field makes: one, or, for a struct
+// of fields (an address), a group's, each named by its group and its own
+// name, Address_Street.
+func formFieldsOf(f reflect.StructField) ([]*formFieldSpec, error) {
+	t := f.Type
+	if t.Kind() != reflect.Struct || t == timeType || t.Name() == "FormFile" {
+		ff, err := formFieldOf(f)
+		if err != nil {
+			return nil, err
+		}
+		return []*formFieldSpec{ff}, nil
+	}
+	group := f.Tag.Get("form")
+	if group == "" {
+		group, _, _ = strings.Cut(f.Tag.Get("json"), ",")
+	}
+	if group == "" || group == "-" {
+		group = f.Name
+	}
+	if !validFormName(group) {
+		return nil, fmt.Errorf("%q isn't a group's name: letters, digits and _, from a letter", group)
+	}
+	var out []*formFieldSpec
+	for i := 0; i < t.NumField(); i++ {
+		in := t.Field(i)
+		if !in.IsExported() || in.Tag.Get("form") == "-" || in.Tag.Get("vuka") == "-" {
+			continue
+		}
+		if in.Type.Kind() == reflect.Struct && in.Type != timeType && in.Type.Name() != "FormFile" {
+			return nil, fmt.Errorf("%s.%s: a group holds no group", t.Name(), in.Name)
+		}
+		ff, err := formFieldOf(in)
+		if err != nil {
+			return nil, fmt.Errorf("%s.%s: %w", t.Name(), in.Name, err)
+		}
+		if ff.rows != nil {
+			return nil, fmt.Errorf("%s.%s: a group holds no formset", t.Name(), in.Name)
+		}
+		if ff.label == "" {
+			ff.label = wordsOf(in.Name)
+		}
+		ff.name, ff.goName = group+"_"+ff.name, f.Name+in.Name
+		ff.idx = append(append([]int{}, f.Index...), in.Index...)
+		ff.offset += f.Offset
+		ff.group, ff.groupLabel = group, f.Tag.Get("label")
+		out = append(out, ff)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%s has no exported fields", t.Name())
+	}
+	return out, nil
+}
+
+// wordsOf is a Go name in words: FullName is "Full name".
+func wordsOf(name string) string {
+	var b strings.Builder
+	for i, r := range name {
+		if i > 0 && unicode.IsUpper(r) {
+			b.WriteByte(' ')
+			b.WriteRune(unicode.ToLower(r))
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 func formFieldOf(f reflect.StructField) (*formFieldSpec, error) {
 	ff := &formFieldSpec{goName: f.Name, idx: f.Index, offset: f.Offset}
 	ff.name = f.Tag.Get("form")
@@ -417,8 +490,31 @@ func formFieldOf(f reflect.StructField) (*formFieldSpec, error) {
 			return nil, fmt.Errorf("a bool is never optional: unticked is false")
 		}
 	case reflect.Slice:
+		if t.Elem().Kind() == reflect.Struct && t.Elem() != timeType {
+			if ff.optional {
+				return nil, fmt.Errorf("rows are optional already: none is an empty formset")
+			}
+			rs, err := buildRowSpec(t.Elem())
+			if err != nil {
+				return nil, fmt.Errorf("rows of %s: %w", t.Elem().Name(), err)
+			}
+			ff.kind, ff.rows = "rows", rs
+			for _, lim := range []struct {
+				tag string
+				to  *int
+			}{{"min", &ff.min}, {"max", &ff.max}} {
+				if v := f.Tag.Get(lim.tag); v != "" {
+					n, err := strconv.Atoi(v)
+					if err != nil || n < 0 {
+						return nil, fmt.Errorf("%s:%q: how many rows, a whole number", lim.tag, v)
+					}
+					*lim.to = n
+				}
+			}
+			return ff, formTags(ff, f.Tag)
+		}
 		if t.Elem().Kind() != reflect.String {
-			return nil, fmt.Errorf("a %s field isn't one a form takes: strings, numbers, bools and []string", f.Type)
+			return nil, fmt.Errorf("a %s field isn't one a form takes: strings, numbers, bools, []string and a slice of row structs (a formset)", f.Type)
 		}
 		ff.kind = "list"
 		if ff.optional {
@@ -511,11 +607,18 @@ func (s *formSpec) values(v reflect.Value) map[string]any {
 	out := make(map[string]any, len(s.fields))
 	for _, ff := range s.fields {
 		fv := v.FieldByIndex(ff.idx)
-		if ff.kind == "date" {
+		switch ff.kind {
+		case "date":
 			out[ff.name] = dateText(fv)
-			continue
+		case "rows":
+			list := make([]any, fv.Len())
+			for i := range list {
+				list[i] = ff.rows.values(fv.Index(i))
+			}
+			out[ff.name] = list
+		default:
+			out[ff.name] = plainValue(fv)
 		}
-		out[ff.name] = jsonValue(fv.Interface())
 	}
 	return out
 }
@@ -533,6 +636,24 @@ func (s *formSpec) set(v reflect.Value, vals map[string]any) error {
 			dst.SetZero()
 			continue
 		}
+		if ff.kind == "rows" {
+			list, ok := raw.([]any)
+			if !ok {
+				return fmt.Errorf("%s: rows are a list, not %T", ff.name, raw)
+			}
+			out := reflect.MakeSlice(dst.Type(), len(list), len(list))
+			for i, e := range list {
+				m, ok := e.(map[string]any)
+				if !ok {
+					return fmt.Errorf("%s[%d]: a row is an object, not %T", ff.name, i, e)
+				}
+				if err := ff.rows.set(out.Index(i), m); err != nil {
+					return fmt.Errorf("%s[%d]: %w", ff.name, i, err)
+				}
+			}
+			dst.Set(out)
+			continue
+		}
 		if ff.kind == "date" {
 			if err := setDate(dst, raw); err != nil {
 				return fmt.Errorf("%s: %w", ff.name, err)
@@ -548,6 +669,15 @@ func (s *formSpec) set(v reflect.Value, vals map[string]any) error {
 
 // declaration is the form's declaration in the manifest.
 func (s *formSpec) declaration(validated bool, probe map[string]string) map[string]any {
+	decl := map[string]any{"type": s.name, "fields": s.fieldDecls(probe)}
+	if s.clean != nil || validated {
+		decl["clean"] = true
+	}
+	return decl
+}
+
+// fieldDecls are the form's fields as the manifest declares them.
+func (s *formSpec) fieldDecls(probe map[string]string) []any {
 	fields := make([]any, 0, len(s.fields))
 	for _, ff := range s.fields {
 		d := map[string]any{"name": ff.name, "kind": ff.kind}
@@ -585,13 +715,46 @@ func (s *formSpec) declaration(validated bool, probe map[string]string) map[stri
 		if ff.clean {
 			d["clean"] = true
 		}
+		if ff.group != "" {
+			d["group"] = ff.group
+			put("group_label", ff.groupLabel)
+		}
+		if ff.rows != nil {
+			d["rows"] = ff.rows.fieldDecls(nil)
+			if ff.min > 0 {
+				d["min"] = ff.min
+			}
+			if ff.max > 0 {
+				d["max"] = ff.max
+			}
+		}
 		fields = append(fields, d)
 	}
-	decl := map[string]any{"type": s.name, "fields": fields}
-	if s.clean != nil || validated {
-		decl["clean"] = true
+	return fields
+}
+
+// buildRowSpec reads the struct of a formset's rows: its exported fields,
+// as a form's, with no methods of its own.
+func buildRowSpec(t reflect.Type) (*formSpec, error) {
+	spec := &formSpec{typ: t, name: t.Name(), choices: map[string]reflect.Method{}, cleans: map[string]reflect.Method{}}
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if !f.IsExported() || f.Tag.Get("form") == "-" || f.Tag.Get("vuka") == "-" {
+			continue
+		}
+		ff, err := formFieldOf(f)
+		if err != nil {
+			return nil, fmt.Errorf("%s.%s: %w", t.Name(), f.Name, err)
+		}
+		if ff.kind == "rows" {
+			return nil, fmt.Errorf("%s.%s: a row holds no formset", t.Name(), f.Name)
+		}
+		spec.fields = append(spec.fields, ff)
 	}
-	return decl
+	if len(spec.fields) == 0 {
+		return nil, fmt.Errorf("%s has no exported fields", t.Name())
+	}
+	return spec, nil
 }
 
 // callMethod runs one of the form's methods on a form holding values,
