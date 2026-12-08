@@ -1,3 +1,2 @@
 E0317 pages/index.vuka.html:7:5: a <select model={…}> with options of its own in a host form, can't be compiled for a host build: it is outside template IR v0; the options are the field's choices: a <Field>Choices method, or choices in its declaration
 E0317 pages/index.vuka.html:8:5: a <textarea model={…}> with content in a host form, can't be compiled for a host build: it is outside template IR v0; its content is the field's value
-E0317 pages/index.vuka.html:9:5: <fieldset for={…}> in a host form, can't be compiled for a host build: it is outside template IR v0; a host form has no struct fields to group: lay a choice field out with <ui.Choices for={form.field}/>, or group fields with <fieldset> alone

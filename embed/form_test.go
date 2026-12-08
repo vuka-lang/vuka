@@ -751,3 +751,25 @@ func TestFormDates(t *testing.T) {
 		t.Fatalf("a bad date: %d\n%s", status, body)
 	}
 }
+
+var groupedFS = fstest.MapFS{"join.vuka.html": {Data: []byte(`<main>
+  <form for={Signup} onSubmit={Save}>
+    <fieldset for={Signup.Plan} class="group">
+      <legend/>
+      <ui.Choices for={Signup.Plan}/>
+    </fieldset>
+  </form>
+  <button form={Signup} class="out">Go</button>
+</main>`)}}
+
+// A choice field's fieldset carries its legend, and a button outside the
+// form belongs to it by the form's id.
+func TestFormFieldsetAndBoundControl(t *testing.T) {
+	srv, c := formPage(t, groupedFS, "/join", &Join{})
+	page := get(t, c, srv.URL+"/join")
+	for _, want := range []string{`<fieldset data-vk-name="Plan" class="group"`, `<legend>Plan</legend>`, `<button form="join-form" class="out">Go</button>`, `class="vk-choices"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q:\n%s", want, page)
+		}
+	}
+}

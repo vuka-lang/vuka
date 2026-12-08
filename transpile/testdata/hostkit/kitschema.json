@@ -946,6 +946,28 @@
       ]
     },
     {
+      "name": "ui.FormBound",
+      "children": true,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "form"
+        },
+        {
+          "name": "tag",
+          "field": "Tag",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
       "name": "ui.FormControl",
       "children": false,
       "fallthrough": true,
@@ -1116,9 +1138,42 @@
       ]
     },
     {
+      "name": "ui.FormFieldGroup",
+      "children": true,
+      "fallthrough": true,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "form"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
       "name": "ui.FormLabel",
       "children": true,
       "fallthrough": true,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "form"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ui.FormLegend",
+      "children": false,
       "props": [
         {
           "name": "for",

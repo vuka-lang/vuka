@@ -32,7 +32,8 @@
   "s": [
     "<main>",
     "",
-    "<label for=\"plain\">Not a form&#39;s</label><input id=\"plain\" name=\"q\"></main>"
+    "<footer>",
+    "</footer><label for=\"plain\">Not a form&#39;s</label><input id=\"plain\" name=\"q\"></main>"
   ],
   "d": [
     {
@@ -67,6 +68,7 @@
       ],
       "children": {
         "s": [
+          "",
           "",
           "",
           "",
@@ -210,6 +212,54 @@
           },
           {
             "t": "kit",
+            "component": "ui.FormFieldGroup",
+            "props": {
+              "class": {
+                "lit": "group"
+              },
+              "for": {
+                "p": [
+                  "signup",
+                  "plan"
+                ]
+              }
+            },
+            "children": {
+              "s": [
+                "",
+                "",
+                ""
+              ],
+              "d": [
+                {
+                  "t": "kit",
+                  "component": "ui.FormLegend",
+                  "props": {
+                    "for": {
+                      "p": [
+                        "signup",
+                        "plan"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "t": "kit",
+                  "component": "ui.Choices",
+                  "props": {
+                    "for": {
+                      "p": [
+                        "signup",
+                        "plan"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "t": "kit",
             "component": "ui.Summary",
             "props": {}
           },
@@ -271,6 +321,34 @@
             }
           }
         ]
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.FormBound",
+      "props": {
+        "class": {
+          "lit": "secondary"
+        },
+        "for": {
+          "p": [
+            "signup"
+          ]
+        }
+      },
+      "attrs": [
+        {
+          "name": "type",
+          "value": {
+            "lit": "button"
+          }
+        }
+      ],
+      "children": {
+        "s": [
+          "Cancel"
+        ],
+        "d": []
       }
     }
   ]

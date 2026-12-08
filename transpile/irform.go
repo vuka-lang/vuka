@@ -16,7 +16,8 @@ import (
 
 // irForms is what the writer knows of the forms it is inside.
 type irForms struct {
-	formDepth int // the <form for> and <ui.Form> elements being written
+	formDepth int        // the <form for> and <ui.Form> elements being written
+	groups    []*jsxAttr // the for of the <fieldset for> elements being written
 }
 
 func init() { onElement(formTags) }
@@ -35,8 +36,8 @@ func formForwards(comp, name string) bool {
 	switch comp {
 	case "ui.FormElement":
 		return formAttrs[name]
-	case "ui.FormControl":
-		return controlAttrs[name]
+	case "ui.FormControl", "ui.FormBound":
+		return controlAttrs[name] || comp == "ui.FormBound" && name == "type"
 	}
 	return false
 }
@@ -61,10 +62,55 @@ func formTags(w *irWriter, b *irBuilder, el *jsxElem) bool {
 		w.formControl(b, el)
 		return true
 	case w.formDepth > 0 && el.tag == "fieldset" && w.refAttr(el) != nil:
-		w.unsupported(el.start, "<fieldset for={…}> in a host form,", "a host form has no struct fields to group: lay a choice field out with <ui.Choices for={form.field}/>, or group fields with <fieldset> alone")
+		at := w.refAttr(el)
+		w.groups = append(w.groups, at)
+		w.kitAs(b, el, "ui.FormFieldGroup", nil)
+		w.groups = w.groups[:len(w.groups)-1]
+		return true
+	case w.formDepth > 0 && len(w.groups) > 0 && el.tag == "legend" && !hasContent(el.kids):
+		kel := *el
+		kel.tag, kel.kids, kel.attrs = "ui.FormLegend", nil, nil
+		for _, a := range el.attrs {
+			if a.name == "class" || a.name == "className" {
+				kel.attrs = append(kel.attrs, a)
+			}
+		}
+		na := *w.groups[len(w.groups)-1]
+		na.name, na.ref, na.scope, na.model = "for", false, nil, false
+		kel.attrs = append(kel.attrs, &na)
+		w.kit(b, &kel)
+		return true
+	case el.tag != "form" && el.tag != "label" && formBoundTags[el.tag] && w.exprAttr(el, "form") != nil:
+		w.formBound(b, el)
 		return true
 	}
 	return false
+}
+
+// formBoundTags are the elements a form={…} attribute associates with a form
+// outside them.
+var formBoundTags = map[string]bool{"button": true, "input": true, "select": true, "textarea": true, "fieldset": true, "output": true}
+
+// formBound writes <button form={signup}>: a control outside its form that
+// belongs to it.
+func (w *irWriter) formBound(b *irBuilder, el *jsxElem) {
+	kel := *el
+	kel.tag = "ui.FormBound"
+	kel.attrs = nil
+	for _, a := range el.attrs {
+		switch {
+		case a.name == "form" && a.kind == 'e':
+			na := *a
+			na.name, na.ref, na.of, na.scope, na.model = "for", false, false, nil, false
+			kel.attrs = append(kel.attrs, &na)
+		default:
+			kel.attrs = append(kel.attrs, a)
+		}
+	}
+	if el.tag != "button" {
+		kel.attrs = append(kel.attrs, &jsxAttr{name: "tag", off: el.start, kind: 's', val: el.tag})
+	}
+	w.kit(b, &kel)
 }
 
 func (w *irWriter) inForm(f func()) {

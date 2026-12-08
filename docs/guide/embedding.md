@@ -650,7 +650,7 @@ func (p *Join) Save(ctx context.Context, f JoinForm, users *Users) error {
   keeping its spaces, `model.number` taking only a number; `<ui.Field
   for={Signup.Email}/>` is label, hint, error and control in one,
   `<ui.Error for>` the message, `<ui.Choices for>` a choice field's radios
-  or checkboxes, `<ui.Summary/>` the error summary where you want it.
+  or checkboxes, `<ui.Summary/>` the error summary where you want it. `<fieldset for={Signup.Plan}>` with an empty `<legend/>` groups a choice field's controls under its label, and `<button form={Signup}>` is a control outside the form that belongs to it.
 - **State.** `p.Signup.Dirty()`, `Valid()`, `Submitted()`, `Saved()`,
   `Changed(&p.Signup.V.Email)`, `Touched(…)` and `ErrorOf(…)` read how the
   form stands, and the markup reads them as members of the field:
