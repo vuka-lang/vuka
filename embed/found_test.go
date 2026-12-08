@@ -2,6 +2,8 @@ package vuka
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -384,5 +386,46 @@ func TestFolderLayoutsWrapTheirPagesOutsideIn(t *testing.T) {
 	}
 	if body := getBody(t, list, "/list"); !strings.Contains(body, `class="root"`) || strings.Contains(body, `class="admin"`) {
 		t.Fatalf("a page in the root folder takes the root's layout:\n%s", body)
+	}
+}
+
+func TestFolderGuardsRunBeforeTheFoldersPages(t *testing.T) {
+	resetFound(t)
+	fsys := fstest.MapFS{
+		"(admin)/foundhome.vuka.html": {Data: []byte("<p>admin</p>")},
+		"foundlist.vuka.html":         {Data: []byte("<p>open</p>")},
+	}
+	app, err := New(Pages(fsys),
+		FolderGuards("(admin)", "staff"),
+		GuardFunc("staff", func(ctx context.Context, u *User) error { return Redirect("/login") }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	home := app.Page(&FoundHome{}, Route("/admin"), File("(admin)/foundhome"))
+	list := app.Page(&FoundList{}, Route("/list"))
+	mux := http.NewServeMux()
+	mux.Handle("/admin", home)
+	mux.Handle("/list", list)
+	mux.Handle("/_vuka/", app.Runtime())
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	cl := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := cl.Get(srv.URL + "/admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode/100 != 3 || res.Header.Get("Location") != "/login" {
+		t.Fatalf("the folder's guard didn't run: %d %v", res.StatusCode, res.Header)
+	}
+	if res, err = cl.Get(srv.URL + "/list"); err != nil || res.StatusCode != 200 {
+		t.Fatalf("a page outside the folder: %v %v", res, err)
+	}
+	if _, err := New(Pages(fsys), FolderGuards("", "staff")); err == nil {
+		t.Fatal("a folder is named")
 	}
 }

@@ -1237,6 +1237,10 @@ in place of the tree's `app` layout. A route's `vuka.Layouts(...)` and a
 `//vuka:layout` directive still win over them. A folder layout is stateless
 like the layouts of `layouts/`.
 
+A folder's guards are declared on the app, `vuka.FolderGuards("(admin)",
+"staff")`: they run before every page below that folder, outer folders' first, ahead
+of the page's own; a domain tree takes `TreeGuards`.
+
 ### Typed URLs
 
 `vuka generate routes` writes `vuka_routes_gen.go` beside the app's `New` call:
@@ -1318,7 +1322,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page; named by `vuka.Layouts` or `//vuka:layout` |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |
-| Groups, private folders, folder layouts | yes, with guards and typed URLs per folder | groups, `_private` and `_layout` folders; typed URL functions (`vuka generate routes`); guards per folder are not yet there |
+| Groups, private folders, folder layouts | yes, with guards and typed URLs per folder | groups, `_private` and `_layout` folders; typed URL functions (`vuka generate routes`); `vuka.FolderGuards` |
 | Structs beside markup | pages, components and layouts own their folder | pages and components found, in bracket folders too; a domain tree's components too; layouts take none yet |
 | Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
