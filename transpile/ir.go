@@ -663,7 +663,7 @@ func (w *irWriter) attr(b *irBuilder, el *jsxElem, a *jsxAttr, classDone *bool, 
 		return
 	case a.kind == 'r':
 		if !w.spreadAttrs(b, el, a) {
-			w.unsupported(a.off, "an attribute set, {…...},", "spread the Attrs a component declares: <input {Attrs...}>")
+			w.unsupported(a.off, "an attribute set, {…...},", "")
 		}
 		return
 	case a.name == "bind:value":

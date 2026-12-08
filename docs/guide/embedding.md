@@ -301,6 +301,72 @@ both files. `vuka.Components` is `vukalaravel.Config.Components` in the
 framework package. It takes the components of the root pages tree; a
 domain tree's components keep the props their markup reads.
 
+### Passing attributes on to a component
+
+What a tag writes that no prop takes goes on to the component's **forward
+element**: its markup's one top-level element, or the element marked with a
+bare `forward`. It is the same fallthrough a full vuka component has, and
+writes the same bytes:
+
+```html
+<!-- components/card.vuka.html -->
+<div class="rounded-xl border bg-card shadow-xs">{children}</div>
+```
+
+```html
+<components.Card class="border-red-200 mt-4" id="billing" aria-label="Billing">…</components.Card>
+```
+
+renders `<div id="billing" aria-label="Billing" class="rounded-xl border
+bg-card shadow-xs border-red-200 mt-4">`:
+
+- **`class`** is merged with the element's own by `ui.MergeClasses`: the
+  caller's utilities replace the component's of the same group (`bg-muted`
+  replaces `bg-card`).
+- **HTML, ARIA and `data-*` attributes** replace the element's own of that
+  name when it writes it as text or bare (`role="region"`); one it computes
+  (`aria-label={Label}`) is the component's, and a tag passing it is an error
+  (E0139).
+- **DOM events**, `onClick={Save()}`, **`bind:value`** (when the forward
+  element is an `input`, `select` or `textarea`) and **`ref`** go on the
+  element as if written on it.
+- `attr:name={v}` passes an attribute on as written, skipping the checks;
+  `name?={v}` writes it only when `v` isn't zero.
+- A misspelt prop (a letter or two off a prop's name) is an error naming the
+  prop, never a silent attribute; so is a name that is no HTML attribute
+  (E0106). A component with no forward element, several roots and none marked,
+  takes none (E0138).
+
+```html
+<label>{Label} <input class="h-10 rounded-md border" forward/></label>
+```
+
+```html
+<components.Input label="Email" bind:value={Email} placeholder="you@example.com" disabled={Busy}/>
+```
+
+A component whose struct declares `Attrs vuka.Attrs` takes everything its tag
+passes on there, and spreads it where its markup writes `{Attrs...}`. A
+`Class string` field tagged `` `vuka:"class"` `` is the caller's class for a
+component that computes with it: `class={"inline-flex " + Class}` merges it
+last, and a tagged `Class` no class attribute uses is E0123.
+
+**asChild.** A bare `asChild` runs it in reverse: the tag's one element child
+becomes the component's root, taking the forward element's attributes.
+
+```html
+<components.Button asChild variant="outline">
+  <a href="/reports/42" target="_blank" download>Report</a>
+</components.Button>
+```
+
+The link gets the button's classes merged with its own, the child's utilities
+winning, the button's other attributes and handlers; of two handlers for one
+event both run, the child's first. The child keeps its content and is the
+page's element like any other, so its handlers run and each render patches it
+in place. The child is one element (E0171) and the component needs a forward
+element to give (E0138); a live component has none.
+
 ### What each field and method is
 
 | | Page | Stateless component | Live component |
@@ -1115,7 +1181,9 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | named, scoped and repeated slots, `{children}` in a live component, events and attribute sets passed to a component, fallthrough attrs, type arguments | `{children}` in a stateless component only |
+| Component content | named, scoped and repeated slots, `{children}` in a live component, events passed as props, type arguments | `{children}` in a stateless component only |
+| Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
+| `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
 | Uploads with progress | yes | not available |

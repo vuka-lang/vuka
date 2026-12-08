@@ -155,6 +155,17 @@ func chainOf(t *testing.T, page, marker string) []struct {
 	Args []json.RawMessage `json:"args"`
 } {
 	t.Helper()
+	i := strings.Index(page, marker)
+	if i < 0 {
+		t.Fatalf("no %s in the page:\n%s", marker, page)
+	}
+	tag := page[strings.LastIndex(page[:i], "<"):]
+	if tag = tag[:strings.Index(tag, ">")]; !strings.Contains(tag, "data-vk-js-click=") {
+		return []struct {
+			H    string            `json:"h"`
+			Args []json.RawMessage `json:"args"`
+		}{{H: html.UnescapeString(attrOf(t, page, marker, "data-vk-on-click"))}}
+	}
 	ops := attrOf(t, page, marker, "data-vk-js-click")
 	var chain []json.RawMessage
 	if err := json.Unmarshal([]byte(html.UnescapeString(ops)), &chain); err != nil {
