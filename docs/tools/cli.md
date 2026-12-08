@@ -40,7 +40,7 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
-vuka ir [-compact] [-components dir] [-islands dir] [-layout] [-signals a,b] [-imports name=path,…] [-live json] [-context json|@file [-state a,b]] [file.vuka.html]
+vuka ir [-compact] [-components dir] [-islands dir] [-layout] [-signals a,b] [-imports name=path,…] [-methods a,b] [-live json] [-context json|@file [-state a,b]] [file.vuka.html]
 vuka islands [-o dir] [-dev | -watch] [-frontend dir] [islands-dir]
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
@@ -806,7 +806,8 @@ template: `-imports name=path,…` names modules (a bare path is named by its
 last element), and a call `{money.fmt(fee)}` compiles to a call expression
 named by the path and the member — what a Go host's imports-only
 `<script lang="go">` gives.
-`-live` takes the build's live components as JSON, `[{"name":
+`-methods a,b` names the page's computed methods, which markup calls as
+functions (`{label()}`, a call on the page itself). `-live` takes the build's live components as JSON, `[{"name":
 "components.Counter", "params": [{"name": "start", "type": "int"}]}]`: a
 tag places one by a call with its props (and `key`), and the component's
 file compiles to the tree its instances render, reading their state.
