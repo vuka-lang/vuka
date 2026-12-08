@@ -1949,6 +1949,19 @@ starting values.
 Not in this version: formsets (`ui.Rows`) and file fields in a form (an upload
 field is a page's, see Uploads).
 
+**Forms in stream rows (design, not yet built).** A stream's rows are forgotten
+once sent, and so is a form in one (docs/ui/forms.md, "Forms in Stream Rows").
+For a host: a component declares the form's *type* without a state field,
+`"row_forms": {"rename": {"type": "Rename", "fields": […]}}`, and a row's markup
+places it from the row's record: `<ui.RowForm form="rename" values={t} key={t.id}
+onSubmit={rename(t.id)}/>`. The engine builds the form from `values` at each
+render (a transient host form, the key its identity's), and its submit is a
+push of a handler the engine makes whose last parameter is the form's type: it
+runs the form's checks on what was sent, then calls the host's event with the
+bound arguments and the checked values last; its errors come back as the row's
+report, put in place without rendering the row, and a row's form checks only as
+it is submitted. The host answers as it does any form's submit (`form_errors`).
+
 ## Context processors
 
 A host app's template variables (vuka-lang/web#181) are Go's context
