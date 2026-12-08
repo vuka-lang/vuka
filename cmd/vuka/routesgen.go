@@ -83,6 +83,7 @@ func generateRoutes(args []string, stdout, stderr io.Writer) error {
 type routeFn struct {
 	fn, path, name string
 	params         []string
+	types          []string // each parameter's Go type, from the page's vuka.URL field: "any" when unknown
 }
 
 // routesSource is the URL functions of the plan's page files, nil for none.
@@ -104,17 +105,19 @@ func (p *foundPlan) routesSource() ([]byte, error) {
 			return nil, fmt.Errorf("%s and %s both make the function %s: rename a file", prev, f.rel, fn)
 		}
 		seen[fn] = f.rel
-		var params []string
+		var params, types []string
+		pageType := p.pageStruct(f)
 		for _, seg := range strings.Split(path, "/") {
 			if strings.HasPrefix(seg, "{") && strings.HasSuffix(seg, "}") {
 				name := strings.TrimSuffix(strings.Trim(seg, "{}"), "...")
 				params = append(params, name)
+				types = append(types, urlFieldType(pageType, name))
 				if strings.HasSuffix(seg, "...}") {
 					wild[fn+"\x00"+name] = true
 				}
 			}
 		}
-		fns = append(fns, routeFn{fn: fn, path: path, name: name, params: params})
+		fns = append(fns, routeFn{fn: fn, path: path, name: name, params: params, types: types})
 	}
 	if len(fns) == 0 {
 		return nil, nil
@@ -126,9 +129,9 @@ func (p *foundPlan) routesSource() ([]byte, error) {
 	b.WriteString("// pathRest is a rest parameter's value: its slashes stay.\nfunc pathRest(v any) string {\n\tparts := strings.Split(fmt.Sprint(v), \"/\")\n\tfor i, p := range parts {\n\t\tparts[i] = url.PathEscape(p)\n\t}\n\treturn strings.Join(parts, \"/\")\n}\n\n")
 	for _, f := range fns {
 		var args, repl []string
-		for _, par := range f.params {
+		for i, par := range f.params {
 			id := goParam(par)
-			args = append(args, id)
+			args = append(args, id+" "+f.types[i])
 			if wild[f.fn+"\x00"+par] {
 				repl = append(repl, fmt.Sprintf("pathRest(%s)", id))
 			} else {
@@ -140,7 +143,7 @@ func (p *foundPlan) routesSource() ([]byte, error) {
 			if i > 0 {
 				b.WriteString(", ")
 			}
-			b.WriteString(a + " any")
+			b.WriteString(a)
 		}
 		b.WriteString(") string {\n")
 		if len(args) == 0 {
@@ -199,4 +202,50 @@ func goParam(p string) string {
 		id += "_"
 	}
 	return id
+}
+
+// pageStruct is the struct a page file pairs with, the one beside it first,
+// else the one its name finds; nil when none.
+func (p *foundPlan) pageStruct(f markupFile) *embedType {
+	keys := map[string]bool{transpile.HostPageKey(filepath.Base(f.rel)): true, transpile.HostPageKey(f.rel): true}
+	if s := transpile.HostPageShortKey(f.rel); s != "" {
+		keys[s] = true
+	}
+	dir := filepath.Dir(f.path)
+	var found *embedType
+	for _, t := range p.types {
+		if !keys[transpile.HostPageKey(t.name)] {
+			continue
+		}
+		if filepath.Clean(t.dir) == filepath.Clean(dir) {
+			return t
+		}
+		if found == nil {
+			found = t
+		}
+	}
+	return found
+}
+
+// urlFieldType is the Go type of the vuka.URL[T] field of t that binds the
+// path parameter name (the field's name, any case): T when it is a type the
+// generated file can name without an import, else any.
+func urlFieldType(t *embedType, name string) string {
+	if t == nil {
+		return "any"
+	}
+	for _, f := range t.fields {
+		if f.marker != "URL" || !strings.EqualFold(f.name, name) {
+			continue
+		}
+		i, j := strings.Index(f.typ, "["), strings.LastIndex(f.typ, "]")
+		if i < 0 || j < i {
+			break
+		}
+		switch arg := strings.TrimSpace(f.typ[i+1 : j]); arg {
+		case "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "string", "bool", "float32", "float64":
+			return arg
+		}
+	}
+	return "any"
 }

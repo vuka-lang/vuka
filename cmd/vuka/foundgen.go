@@ -64,6 +64,7 @@ type foundPlan struct {
 	appDir        string
 	appPkg        string
 	pages         []markupFile // the page files of the trees (vuka generate routes)
+	types         []*embedType // the module's page structs
 	shared        *embedimports.Shape
 	hasShared     bool
 	errs          []string
@@ -112,6 +113,7 @@ func planFound(root string) (*foundPlan, error) {
 		}
 		pk.regs = append(pk.regs, r)
 	}
+	plan.types = types
 	plan.pairMarkup(types, roots, reg)
 	plan.directives(types, files, reg)
 	sort.Slice(plan.pkgs, func(i, j int) bool { return plan.pkgs[i].dir < plan.pkgs[j].dir })

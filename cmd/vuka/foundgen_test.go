@@ -62,7 +62,10 @@ type Index struct{ vuka.Component }
 
 import "github.com/vuka-lang/vuka/embed/v2"
 
-type Edit struct{ vuka.Component }
+type Edit struct {
+	vuka.Component
+	ID vuka.URL[int64]
+}
 `,
 	"resources/pages/users/[id]/edit.vuka.html": "<p>edit</p>\n",
 	"pages/home.go": `package pages
@@ -320,7 +323,7 @@ func TestGenerateRoutesWritesTypedURLs(t *testing.T) {
 	for _, want := range []string{
 		"func Index() string {\n\treturn \"/\"",
 		"func Users() string {\n\treturn \"/users\"",
-		"func UsersIDEdit(id any) string {\n\treturn fmt.Sprintf(\"/users/%s/edit\", pathPart(id))",
+		"func UsersIDEdit(id int64) string {\n\treturn fmt.Sprintf(\"/users/%s/edit\", pathPart(id))",
 		"func DocsRest(rest any) string {\n\treturn fmt.Sprintf(\"/docs/%s\", pathRest(rest))",
 		"func Settings() string {\n\treturn \"/settings\"",
 	} {
