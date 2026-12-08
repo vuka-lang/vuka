@@ -1,0 +1,62 @@
+[
+ {
+  "name": "let on a tag whose children is a func",
+  "components": [
+   {
+    "name": "dialog",
+    "fields": "Title string\nChildren func(string) ui.Node",
+    "markup": "<section><h2>{Title}</h2>{Children(Title)}</section>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Dialog title=\"Rename\" let={u}><p>Rename {u}?</p></components.Dialog>",
+  "want": "<section><h2>Rename</h2><p>Rename Rename?</p></section>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "let naming two values",
+  "components": [
+   {
+    "name": "dialog2",
+    "fields": "Title string\nChildren func(string, int) ui.Node",
+    "markup": "<section>{Children(Title, 2)}</section>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Dialog2 title=\"T\" let={u, n}><p>{u}-{n}</p></components.Dialog2>",
+  "want": "<section><p>T-2</p></section>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a func literal set on a slot prop",
+  "components": [
+   {
+    "name": "list",
+    "fields": "Items []string\nRow func(string) ui.Node",
+    "markup": "<ul>\nfor _, it := range Items {\n<li>{Row(it)}</li>\n}\n</ul>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.List items={[]string{\"a\", \"b\"}} row={func(p string) { <i>{p}</i> }}/>",
+  "want": "<ul><li><i>a</i></li><li><i>b</i></li></ul>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a markup func set on a slot prop and called",
+  "components": [
+   {
+    "name": "list",
+    "fields": "Items []string\nRow func(string) ui.Node",
+    "markup": "<ul>\nfor _, it := range Items {\n<li>{Row(it)}</li>\n}\n</ul>",
+    "methods": ""
+   }
+  ],
+  "page": "card := func(p string) { <b>{p}</b> }\n<components.List items={[]string{\"a\", \"b\"}} row={card}/>\n<p>{card(Email)}</p>",
+  "want": "<ul><li><b>a</b></li><li><b>b</b></li></ul><p><b>a@b.c</b></p>",
+  "err": "",
+  "errText": ""
+ }
+]

@@ -71,6 +71,7 @@ func (t *tree) componentFile(name string) (string, error) {
 func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*compSchema, error) {
 	var out []*compSchema
 	seen := map[reflect.Type]bool{}
+	byFile := map[string]reflect.Type{}
 	for _, proto := range a.cfg.components {
 		s, err := schemaOf(proto, deps)
 		if err != nil {
@@ -101,6 +102,10 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 				return nil, fmt.Errorf("embed: %s is registered as a page (%s) and as a component (%s): a struct is one or the other", s.name, p.file, file)
 			}
 		}
+		if prev, ok := byFile[file]; ok {
+			return nil, fmt.Errorf("embed: %s and %s pair with %s: a generic component is registered for one instantiation, and its markup renders each of its tags with that one", prev, s.typ, file)
+		}
+		byFile[file] = s.typ
 		if err := s.takePrivate(proto, deps); err != nil {
 			return nil, err
 		}
@@ -133,6 +138,9 @@ func checkComponent(s *pageSchema) error {
 	for _, f := range s.fields {
 		if f.group != "" {
 			return fmt.Errorf("embed: component %s.%s is deferred: defer:\"%s\" belongs to pages; a component loads in its Mount", s.name, f.name, f.group)
+		}
+		if f.name == "Fallthrough" {
+			return fmt.Errorf("embed: component %s declares a field Fallthrough: the engine builds a component's tag, so no Go code sets what the tag passes on; its forward element takes it (see Fallthrough in the guide), and a component that wants every attribute declares Attrs vuka.Attrs", s.name)
 		}
 		switch f.kind {
 		case kindURL:

@@ -47,6 +47,24 @@ type FtTile struct {
 	OnKey   Action
 }
 
+type FtDialog struct {
+	Component
+	Title    string
+	Children func(string) Node
+}
+
+type FtDialog2 struct {
+	Component
+	Title    string
+	Children func(string, int) Node
+}
+
+type FtList struct {
+	Component
+	Items []string
+	Row   func(string) Node
+}
+
 type FtChip struct {
 	Component
 	On bool
@@ -66,7 +84,7 @@ type FtPage struct {
 
 // compLangProtos are the structs of the golden cases' components, by the
 // name of their files.
-var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "pill": &FtPill{}, "field": &FtField{}}
+var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "dialog": &FtDialog{}, "dialog2": &FtDialog2{}, "list": &FtList{}, "pill": &FtPill{}, "field": &FtField{}}
 
 type compLangCase struct {
 	Name       string `json:"name"`
@@ -126,7 +144,7 @@ var compLangTag = regexp.MustCompile(`components\.([A-Z]\w*)`)
 var compLangMain = regexp.MustCompile(`(?s)<main[^>]*>(.*)</main>`)
 
 func TestComponentLanguageFallthrough(t *testing.T) {
-	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json") {
+	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json", "tagfeatures.json") {
 		t.Run(c.Name, func(t *testing.T) {
 			app, h, err := compLangApp(t, c)
 			if c.Err != "" {

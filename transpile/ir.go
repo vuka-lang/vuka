@@ -343,6 +343,14 @@ func (f *fileState) parseHost(off int, errs *ErrorList) (root *jsxElem) {
 		}
 	}()
 	p.tree(off)
+	for _, t := range p.trees {
+		if t.fn {
+			if f.mfns == nil {
+				f.mfns = map[int]*jsxTree{}
+			}
+			f.mfns[t.lit] = t
+		}
+	}
 	return p.trees[len(p.trees)-1].root
 }
 
@@ -464,6 +472,8 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 		return
 	case w.slot(n.expr):
 		b.dyn(&hostir.Children{})
+		return
+	case w.mfuncHole(b, n):
 		return
 	}
 	if p, ok := w.letErrorCall(n.expr); ok {

@@ -10,6 +10,7 @@ import (
 type ChipHome struct {
 	Component
 	Title string
+	Names []string
 }
 
 func (c *ChipHome) Pick(id int) error { return nil }

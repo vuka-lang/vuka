@@ -225,7 +225,8 @@ type fileState struct {
 	name, path string
 	src        []byte
 	vuka       bool
-	html       *htmlFile // a .vuka.html file's
+	html       *htmlFile        // a .vuka.html file's
+	mfns       map[int]*jsxTree // a host template's markup func literals, by where their func is (irmfunc.go)
 	lines      lineIndex
 
 	attrs       []*Attr

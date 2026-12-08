@@ -107,7 +107,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		return nil, fmt.Errorf("embed: a page is a non-nil pointer to a struct embedding vuka.Component, not %T", proto)
 	}
 	t := pv.Elem().Type()
-	s := &pageSchema{typ: t, typeName: t.Name(), events: map[string]*methodInfo{}}
+	s := &pageSchema{typ: t, typeName: baseTypeName(t), events: map[string]*methodInfo{}}
 	if s.typeName == "" {
 		return nil, fmt.Errorf("embed: a page struct needs a name (an anonymous struct has none)")
 	}
@@ -514,4 +514,14 @@ func qualifyNames(schemas []*pageSchema) {
 			return
 		}
 	}
+}
+
+// baseTypeName is a type's name without the type arguments of an
+// instantiation: TfGrid[Task] pairs with the file of TfGrid.
+func baseTypeName(t reflect.Type) string {
+	n := t.Name()
+	if i := strings.IndexByte(n, '['); i >= 0 {
+		n = n[:i]
+	}
+	return n
 }
