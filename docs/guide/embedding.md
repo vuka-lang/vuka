@@ -770,6 +770,28 @@ live pages: nothing registers the name `sqlite` twice. The one place
 `embed` opens a database itself is the `vuka-engine` binary of host
 (Python) apps, which links its own drivers.
 
+## Idle pages cost almost nothing {#hibernation}
+
+A live page holds its session in the process for as long as its socket is open:
+its components' state, handlers and the render trees its browser holds, tens of
+kilobytes. `vuka.HibernateAfter(d)` lets go of all of it for a page that sends
+and receives nothing for `d`, keeping what the next message needs: the state
+of the page's components, which is JSON, and the ids of what the browser
+holds, in a few hundred bytes. The page keeps its socket and its subscriptions.
+
+Pass it to `vuka.New` beside the other options:
+`vuka.New(vuka.Dir("pages"), vuka.HibernateAfter(30*time.Second))`. With the
+Laravel-style package, put it in `Config.Options`.
+
+The next event, broadcast or navigation wakes the page first: the engine makes
+its session again from the state it kept and renders it, without mounting your
+components again, and then handles what came, so a broadcast to a page that
+slept is delivered exactly as to one that didn't. Your code is asked nothing
+while a page sleeps, and is told its components are gone (unmount) if the page
+ends asleep. A component whose state the engine holds a part of (stream rows,
+presence, uploads, form fields) keeps its page awake. Memory per page, with the
+measurements, is in [Running at Scale](/web/running-at-scale#hibernation).
+
 ## Events as requests
 
 By default a live page's events travel over its socket and run on the

@@ -242,7 +242,8 @@ both. `-s` (no symbol table) takes a little more off and is yours to add:
 
 Several replicas behind one hostname need a shared `web.LiveKey(key)` for
 [live pages](/web/live#security), and a `web.WithRelay(r)` for broadcasts to
-reach every replica.
+reach every replica. For tens of thousands of open pages in one process, see
+[Running at Scale](/web/running-at-scale).
 
 ### Rolling Deploys {#rolling-deploys}
 

@@ -57,6 +57,7 @@ export default defineConfig({
           { text: 'Configuration', link: '/web/configuration' },
           { text: 'Config Server', link: '/web/config-server' },
           { text: 'Deployment', link: '/web/deployment' },
+          { text: 'Running at Scale', link: '/web/running-at-scale' },
           { text: 'Examples', link: '/examples' },
           { text: 'Python Apps', link: 'https://vuka-lang.github.io/python/' },
           { text: 'Embedding in a Go App', link: '/guide/embedding' },

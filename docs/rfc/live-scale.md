@@ -1,7 +1,10 @@
 # RFC: 30,000 live connections on one process
 
-Status: draft. No code changes accompany this document; each phase lands on
-its own, judged by the load harness of §2.
+Status: the load harness (§2) and the memory work of §4.2 are built (a and b
+earlier; c, d and e in 2.29.0, measured in §4.2); the phases of fan-out
+(§3), transport (§5) beyond kernel buffers and the guide, and admission (§6)
+are still a draft. Each phase lands on its own, judged by the load harness of
+§2.
 
 ## 1. Goal and budget
 
@@ -496,29 +499,95 @@ moved a run's median between 0.46 and 1.09 ms with the same binary;
 broadcasts reach the last page in 541 ms (555 before). After every client
 closed the table was empty.
 
-(c) **Fewer, smaller stacks.** Two goroutines a page hold 26 KB. The reader
-spends its life blocked on the socket; a shared reader (a poller) or a
-reader that parks between frames, and letting an idle page's stacks shrink,
-target about half of it. This is §5's deferred poller, now justified by the
-numbers.
+(c) **Fewer, smaller stacks.** *Built.* The two goroutines of a page held 13 KB
+by the ramp's slope (the 26 KB measured first came from older stacks; the
+reader's is 4.4 KB, measured with a socket's `Read` parked in a test), 8.7 to
+9.7 KB after. What a parked goroutine can shrink to is set by what its stack
+holds while it waits: the collector halves a stack only when less than a
+quarter of it is in use, counting 800 bytes of guard, so a loop parked in a
+frame of 1,336 bytes stays at 8 KB for ever and one in a frame of 600 reaches
+4 KB. `liveLoop` was one function holding the page's setup, its timers and its
+select; the setup and teardown are `openLoop` and `loop.teardown`, each case's
+work is a method of `loop`, and the select's frame is what stays. The reader
+parsed every client message's JSON to look for a navigation, which grew its
+stack once for good; it parses only a message that contains `navigate`. The
+64-slot channel of messages from the reader to the loop held 2.5 KB for each
+open page; `msgQueue` is a mutex-guarded slice with a ready signal, bounded at
+the same 64 messages, and holds nothing while empty.
 
-(d) **Pool buffers; document `GOMEMLIMIT`.** The HTTP and WebSocket bufio
-buffers (8 KB a page) and the render and encode buffers (`conn.write` builds
-each frame in a fresh `bytes.Buffer`) come from pools, held only while a
-frame is read or written. The deployment guide gains advice on setting
-`GOMEMLIMIT` below the container's limit, so the collector works harder
-before the kernel does.
+A shared reader (a poller) would remove the reader's 4.4 KB and its goroutine:
+about 5% of an admin page now, for a read path of the app's own (frames,
+masking, permessage-deflate, control frames, the close handshake) in place of
+the library's. It stays deferred, as §5 says: the stacks are not what
+dominates the budget.
 
-(e) **A deeper hibernation tier past `Trim`.** After a long idle, serialize
-the page's instance state and drop its session tree, keeping the token and
-the state blob. The next event rehydrates the session, the way a parked
-session (`livepark.go`) does for a reconnect, applied to an idle page that
-stays connected. A deep-idle page falls to about 1 to 2 KB. `LiveTrimAfter`
-stays as the shallow tier; the new option, `LiveHibernateAfter`, sets the
-deep one.
+(d) **Pool buffers; document `GOMEMLIMIT`.** *Built.* The library holds the
+HTTP upgrade's reader and writer buffers (4 KB each) for the socket's life, so
+they can't be taken from a pool for the length of a frame. The upgrade hands
+it buffers of 1 KB (`liveUpgrade`, carrying over the bytes the HTTP server had
+read ahead of the upgrade): a frame that fits goes in one read and one write,
+and a larger one reads and writes its remainder directly. The render and
+encode buffers are pooled, copied out at their exact size
+(`encodeFrame`). `GOMEMLIMIT` and the rest are in
+[Running at Scale](/web/running-at-scale).
 
-Together (a) to (d) target roughly half of a page's memory, against the 12 to
-25% shared storage gives alone.
+(e) **A deeper hibernation tier past `Trim`.** *Built* as `LiveHibernateAfter`
+(ui `live/hibernate.go`, web `livesleep.go`). After the idle time the page's
+session is written down and let go; the page keeps its socket, its topic
+subscriptions and the trees its browser shows (stored once for all pages, one
+hold each). Written: each component's state (plain data by reflection, or
+what a component writes itself: a host component's JSON), its id, place,
+topics and counters, the ids of the statics and the long markup the browser
+holds, and the URL an event left. The next event, broadcast or navigation
+wakes the page: a new session renders once, as a navigation does, with every
+component built as a mount builds it but from its record, with its id and
+state and no mount; the render regenerates the handlers, the guards and the
+rest the session derives. When it is the markup the browser shows (the same
+stored trees) nothing is sent for it; when a render isn't a function of its
+state, the next reply carries the difference. A broadcast to a sleeping page
+is exact: the page wakes, its components' `Update` methods take the messages in
+order, and one patch follows, as for a page that never slept.
+
+A page stays awake when what it holds can't be read back as it was: a pointer,
+interface, func or channel that is set, memory two fields share, a deferred
+group, a form, a stream, an open Call, a field kept in the address, a pending
+command, a running load, an `Unmount` hook (a mount that was never undone), or
+a `ui.State` field. These pages are tried again after their next activity and
+counted (`App.LiveSleepStats`). The tests put the demo page to sleep before
+each of 400 random events and compare every reply with a page that never
+slept, byte for byte, with the table of stored trees on and off and with
+`VUKA_LIVE_VERIFY`; host pages, broadcasts, navigation, the idle timeout,
+`CloseLive` and the table draining are tested through the live socket.
+
+*Measured*, as the table of (b): 10,000 pages of the harness (`examples/loadtest`,
+server `GOMAXPROCS` 4, client 3, Apple M1 Pro 10 cores, Go 1.27), heap and
+stacks per page by the ramp's slope, before this work and after (c) and (d)
+(awake), then after `LiveHibernateAfter(5s)` (asleep). `admin-popular` is
+`-mix orders=0.85,order=0.1,profile=0.05 -popular 0.9`, `admin-unique`
+`-mix orders=0.1,order=0.8,profile=0.1 -popular 0`.
+
+| Scenario (10,000 pages, KB a page: heap and stacks) | Before | Awake | Asleep, `LiveHibernateAfter(5s)` | Session asleep |
+|---|---:|---:|---:|---:|
+| `mem` | 83.8 | 71.9 (-14%) | - | - |
+| `admin-popular` | 93.6 | 74.4 (-20%) | 31.9 (-66%) | 746 bytes |
+| `admin-unique` | 62.0 | 48.8 (-21%) | 31.6 (-49%) | 502 bytes |
+
+The session of a page asleep is 746 bytes (`admin-popular`) and 502 bytes
+(`admin-unique`), under the 2 KB the target asks; the page as a whole, 31 KB, is
+its socket, its two goroutines, its connection and the hub's entries. Awake, the
+three scenarios fell 14 to 21% by the stacks, the buffers and three small
+allocations of an instance (a map of children for a leaf, a key set for a table,
+a count map in each render), and admin-popular reached the 20% the target asks
+by 74.4 against 93.6 KB. The runs were made while other work shared the machine
+(load average 5 to 270); memory by slope doesn't depend on it, the latencies do:
+event round trips (`BenchmarkToolbarLiveEvent`, a socket's event end to end) moved
+from 146 to 145 allocations and 8,952 to 8,911 bytes, and their time in the noise
+of that load (medians 338 and 337 µs over six alternating runs each, ranges 176 to
+405 µs and 267 to 464 µs).
+
+Together (a) to (e) take an admin page of the harness's mix from 93.6 to
+74.4 KB awake and to 31.9 KB asleep, against the 12 to 25% shared
+storage gave alone.
 
 ### 4.3 Render reuse is a CPU question, not a memory one
 
@@ -538,12 +607,14 @@ hit rate falls from 86% on popular lists to 54% on unique pages.
   recommended setting for pages whose frames are small (messages under 256
   bytes are never compressed); `ContextTakeover` costs about 800 KB per
   socket, 24 GB at 30,000, and is not an option here. The docs say so.
-- **Kernel buffers.** Set `SO_SNDBUF` and `SO_RCVBUF` on live sockets to
-  16 to 32 KB. Frames are small, and the system defaults can cost gigabytes
-  of kernel memory at 30,000 sockets.
-- **A "running at scale" guide.** A page for operators: `ulimit -n` above
-  the connection count, `net.core.somaxconn` and the listen backlog,
-  `GOMAXPROCS` against the container's CPU quota, and `GOMEMLIMIT`.
+- **Kernel buffers.** *Built:* `web.LiveSocketBuffers(n)` sets `SO_SNDBUF` and
+  `SO_RCVBUF` on live sockets, 32 KB by default. Frames are small, and the
+  system defaults can cost gigabytes of kernel memory at 30,000 sockets. (Kernel
+  memory is not in the process's, so the harness's RSS doesn't show it.)
+- **A "running at scale" guide.** *Built:* [Running at Scale](/web/running-at-scale),
+  for operators: `ulimit -n` above the connection count, `net.core.somaxconn`
+  and the listen backlog, `GOMAXPROCS` against the container's CPU quota, and
+  `GOMEMLIMIT`.
 - **Deferred: a single-poller read path.** Replacing the reader goroutines
   with an epoll loop is a large change with its own risks. It is done only if
   the harness shows stacks dominating the budget, and not otherwise.

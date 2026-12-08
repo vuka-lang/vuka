@@ -400,6 +400,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		DBDialect:       a.cfg.dbDialect,
 		Sessions:        sessionsOf(a.cfg.sessions),
 		HTTPEvents:      a.cfg.httpEvents,
+		HibernateAfter:  a.cfg.hibernate,
 		Relay:           a.cfg.relay,
 		Log:             a.cfg.log,
 		ShutdownTimeout: a.cfg.shutdown,

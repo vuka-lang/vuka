@@ -34,6 +34,7 @@ type config struct {
 	db           *sql.DB
 	sessions     Sessions
 	httpEvents   bool
+	hibernate    time.Duration
 	subscriber   Subscriber
 	vars         []ctxVar
 	can          func(ctx context.Context, ability string, record any) (bool, error)
@@ -386,6 +387,22 @@ func Subscriptions(s Subscriber) Option {
 func HTTPEvents() Option {
 	return func(c *config) error {
 		c.httpEvents = true
+		return nil
+	}
+}
+
+// HibernateAfter puts a live page that sends and receives nothing for d to
+// sleep: its components' state, which is JSON, is kept, the session's
+// instances, handlers and render trees are let go, and the host's components
+// are asked nothing (no mount, no event) until the page's next event,
+// broadcast or navigation wakes it. A page asleep holds a few hundred bytes
+// of session where an awake one holds tens of kilobytes; see Running at Scale
+// in the docs. A component whose state the engine holds a part of (stream
+// rows, presence, uploads, form fields) keeps its page awake. 0, the
+// default, keeps every page awake.
+func HibernateAfter(d time.Duration) Option {
+	return func(c *config) error {
+		c.hibernate = d
 		return nil
 	}
 }
