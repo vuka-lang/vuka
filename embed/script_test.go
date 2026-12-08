@@ -2,12 +2,11 @@ package vuka
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
-
-	"github.com/vuka-lang/vuka/v2/transpile"
 )
 
 type SigScriptPage struct {
@@ -29,36 +28,33 @@ var scriptFS = fstest.MapFS{
 
 <script lang="ts">
 import { component, state } from 'vuka:component'
-export default component((el) => { state('show').watch((shown) => { el.dataset.shown = String(shown) }) })
+export default component((el) => { el.dataset.mounted = 'yes'; state('show').watch((shown) => { el.dataset.shown = String(shown) }) })
 </script>
 `)},
 }
 
-// scriptModule is what vuka islands -templates builds of the modal's
-// script, as the loader runs it: the component's state by its name, from
-// the root's data-vk-st, watched as ctx.state(name).watch does.
-const scriptModule = `export default [{
-  mounted(el) {
-    const r = JSON.parse(el.getAttribute("data-vk-st")).show;
-    window.vuka.states.watch(r.x !== undefined ? r.x : r, (shown) => { el.dataset.shown = String(shown); }, el, "show");
-    el.dataset.mounted = "yes";
-  },
-}];
-`
-
+// builtScripts builds the templates' scripts with the vuka command, as a
+// user does (vuka islands -templates), and returns the directory it wrote.
 func builtScripts(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
-	scope := transpile.HostScopeID("components/script-modal.vuka.html")
-	os.MkdirAll(filepath.Join(dir, "c"), 0o755)
-	if err := os.WriteFile(filepath.Join(dir, "c", "components.scriptmodal.1a2b3c4d.js"), []byte(scriptModule), 0o644); err != nil {
-		t.Fatal(err)
+	root := t.TempDir()
+	bin := filepath.Join(root, "vuka")
+	if out, err := exec.Command("go", "build", "-C", "../cmd/vuka", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Skipf("the vuka command doesn't build here: %v\n%s", err, out)
 	}
-	mf := `{"scopes":{"` + scope + `":{"name":"` + scope + `","module":"components.scriptmodal.1a2b3c4d.js"}}}`
-	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(mf), 0o644); err != nil {
-		t.Fatal(err)
+	for name, f := range scriptFS {
+		p := filepath.Join(root, "templates", filepath.FromSlash(name))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, f.Data, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return dir
+	cmd := exec.Command(bin, "islands", "-templates", "templates", "-o", "built")
+	cmd.Dir = root
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("vuka islands: %v\n%s", err, out)
+	}
+	return filepath.Join(root, "built")
 }
 
 // A component with a <script lang="ts"> is found by its root's scope, and
