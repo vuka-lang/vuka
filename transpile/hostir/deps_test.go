@@ -133,3 +133,22 @@ func TestMarshalWritesDeps(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDepsOfLetsAndLoopIndex(t *testing.T) {
+	body := Tree{S: []string{"", "", ""}, D: []Node{
+		&Let{Name: "n", X: Expr{Op: "len", Args: []Expr{{P: Path{"rows"}}}}},
+		&Value{P: Path{"n"}, Esc: Text},
+	}}
+	i := &If{C: Cond{P: Path{"open"}}, Then: body}
+	if d := Deps(i); d.Opaque || !reflect.DeepEqual(d.Fields, []string{"open", "rows"}) {
+		t.Fatalf("a let's name is not a field: %+v", d)
+	}
+	set := &If{C: Cond{P: Path{"open"}}, Then: Tree{S: []string{"", ""}, D: []Node{&Let{Name: "n", Set: true, X: Expr{P: Path{"a"}}}}}}
+	if !Deps(set).Opaque {
+		t.Fatal("a let assigning an outer name is opaque")
+	}
+	f := &For{Over: Path{"rows"}, As: "r", Index: "i", Tree: Tree{S: []string{"", ""}, D: []Node{&Value{P: Path{"i"}, Esc: Text}}}}
+	if d := Deps(f); d.Opaque || !reflect.DeepEqual(d.Fields, []string{"rows"}) {
+		t.Fatalf("a loop's index is not a field: %+v", d)
+	}
+}

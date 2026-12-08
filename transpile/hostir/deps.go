@@ -134,7 +134,18 @@ func (r *reads) tree(t *Tree) {
 	if t == nil {
 		return
 	}
+	base := len(r.bound)
+	defer func() { r.bound = r.bound[:base] }() // a name a let binds ends with its tree
 	for _, n := range t.D {
+		if l, ok := n.(*Let); ok {
+			if l.Set {
+				r.opaque = true // it changes a name an outer tree binds
+				continue
+			}
+			r.expr(l.X)
+			r.bound = append(r.bound, l.Name)
+			continue
+		}
 		d := Deps(n)
 		if d.Opaque {
 			r.opaque = true
@@ -150,6 +161,9 @@ func (r *reads) tree(t *Tree) {
 // bound; body alone for the body's.
 func loopReads(n *For) (all, body DepSet) {
 	b := &reads{bound: []string{n.As}}
+	if n.Index != "" {
+		b.bound = append(b.bound, n.Index)
+	}
 	b.tree(&n.Tree)
 	body = b.set()
 	a := &reads{}
@@ -235,6 +249,15 @@ func init() {
 			r.operand(o)
 		}
 		r.tree(x.Children)
+		return r.set()
+	})
+	RegisterDeps(&Let{}, func(n Node) DepSet {
+		x := n.(*Let)
+		if x.Set {
+			return DepSet{Opaque: true}
+		}
+		r := &reads{}
+		r.expr(x.X)
 		return r.set()
 	})
 	// Not yet analysed: rendered every time, as before.

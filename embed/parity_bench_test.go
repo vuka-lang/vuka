@@ -545,3 +545,59 @@ func BenchmarkParityLoad(b *testing.B) {
 		}
 	}
 }
+
+// A page idle for longer than its instance is kept, and one put to sleep and
+// woken, patch the same bytes a full vuka page does for the same clicks: the
+// hidden work (reading the state again, holding it in the table) changes
+// nothing a visitor or a browser sees.
+func TestParityPatchBytesAfterIdle(t *testing.T) {
+	noVerify(t)
+	app, err := New(Pages(parityFS), KeepInstances(20*time.Millisecond))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	app.Page(&ParityTable{}, Route("/table"))
+	b, err := app.ready(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := host.DecodeManifest(b.manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ha, err := host.NewApp(m, b.br)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &embedded{app: ha, br: b.br}
+	_, table := parityPages(t)
+	full := table["full-guarded"].join(t)
+	emb := e.page("/table", nil, nil).join(t)
+	embTitle := func(int) string { return `{"type":"event","target":"c1:Retitle","event":"click"}` }
+	embCell := func(i int) string {
+		return `{"type":"event","target":"c1:Bump:` + strconv.Itoa(i*37%parityRows) + `","event":"click"}`
+	}
+	fullTitle := table["full-guarded"].title
+	fullCell := table["full-guarded"].cell
+	steps := []struct {
+		name string
+		f, e func(int) string
+	}{{"title", fullTitle, embTitle}, {"cell", fullCell, embCell}, {"title", fullTitle, embTitle}, {"cell", fullCell, embCell}, {"cell", fullCell, embCell}}
+	for i, st := range steps {
+		time.Sleep(60 * time.Millisecond) // the kept instance is dropped between clicks
+		if i == 3 {
+			h, err := emb.Hibernate()
+			if err != nil {
+				t.Fatalf("hibernate: %v", err)
+			}
+			if emb, err = live.Wake(h, nil, nil); err != nil {
+				t.Fatalf("wake: %v", err)
+			}
+		}
+		fo, eo := full.HandleJSON([]byte(st.f(i))), emb.HandleJSON([]byte(st.e(i)))
+		if string(fo) != string(eo) {
+			t.Fatalf("step %d (%s) after idle:\nfull  %s\nembed %s", i, st.name, fo, eo)
+		}
+	}
+}

@@ -127,7 +127,10 @@
         ],
         "d": []
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "n"
+      ]
     },
     {
       "t": "attr",
