@@ -187,12 +187,48 @@ func (c *Counter) Add(ctx context.Context, n int) error {               // an ev
   group. The loader runs on the page's state as it was when the load started
   and keeps only the group's fields; the part it loaded stays through later
   events, over the socket or as HTTP events. See below.
+- **Typed markup**: see [Typed markup](#typed-markup) below.
 - **Validation**: returning `vuka.Invalid{...}` from an event refuses a
   form's submit with per-field errors; any other error fails the call and
   the page keeps its state. Reflection runs once, at the build; the
   compiler checks the markup's reads against the struct's fields (a typo is
   a located `file:line` error with the field that exists) and the events it
   sends against the methods.
+
+### Typed markup
+
+Markup reads Go names, as a full vuka shape does, and every name it reads
+has the Go type its struct gives it: a field, a nested field, a list's or
+map's element, a loop's item and index, a statement's name (`x := First()`)
+and a computed method's result. The compiler checks each member against
+its type and writes the path the engine reads, a field's JSON name:
+
+```go
+type Figure struct {
+    Label string `json:"label"`
+    Value string `json:"value"`
+}
+
+type Overview struct {
+    vuka.Component
+    Tiles []Figure
+}
+```
+
+```html
+for _, t := range Tiles {
+  <p>{t.Label}: {t.Value}</p>
+}
+```
+
+`t.label`, the JSON spelling, is an error that suggests `t.Label`, and so is
+a typo, `t.lable`: `App.Ready`, `vuka:check` and the editor report it at its
+`file:line`, the editor with a quick fix. A field that doesn't reach the
+state (unexported, or `json:"-"`) is an error too, and so is a member of a
+string or a number. An `any` value, a map's keys and a type with its own
+JSON form (`time.Time`, a `json.Marshaler`) are read as written, unchecked.
+`vuka fix embed-names` rewrites markup written with JSON spellings to the Go
+names.
 
 A page's `Subscribe` topics are the program's to authorise: `vuka.Subscriptions(s)`
 takes a value with `Subscribe(ctx, session, topic) error` (an error refuses
@@ -1005,7 +1041,9 @@ and declares nothing, and a dot or blank import is refused. A call is
 checked as Go is — a wrong argument is a `file:line` compile error with the
 compiler's own message — and its arguments and result must be data: strings,
 numbers, bools, times, lists, maps and structs of them. A channel or a func
-is an error.
+is an error. A component needs no import: `<components.Card>` names it by
+its directory, and an import the markup uses only for component tags is
+reported as such ("components are placed as tags, no import needed").
 
 The engine runs the call in your program, when the page renders, through a
 registry of the packages' exported functions, constants and variables.
@@ -1350,7 +1388,10 @@ your Go registers it with `Tree` or `vuka.TreeDir`; a `//go:embed` alone
 is not one. In the markup you get
 completion of the struct's fields and methods and of `ctx.user` and
 `ctx.can`, hover, go-to-definition into the struct's Go, and the
-compiler's errors as you type, the same ones `App.Ready` reports. A page
+compiler's errors as you type, the same ones `App.Ready` reports. A dotted
+path completes, hovers and jumps by its Go type wherever it starts: after
+`t.` in a loop over `Tiles`, after `Stats.`, after `First().`, each member
+with its Go type and doc, and definition lands on the Go field. A page
 no struct pairs with gets a hint saying which name would. A component tag
 in a page or a layout, `<components.PageHeader …/>`, hovers with the
 component's props, jumps to its file, and completes: its names after
@@ -1584,5 +1625,6 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Islands | state props, server rendering, in layouts | none of those |
 | Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
+| Typed markup | every name typed, in the compile and the editor | the compile types fields, loop items, statements' names and computed methods' results; a layout's reads of the page's fields are unchecked; the editor doesn't complete after a statement's name (`x.`); a call of an imported package is typed by `vuka:check` and the editor, not at `App.Ready` |
 | Testing | `viewtest` | the Laravel package's `vukatest` |
 | Debug toolbar | yes | not wired |

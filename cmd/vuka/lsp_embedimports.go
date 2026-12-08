@@ -65,10 +65,33 @@ func rootModulePath(root string) string {
 
 // pagePackage is the import path of the package of the page's struct.
 func (pg *embedPage) pagePackage() string {
-	if pg.typ == nil || pg.typ.dir == "" {
+	if pg.typ == nil {
 		return ""
 	}
-	rel, err := filepath.Rel(pg.mod.root, pg.typ.dir)
+	return pg.mod.typePackage(pg.typ)
+}
+
+// hostType is t's Go type as the compiler types its markup, from the
+// source: nil when its package doesn't load.
+func (m *embedModule) hostType(t *embedType) *transpile.HostType {
+	pkg := m.typePackage(t)
+	if pkg == "" {
+		return nil
+	}
+	set, err := embedimports.Load(m.root, pkg)
+	if err != nil {
+		return nil
+	}
+	return embedimports.HostType(set, &embedimports.PageType{PkgPath: pkg, Name: t.name}, t.computed())
+}
+
+// typePackage is the import path of the package of t.
+func (m *embedModule) typePackage(t *embedType) string {
+	if t == nil || t.dir == "" {
+		return ""
+	}
+	pg := &embedPage{mod: m}
+	rel, err := filepath.Rel(pg.mod.root, t.dir)
 	if err != nil || strings.HasPrefix(rel, "..") {
 		return ""
 	}
@@ -532,8 +555,12 @@ func (ic *importCtx) memberItems(src []byte, off int) (any, bool) {
 		if !ast.IsExported(obj.Name()) {
 			return
 		}
-		items = append(items, map[string]any{"label": obj.Name(), "kind": kind, "detail": objectDetail(obj), "filterText": obj.Name(),
-			"textEdit": map[string]any{"range": typed, "newText": obj.Name()}})
+		it := map[string]any{"label": obj.Name(), "kind": kind, "detail": objectDetail(obj), "filterText": obj.Name(),
+			"textEdit": map[string]any{"range": typed, "newText": obj.Name()}}
+		if d := ic.docOf(set, obj); d != "" {
+			it["documentation"] = map[string]any{"kind": "markdown", "value": d}
+		}
+		items = append(items, it)
 	}
 	if id := strings.TrimSpace(recv); ic.imports[id] != "" {
 		p := set.Pkgs[ic.imports[id]]
@@ -555,7 +582,7 @@ func (ic *importCtx) memberItems(src []byte, off int) (any, bool) {
 		}
 		return map[string]any{"isIncomplete": false, "items": items}, true
 	}
-	if !ic.importRooted(recv) {
+	if !ic.importRooted(recv) && !ic.typedRoot(recv, rs) {
 		return nil, false
 	}
 	x := ic.analyzeText(rs, start-1, recv)
@@ -563,6 +590,11 @@ func (ic *importCtx) memberItems(src []byte, off int) (any, bool) {
 		return nil, false
 	}
 	tv, ok := x.a.Info.Types[x.a.Expr]
+	if id, isID := ast.Unparen(x.a.Expr).(*ast.Ident); !ok && isID {
+		if v, isVar := x.a.Info.Uses[id].(*types.Var); isVar {
+			tv, ok = types.TypeAndValue{Type: v.Type()}, true
+		}
+	}
 	if !ok || tv.Type == nil || tv.IsType() {
 		return nil, false
 	}
@@ -595,6 +627,30 @@ func (ic *importCtx) importRooted(text string) bool {
 		}
 	}
 	return ic.imports[name] != ""
+}
+
+// typedRoot reports whether text, an expression at rs, is a chain starting
+// at a name the page's struct types: its member, or a loop's variable.
+func (ic *importCtx) typedRoot(text string, rs int) bool {
+	name := text
+	for i := 0; i < len(name); i++ {
+		if !isIdentByte(name[i]) {
+			name = name[:i]
+			break
+		}
+	}
+	if name == "" || ic.pageType() == nil {
+		return false
+	}
+	if f, m := ic.pg.typ.member(name); f != nil || m != nil {
+		return true
+	}
+	for _, l := range loopsAround(ic.src, ic.hs.Close, rs) {
+		if l.Key == name || l.Value == name {
+			return true
+		}
+	}
+	return false
 }
 
 func objectDetail(obj types.Object) string {
