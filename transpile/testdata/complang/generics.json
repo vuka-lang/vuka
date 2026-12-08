@@ -1,0 +1,32 @@
+[
+ {
+  "name": "a generic's instantiation inferred from a field of the page",
+  "components": [
+   {
+    "name": "grid",
+    "fields": "Rows []T",
+    "typeParams": "[T any]",
+    "markup": "<ul>\nfor i := range Rows {\n<li>{i}</li>\n}\n</ul>"
+   }
+  ],
+  "page": "<components.Grid rows={Tasks}/>",
+  "want": "<ul><li>0</li><li>1</li><li>2</li></ul>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a second instantiation inferred from another field",
+  "components": [
+   {
+    "name": "grid",
+    "fields": "Rows []T",
+    "typeParams": "[T any]",
+    "markup": "<ul>\nfor i := range Rows {\n<li>{i}</li>\n}\n</ul>"
+   }
+  ],
+  "page": "<components.Grid rows={Tasks}/><components.Grid rows={Orders}/>",
+  "want": "<ul><li>0</li><li>1</li><li>2</li></ul><ul><li>0</li><li>1</li></ul>",
+  "err": "",
+  "errText": ""
+ }
+]

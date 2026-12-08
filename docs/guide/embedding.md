@@ -1328,12 +1328,20 @@ and checked by nothing.
   each, as the component `components.Grid_Task` and `components.Grid_Order`,
   with its own props, and a tag picks one by the type arguments it writes,
   `<components.Grid[Task] …/>` (the package qualifier is optional,
-  `Grid[tasks.Task]`). Go infers them from the tag's attributes' static types,
-  which a host build doesn't have for a template's expressions, so a tag of a
-  generic with several instantiations must write them: without them, or with
-  ones the app didn't register, it is E0181 naming the instantiations. Two
-  instantiations whose type arguments have one name (`a.Task`, `b.Task`) are
-  refused at build.
+  `Grid[tasks.Task]`). A tag that writes no type arguments takes the
+  instantiation its attributes fit, as Go infers them from the attributes'
+  types: `<components.Grid rows={Tasks}/>` with `Tasks []Task` on the page is
+  `Grid[Task]`. The host compiler knows the Go type of a path of fields into the
+  page's or component's struct (a marker field is the value it holds) and of a
+  literal (an untyped constant fits a prop of a number, string or bool kind), and
+  keeps the registered instantiations whose props take every attribute of known
+  type. One left is the component; none is E0181 naming the attribute and its
+  type, and several (no attribute of a known type, or one several take) is E0181
+  naming the instantiations it fits, to write in the tag. It doesn't know the
+  type of a loop's item or of an expression (`rows={Filter(Tasks)}`), which pin
+  nothing: write the type arguments there. Ones the app didn't register are E0181
+  with the nearest. Two instantiations whose type arguments have one name
+  (`a.Task`, `b.Task`) are refused at build.
 - **Action props on live components** work as on stateless ones: the tag's
   binding is the caller's, kept by the instance across its own events and the
   parent's renders.
