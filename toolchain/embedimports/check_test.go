@@ -1,6 +1,7 @@
 package embedimports
 
 import (
+	"github.com/vuka-lang/vuka/v2/transpile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -235,5 +236,19 @@ func TestAnalyzeComputedMethodDataRules(t *testing.T) {
 	a := Analyze(set, `Feed()`, imps, counter, nil)
 	if len(a.Diags) != 1 || a.Diags[0].Code != CodeData || !strings.Contains(a.Diags[0].Msg, "a channel isn't data") {
 		t.Errorf("%s", msgs(a))
+	}
+}
+
+// A page package that can't be type-checked is reported, never skipped: the
+// page's names would go unchecked in silence.
+func TestCheckerReportsAPageThatDoesNotLoad(t *testing.T) {
+	root, _ := app(t)
+	if err := os.WriteFile(filepath.Join(root, "pages", "broken.go"), []byte("package pages\n\nvar _ = missing.Name\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &Checker{Root: root, Page: counter}
+	ds := c.CheckExpr(transpile.HostCheck{Text: "strings.ToUpper(Title)", Imports: map[string]string{"strings": "strings"}})
+	if len(ds) != 1 || !strings.Contains(ds[0].Msg, "example.com/app/pages: can't type-check") || !strings.Contains(ds[0].Msg, "missing") {
+		t.Fatalf("diagnostics: %+v", ds)
 	}
 }
