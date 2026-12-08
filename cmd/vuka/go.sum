@@ -58,6 +58,8 @@ github.com/vuka-lang/vuka/v2 v2.28.4 h1:y/yvAe+cKnGBe8A6XtwR7oibxXwYJLjTD59FrLJL
 github.com/vuka-lang/vuka/v2 v2.28.4/go.mod h1:rH7t5WrQ8buhdC6tJV7hCjf24XguTCEikr86umiXU+w=
 github.com/vuka-lang/vuka/v2 v2.28.5-0.20261207160122-4f1805d940fb h1:8J+QJ9nv6onMTjN95E68gTemxd6eex5jtpa9TjVzj3c=
 github.com/vuka-lang/vuka/v2 v2.28.5-0.20261207160122-4f1805d940fb/go.mod h1:rH7t5WrQ8buhdC6tJV7hCjf24XguTCEikr86umiXU+w=
+github.com/vuka-lang/vuka/v2 v2.28.5-0.20261208003049-a29d3f9cd406 h1:fpdGJ3M4PPQLQSolPkFhDreFHowP6xEPEp4PpCA692k=
+github.com/vuka-lang/vuka/v2 v2.28.5-0.20261208003049-a29d3f9cd406/go.mod h1:rH7t5WrQ8buhdC6tJV7hCjf24XguTCEikr86umiXU+w=
 github.com/xyproto/randomstring v1.0.5 h1:YtlWPoRdgMu3NZtP45drfy1GKoojuR7hmRcnhZqKjWU=
 github.com/xyproto/randomstring v1.0.5/go.mod h1:rgmS5DeNXLivK7YprL0pY+lTuhNQW3iGxZ18UQApw/E=
 golang.org/x/mod v0.42.0 h1:ICeL3t2L30ljSPHHxDnR4fqVcBt/zR2zJAb9juavmQg=
