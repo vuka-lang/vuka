@@ -96,3 +96,61 @@ func HostPageShortKey(name string) string {
 	}
 	return HostPageKey(strings.Join(keep, "/"))
 }
+
+// HostFileRouteName is the name a page file's route has with none declared, as
+// full vuka names folder routes: the segments joined with dots, an index
+// the folder's own, a [param] its name; the tree's own index is "index".
+func HostFileRouteName(file string) string {
+	var segs []string
+	parts := strings.Split(file, "/")
+	for i, seg := range parts {
+		switch {
+		case HostIsGroup(seg):
+			continue
+		case seg == "index" && i == len(parts)-1 && len(parts) > 1:
+			continue
+		case strings.HasPrefix(seg, "[...") && strings.HasSuffix(seg, "]"):
+			seg = seg[4 : len(seg)-1]
+		case strings.HasPrefix(seg, "[") && strings.HasSuffix(seg, "]"):
+			seg = seg[1 : len(seg)-1]
+		}
+		segs = append(segs, seg)
+	}
+	return strings.Join(segs, ".")
+}
+
+// HostIsGroup reports a route group's folder, (admin): it holds pages that share
+// what the folder declares, and adds nothing to their URLs or names.
+func HostIsGroup(seg string) bool {
+	return len(seg) > 2 && seg[0] == '(' && seg[len(seg)-1] == ')'
+}
+
+// HostFilePrivate reports a path with a private folder or file, _parts: a partial
+// of its neighbours, no route.
+func HostFilePrivate(file string) bool {
+	for _, seg := range strings.Split(file, "/") {
+		if strings.HasPrefix(seg, "_") {
+			return true
+		}
+	}
+	return false
+}
+
+// HostFileRoute is the path a page file at file (no extension) serves.
+func HostFileRoute(file string) string {
+	var segs []string
+	for i, seg := range strings.Split(file, "/") {
+		switch {
+		case HostIsGroup(seg):
+			continue
+		case seg == "index" && i == strings.Count(file, "/"):
+			continue
+		case strings.HasPrefix(seg, "[...") && strings.HasSuffix(seg, "]"):
+			seg = "{" + seg[4:len(seg)-1] + "...}"
+		case strings.HasPrefix(seg, "[") && strings.HasSuffix(seg, "]"):
+			seg = "{" + seg[1:len(seg)-1] + "}"
+		}
+		segs = append(segs, seg)
+	}
+	return "/" + strings.Join(segs, "/")
+}

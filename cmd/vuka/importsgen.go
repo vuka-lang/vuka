@@ -56,6 +56,9 @@ func generateCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		return nil
 	}
+	if args[0] == "routes" {
+		return generateRoutes(args[1:], stdout, stderr)
+	}
 	if args[0] != "imports" {
 		fmt.Fprintf(stderr, "vuka generate: unknown generator %q\n\n%s", args[0], importsGenUsage)
 		return exitStatus(2)

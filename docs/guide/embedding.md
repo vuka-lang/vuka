@@ -1684,6 +1684,22 @@ in place of the tree's `app` layout. A route's `vuka.Layouts(...)` and a
 `//vuka:layout` directive still win over them. A folder layout is stateless
 like the layouts of `layouts/`.
 
+### Typed URLs
+
+`vuka generate routes` writes `vuka_routes_gen.go` beside the app's `New` call:
+a function for each page file, named for its route and taking its parameters in
+path order, so a link that goes stale fails the build (`-check` for CI):
+
+<!-- go:fragment -->
+```go
+href := UsersIDEdit(7) // "/users/7/edit", from users/[id]/edit.vuka.html
+home := Index()        // "/"
+```
+
+A `[...rest]` parameter keeps its slashes, the others are path-escaped, a group
+adds no word to the name, and a private file has no function. The functions take
+`any` for a parameter: the page's `vuka.URL[T]` field is the type that binds it.
+
 ## Upgrading
 
 Before v2.29.0 the package was named `embed`, which clashed with the standard
@@ -1747,7 +1763,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page; named by `vuka.Layouts` or `//vuka:layout` |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |
-| Groups, private folders, folder layouts | yes, with guards and typed URLs per folder | groups, `_private` and `_layout` folders; guards per folder and typed URL helpers are not yet there |
+| Groups, private folders, folder layouts | yes, with guards and typed URLs per folder | groups, `_private` and `_layout` folders; typed URL functions (`vuka generate routes`); guards per folder are not yet there |
 | Structs beside markup | pages, components and layouts own their folder | pages and components found, in bracket folders too; a domain tree's components too; layouts take none yet |
 | Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
