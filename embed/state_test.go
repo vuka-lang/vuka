@@ -449,3 +449,191 @@ func TestStateEventModifiers(t *testing.T) {
 	})()`)
 	tb.wait(`document.querySelector(".found").textContent == "abc"`)
 }
+
+// SigModal takes its page's state: the page and the dialog write the one
+// value.
+type SigModal struct {
+	Component
+	Show State[bool]
+}
+
+// SigPanel is a live component taking the same state, and closing it from
+// the server.
+type SigPanel struct {
+	Component
+	Show   State[bool]
+	closed int
+}
+
+func (p *SigPanel) Close() error { p.closed++; p.Show.Set(false); return nil }
+
+type SigDialogPage struct {
+	Page
+	open     State[bool]
+	Archived int
+}
+
+func (p *SigDialogPage) Archive() error { p.Archived++; p.open.Set(false); return nil }
+
+var dialogFS = fstest.MapFS{
+	"sigdialogpage.vuka.html": {Data: []byte(`<main>
+  <button class="open" onClick={open = true}>Archive…</button>
+  <components.SigModal show={open}>
+    <p>Archive every shipped order?</p>
+    <button class="archive" onClick={Archive()}>Archive</button>
+  </components.SigModal>
+  <components.SigPanel show={open}/>
+  <p class="o">{open}</p>
+  <p class="n">{Archived}</p>
+</main>`)},
+	"components/sig-modal.vuka.html": {Data: []byte(`<div class="modal" show={Show}>
+  {children}
+  <button class="close" onClick={Show = false}>Close</button>
+</div>`)},
+	"components/sig-panel.vuka.html": {Data: []byte(`<aside class="panel" show={Show}>
+  <button class="pclose" onClick={Close()}>Close</button>
+  <i class="pc">{closed}</i>
+</aside>`)},
+}
+
+func TestStatePassedToChildren(t *testing.T) {
+	srv := sigServer(t, dialogFS, &SigDialogPage{}, "/sigdialogpage", Components(&SigModal{}, &SigPanel{}))
+	tb := sigTab(t, srv.URL+"/sigdialogpage")
+	hidden := func(sel string) string { return tb.str(`document.querySelector("` + sel + `").hidden`) }
+	if hidden(".modal") != "true" || hidden(".panel") != "true" {
+		t.Fatalf("hidden while the page's state doesn't hold: %s", tb.str(`document.body.innerHTML`))
+	}
+	tb.eval(`document.querySelector(".open").click()`)
+	tb.wait(`!document.querySelector(".modal").hidden && !document.querySelector(".panel").hidden`)
+	// the dialog's Close writes the page's state, which hides the panel too
+	tb.eval(`document.querySelector(".close").click()`)
+	tb.wait(`document.querySelector(".modal").hidden && document.querySelector(".panel").hidden && document.querySelector(".o").textContent == "false"`)
+	if got := tb.str(`window.__frames`); got != "0" {
+		t.Fatalf("a child's write of the page's state sent %s frames", got)
+	}
+	// the live panel's method writes it from the server
+	tb.eval(`document.querySelector(".open").click()`)
+	tb.wait(`!document.querySelector(".panel").hidden`)
+	tb.eval(`document.querySelector(".pclose").click()`)
+	tb.wait(`document.querySelector(".panel").hidden && document.querySelector(".modal").hidden && document.querySelector(".pc").textContent == "1"`)
+	// the page's method too, after the browser wrote it
+	tb.eval(`document.querySelector(".open").click()`)
+	tb.wait(`!document.querySelector(".modal").hidden`)
+	tb.eval(`document.querySelector(".archive").click()`)
+	tb.wait(`document.querySelector(".n").textContent == "1" && document.querySelector(".modal").hidden && document.querySelector(".panel").hidden`)
+	if logs := tb.str(`window.__logs`); logs != "" {
+		t.Fatalf("the page logged: %s", logs)
+	}
+}
+
+// SigBadge shares its page's theme by name.
+type SigBadge struct {
+	Component
+	theme State[string] `scope:"page" default:"\"light\""`
+}
+
+type SigThemePage struct {
+	Page
+	theme State[string] `scope:"page" default:"\"light\""`
+}
+
+var themeFS = fstest.MapFS{
+	"sigthemepage.vuka.html": {Data: []byte(`<main>
+  <button class="dark" onClick={theme = "dark"}>dark</button>
+  <p class="page">{theme}</p>
+  <components.SigBadge/>
+</main>`)},
+	"components/sig-badge.vuka.html": {Data: []byte(`<b class="badge">{theme}</b>`)},
+}
+
+func TestStatePageScope(t *testing.T) {
+	srv := sigServer(t, themeFS, &SigThemePage{}, "/sigthemepage", Components(&SigBadge{}))
+	page := getPage(t, srv.URL+"/sigthemepage")
+	if strings.Count(page, `&#34;s&#34;:&#34;g:theme&#34;`) < 2 {
+		t.Fatalf("the page and its component read one key:\n%s", page)
+	}
+	tb := sigTab(t, srv.URL+"/sigthemepage")
+	tb.eval(`document.querySelector(".dark").click()`)
+	tb.wait(`document.querySelector(".badge").textContent == "dark" && document.querySelector(".page").textContent == "dark"`)
+	if got := tb.str(`window.__frames`); got != "0" {
+		t.Fatalf("sent %s frames", got)
+	}
+}
+
+func TestStateDeclarationErrors(t *testing.T) {
+	for name, tc := range map[string]struct {
+		proto any
+		want  string
+	}{
+		"a notify nobody has":   {&BadNotify{}, `notify:"OnTab" is no method of BadNotify`},
+		"a notify's argument":   {&BadNotifyArg{}, `notify:"OnTab" takes the state's value, a string`},
+		"a derived's reads":     {&BadDerived{}, `Cunt isn't a signal of the struct; did you mean Count?`},
+		"a derived's operation": {&BadDerivedOp{}, `the browser runs !, -, &&, ||`},
+		"a duplicate key":       {&KeptA{}, `each key names one field`},
+		"a pace without notify": {&BadPace{}, "pace a notify"},
+		"a page-scoped notify":  {&BadScope{}, "calls no method"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			opts := []Option{Pages(fstest.MapFS{"x.vuka.html": {Data: []byte(`<p>x</p>`)}})}
+			app, err := New(opts...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer app.Close(context.Background())
+			app.Page(tc.proto, Route("/a"), File("x"))
+			if _, ok := tc.proto.(*KeptA); ok {
+				app.Page(&KeptB{}, Route("/b"), File("x"))
+			}
+			err = app.Ready(context.Background())
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+type BadNotify struct {
+	Page
+	tab State[string] `notify:"OnTab"`
+}
+
+type BadNotifyArg struct {
+	Page
+	tab State[string] `notify:"OnTab"`
+}
+
+func (p *BadNotifyArg) OnTab(n int) error { return nil }
+
+type BadDerived struct {
+	Page
+	Count State[int]
+	Twice Derived[int] `from:"Cunt * 2"`
+}
+
+type BadDerivedOp struct {
+	Page
+	Count State[int]
+	Rest  Derived[int] `from:"Count % 2"`
+}
+
+type KeptA struct {
+	Page
+	a State[string] `keep:"same"`
+}
+
+type KeptB struct {
+	Page
+	b State[string] `keep:"same"`
+}
+
+type BadPace struct {
+	Page
+	a State[string] `debounce:"1s"`
+}
+
+type BadScope struct {
+	Page
+	a State[string] `scope:"page" notify:"OnA"`
+}
+
+func (p *BadScope) OnA(s string) error { return nil }

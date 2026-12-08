@@ -84,6 +84,9 @@ var kindState = registerKind(&kindSpec{
 	manifest: func(s *pageSchema, fi *fieldInfo) map[string]any {
 		sig := fi.sig
 		d := map[string]any{"kind": "signal", "initial": s.initialOf(fi)}
+		if s.embedded && fi.exported(s) {
+			d["prop"] = true // the parent's state, when its tag passes one
+		}
 		if sig.page {
 			d["scope"] = "page"
 		} else {
@@ -151,3 +154,7 @@ func (s *pageSchema) initialOf(fi *fieldInfo) any {
 	}
 	return jsonValue(reflect.Zero(s.typ.FieldByIndex(fi.idx).Type.Field(0).Type).Interface())
 }
+
+// exported reports whether the field is an exported field of s's struct:
+// on a component, a state prop.
+func (fi *fieldInfo) exported(s *pageSchema) bool { return s.typ.FieldByIndex(fi.idx).IsExported() }

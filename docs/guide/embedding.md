@@ -285,8 +285,52 @@ and `.optimistic`, which makes the state writes before a push predictions of
 it: when the push's reply is an error, the browser puts them back
 (`onClick.optimistic={liked = !liked; Like()}`).
 
-Limits, until they are lifted: a state of a component is passed to a child
-only as described under [Components](#components); a browser state is read
+### Passing state to a child
+
+An exported `vuka.State[T]` field of a component is a state prop: the
+parent passes its own state, and the child's field is that state, not a
+copy of its value. The dialog's button and the page's button write one
+value; a live component's method that sets it sets the page's; and a state
+the page only hands on, and events set, needs no read of its own:
+
+```go
+type Modal struct {
+    vuka.Component
+    Show vuka.State[bool]
+}
+
+type Orders struct {
+    vuka.Component
+    open     vuka.State[bool]
+    Archived int
+}
+
+func (p *Orders) Archive() error { p.Archived++; p.open.Set(false); return nil }
+```
+
+```html
+<button onClick={open = true}>Archive…</button>
+<components.Modal show={open}>
+  <p>Archive every shipped order?</p>
+  <button onClick={Archive()}>Archive</button>
+</components.Modal>
+```
+
+```html
+<div class="modal" show={Show}>
+  {children}
+  <button onClick={Show = false}>Close</button>
+</div>
+```
+
+A stateless component takes the state in its template (`Show` is read in
+bindings and `show=`, written in `on…` attributes); a live component takes
+it in its struct and reads it with `Get` and writes it with `Set`, as the
+page does. A state is passed whole, not an expression of states, and an
+island takes one as a prop (a state, two-way, or an expression of states,
+read only).
+
+Limits, until they are lifted: a browser state is read
 in text and attributes, never in an `if`, a loop or a component's argument
 (the server renders those and never sees it: a method reads it with `Get`);
 a `<script lang="ts">` of a component, and its `state('x').watch`, have no

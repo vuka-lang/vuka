@@ -3,6 +3,8 @@ package transpile
 import (
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
 	"go/token"
 	"path/filepath"
 	"slices"
@@ -141,7 +143,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	for _, c := range components {
 		name := HostComponentName(c.Name)
 		if c.Live {
-			w, t := emitTemplate(c.Name, c.Src, c, nil, false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params})
+			w, t := emitTemplate(c.Name, c.Src, c, append(c.Signals, signalParams(c.Params)...), false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params})
 			if w == nil {
 				continue
 			}
@@ -165,7 +167,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 			units = append(units, w)
 			continue
 		}
-		w, t := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params})
+		w, t := emitTemplate(c.Name, c.Src, c, signalParams(c.Params), true, false, &errs, hc, isl, tplExtra{declared, c.Params})
 		if w == nil {
 			continue
 		}
@@ -321,6 +323,8 @@ func typeKind(t string) string {
 		return hostir.KindObject
 	case "attrs":
 		return hostir.KindAttrs
+	case "signal":
+		return hostir.KindSignal
 	}
 	return hostir.KindAny
 }
@@ -571,7 +575,7 @@ func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 		w.unsupported(a.off, "an event passed to a component, "+a.name+",", "bind the event in the component's markup: its sends reach the page rendering it")
 		return false
 	case a.pass || a.emods != nil || a.model || a.ref || a.of || a.idStr || a.scope != nil || a.classList ||
-		strings.Contains(a.name, ":") || a.name == "ref" || a.name == "show" || a.name == "transition":
+		strings.Contains(a.name, ":") || a.name == "ref":
 		w.unsupported(a.off, "the attribute "+w.writtenName(a)+" on a component tag", "pass a param by its bare name: title={post.title}")
 		return false
 	case c.attrs[name] != nil:
@@ -586,7 +590,9 @@ func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 		op = hostir.Literal(a.val)
 	case 'e':
 		var ok bool
-		if op, ok = w.exprOperand(a.expr, "a component's argument"); !ok {
+		if p, handed := w.signalArg(a.expr); handed {
+			op = hostir.Operand{X: &hostir.Expr{Sig: p}}
+		} else if op, ok = w.exprOperand(a.expr, "a component's argument"); !ok {
 			return false
 		}
 	default:
@@ -681,6 +687,12 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 			}
 			continue
 		}
+		if !w.signalMatch(c, a, n, kind) {
+			continue
+		}
+		if kind == hostir.KindSignal {
+			continue
+		}
 		if p, ok := typed[n]; ok {
 			if why := litTypeFits(c.node.Args[n], p.Type); why != "" {
 				w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, typeText(p.Type)).
@@ -697,6 +709,10 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 		// a param left out is null, as a Go component's field left out
 		// is its zero value
 		if c.attrs[n] == nil {
+			if params[n] == hostir.KindSignal {
+				w.errs.add("E0366", w.f.at(c.off), "<%s> needs its %s: a signal of this component's, passed on: %s={open}", c.tag, n, n)
+				continue
+			}
 			c.node.Args[n] = zeroArg(typed[n].Type)
 		}
 	}
@@ -750,6 +766,12 @@ func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]
 			} else {
 				e.Help = d.Name + "'s props are " + strings.Join(names, ", ")
 			}
+			continue
+		}
+		if !w.signalMatch(c, a, n, typeKind(p.Type)) {
+			continue
+		}
+		if typeKind(p.Type) == hostir.KindSignal {
 			continue
 		}
 		if why := litTypeFits(c.node.Args[n], p.Type); why != "" {
@@ -998,4 +1020,51 @@ func HostComponents(components []HostTemplate) []HostComponentInfo {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+// signalParams are the names of the declared params that are signals.
+func signalParams(ps []HostParam) []string {
+	var out []string
+	for _, p := range ps {
+		if p.Type == "signal" {
+			out = append(out, p.Name)
+		}
+	}
+	return out
+}
+
+// signalArg reports whether the argument at s is a signal of the template
+// handed on whole (open, or open.panel), and its path.
+func (w *irWriter) signalArg(s span) (hostir.Path, bool) {
+	if len(w.signals) == 0 {
+		return nil, false
+	}
+	x, err := parser.ParseExpr(w.text(s))
+	if err != nil {
+		return nil, false
+	}
+	p, why := irPath(ast.Unparen(x))
+	if why != "" || !w.signals[p[0]] || slices.Contains(w.loops, p[0]) {
+		return nil, false
+	}
+	return p, true
+}
+
+// signalMatch checks an argument against the kind of the param it is for:
+// a signal param takes a signal handed on, and any other param takes none
+// (the server renders its argument and never sees a signal). It reports
+// whether the argument is fine for the other checks.
+func (w *irWriter) signalMatch(c *irCall, a *jsxAttr, name, kind string) bool {
+	arg := c.node.Args[name]
+	handed := arg.X != nil && arg.X.Sig != nil && arg.X.Op == ""
+	switch {
+	case kind == hostir.KindSignal && !handed:
+		e := w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is a signal param: it takes a signal of this template handed on whole, not a value", a.name, c.tag)
+		e.Help = a.name + "={open}"
+		return false
+	case kind != hostir.KindSignal && handed:
+		w.signalRead(a.off, arg.X.Sig[0], "a component's argument", "pass its value from the server's state, or give the component a signal param: a State field of its struct")
+		return false
+	}
+	return true
 }

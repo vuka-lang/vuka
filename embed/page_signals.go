@@ -54,14 +54,17 @@ func (cc *callState) startSignals(s *pageSchema, pv reflect.Value) error {
 			v = s.initialOf(fi)
 		}
 		fv := settable(pv.Elem().FieldByIndex(fi.idx))
-		b, err := json.Marshal(v)
-		if err != nil {
-			return err
+		if !setScalar(fv.Field(0), v) {
+			b, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			if err := json.Unmarshal(b, fv.Addr().Interface()); err != nil {
+				return fmt.Errorf("%s.%s: the value %s isn't a %s: %w", s.name, fi.name, b, fv.Type().Field(0).Type, err)
+			}
+			v = jsonValue(v)
 		}
-		if err := json.Unmarshal(b, fv.Addr().Interface()); err != nil {
-			return fmt.Errorf("%s.%s: the value %s isn't a %s: %w", s.name, fi.name, b, fv.Type().Field(0).Type, err)
-		}
-		cc.sigBefore[fi.name] = jsonValue(v)
+		cc.sigBefore[fi.name] = v
 	}
 	return nil
 }
@@ -74,7 +77,11 @@ func (cc *callState) writtenSignals(s *pageSchema) map[string]any {
 	}
 	var out map[string]any
 	for _, fi := range s.signals() {
-		now := jsonValue(settable(cc.sigPV.Elem().FieldByIndex(fi.idx)).Field(0).Interface())
+		inner := settable(cc.sigPV.Elem().FieldByIndex(fi.idx)).Field(0)
+		now, ok := scalarOf(inner)
+		if !ok {
+			now = jsonValue(inner.Interface())
+		}
 		if reflect.DeepEqual(now, cc.sigBefore[fi.name]) {
 			continue
 		}
@@ -151,4 +158,64 @@ func checkKeptKeys(schemas []*pageSchema) error {
 	}
 	sort.Strings(all)
 	return nil
+}
+
+// scalarOf is a bool, string or number field as the JSON value it is, with
+// no encoding round trip.
+func scalarOf(v reflect.Value) (any, bool) {
+	switch v.Kind() {
+	case reflect.Bool:
+		return v.Bool(), true
+	case reflect.String:
+		return v.String(), true
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return float64(v.Int()), true
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return float64(v.Uint()), true
+	case reflect.Float32, reflect.Float64:
+		return v.Float(), true
+	}
+	return nil, false
+}
+
+// setScalar sets a bool, string or number field from a JSON value of its
+// kind, which is every value of a scalar the engine holds; false for any
+// other field or a value that needs the decoder to say why it doesn't fit.
+func setScalar(v reflect.Value, x any) bool {
+	switch v.Kind() {
+	case reflect.Bool:
+		b, ok := x.(bool)
+		if ok {
+			v.SetBool(b)
+		}
+		return ok
+	case reflect.String:
+		s, ok := x.(string)
+		if ok {
+			v.SetString(s)
+		}
+		return ok
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		f, ok := x.(float64)
+		if !ok || f != float64(int64(f)) || v.OverflowInt(int64(f)) {
+			return false
+		}
+		v.SetInt(int64(f))
+		return true
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		f, ok := x.(float64)
+		if !ok || f < 0 || f != float64(uint64(f)) || v.OverflowUint(uint64(f)) {
+			return false
+		}
+		v.SetUint(uint64(f))
+		return true
+	case reflect.Float32, reflect.Float64:
+		f, ok := x.(float64)
+		if !ok || v.OverflowFloat(f) {
+			return false
+		}
+		v.SetFloat(f)
+		return true
+	}
+	return false
 }

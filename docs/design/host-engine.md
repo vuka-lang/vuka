@@ -376,8 +376,9 @@ A signal declares more than its initial value, as `ui.State` does
   `"signals": {"tab": "env"}`: the values of the instance's `sync` signals
   that were written, by field; a signal absent holds its manifest
   `initial`. The host reads them as a Go method reads a `ui.State`, as of
-  the event that called it. A `mount` carries none: every signal starts
-  at its initial value.
+  the event that called it. A `mount` carries those of the signals its
+  parent handed the instance (a live component's signal props, below)
+  that were written: every other signal starts at its initial value.
 - the results of `mount`, `event`, `info`, `update`, `change` (not `load`)
   may carry `"signals": {"open": false}`: the host's writes. The engine
   checks each (a signal of the component, `sync`, not derived, of the
@@ -402,6 +403,35 @@ with no effects: the signal writes before a push in its chain are its
 predictions, put back when the push's reply is an error.
 
 **State props** pass a signal to a component (below, "Passing signals").
+
+### Passing signals
+
+A call's argument may be the caller's signal, `{"sig": ["open"]}` (an
+operand form beside `p`, `lit` and `op`), to
+
+- a template component's param of kind `"signal"`
+  (`{"name": "Show", "kind": "signal"}` in its `params`), whose tree then
+  reads and writes `Show` as a signal of its own: a `bind`, a `battr`, a
+  `show`, a state op. The call must give each signal param, and a signal
+  param takes only a signal handed on whole (a path into its value, `open.panel`, is
+  fine); no other param takes one: the server renders its arguments and never
+  sees a signal;
+- a live component's prop of kind `"signal"` (`"Show": {"kind":"signal",
+  "prop": true, "initial": false, "sync": true}`), which may be left out: the
+  component then keeps a signal of its own;
+- an island's prop, `{"sig": [...]}`, or an expression of signals
+  (`{"op": "+", …}`), rendered as the runtime's `{"$vk": "state", …}`
+  prop: the island reads the value, follows writes made elsewhere and
+  writes back; an expression is read only.
+
+The child's field **is** the caller's signal, not a copy of its value: its
+references carry the caller's key (`c1:open:1`), so the runtime keeps one
+value and every write, the page's, the child's and the host's, reaches
+every element reading it. For a live child the engine answers its host
+calls from the caller's replica: the child's requests carry the caller's
+written value under the child's prop name, a result of the child writing
+the prop is a write of the caller's signal (checked against the caller's
+field), and the child's `mount` carries the value too.
 
 ### Showing, laziness and forgetting
 

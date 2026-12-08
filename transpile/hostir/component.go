@@ -32,6 +32,9 @@ type Param struct {
 // reads a member of it (card.title), Any otherwise.
 const (
 	KindAny    = "any"
+	// KindSignal is a signal of the caller's, handed on: the call's argument is
+	// {"sig": […]} (ircall.go).
+	KindSignal = "signal"
 	KindObject = "object"
 	KindList   = "list"
 	// KindAttrs is a component's Attrs: the attributes its tag passes on,

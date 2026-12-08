@@ -1,0 +1,63 @@
+{
+"components": [],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<section><button",
+    ">Monday</button>",
+    "</section>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_set",
+          {
+            "sig": [
+              "picked"
+            ],
+            "v": {
+              "lit": "mon"
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "island",
+      "name": "Week",
+      "client": "load",
+      "props": {
+        "double": {
+          "op": "+",
+          "args": [
+            {
+              "sig": [
+                "n"
+              ]
+            },
+            {
+              "sig": [
+                "n"
+              ]
+            }
+          ]
+        },
+        "label": {
+          "lit": "x"
+        },
+        "picked": {
+          "sig": [
+            "picked"
+          ]
+        }
+      },
+      "fallback": null,
+      "children": null
+    }
+  ]
+}
+}
+}
