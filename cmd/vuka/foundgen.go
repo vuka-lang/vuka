@@ -26,9 +26,8 @@ import (
 //   - a struct embedding vuka.Component in the directory of the markup it
 //     is named for is that markup's struct: components/page-header.go's
 //     PageHeader for components/page-header.vuka.html, edit.go's Edit (or
-//     IDEdit) for [id]/edit.vuka.html. A bracket folder holds no Go (no
-//     import path can), so its page's struct sits in the nearest folder
-//     above that can.
+//     IDEdit) for [id]/edit.vuka.html. A bracket folder's Go is built where
+//     the go command sees it, param_id, as full vuka's route folders'.
 //   - //vuka:layout app admin above a page struct is the layouts of its
 //     page.
 //   - the keys of the app's share function (inertia.Middleware's Share, or
@@ -139,38 +138,6 @@ func (p *foundPlan) errorf(pos token.Position, format string, args ...any) {
 	p.errs = append(p.errs, where+": "+fmt.Sprintf(format, args...))
 }
 
-// validPathElem reports whether a directory name can be in an import path.
-func validPathElem(s string) bool {
-	if s == "" || strings.HasPrefix(s, ".") && s != "." {
-		return false
-	}
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '.', r == '_', r == '~':
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-// goDirOf is the folder holding the Go of the markup in dir, a folder of
-// the tree at base: its own, or, when a segment between can't be in an
-// import path ([id], (group)), the nearest folder above that can.
-func goDirOf(base, dir string) string {
-	rel, err := filepath.Rel(base, dir)
-	if err != nil || rel == "." {
-		return dir
-	}
-	segs := strings.Split(filepath.ToSlash(rel), "/")
-	for i, s := range segs {
-		if !validPathElem(s) {
-			return filepath.Join(append([]string{base}, segs[:i]...)...)
-		}
-	}
-	return dir
-}
-
 // markupFile is a template of a pages tree.
 type markupFile struct {
 	root, rel string // the tree's directory; the path in it without .vuka.html
@@ -224,7 +191,7 @@ func (p *foundPlan) pairMarkup(types []*embedType, roots []string, reg func(dir 
 	besideDirs := map[string]bool{}
 	paired := map[*embedType]bool{}
 	for _, f := range files {
-		dir := goDirOf(f.root, filepath.Dir(f.path))
+		dir := filepath.Dir(f.path)
 		besideDirs[dir] = true
 		keys := map[string]bool{transpile.HostPageKey(filepath.Base(f.rel)): true}
 		if !f.comp {
@@ -415,7 +382,7 @@ func (p *foundPlan) importPathOf(dir string) string {
 	if err != nil || rel == "." {
 		return p.modPath
 	}
-	return p.modPath + "/" + filepath.ToSlash(rel)
+	return p.modPath + "/" + load.GoRel(filepath.ToSlash(rel))
 }
 
 // files are the generated files: one per package with registrations, the
@@ -454,7 +421,7 @@ func (p *foundPlan) files() (map[string][]byte, error) {
 			return nil, err
 		}
 		if src != nil {
-			out[filepath.Join(dir, pagesGenName)] = src
+			out[filepath.Join(load.GoDir(p.root, dir), pagesGenName)] = src
 		}
 	}
 	return out, nil

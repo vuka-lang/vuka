@@ -283,3 +283,18 @@ func TestDuplicateRouteNamesAreAnError(t *testing.T) {
 		t.Fatalf("two routes of one name: %v", err)
 	}
 }
+
+func TestRoutedStructPairsWithTheMarkupItWasFoundBeside(t *testing.T) {
+	resetFound(t)
+	RegisterPage("res/pages", "users/[id]/foundedit", &FoundEdit{})
+	app, err := New(Pages(fstest.MapFS{"users/[id]/foundedit.vuka.html": {Data: []byte("<p>edit</p>")}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	h := app.Page(&FoundEdit{}, Route("/users/{id}/edit"))
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_ = h
+}
