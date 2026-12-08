@@ -75,8 +75,10 @@ type embedType struct {
 type embedField struct {
 	name, typ, doc string
 	pos            token.Position
-	state, signal  bool // the page's state; a State[T] (browser-owned)
-	dep            bool // injected, never state
+	state          bool   // read in markup: plain, URL, Bind, Stream or State; not a dependency
+	marker         string // the embed marker the type is: URL, State, Bind or Stream
+	ptype          string // the type a component's prop is declared as (transpile.HostParam)
+	dep            bool   // injected, never state
 }
 
 type embedMethod struct {
@@ -300,7 +302,7 @@ func (m *embedModule) assemble() {
 			t.pin = pins[t.name]
 			for i := range t.fields {
 				fd := &t.fields[i]
-				if fd.state && !fd.signal && ifaces[t.dir+"\x00"+fd.typ] {
+				if fd.state && fd.marker == "" && ifaces[t.dir+"\x00"+fd.typ] {
 					fd.state, fd.dep = false, true // a named interface: a dependency
 				}
 			}
@@ -647,10 +649,32 @@ func typeNameOf(e ast.Expr) string {
 	}
 }
 
+// paramTypeOf is the type a component's prop of Go type e is declared as.
+func paramTypeOf(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.ArrayType:
+		return "list"
+	case *ast.MapType, *ast.StructType:
+		return "object"
+	case *ast.Ident:
+		switch x.Name {
+		case "string":
+			return "string"
+		case "bool":
+			return "bool"
+		case "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64":
+			return "int"
+		case "float32", "float64":
+			return "float"
+		}
+	}
+	return "any"
+}
+
 // embedStruct is the struct ts when it embeds vuka.Component (by value), its
 // fields classified as the engine's schema classifies them (embed's
 // fieldOf): a pointer or a non-empty interface is a dependency, the
-// markers Url, Bind, Stream and State are state, State browser-owned.
+// markers URL, Bind, Stream and State are state.
 func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embedName string, isSel func(ast.Expr, string, string) bool) *embedType {
 	t := &embedType{name: ts.Name.Name, pos: fset.Position(ts.Name.Pos())}
 	page := false
@@ -666,7 +690,7 @@ func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embe
 		}
 		var b bytes.Buffer
 		_ = printer.Fprint(&b, fset, fl.Type)
-		fd := embedField{typ: b.String(), doc: or(fl.Doc.Text(), fl.Comment.Text()), state: true}
+		fd := embedField{typ: b.String(), doc: or(fl.Doc.Text(), fl.Comment.Text()), state: true, ptype: paramTypeOf(fl.Type)}
 		switch x := fl.Type.(type) {
 		case *ast.StarExpr:
 			fd.state, fd.dep = false, true
@@ -675,7 +699,11 @@ func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embe
 				fd.state, fd.dep = false, true
 			}
 		case *ast.IndexExpr:
-			fd.signal = isSel(x.X, embedName, "State")
+			for _, m := range []string{"URL", "State", "Bind", "Stream"} {
+				if isSel(x.X, embedName, m) || m == "URL" && isSel(x.X, embedName, "Url") {
+					fd.marker = m
+				}
+			}
 		}
 		names := fl.Names
 		if len(names) == 0 {
@@ -783,8 +811,11 @@ func embedPageOf(path string, src []byte) *embedPage {
 			}
 		}
 	}
-	if pg.role == transpile.HostTreePage {
+	switch pg.role {
+	case transpile.HostTreePage:
 		pg.typ = m.pageType(strings.TrimSuffix(pg.rel, ".vuka.html"), owner)
+	case transpile.HostTreeComponent:
+		pg.typ = m.componentTypeLocked(pg.rel)
 	}
 	return pg
 }
@@ -808,6 +839,25 @@ func (m *embedModule) pageType(name, owner string) *embedType {
 			if t.pin == "" && transpile.HostPageKey(t.name) == key {
 				return t
 			}
+		}
+	}
+	return nil
+}
+
+// componentType is the struct of the component whose file is at path: the
+// one whose name has the file's, as vuka.Components pairs them. A struct
+// that also pairs with a page isn't a component's.
+func (m *embedModule) componentType(path string) *embedType {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.componentTypeLocked(path)
+}
+
+func (m *embedModule) componentTypeLocked(path string) *embedType {
+	key := transpile.HostPageKey(strings.TrimSuffix(filepath.Base(path), ".vuka.html"))
+	for _, t := range m.types {
+		if transpile.HostPageKey(t.name) == key {
+			return t
 		}
 	}
 	return nil
@@ -869,18 +919,50 @@ func (pg *embedPage) components() []transpile.HostTemplate {
 	return append(out, own...)
 }
 
-// state is the page's state fields, as the engine's manifest lists them,
-// and its signals.
-func (t *embedType) state() (fields, signals []string) {
+// state is the names the markup of the struct's file reads: its state
+// fields.
+func (t *embedType) state() []string {
+	var fields []string
 	for _, f := range t.fields {
 		if f.state {
 			fields = append(fields, f.name)
-			if f.signal {
-				signals = append(signals, f.name)
-			}
 		}
 	}
-	return fields, signals
+	return fields
+}
+
+// params are the props of a component struct: its plain fields, typed.
+func (t *embedType) params() []transpile.HostParam {
+	ps := []transpile.HostParam{}
+	for _, f := range t.fields {
+		if f.state && f.marker == "" {
+			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.ptype})
+		}
+	}
+	return ps
+}
+
+// live reports whether a component of this struct is live — it declares a
+// State field, an event method, Mount or an injected
+// dependency — and why.
+func (t *embedType) live() (bool, string) {
+	for _, f := range t.fields {
+		switch {
+		case f.marker == "State":
+			return true, "the State field " + f.name
+		case f.dep:
+			return true, "the injected " + f.name
+		}
+	}
+	for _, m := range t.methods {
+		switch {
+		case m.name == "Mount", m.name == "Update", m.name == "Info", m.name == "OnChange", m.name == "Unmount":
+			return true, m.name
+		case m.name != "Head":
+			return true, "the event " + m.name
+		}
+	}
+	return false, ""
 }
 
 // check is what the engine's compile reports of the template, its text
@@ -911,12 +993,20 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 			}
 		}
 		page := transpile.HostTemplate{Name: path, Src: src}
+		for i := range comps {
+			if t := pg.mod.componentType(comps[i].Name); t != nil {
+				comps[i].Params = t.params()
+				if live, _ := t.live(); live {
+					comps[i].Live = true
+					hctx.State[comps[i].Name] = t.state()
+				}
+			}
+		}
 		switch {
 		case pg.role == transpile.HostTreeError:
 			hctx = nil
-		case pg.typ != nil:
-			fields, signals := pg.typ.state()
-			hctx.State[path], page.Signals = fields, signals
+		case pg.typ != nil && pg.role == transpile.HostTreePage:
+			hctx.State[path] = pg.typ.state()
 		}
 		if !inComps {
 			pages = append(pages, page)
@@ -1151,7 +1241,9 @@ func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) a
 				}
 			}
 			for _, mt := range pg.typ.methods {
-				if !embedLifecycle[mt.name] {
+				switch {
+				case embedLifecycle[mt.name]:
+				default:
 					item(mt.name, 2, mt.sig, mt.doc, mt.name, false)
 				}
 			}
@@ -1215,7 +1307,8 @@ func (pg *embedPage) componentNamed(tag string) *transpile.HostComponentInfo {
 // the cursor.
 type embedComponentUse struct {
 	comp       *transpile.HostComponentInfo
-	prop       string // the prop's name; "" for the tag's name
+	typ        *embedType // the struct paired with the component; nil when none
+	prop       string     // the prop's name; "" for the tag's name
 	start, end int
 }
 
@@ -1224,7 +1317,7 @@ type embedComponentUse struct {
 func (pg *embedPage) componentUse(src []byte, off int) (embedComponentUse, bool) {
 	if t, ok := componentTagAt(src, off); ok {
 		if c := pg.componentNamed(t.name); c != nil {
-			return embedComponentUse{comp: c, start: t.nameStart, end: t.nameEnd}, true
+			return embedComponentUse{comp: c, typ: pg.mod.componentType(c.File), start: t.nameStart, end: t.nameEnd}, true
 		}
 		return embedComponentUse{}, false
 	}
@@ -1238,7 +1331,7 @@ func (pg *embedPage) componentUse(src []byte, off int) (embedComponentUse, bool)
 	}
 	for _, a := range t.attrs {
 		if off >= a.start && off <= a.end {
-			return embedComponentUse{comp: c, prop: a.name, start: a.start, end: a.end}, true
+			return embedComponentUse{comp: c, typ: pg.mod.componentType(c.File), prop: a.name, start: a.start, end: a.end}, true
 		}
 	}
 	return embedComponentUse{}, false
@@ -1264,7 +1357,66 @@ func componentTagAt(src []byte, off int) (jsxTag, bool) {
 
 var embedKindText = map[string]string{"any": "a value", "object": "an object (its members are read)", "list": "a list (ranged over)"}
 
+// prop is the struct's prop named like name in any case, as a tag names one.
+func (t *embedType) prop(name string) *embedField {
+	for i := range t.fields {
+		if f := &t.fields[i]; f.state && f.marker == "" && strings.EqualFold(f.name, name) {
+			return f
+		}
+	}
+	return nil
+}
+
+// typedHover is the hover of a component paired with a Go struct: its props
+// by their Go types.
+func (r embedComponentUse) typedHover() string {
+	c, t := r.comp, r.typ
+	live, why := t.live()
+	kind := "A component"
+	if live {
+		kind = "A live component (" + why + ")"
+	}
+	where := "`" + t.name + "` (" + filepath.Base(t.file) + ")"
+	if r.prop != "" {
+		if f := t.prop(r.prop); f != nil {
+			doc := "```go\n" + f.name + " " + f.typ + "\n```\n\nA prop of `" + c.Name + "`, set by the tag: " + where + "."
+			if f.doc != "" {
+				doc += "\n\n" + strings.TrimSpace(f.doc)
+			}
+			return doc
+		}
+		if r.prop == "key" && live {
+			return "```go\nkey string | int\n```\n\nTells the instances of `" + c.Name + "` apart: a literal or a state path; without it an instance is identified by its place."
+		}
+		return "```go\n" + r.prop + "\n```\n\n`" + c.Name + "` has no prop " + r.prop + "."
+	}
+	var b strings.Builder
+	b.WriteString("```html\n<" + c.Name)
+	for _, f := range t.fields {
+		if f.state && f.marker == "" {
+			b.WriteString(" " + f.name + "={…}")
+		}
+	}
+	b.WriteString(" />\n```\n\n" + kind + ": " + where + ".")
+	var props []string
+	for _, f := range t.fields {
+		if f.state && f.marker == "" {
+			props = append(props, "\n- `"+f.name+" "+f.typ+"`")
+		}
+	}
+	if len(props) > 0 {
+		b.WriteString("\n\nProps:\n" + strings.Join(props, ""))
+	}
+	if live {
+		b.WriteString("\n\nEach tag is an instance with its own state: give it a `key` to tell instances apart.")
+	}
+	return b.String()
+}
+
 func (r embedComponentUse) hover() string {
+	if r.typ != nil {
+		return r.typedHover()
+	}
 	c := r.comp
 	file := filepath.ToSlash(c.File)
 	if i := strings.LastIndex(file, "/components/"); i >= 0 {
@@ -1305,9 +1457,35 @@ func (pg *embedPage) propItems(src []byte, spot jsxSpot, off int) any {
 	for _, a := range spot.tag.attrs {
 		if off < a.start || off > a.end {
 			given[a.name] = true
+			given[strings.ToLower(a.name)] = true
 		}
 	}
 	var items []any
+	if t := pg.mod.componentType(c.File); t != nil {
+		i := 0
+		for _, f := range t.fields {
+			if !f.state || f.marker != "" || given[strings.ToLower(f.name)] {
+				continue
+			}
+			doc := ""
+			if f.doc != "" {
+				doc = strings.TrimSpace(f.doc)
+			}
+			it := map[string]any{"label": f.name, "kind": 5, "detail": f.typ + " prop of " + c.Name, "sortText": "0" + strconv.Itoa(1000+i),
+				"filterText": f.name, "insertTextFormat": 2,
+				"textEdit": map[string]any{"range": typed, "newText": f.name + "={$1}"}}
+			if doc != "" {
+				it["documentation"] = map[string]any{"kind": "markdown", "value": doc}
+			}
+			items = append(items, it)
+			i++
+		}
+		if live, _ := t.live(); live && !given["key"] {
+			items = append(items, map[string]any{"label": "key", "kind": 5, "detail": "string | int, tells this component's instances apart", "sortText": "1000",
+				"filterText": "key", "insertTextFormat": 2, "textEdit": map[string]any{"range": typed, "newText": "key=\"$1\""}})
+		}
+		return map[string]any{"isIncomplete": false, "items": items}
+	}
 	for i, p := range c.Params {
 		if given[p.Name] {
 			continue
@@ -1368,23 +1546,13 @@ func (pg *embedPage) hover(path string, src []byte, off int) any {
 		where := "`" + pg.typ.name + "` (" + filepath.Base(pg.typ.file) + ")"
 		switch {
 		case f != nil:
-			what := "state of the page"
-			switch {
-			case f.signal:
-				what = "browser-owned state of the page"
-			case f.dep:
-				what = "a dependency of the page, never state"
-			}
-			doc := "```go\n" + f.name + " " + f.typ + "\n```\n\n" + what + " " + where
+			doc := "```go\n" + f.name + " " + f.typ + "\n```\n\n" + pg.fieldRole(f) + " " + where
 			if f.doc != "" {
 				doc += "\n\n" + strings.TrimSpace(f.doc)
 			}
 			return markdownHover(doc, src, start, end)
 		case mt != nil:
-			doc := "```go\n" + mt.sig + "\n```\n\nan event of the page " + where
-			if embedLifecycle[mt.name] {
-				doc = "```go\n" + mt.sig + "\n```\n\n" + where
-			}
+			doc := "```go\n" + mt.sig + "\n```\n\n" + pg.methodRole(mt) + " " + where
 			if mt.doc != "" {
 				doc += "\n\n" + strings.TrimSpace(mt.doc)
 			}
@@ -1394,8 +1562,57 @@ func (pg *embedPage) hover(path string, src []byte, off int) any {
 	return nil
 }
 
+// thing is what the struct paired with the file is: the page, the
+// component, the live component.
+func (pg *embedPage) thing() string {
+	if pg.role != transpile.HostTreeComponent {
+		return "page"
+	}
+	if live, _ := pg.typ.live(); live {
+		return "live component"
+	}
+	return "component"
+}
+
+// fieldRole says what a field of the paired struct is to the markup.
+func (pg *embedPage) fieldRole(f *embedField) string {
+	thing := pg.thing()
+	switch {
+	case f.dep:
+		return "a dependency of the " + thing + ", injected, never state"
+	case f.marker == "URL":
+		return "bound from the URL, the path parameter of its name else the query's, for the " + thing
+	case f.marker == "State" && pg.role == transpile.HostTreeComponent:
+		return "the instance's own state, kept on the server per placement of the " + thing
+	case f.marker == "State":
+		return "a State field, which only a live component has (a page keeps its state in plain fields), of the " + thing
+	case f.marker == "Bind":
+		return "written by the bind:value inputs of the " + thing
+	case f.marker == "Stream":
+		return "an append-only stream of rows of the " + thing
+	case pg.role == transpile.HostTreeComponent:
+		return "a prop, set by the tag that places the " + thing
+	}
+	return "state of the " + thing
+}
+
+// methodRole says what a method of the paired struct is to the markup.
+func (pg *embedPage) methodRole(m *embedMethod) string {
+	thing := pg.thing()
+	switch {
+	case embedLifecycle[m.name]:
+		return "of the " + thing
+	}
+	return "an event of the " + thing
+}
+
 func (pg *embedPage) definition(src []byte, off int) any {
 	if r, ok := pg.componentUse(src, off); ok {
+		if r.typ != nil && r.prop != "" {
+			if f := r.typ.prop(r.prop); f != nil {
+				return []any{embedLocation(f.pos, len(f.name))}
+			}
+		}
 		return []any{map[string]any{"uri": pathToURI(r.comp.File), "range": lspRange{}}}
 	}
 	if !inCode(src, off) {
