@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"sync"
@@ -481,15 +482,9 @@ func (s *formSpec) set(v reflect.Value, vals map[string]any) error {
 			dst.SetZero()
 			continue
 		}
-		b, err := json.Marshal(raw)
-		if err != nil {
-			return err
-		}
-		nv := reflect.New(dst.Type())
-		if err := json.Unmarshal(b, nv.Interface()); err != nil {
+		if err := setPlain(dst, raw); err != nil {
 			return fmt.Errorf("%s: %w", ff.name, err)
 		}
-		dst.Set(nv.Elem())
 	}
 	return nil
 }
@@ -530,7 +525,8 @@ func (s *formSpec) declaration() map[string]any {
 // callMethod runs one of the form's methods on a form holding values,
 // with the call's context and the dependencies the method takes.
 func (b *bridge) callFormMethod(ctx context.Context, m reflect.Method, recv reflect.Value, extra ...reflect.Value) ([]reflect.Value, error) {
-	args := []reflect.Value{recv, reflect.ValueOf(ctx)}
+	args := make([]reflect.Value, 2, m.Type.NumIn()+len(extra))
+	args[0], args[1] = recv, reflect.ValueOf(ctx)
 	for i := 2; i < m.Type.NumIn(); i++ {
 		v, err := b.dep(ctx, m.Type.In(i))
 		if err != nil {
@@ -620,4 +616,97 @@ func assign(to, from reflect.Value) bool {
 		return false
 	}
 	return true
+}
+
+// plainValue is a field's value as the engine holds it: a string, a number,
+// a bool, a list of strings, or nil for an empty pointer.
+func plainValue(v reflect.Value) any {
+	switch v.Kind() {
+	case reflect.Ptr:
+		if v.IsNil() {
+			return nil
+		}
+		return plainValue(v.Elem())
+	case reflect.String:
+		return v.String()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return float64(v.Int())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return float64(v.Uint())
+	case reflect.Float32, reflect.Float64:
+		return v.Float()
+	case reflect.Bool:
+		return v.Bool()
+	case reflect.Slice:
+		if v.IsNil() {
+			return nil
+		}
+		out := make([]any, v.Len())
+		for i := range out {
+			out[i] = v.Index(i).String()
+		}
+		return out
+	}
+	return jsonValue(v.Interface())
+}
+
+// setPlain writes a value the engine sent into a field.
+func setPlain(dst reflect.Value, raw any) error {
+	switch dst.Kind() {
+	case reflect.Ptr:
+		nv := reflect.New(dst.Type().Elem())
+		if err := setPlain(nv.Elem(), raw); err != nil {
+			return err
+		}
+		dst.Set(nv)
+		return nil
+	case reflect.String:
+		if s, ok := raw.(string); ok {
+			dst.SetString(s)
+			return nil
+		}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if f, ok := raw.(float64); ok && f == math.Trunc(f) && !dst.OverflowInt(int64(f)) {
+			dst.SetInt(int64(f))
+			return nil
+		}
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		if f, ok := raw.(float64); ok && f == math.Trunc(f) && f >= 0 && !dst.OverflowUint(uint64(f)) {
+			dst.SetUint(uint64(f))
+			return nil
+		}
+	case reflect.Float32, reflect.Float64:
+		if f, ok := raw.(float64); ok {
+			dst.SetFloat(f)
+			return nil
+		}
+	case reflect.Bool:
+		if b, ok := raw.(bool); ok {
+			dst.SetBool(b)
+			return nil
+		}
+	case reflect.Slice:
+		if l, ok := raw.([]any); ok {
+			out := reflect.MakeSlice(dst.Type(), len(l), len(l))
+			for i, e := range l {
+				s, ok := e.(string)
+				if !ok {
+					return fmt.Errorf("[%d] is %T, not a string", i, e)
+				}
+				out.Index(i).SetString(s)
+			}
+			dst.Set(out)
+			return nil
+		}
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return err
+	}
+	nv := reflect.New(dst.Type())
+	if err := json.Unmarshal(b, nv.Interface()); err != nil {
+		return err
+	}
+	dst.Set(nv.Elem())
+	return nil
 }

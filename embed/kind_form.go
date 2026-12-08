@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"sync"
 
 	"github.com/vuka-lang/ui/v2/live/host"
 )
@@ -57,7 +58,24 @@ var kindForm = registerKind(&kindSpec{
 	},
 })
 
-// formsOf are the form fields of a page's schema.
+var formIndex sync.Map // *pageSchema → map[string]*fieldInfo, the form fields by name
+
+// formField is the form field of the page's schema that is named name.
+func (s *pageSchema) formField(name string) *fieldInfo {
+	if m, ok := formIndex.Load(s); ok {
+		return m.(map[string]*fieldInfo)[name]
+	}
+	m := map[string]*fieldInfo{}
+	for _, fi := range s.fields {
+		if fi.kind == kindForm {
+			m[fi.name] = fi
+		}
+	}
+	formIndex.Store(s, m)
+	return m[name]
+}
+
+// formFields are the form fields of a page's schema.
 func (s *pageSchema) formFields() []*fieldInfo {
 	return s.fieldsOf(func(k *kindSpec) bool { return k.name == "form" })
 }
@@ -88,12 +106,7 @@ func (b *bridge) Choices(ctx context.Context, req host.ChoicesRequest) (host.Cho
 	if err != nil {
 		return host.ChoicesResult{}, err
 	}
-	var fi *fieldInfo
-	for _, f := range s.formFields() {
-		if f.name == req.Form {
-			fi = f
-		}
-	}
+	fi := s.formField(req.Form)
 	if fi == nil {
 		return host.ChoicesResult{}, &host.Error{Code: "unknown_form", Message: s.name + " has no form " + req.Form}
 	}
