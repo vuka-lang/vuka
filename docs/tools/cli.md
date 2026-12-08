@@ -40,7 +40,7 @@ vuka eject [-rm] [file.vuka… | dir | dir/...]
 vuka explain [-full] file.vuka | file.vuka.html
 vuka explain E0201
 vuka explain client file.vuka.html
-vuka ir [-compact] [-components dir] [-islands dir] [-layout] [-signals a,b] [-context json|@file [-state a,b]] [file.vuka.html]
+vuka ir [-compact] [-components dir] [-islands dir] [-layout] [-signals a,b] [-imports name=path,…] [-live json] [-context json|@file [-state a,b]] [file.vuka.html]
 vuka islands [-o dir] [-dev | -watch] [-frontend dir] [islands-dir]
 vuka fix [-n] [fixer…]
 vuka doctor [dir]
@@ -800,6 +800,16 @@ on… attributes (`open = !open`, `n++`), compiled to the chain's state ops
 $ vuka ir -compact -signals open panel.vuka.html
 {"s":["<button",">menu</button><nav",">…</nav>"],"d":[{"t":"js","on":"click","ops":[["state_toggle",{"sig":["open"]}]]},{"t":"battr","name":"hidden","x":{"op":"!","args":[{"sig":["open"]}]}}]}
 ```
+
+A host whose code isn't Go declares what its markup may call beside the
+template: `-imports name=path,…` names modules (a bare path is named by its
+last element), and a call `{money.fmt(fee)}` compiles to a call expression
+named by the path and the member — what a Go host's imports-only
+`<script lang="go">` gives.
+`-live` takes the build's live components as JSON, `[{"name":
+"components.Counter", "params": [{"name": "start", "type": "int"}]}]`: a
+tag places one by a call with its props (and `key`), and the component's
+file compiles to the tree its instances render, reading their state.
 
 `-context` gives the app's template variables — what the host's context
 processors compute, as the manifest's `context` lists them (JSON, or

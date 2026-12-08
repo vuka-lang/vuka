@@ -394,9 +394,10 @@ and its arguments are expressions. The engine asks the host with the
 render calling is personal: a cached page isn't shared. A host that didn't
 declare the cap fails the render naming the function. The Go embed package
 declares it and runs the call in process, through the registry of the
-packages a page's `<script lang="go">` imports; a
-Python host doesn't declare it, and the compiler emits a call only from a
-Go host's imports.
+packages a page's `<script lang="go">` imports. The Python SDK declares it
+too: a host not written in Go names the modules a page's markup may call
+(`vuka ir -imports`, `HostTemplate.Imports`), and the call's name is a
+module's dotted path and the member.
 
 ### Template components
 
