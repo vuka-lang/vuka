@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"html"
 	"math/rand/v2"
+	"net/url"
 	"regexp"
 	"runtime"
 	"slices"
@@ -179,6 +180,10 @@ func (t *ParityFeed) Mount(ctx context.Context) error {
 	return nil
 }
 
+func (t *ParityFeed) Retitle(ctx context.Context) error { t.Title++; return nil }
+
+func (t *ParityFeed) Bump(ctx context.Context, i int) error { t.Cells[i].V++; return nil }
+
 func (t *ParityFeed) Info(ctx context.Context, m Message) error {
 	var tk ParityTick
 	if err := json.Unmarshal(m.Data, &tk); err != nil {
@@ -232,7 +237,7 @@ type ParityNav struct {
 }
 
 func (c *ParityNav) Mount(ctx context.Context) error {
-	c.Nav = append([]NavItem(nil), sharedNav...)
+	c.Nav = sharedNav // as an app assigns what its pages share
 	return nil
 }
 
@@ -246,11 +251,12 @@ for _, it := range Nav {
 </ul><p>{Count}</p><button onClick={Inc()}>+</button></main>`)},
 	"paritycounter.vuka.html": {Data: []byte(`<main><p>{Count}</p><button onClick={Inc()}>+</button></main>`)},
 	"paritystate.vuka.html":   {Data: []byte(`<main><b class="q">{q}</b><p>{Got}</p><button onClick={Submit()}>go</button></main>`)},
-	"parityfeed.vuka.html": {Data: []byte(`<div><h1>Table {Title}</h1><table>
+	"parityfeed.vuka.html": {Data: []byte(`<div><h1 onClick={Retitle()}>Table {Title}</h1><table>
 for _, c := range Cells {
 <tr key={c.I}>
   <td>row {c.I}</td>
   <td class="n">{c.V}</td>
+  <td><button onClick={Bump(c.I)}>+</button></td>
 </tr>
 }
 </table></div>`)},
@@ -310,9 +316,19 @@ type parityPage struct {
 func joinMsg(v int) []byte { return []byte(`{"type":"join","v":` + strconv.Itoa(v) + `}`) }
 
 func fullPage(page func(context.Context) ui.Node, title, cell func(int) string) parityPage {
+	return fullPageAt(nil, page, title, cell)
+}
+
+// fullPageAt is fullPage at a URL, as a web handler's page is: the context
+// its session renders in carries it, as the embedded page's does.
+func fullPageAt(u *url.URL, page func(context.Context) ui.Node, title, cell func(int) string) parityPage {
 	return parityPage{
 		join: func(tb testing.TB) *live.Session {
-			s := live.NewSession(context.Background(), page)
+			ctx := context.Background()
+			if u != nil {
+				ctx = ui.WithPageURL(ctx, u, func(string) string { return "" })
+			}
+			s := live.NewSession(ctx, page)
 			if out := s.HandleJSON(joinMsg(2)); len(out) < 20 {
 				tb.Fatalf("join: %s", out)
 			}
@@ -748,7 +764,7 @@ func TestParityPatchBytesAfterIdle(t *testing.T) {
 func BenchmarkParityShared(b *testing.B) {
 	e := newEmbedded(b)
 	pages := map[string]parityPage{
-		"full":  fullPage(func(context.Context) ui.Node { return ui.Component("b#1", nil, &fullNav{}) }, nil, nil),
+		"full":  fullPageAt(&url.URL{Path: "/nav"}, func(context.Context) ui.Node { return ui.Component("b#1", nil, &fullNav{}) }, nil, nil),
 		"embed": e.page("/nav", nil, nil),
 	}
 	for _, impl := range []string{"full", "embed"} {
@@ -759,10 +775,26 @@ func BenchmarkParityShared(b *testing.B) {
 			}
 			b.Run(name, func(b *testing.B) {
 				noVerify(b)
-				const n = 50
+				const n = 3000
 				var per float64
+				// a page already shows the nav, as on a server with visitors: the
+				// value every page shares exists before the pages measured join
+				resident := pages[impl].join(b)
+				b.Cleanup(resident.Close)
+				clickTarget := `{"type":"event","target":"c1:Inc","event":"click"}`
+				if impl == "full" {
+					clickTarget = `{"type":"event","target":"c1:0","event":"click"}`
+				}
+				click(b, resident, clickTarget) // what a used page makes once is made
+				// one population per run: sessions the loop leaves behind stay
+				// in the host's tables, so a second pass would measure a larger map
+				measured := false
 				for b.Loop() {
-					runtime.GC()
+					if measured {
+						continue
+					}
+					measured = true
+					settle()
 					var before, after runtime.MemStats
 					runtime.ReadMemStats(&before)
 					ss := make([]*live.Session, n)
@@ -777,7 +809,7 @@ func BenchmarkParityShared(b *testing.B) {
 							click(b, ss[i], target)
 						}
 					}
-					runtime.GC()
+					settle()
 					runtime.ReadMemStats(&after)
 					per = float64(after.HeapAlloc-before.HeapAlloc) / n
 					runtime.KeepAlive(ss)
@@ -786,4 +818,35 @@ func BenchmarkParityShared(b *testing.B) {
 			})
 		}
 	}
+}
+
+// A click on the page that shows the shared nav and a counter: the nav's 100
+// links are no part of what the click changes.
+func BenchmarkParitySharedClick(b *testing.B) {
+	e := newEmbedded(b)
+	pages := map[string]parityPage{
+		"full":  fullPageAt(&url.URL{Path: "/nav"}, func(context.Context) ui.Node { return ui.Component("b#1", nil, &fullNav{}) }, nil, nil),
+		"embed": e.page("/nav", nil, nil),
+	}
+	for _, impl := range []string{"full", "embed"} {
+		b.Run(impl, func(b *testing.B) {
+			noVerify(b)
+			target := `{"type":"event","target":"c1:Inc","event":"click"}`
+			if impl == "full" {
+				target = `{"type":"event","target":"c1:0","event":"click"}`
+			}
+			s := pages[impl].join(b)
+			b.ReportAllocs()
+			for b.Loop() {
+				click(b, s, target)
+			}
+		})
+	}
+}
+
+// settle collects until what is left is what the sessions hold: one cycle
+// leaves what the last cycle's finalizers and pools freed to the next.
+func settle() {
+	runtime.GC()
+	runtime.GC()
 }

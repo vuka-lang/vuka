@@ -1331,7 +1331,9 @@ tracked state does: a click on a title above a 1,000-row table renders none of
 its rows, and a click on one row's cell renders that row.
 
 `vuka.KeepInstances(d)` sets how long a page's struct is kept once idle (30
-seconds; a negative duration keeps none). An idle page holds the engine's copy
+seconds; a negative duration keeps none). The struct lives on the page's own
+record in the engine, so there is no table of them: an idle page's is used no
+more after `d`, and the engine lets go of it when the session trims or sleeps. An idle page holds the engine's copy
 of its state alone, and a page whose state is the same as other pages' (a nav,
 a lookup list) shares one copy of it, so ten thousand pages sitting on a
 dashboard hold the dashboard once. The next event of an idle page reads its
@@ -2106,7 +2108,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Presence | `Track`, presence fields and diffs | not available |
 | Cost of a click and of an idle page | one struct per session, tracked state | a click costs 7% more allocations (counter) and 16-56% more bytes; an idle page holds 1.4-1.6x the bytes of a Go page's (`HostComponent` and the page's state as a map); a page used once holds a copy of its struct beside the engine's state |
 | Shared broadcast renders | one render per group of viewers | one render per viewer |
-| Deferred parts | streamed in the first response; deferred methods | load after the socket joins; fields only |
+| Deferred parts | a live page loads them after its socket joins, as an embedded page does; a non-live page streams them into its first response, and defers methods | deferred fields on live pages (parity); non-live pages with parts and deferred methods: not available |
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page; named by `vuka.Layouts` or `//vuka:layout` |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |

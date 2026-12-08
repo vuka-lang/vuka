@@ -2,11 +2,9 @@ package vuka
 
 import (
 	"reflect"
-	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/vuka-lang/ui/v2/live/host"
+	"unsafe"
 )
 
 // The instance a call ran on is kept for the next call of its page, as a
@@ -32,112 +30,87 @@ var revSeq atomic.Uint64
 const defaultKeep = 30 * time.Second
 
 type cachedInst struct {
-	session string
-	s       *pageSchema
-	pv      reflect.Value // *T
-	fp      []uint64      // each state field's fingerprint after the call, by position in s.fields
-	rev     uint64
-	at      time.Time
+	s   *pageSchema
+	p   unsafe.Pointer // the *T
+	fp0 *uint64        // the first of each state field's fingerprints after the call, by position in s.fields (len(s.fields) of them; a slice header would be 16 bytes more per page)
+	rev uint64
+	at  uint32 // when it was left, in milliseconds of the clock (nowMs; compared modulo 2^32)
 
-	// kept for the page's next call to reuse, as the call's recordings and result
-	cs  callState
-	res host.StateResult
+	flags atomic.Uint32 // flagBusy, flagReuse
 }
 
+const (
+	flagBusy  = 1 // a call has it: another takes none (the engine serialises a page's calls; this is for the one that doesn't)
+	flagReuse = 2 // the call under way returns its map to the pool
+)
+
+func (e *cachedInst) reuse() bool { return e.flags.Load()&flagReuse != 0 }
+func (e *cachedInst) setReuse(on bool) {
+	if on {
+		e.flags.Or(flagReuse)
+	} else {
+		e.flags.And(^uint32(flagReuse))
+	}
+}
+
+// fp is each state field's fingerprint after the call.
+func (e *cachedInst) fp() []uint64 {
+	if e.fp0 == nil {
+		return nil
+	}
+	return unsafe.Slice(e.fp0, len(e.s.fields))
+}
+
+// setFP keeps fp, which has one fingerprint per field of the schema.
+func (e *cachedInst) setFP(fp []uint64) {
+	if len(fp) == 0 {
+		e.fp0 = nil
+		return
+	}
+	e.fp0 = &fp[0]
+}
+
+// pv is the instance, a *T.
+func (e *cachedInst) pv() reflect.Value { return reflect.NewAt(e.s.typ, e.p) }
+
+// instCache is the policy for the instances kept: the engine holds each on its
+// page's own record (host.Revision.Kept), so there is no table, and an
+// instance idle for longer than idle is not taken (the engine lets go of it
+// when its session trims or sleeps).
 type instCache struct {
-	idle time.Duration
-	mu   sync.Mutex
-	m    map[string]*cachedInst
-	t    *time.Timer
-	done bool
+	idle uint32 // milliseconds
 }
 
 func newInstCache(idle time.Duration) *instCache {
 	if idle <= 0 {
 		return nil
 	}
-	return &instCache{idle: idle, m: map[string]*cachedInst{}}
+	return &instCache{idle: uint32(max(idle.Milliseconds(), 1))}
 }
 
-// take removes and returns the session's instance when it is the schema's
-// and the state it was left in is rev (any, for rev 0).
-func (c *instCache) take(session string, s *pageSchema, rev uint64) *cachedInst {
-	if c == nil || session == "" {
-		return nil
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	e := c.m[session]
-	if e == nil || e.s != s || rev != 0 && e.rev != rev {
-		return nil
-	}
-	delete(c.m, session)
-	return e
-}
-
-// put keeps e for the session's next call.
-func (c *instCache) put(e *cachedInst) {
-	if c == nil || e.session == "" {
-		return
-	}
-	e.at = time.Now()
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.done {
-		return
-	}
-	c.m[e.session] = e
-	if c.t == nil {
-		c.t = time.AfterFunc(c.idle, c.sweep)
-	}
-}
-
-func (c *instCache) drop(session string) {
+// take returns the instance the engine sent back when it is the schema's,
+// the state it was left in is rev (any, for rev 0), it is not idle for too
+// long and no other call has it. keep gives it back.
+func (c *instCache) take(kept any, s *pageSchema, rev uint64) *cachedInst {
 	if c == nil {
-		return
+		return nil
 	}
-	c.mu.Lock()
-	delete(c.m, session)
-	c.mu.Unlock()
-}
-
-// sweep drops the instances idle for longer than the cache keeps them, and
-// comes again while there are any.
-func (c *instCache) sweep() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	now := time.Now()
-	for k, e := range c.m {
-		if now.Sub(e.at) >= c.idle {
-			delete(c.m, k)
+	e, _ := kept.(*cachedInst)
+	if e == nil || e.s != s || rev != 0 && e.rev != rev || nowMs()-e.at >= c.idle {
+		return nil
+	}
+	for {
+		f := e.flags.Load()
+		if f&flagBusy != 0 {
+			return nil
+		}
+		if e.flags.CompareAndSwap(f, f|flagBusy) {
+			return e
 		}
 	}
-	c.t = nil
-	if len(c.m) > 0 && !c.done {
-		c.t = time.AfterFunc(c.idle, c.sweep)
-	}
 }
 
-func (c *instCache) close() {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.done = true
-	if c.t != nil {
-		c.t.Stop()
-		c.t = nil
-	}
-	clear(c.m)
-}
+var epoch = time.Now()
 
-// size is the instances kept.
-func (c *instCache) size() int {
-	if c == nil {
-		return 0
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.m)
-}
+// nowMs is a monotonic clock in milliseconds, modulo 2^32.
+func nowMs() uint32 { return uint32(time.Since(epoch) / time.Millisecond) }

@@ -1747,6 +1747,11 @@ table by content, once per process, and an instance holds a pointer to it
 that has `Sleep(UnmountRequest)` (`host.SleepBridge`), so a host drops what it
 kept for it; a woken page holds its values again and sends no revision.
 
+**The kept instance rides on the page's record.** A result's `Kept` (never on the
+wire) is stored on the instance and sent back in the next call's `Revision`;
+`Session.Trim`, sleep and a failed call drop it. An in-process host therefore
+keeps no table of instances of its own.
+
 ### Caps: update and resubscribe
 
 `ready`'s params may list `"caps"`, the optional parts of the protocol the
