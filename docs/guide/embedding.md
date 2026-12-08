@@ -273,7 +273,8 @@ follow it in the browser. `show={open}` hides an element while the value
 doesn't hold, and `transition={ui.Fade(150 * time.Millisecond)}` animates
 it (`Fade`, `Scale`, `Slide`, `Animate`, with constant durations). The
 components of the same names as full vuka's work: `<ui.Show when={open}>`,
-`<ui.Lazy when={open} seen each>` (its `<slot:loading>`), `<ui.Teleport
+`<ui.Lazy when={open} seen each>` (its `<slot:loading>`; `lazy` or `lazy="each"` on
+a component tag that takes `show` does the same for its content), `<ui.Teleport
 to="#modals">`, `<ui.Temporary of={Rows}>` (content the browser keeps and
 the server forgets, sent again when the value changes) and `<ui.ShowOnce
 id="token" key={token}>`.

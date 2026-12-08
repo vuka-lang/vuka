@@ -481,7 +481,11 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 	}
 	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0}
 	ok := true
+	lazy, kids := w.lazyContent(el)
 	for _, a := range el.attrs {
+		if a == lazy.attr {
+			continue // the content's, below
+		}
 		if a.name == "key" {
 			// a loop's item key, and the key of a live component's instance
 			c.key, c.keyTaken = a, w.keys[a]
@@ -514,12 +518,15 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 		if !w.fwdChild(c, el) {
 			ok = false
 		}
-	} else if hasContent(el.kids) {
+	} else if hasContent(kids) {
 		cb := &irBuilder{}
 		w.guard++
-		w.nodes(cb, el.kids, false)
+		w.nodes(cb, kids, false)
 		w.guard--
 		t := cb.tree()
+		if lazy.attr != nil {
+			t = w.lazyChildren(el, lazy, t)
+		}
 		c.node.Children = &t
 		c.content = true
 	}
@@ -1067,4 +1074,69 @@ func (w *irWriter) signalMatch(c *irCall, a *jsxAttr, name, kind string) bool {
 		return false
 	}
 	return true
+}
+
+// lazyUse is a component tag's lazy attribute (state.md "Rendering When
+// First Shown"): the component's content renders the first time its show
+// holds.
+type lazyUse struct {
+	attr    *jsxAttr
+	each    bool
+	loading *jsxElem
+	bad     bool
+}
+
+// lazyContent finds a component tag's lazy attribute and its
+// <slot:loading>, and the content without it.
+func (w *irWriter) lazyContent(el *jsxElem) (lazyUse, []jsxNode) {
+	var u lazyUse
+	for _, a := range el.attrs {
+		if !a.pass && a.name == "lazy" {
+			u.attr = a
+		}
+	}
+	if u.attr == nil {
+		return u, el.kids
+	}
+	switch {
+	case u.attr.kind == 'b':
+	case u.attr.kind == 's' && u.attr.val == "each":
+		u.each = true
+	default:
+		w.errs.add("E0106", w.f.at(u.attr.off), "lazy on <%s> takes no value, or \"each\" (lazy=\"each\": the children render again each time it shows)", el.tag)
+		u.bad = true
+	}
+	var kids []jsxNode
+	for _, k := range el.kids {
+		if s, ok := k.(*jsxElem); ok && s.isSlot() && strings.TrimPrefix(s.tag, "slot:") == "loading" && u.loading == nil {
+			u.loading = s
+			continue
+		}
+		kids = append(kids, k)
+	}
+	return u, kids
+}
+
+// lazyChildren is a component's content t held back by its lazy attribute:
+// a lazy region of the show it passes, leaving showing to the component.
+func (w *irWriter) lazyChildren(el *jsxElem, u lazyUse, t hostir.Tree) hostir.Tree {
+	show := attrNamed(el, "show")
+	if show == nil {
+		w.errs.add("E0106", w.f.at(u.attr.off), "<%s lazy> renders its children the first time its show holds, and it takes no show={…}: lazy goes on a component taking show, or wrap the children in <ui.Lazy when={…}>", el.tag)
+		return t
+	}
+	when, ok := w.showWhen(show, "<"+el.tag+" show>")
+	if !ok || u.bad {
+		return t
+	}
+	n := &hostir.Lazy{When: when, Tree: t, Each: u.each, Bare: true}
+	if u.loading != nil && hasContent(u.loading.kids) {
+		lb := &irBuilder{}
+		w.nodes(lb, u.loading.kids, false)
+		lt := lb.tree()
+		n.Loading = &lt
+	}
+	var b irBuilder
+	b.dyn(n)
+	return b.tree()
 }

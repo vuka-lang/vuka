@@ -653,3 +653,33 @@ func TestStateOverHTTPEvents(t *testing.T) {
 		t.Fatalf("the page's events didn't go over HTTP: %s", got)
 	}
 }
+
+type SigLazyDialog struct {
+	Page
+	open     State[bool]
+	Greeting string
+}
+
+func (p *SigLazyDialog) Mount() error { p.Greeting = "hello"; return nil }
+
+var lazyDialogFS = fstest.MapFS{
+	"siglazydialog.vuka.html": {Data: []byte(`<main>
+  <button class="open" onClick={open = true}>Open</button>
+  <components.SigModal show={open} lazy>
+    <slot:loading><i class="wait">Loading</i></slot:loading>
+    <p class="late">{Greeting}</p>
+  </components.SigModal>
+</main>`)},
+	"components/sig-modal.vuka.html": dialogFS["components/sig-modal.vuka.html"],
+}
+
+// A component's lazy attribute holds its content back until its show holds.
+func TestStateLazyAttributeOfAComponent(t *testing.T) {
+	srv := sigServer(t, lazyDialogFS, &SigLazyDialog{}, "/siglazydialog", Components(&SigModal{}))
+	if got := getPage(t, srv.URL+"/siglazydialog"); strings.Contains(got, `class="late"`) {
+		t.Fatalf("the content rendered with the page:\n%s", got)
+	}
+	tb := sigTab(t, srv.URL+"/siglazydialog")
+	tb.eval(`document.querySelector(".open").click()`)
+	tb.wait(`document.querySelector(".late") && document.querySelector(".late").textContent == "hello" && !document.querySelector(".modal").hidden`)
+}

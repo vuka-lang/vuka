@@ -2,4 +2,8 @@
   <button onClick={open = !open}>Archive…</button>
   <components.Modal show={open}><p>Sure?</p></components.Modal>
   <components.SidePanel show={open} title="Orders"/>
+  <components.Modal show={open} lazy="each">
+    <slot:loading><i>Loading</i></slot:loading>
+    <p>orders</p>
+  </components.Modal>
 </main>

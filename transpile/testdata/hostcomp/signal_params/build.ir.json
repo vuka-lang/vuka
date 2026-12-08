@@ -120,6 +120,7 @@
     "<main><button",
     ">Archive…</button>",
     "",
+    "",
     "</main>"
   ],
   "d": [
@@ -168,6 +169,47 @@
         }
       },
       "children": null
+    },
+    {
+      "t": "call",
+      "component": "components.Modal",
+      "args": {
+        "Show": {
+          "sig": [
+            "open"
+          ]
+        }
+      },
+      "children": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "lazy",
+            "when": {
+              "sig": [
+                "open"
+              ]
+            },
+            "tree": {
+              "s": [
+                "<p>orders</p>"
+              ],
+              "d": []
+            },
+            "loading": {
+              "s": [
+                "<i>Loading</i>"
+              ],
+              "d": []
+            },
+            "each": true,
+            "bare": true
+          }
+        ]
+      }
     }
   ]
 }
