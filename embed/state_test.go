@@ -75,14 +75,16 @@ const frames = `window.__frames = 0;
 	window.fetch = function (...a) { window.__frames++; return f.apply(this, a) };
 })();`
 
+// joined is a page whose runtime has joined its live connection: before it,
+// an event is dropped, as a page not yet live takes none.
+const joined = `document.documentElement.getAttribute("data-vk-state") == "connected"`
+
 func sigTab(t *testing.T, url string) *tab {
 	t.Helper()
 	tb := launchChrome(t).open(t)
 	tb.do("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": frames})
 	tb.goTo(url)
-	tb.wait(`document.readyState == "complete" && window.__sockets.length > 0`)
-	// joined: the runtime's first frames are sent
-	time.Sleep(300 * time.Millisecond)
+	tb.wait(joined)
 	tb.eval(`window.__frames = 0`)
 	return tb
 }
@@ -225,10 +227,10 @@ func TestStateKeptAndShared(t *testing.T) {
 	b := launchChrome(t)
 	one := b.open(t)
 	one.goTo(srv.URL + "/sigkept")
-	one.wait(`document.readyState == "complete" && window.__sockets.length > 0`)
+	one.wait(joined)
 	two := b.open(t)
 	two.goTo(srv.URL + "/sigkept")
-	two.wait(`document.readyState == "complete" && window.__sockets.length > 0`)
+	two.wait(joined)
 	one.eval(`document.querySelector(".dark").click(); document.querySelector(".side").click()`)
 	one.wait(`localStorage.getItem("vuka:theme") == '"dark"' && localStorage.getItem("vuka:side") == "true"`)
 	// the shared state reaches the page's other tab as its own write
