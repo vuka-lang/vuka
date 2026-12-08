@@ -311,7 +311,7 @@ func TestFoundComponentOfADomainTree(t *testing.T) {
 	RegisterComponent("mod/users/pages", "components/dom-row", &DomRow{})
 	RegisterPage("mod/users/pages", "domhome", &DomHome{})
 	users := fstest.MapFS{
-		"domhome.vuka.html":           {Data: []byte(`<components.DomRow label="a"/>`)},
+		"domhome.vuka.html":            {Data: []byte(`<components.DomRow label="a"/>`)},
 		"components/dom-row.vuka.html": {Data: []byte(`<i>{Label}</i>`)},
 	}
 	app, err := New(Pages(fstest.MapFS{"x.vuka.html": {Data: []byte("x")}}), Tree("users", users))

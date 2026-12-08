@@ -134,9 +134,11 @@ type embedModule struct {
 	mu      sync.Mutex
 	at      time.Time // the last scan
 	uses    bool      // go.mod requires the embed package
+	laravel bool      // and the framework package
 	files   map[string]*embedFile
 	types   []*embedType
 	dirs    []string // the pages trees its Go names (vuka.Dir, Config.Dir), and the defaults
+	named   []string // those its Go names alone, and resources/pages for an app using the framework package
 	trees   []embedTree
 	islands []string            // vuka.IslandSources directories
 	ctxVars []hostir.ContextVar // vuka.Shared and vuka.Context, and the adapter Config's Shared
@@ -198,7 +200,7 @@ func dirInEmbedTree(root, dir string) bool {
 		rel, err := filepath.Rel(tree, dir)
 		return err == nil && !strings.HasPrefix(rel, "..")
 	}
-	for _, d := range m.dirs {
+	for _, d := range m.named {
 		if !filepath.IsAbs(d) {
 			d = filepath.Join(root, filepath.FromSlash(d))
 		}
@@ -242,6 +244,7 @@ func (m *embedModule) scan() {
 	m.at = time.Now()
 	gomod, err := os.ReadFile(filepath.Join(m.root, "go.mod"))
 	m.uses = err == nil && bytes.Contains(gomod, []byte("github.com/vuka-lang/vuka/embed/"))
+	m.laravel = err == nil && bytes.Contains(gomod, []byte(embedLaravelImport))
 	if !m.uses {
 		m.files, m.types = map[string]*embedFile{}, nil
 		return
@@ -293,6 +296,7 @@ func (m *embedModule) assemble() {
 	pins := map[string]string{}
 	trees := map[embedTree]bool{}
 	dirs := map[string]bool{"pages": true, "resources/pages": true}
+	named := map[string]bool{}
 	isl := map[string]bool{}
 	cvars := map[string]hostir.ContextVar{}
 	paths := make([]string, 0, len(m.files))
@@ -332,6 +336,7 @@ func (m *embedModule) assemble() {
 			for _, v := range resolve(r) {
 				for _, d := range v.dirs {
 					dirs[filepath.ToSlash(d)] = true
+					named[filepath.ToSlash(d)] = true
 				}
 			}
 		}
@@ -346,6 +351,7 @@ func (m *embedModule) assemble() {
 		}
 		for _, d := range f.dirs {
 			dirs[filepath.ToSlash(filepath.Clean(d))] = true
+			named[filepath.ToSlash(filepath.Clean(d))] = true
 		}
 		for _, d := range f.islands {
 			isl[d] = true
@@ -375,11 +381,19 @@ func (m *embedModule) assemble() {
 			m.types = append(m.types, &t)
 		}
 	}
+	if m.laravel {
+		named["resources/pages"] = true
+	}
 	m.dirs = m.dirs[:0]
 	for d := range dirs {
 		m.dirs = append(m.dirs, d)
 	}
 	sort.Strings(m.dirs)
+	m.named = m.named[:0]
+	for d := range named {
+		m.named = append(m.named, d)
+	}
+	sort.Strings(m.named)
 	m.trees = m.trees[:0]
 	for tr := range trees {
 		m.trees = append(m.trees, tr)
