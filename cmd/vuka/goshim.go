@@ -76,7 +76,37 @@ func shimRoutes(args []string, dir string) bool {
 			return false
 		}
 	}
+	if args[0] == "run" && strings.Contains(runPackage(args[1:]), "@") {
+		return false // a tool at a version (go run x@v1): not the app's code
+	}
 	return isVukaApp(dir)
+}
+
+// goValueFlags are the go build flags whose value may be the next argument.
+var goValueFlags = map[string]bool{
+	"o": true, "p": true, "asmflags": true, "buildmode": true, "compiler": true,
+	"gccgoflags": true, "gcflags": true, "installsuffix": true, "ldflags": true,
+	"mod": true, "modfile": true, "overlay": true, "pgo": true, "pkgdir": true,
+	"tags": true, "toolexec": true, "exec": true, "covermode": true, "coverpkg": true,
+}
+
+// runPackage is the package go run's args name: the first one that is
+// neither a flag nor a flag's value.
+func runPackage(args []string) string {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			break
+		}
+		if !strings.HasPrefix(a, "-") {
+			return a
+		}
+		name, _, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if !hasValue && goValueFlags[name] {
+			i++
+		}
+	}
+	return ""
 }
 
 // isVukaApp reports whether dir is in a module whose go.mod requires vuka.
