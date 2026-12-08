@@ -211,6 +211,18 @@ func (w *irWriter) sharedRead(off int, p hostir.Path) bool {
 		}
 		return false
 	}
+	for i := 3; i < len(p) && v.Members != nil; i++ {
+		at := strings.Join(p[2:i], ".")
+		names, typed := v.Members[at]
+		if !typed || slices.Contains(names, p[i]) {
+			continue
+		}
+		e := w.errs.add("E0379", w.f.at(off), "%s: ctx.shared.%s has no member %s (its members: %s)", strings.Join(p, "."), at, p[i], varFieldList(names))
+		if near := closestName(p[i], names); near != "" {
+			e.Suggest = "ctx.shared." + at + "." + near
+		}
+		return false
+	}
 	return true
 }
 

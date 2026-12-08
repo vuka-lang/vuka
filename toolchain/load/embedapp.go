@@ -49,3 +49,16 @@ func UsesEmbed(root string) bool {
 	embedAnswers.Store(root, embedAnswer{info.ModTime(), info.Size(), uses})
 	return uses
 }
+
+// EmbedTree says whether dir is in a pages tree of the embed app at root:
+// the directories its Go names (vuka.Dir, Config.Pages, a Tree's embed) and
+// the defaults. The vuka command sets it, since reading the app's Go for them
+// is its language server's; unset, no directory is.
+var EmbedTree func(root, dir string) bool
+
+// InEmbedTree reports whether dir is in a pages tree of the embed app at
+// root, whose markup the embed package compiles at run time, and whose Go
+// beside it declares the markup's structs.
+func InEmbedTree(root, dir string) bool {
+	return EmbedTree != nil && UsesEmbed(root) && EmbedTree(root, dir)
+}

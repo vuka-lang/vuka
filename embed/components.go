@@ -65,13 +65,34 @@ func (t *tree) componentFile(name string) (string, error) {
 	return "", fmt.Errorf("embed: two files in %s answer to component %s: %s", t.describe(), name, strings.Join(found, ", "))
 }
 
+// compProto is a component struct and, for one found beside its markup,
+// the file it pairs with.
+type compProto struct {
+	proto any
+	file  string
+}
+
 // componentSchemas resolves the registered component structs and pairs
 // each with its file; the pages' structs are given so a struct that is both
 // is refused.
 func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*compSchema, error) {
 	var out []*compSchema
 	seen := map[reflect.Type]bool{}
-	for _, proto := range a.cfg.components {
+	protos := make([]compProto, 0, len(a.cfg.components))
+	for _, p := range a.cfg.components {
+		protos = append(protos, compProto{proto: p})
+	}
+	fs, _, err := foundIn(t.stems())
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range fs {
+		if f.comp {
+			protos = append(protos, compProto{proto: f.proto, file: f.file + ext})
+		}
+	}
+	for _, cp := range protos {
+		proto := cp.proto
 		s, err := schemaOf(proto, deps)
 		if err != nil {
 			return nil, err
@@ -80,9 +101,11 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 			continue
 		}
 		seen[s.typ] = true
-		file, err := t.componentFile(s.typeName)
-		if err != nil {
-			return nil, err
+		file := cp.file
+		if file == "" {
+			if file, err = t.componentFile(s.typeName); err != nil {
+				return nil, err
+			}
 		}
 		page, pageErr := t.fileFor(s.typeName)
 		switch {

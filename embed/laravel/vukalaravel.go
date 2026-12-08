@@ -203,6 +203,7 @@ type Package[U any] struct {
 	routes []pageRoute
 	root   *routing.Router
 	trees  []treeCall
+	note   string // why ctx.shared stays untyped, as the last check found
 
 	// broadcasts is the pages' subscriptions to the app's channels, set
 	// as the package registers
@@ -488,7 +489,20 @@ func (p *Package[U]) check(ctx context.Context) error {
 	for _, pg := range pages {
 		app.Page(pg.proto, pg.opts...)
 	}
-	return app.Check(ctx)
+	if err := app.Check(ctx); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	p.note = app.SharedNote()
+	p.mu.Unlock()
+	return nil
+}
+
+// sharedNote is why ctx.shared stays untyped, after a check.
+func (p *Package[U]) sharedNote() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.note
 }
 
 // closeGrace bounds the engine's graceful close when the process is told to

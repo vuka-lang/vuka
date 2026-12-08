@@ -150,7 +150,21 @@ const ambiguous = "\x00"
 func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, comps []*compSchema, islands []transpile.HostIsland, islandsDir string) ([]byte, error) {
 	hctx := &transpile.HostContext{State: map[string][]string{}}
 	for _, v := range c.vars {
-		hctx.Vars = append(hctx.Vars, hostir.ContextVar{Name: v.name, Fields: v.fields, Personal: true})
+		cv := hostir.ContextVar{Name: v.name, Fields: v.fields, Personal: true}
+		if v.name == sharedName && v.fields == nil {
+			if shape, ok := foundSharedMembers(); ok {
+				cv.Fields = shape[""]
+				for at, names := range shape {
+					if at != "" {
+						if cv.Members == nil {
+							cv.Members = map[string][]string{}
+						}
+						cv.Members[at] = names
+					}
+				}
+			}
+		}
+		hctx.Vars = append(hctx.Vars, cv)
 	}
 	compiled := map[*pageSchema]json.RawMessage{}
 	// the root's pages and every component of the root, then each domain
@@ -296,7 +310,13 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		m["external"] = ext
 	}
 	if len(hctx.Vars) > 0 {
-		m["context"] = hctx.Vars
+		// the members are the compiler's alone: the engine takes the names
+		wire := make([]hostir.ContextVar, len(hctx.Vars))
+		for i, v := range hctx.Vars {
+			v.Members = nil
+			wire[i] = v
+		}
+		m["context"] = wire
 	}
 	if len(tmpl) > 0 {
 		m["templates"] = tmpl
