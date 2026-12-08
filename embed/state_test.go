@@ -684,3 +684,32 @@ func TestStateLazyAttributeOfAComponent(t *testing.T) {
 	tb.eval(`document.querySelector(".open").click()`)
 	tb.wait(`document.querySelector(".late") && document.querySelector(".late").textContent == "hello" && !document.querySelector(".modal").hidden`)
 }
+
+type SigExprPage struct {
+	Page
+	away State[bool]
+}
+
+var exprFS = fstest.MapFS{
+	"sigexprpage.vuka.html": {Data: []byte(`<main>
+  <button class="away" onClick={away = !away}>away</button>
+  <components.SigView show={!away}><p>here</p></components.SigView>
+</main>`)},
+	"components/sig-view.vuka.html": {Data: []byte(`<div class="modal" show={Show}>{children}</div>`)},
+}
+
+type SigView struct {
+	Component
+	Show State[bool]
+}
+
+// A state passed as an expression of states: the child follows it.
+func TestStatePassedAsAnExpression(t *testing.T) {
+	srv := sigServer(t, exprFS, &SigExprPage{}, "/sigexprpage", Components(&SigView{}))
+	tb := sigTab(t, srv.URL+"/sigexprpage")
+	if tb.str(`document.querySelector(".modal").hidden`) != "false" {
+		t.Fatal("the child doesn't show while the expression holds")
+	}
+	tb.eval(`document.querySelector(".away").click()`)
+	tb.wait(`document.querySelector(".modal").hidden`)
+}

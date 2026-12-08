@@ -1,6 +1,6 @@
-E0366 pages/index.vuka.html:2:21: show on <components.Modal> is a signal param: it takes a signal of this template handed on whole, not a value; show={open}
-E0366 pages/index.vuka.html:3:21: show on <components.Modal> is a signal param: it takes a signal of this template handed on whole, not a value; show={open}
+E0366 pages/index.vuka.html:2:21: show on <components.Modal> is a signal param: it takes a signal of this template handed on, or an expression of them, not a value; show={open}
+E0366 pages/index.vuka.html:3:21: show on <components.Modal> is a signal param: it takes a signal of this template handed on, or an expression of them, not a value; show={open}
 E0366 pages/index.vuka.html:4:3: <components.Modal> needs its Show: a signal of this component's, passed on: Show={open}
 E0377 pages/index.vuka.html:5:37: open is a signal, which the browser keeps: a component's argument can't read it, as the server renders it and the host never sees a signal; pass its value from the server's state, or give the component a signal param: a State field of its struct
-E0366 pages/index.vuka.html:6:21: show on <components.Modal> is a signal param: it takes a signal of this template handed on whole, not a value; show={open}
+E0366 pages/index.vuka.html:6:21: show on <components.Modal> is a signal param: it takes a signal of this template handed on, or an expression of them, not a value; show={open}
 E0106 pages/index.vuka.html:7:33: lazy on <components.Modal> takes no value, or "each" (lazy="each": the children render again each time it shows)

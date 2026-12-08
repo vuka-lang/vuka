@@ -599,6 +599,11 @@ func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 		var ok bool
 		if p, handed := w.signalArg(a.expr); handed {
 			op = hostir.Operand{X: &hostir.Expr{Sig: p}}
+		} else if x, isExpr := w.signalExprArg(a.expr); isExpr {
+			if x == nil {
+				return false
+			}
+			op = hostir.Operand{X: x}
 		} else if op, ok = w.exprOperand(a.expr, "a component's argument"); !ok {
 			return false
 		}
@@ -1057,20 +1062,54 @@ func (w *irWriter) signalArg(s span) (hostir.Path, bool) {
 	return p, true
 }
 
+// signalExprArg is the argument at s when it is an expression reading
+// signals, compiled as a binding's: the child reads it and never writes
+// it. isExpr false for an argument that reads none; x nil after reporting.
+func (w *irWriter) signalExprArg(s span) (x *hostir.Expr, isExpr bool) {
+	if len(w.signals) == 0 {
+		return nil, false
+	}
+	e, err := parser.ParseExpr(w.text(s))
+	if err != nil || !w.readsSignal(e) {
+		return nil, false
+	}
+	bx, ok := w.bindExpr(s, e)
+	if !ok {
+		return nil, true
+	}
+	return &bx, true
+}
+
+// exprSignals reports whether x reads a signal.
+func exprSignals(x *hostir.Expr) bool {
+	if x == nil {
+		return false
+	}
+	if x.Sig != nil {
+		return true
+	}
+	for i := range x.Args {
+		if exprSignals(&x.Args[i]) {
+			return true
+		}
+	}
+	return false
+}
+
 // signalMatch checks an argument against the kind of the param it is for:
 // a signal param takes a signal handed on, and any other param takes none
 // (the server renders its argument and never sees a signal). It reports
 // whether the argument is fine for the other checks.
 func (w *irWriter) signalMatch(c *irCall, a *jsxAttr, name, kind string) bool {
 	arg := c.node.Args[name]
-	handed := arg.X != nil && arg.X.Sig != nil && arg.X.Op == ""
+	handed := exprSignals(arg.X)
 	switch {
 	case kind == hostir.KindSignal && !handed:
-		e := w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is a signal param: it takes a signal of this template handed on whole, not a value", a.name, c.tag)
+		e := w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is a signal param: it takes a signal of this template handed on, or an expression of them, not a value", a.name, c.tag)
 		e.Help = a.name + "={open}"
 		return false
 	case kind != hostir.KindSignal && handed:
-		w.signalRead(a.off, arg.X.Sig[0], "a component's argument", "pass its value from the server's state, or give the component a signal param: a State field of its struct")
+		w.signalRead(a.off, firstSignal(arg.X), "a component's argument", "pass its value from the server's state, or give the component a signal param: a State field of its struct")
 		return false
 	}
 	return true
@@ -1139,4 +1178,17 @@ func (w *irWriter) lazyChildren(el *jsxElem, u lazyUse, t hostir.Tree) hostir.Tr
 	var b irBuilder
 	b.dyn(n)
 	return b.tree()
+}
+
+// firstSignal is the name of the first signal x reads.
+func firstSignal(x *hostir.Expr) string {
+	if x.Sig != nil {
+		return x.Sig[0]
+	}
+	for i := range x.Args {
+		if n := firstSignal(&x.Args[i]); n != "" {
+			return n
+		}
+	}
+	return ""
 }

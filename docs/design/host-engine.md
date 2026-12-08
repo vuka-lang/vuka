@@ -431,11 +431,20 @@ operand form beside `p`, `lit` and `op`), to
 The child's field **is** the caller's signal, not a copy of its value: its
 references carry the caller's key (`c1:open:1`), so the runtime keeps one
 value and every write, the page's, the child's and the host's, reaches
-every element reading it. For a live child the engine answers its host
+every element reading it. A param or prop also takes an **expression** over
+the caller's signals (`{"op": "!", "args": [{"sig": ["open"]}]}`,
+`show={open && size > 1}`): the child reads it as a signal of its own and
+sees it follow its operands, but it is read only, so a state op on it, or the
+host writing a prop that holds one, is a render error. For a live child the engine answers its host
 calls from the caller's replica: the child's requests carry the caller's
 written value under the child's prop name, a result of the child writing
 the prop is a write of the caller's signal (checked against the caller's
 field), and the child's `mount` carries the value too.
+
+**Keyed components.** A component with a broadcast `key` shares one render
+and one `info` call across its viewers, so an `info` request carries no
+`signals`, and an `info` result that writes one fails the render: signals
+are each viewer's own, and a broadcast reads or writes only state.
 
 ### Showing, laziness and forgetting
 

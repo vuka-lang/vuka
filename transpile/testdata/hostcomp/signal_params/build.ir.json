@@ -121,6 +121,7 @@
     ">Archive…</button>",
     "",
     "",
+    "",
     "</main>"
   ],
   "d": [
@@ -209,6 +210,41 @@
             "bare": true
           }
         ]
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Modal",
+      "args": {
+        "Show": {
+          "op": "&&",
+          "args": [
+            {
+              "sig": [
+                "open"
+              ]
+            },
+            {
+              "op": ">",
+              "args": [
+                {
+                  "sig": [
+                    "size"
+                  ]
+                },
+                {
+                  "lit": 1
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "children": {
+        "s": [
+          "derived"
+        ],
+        "d": []
       }
     }
   ]
