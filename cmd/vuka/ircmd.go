@@ -36,6 +36,7 @@ func irCmd(args []string, stdout io.Writer) error {
 	sigList := fs.String("signals", "", "the page's signals, comma-separated: `fields` the host keeps in the browser")
 	importList := fs.String("imports", "", "the modules the page's markup may call, comma-separated `name=path` (a bare path is named by its last element): a host whose code isn't Go declares them here")
 	liveList := fs.String("live", "", "the build's live components, as JSON `[{\"name\", \"params\":[{\"name\", \"type\"}]}]` (or @file): a tag places one by a call, and its file prints its tree")
+	methodList := fs.String("methods", "", "the page's computed methods, comma-separated `names`: markup may call them, {crumbs()}")
 	kit := fs.Bool("kit", false, "print the ui kit's schema: the components <ui.…> tags render and their props")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -44,7 +45,7 @@ func irCmd(args []string, stdout io.Writer) error {
 		_, err := stdout.Write(host.KitSchema())
 		return err
 	}
-	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-islands dir] [-layout | -head] [-signals a,b] [-imports name=path,…] [-live json] [-context json|@file [-state a,b]] [file.vuka.html] | vuka ir [-compact] -text template… | vuka ir -kit")
+	usage := errors.New("usage: vuka ir [-compact] [-components dir] [-islands dir] [-layout | -head] [-signals a,b] [-imports name=path,…] [-methods a,b] [-live json] [-context json|@file [-state a,b]] [file.vuka.html] | vuka ir [-compact] -text template… | vuka ir -kit")
 	stateSet := false
 	fs.Visit(func(f *flag.Flag) { stateSet = stateSet || f.Name == "state" })
 	hctx, err := irContext(*ctxFlag, *stateFlag, stateSet, fs.Arg(0))
@@ -76,6 +77,13 @@ func irCmd(args []string, stdout io.Writer) error {
 	}
 	if len(imports) > 0 && (*layout || fs.NArg() == 0) {
 		return errors.New("vuka ir: -imports names a page's imports: a layout or a component has none")
+	}
+	methods, err := methodNames(*methodList)
+	if err != nil {
+		return err
+	}
+	if len(methods) > 0 && (*layout || fs.NArg() == 0) {
+		return errors.New("vuka ir: -methods names a page's computed methods: a layout or a component has none")
 	}
 	if len(signals) > 0 && (*layout || fs.NArg() == 0) {
 		return errors.New("vuka ir: -signals names a page's signals: a layout or a component has none")
@@ -123,7 +131,7 @@ func irCmd(args []string, stdout io.Writer) error {
 			if err != nil {
 				return err
 			}
-			pages = append(pages, transpile.HostTemplate{Name: file, Src: src, Signals: signals, Imports: imports})
+			pages = append(pages, transpile.HostTemplate{Name: file, Src: src, Signals: signals, Imports: imports, Methods: methods})
 		}
 	}
 	if inComps && len(signals) > 0 {
@@ -365,6 +373,27 @@ func liveNames(arg string, comps []transpile.HostTemplate) (map[string]bool, err
 			return nil, fmt.Errorf("vuka ir: -live: no component %s in the build's components", l.Name)
 		}
 		out[l.Name] = true
+	}
+	return out, nil
+}
+
+// methodNames is -methods' names: comma-separated identifiers, each once.
+func methodNames(list string) ([]string, error) {
+	if strings.TrimSpace(list) == "" {
+		return nil, nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range strings.Split(list, ",") {
+		n = strings.TrimSpace(n)
+		if !token.IsIdentifier(n) {
+			return nil, fmt.Errorf("vuka ir: -methods: %q isn't a method's name", n)
+		}
+		if seen[n] {
+			return nil, fmt.Errorf("vuka ir: -methods: %s twice", n)
+		}
+		seen[n] = true
+		out = append(out, n)
 	}
 	return out, nil
 }

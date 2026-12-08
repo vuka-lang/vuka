@@ -259,3 +259,32 @@ func TestIRCmdLive(t *testing.T) {
 		t.Errorf("unknown: got %v", err)
 	}
 }
+
+// TestIRCmdMethods: -methods names the page's computed methods, which its
+// markup calls like functions.
+func TestIRCmdMethods(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "p.vuka.html")
+	os.WriteFile(page, []byte("<p>{label(true)} {total()}</p>\n"), 0o644)
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", "-methods", "label,total", page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"call":"label","self":true`, `"call":"total","self":true`} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %s in %s", want, out.String())
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-methods", "a,a", page}, "a twice"},
+		{[]string{"-methods", "a-b", page}, `isn't a method's name`},
+		{[]string{"-methods", "a", "-layout", page}, "a layout or a component has none"},
+	} {
+		if err := irCmd(c.args, &out); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: got %v, want %q", c.args, err, c.want)
+		}
+	}
+}
