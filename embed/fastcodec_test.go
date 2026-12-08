@@ -1,6 +1,7 @@
 package vuka
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 	"time"
@@ -112,4 +113,50 @@ func TestFastFingerprint(t *testing.T) {
 	if fp(map[string]int{"a": 1, "b": 2}) != fp(map[string]int{"b": 2, "a": 1}) {
 		t.Error("a map's fingerprint depends on its order")
 	}
+}
+
+func TestFastDecodeIsTheEncodeBack(t *testing.T) {
+	n := 5
+	for _, v := range []any{
+		fcOuter{},
+		fcOuter{ID: 7, Name: "x", Tags: []string{"a", "b"}, Inner: fcInner{1, 0.5, "z"}, Ptr: &fcInner{2, 1e3, ""},
+			Arr: [3]uint16{1, 2, 3}, M: map[string]int{"k": 1}, F: -1.5, Flag: true, Nested: []fcInner{{1, 2, "a"}}, NilList: []int{}},
+		[]int{1, 2}, map[string][]int{"a": {1}}, &n, "s", uint8(200), int16(-3), 2.5, [2]bool{true, false},
+	} {
+		rt := reflect.TypeOf(v)
+		c := codecOf(rt)
+		if c == nil || c.dec == nil {
+			t.Fatalf("%T has no decoder", v)
+		}
+		out := reflect.New(rt)
+		src := reflect.New(rt)
+		src.Elem().Set(reflect.ValueOf(v))
+		raw := c.enc(src.UnsafePointer())
+		if err := c.dec(out.UnsafePointer(), raw); err != nil {
+			t.Fatalf("%T: %v", v, err)
+		}
+		// what json.Unmarshal of the same JSON gives
+		want := reflect.New(rt)
+		if err := json.Unmarshal(mustJSON(raw), want.Interface()); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(out.Elem().Interface(), want.Elem().Interface()) {
+			t.Fatalf("%T: fast %#v, json %#v", v, out.Elem().Interface(), want.Elem().Interface())
+		}
+	}
+	c := codecOf(reflect.TypeOf(int8(0)))
+	var x int8
+	for _, bad := range []any{"1", 1.5, 300.0, true} {
+		if c.dec(unsafe.Pointer(&x), bad) == nil {
+			t.Errorf("%v decodes into an int8", bad)
+		}
+	}
+}
+
+func mustJSON(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return b
 }

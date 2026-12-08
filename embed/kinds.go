@@ -115,6 +115,12 @@ func (fi *fieldInfo) set(fv reflect.Value, raw any) error {
 	if h := fi.kind.spec().hydrate; h != nil {
 		return h(settable(fv), fi, raw)
 	}
+	if fi.codec != nil && fi.codec.dec != nil {
+		if p := fi.fastPtr(fv); p != nil && fi.codec.dec(p, raw) == nil {
+			return nil
+		}
+		fi.valueOf(fv).SetZero() // a part written before it failed is no part of the JSON path's
+	}
 	b, err := json.Marshal(raw)
 	if err != nil {
 		return err

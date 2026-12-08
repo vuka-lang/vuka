@@ -3,10 +3,14 @@ package vuka
 import (
 	"context"
 	"encoding/json"
+	"math/rand/v2"
 	"runtime"
+	"slices"
 	"strconv"
+	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/vuka-lang/ui/v2"
 	"github.com/vuka-lang/ui/v2/live"
@@ -483,5 +487,61 @@ func BenchmarkParityBroadcast(b *testing.B) {
 			}
 			b.ReportMetric(float64(bytes)/float64(i*k), "B/patch")
 		})
+	}
+}
+
+// Events across many joined sessions, as a server with that many pages
+// answers them: workers click random sessions' buttons, and the latency of
+// each click is taken. p50 and p99 are what the benchmark reports, with the
+// heap the sessions hold; compare an impl's rows, not machines. (The
+// socket and the HTTP are on neither side; web's examples/loadtest has them.)
+func BenchmarkParityLoad(b *testing.B) {
+	counter, _ := parityPages(b)
+	for _, n := range []int{1000, 5000} {
+		for _, impl := range []string{"full", "embed"} {
+			b.Run(strconv.Itoa(n)+"/"+impl, func(b *testing.B) {
+				noVerify(b)
+				p := counter[impl]
+				ss := make([]*live.Session, n)
+				for i := range ss {
+					ss[i] = p.join(b)
+				}
+				b.Cleanup(func() {
+					for _, s := range ss {
+						s.Close()
+					}
+				})
+				workers := runtime.GOMAXPROCS(0)
+				per := max(b.N/workers, 1)
+				lat := make([][]time.Duration, workers)
+				msg := p.title(0)
+				var wg sync.WaitGroup
+				b.ResetTimer()
+				for w := 0; w < workers; w++ {
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						r := rand.New(rand.NewPCG(uint64(w), 7))
+						ls := make([]time.Duration, 0, per)
+						for i := 0; i < per; i++ {
+							s := ss[r.IntN(n)]
+							t0 := time.Now()
+							s.HandleJSON([]byte(msg))
+							ls = append(ls, time.Since(t0))
+						}
+						lat[w] = ls
+					}()
+				}
+				wg.Wait()
+				b.StopTimer()
+				var all []time.Duration
+				for _, l := range lat {
+					all = append(all, l...)
+				}
+				slices.Sort(all)
+				b.ReportMetric(float64(all[len(all)/2].Nanoseconds()), "p50-ns")
+				b.ReportMetric(float64(all[len(all)*99/100].Nanoseconds()), "p99-ns")
+			})
+		}
 	}
 }

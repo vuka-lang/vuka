@@ -125,6 +125,7 @@ func (b *bridge) refresh(ctx context.Context, s *pageSchema, e *cachedInst, stat
 		}
 		fi := s.fields[i]
 		fv := e.pv.Elem().FieldByIndex(fi.idx)
+		fi.valueOf(fv).SetZero() // the state sent replaces the field, as on a new instance
 		if raw, ok := state[name]; ok {
 			if err := fi.set(fv, raw); err != nil {
 				return err

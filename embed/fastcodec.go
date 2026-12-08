@@ -3,6 +3,7 @@ package vuka
 import (
 	"encoding"
 	"encoding/json"
+	"fmt"
 	"hash/maphash"
 	"math"
 	"reflect"
@@ -34,7 +35,8 @@ var (
 type codec struct {
 	hash func(p unsafe.Pointer) uint64
 	enc  func(p unsafe.Pointer) any
-	flat bool // its memory is its content: pointer-free, no padding
+	dec  func(p unsafe.Pointer, v any) error // writes JSON's canonical value into the memory, a value of another shape an error
+	flat bool                                // its memory is its content: pointer-free, no padding
 	size uintptr
 }
 
@@ -46,6 +48,9 @@ func codecOf(t reflect.Type) *codec {
 		return c.(*codec)
 	}
 	c := buildCodec(t, map[reflect.Type]bool{})
+	if c != nil {
+		c.dec = buildDec(t, map[reflect.Type]bool{})
+	}
 	codecs.Store(t, c)
 	return c
 }
@@ -449,4 +454,317 @@ func (fi *fieldInfo) fingerprint(fv reflect.Value) uint64 {
 	}
 	b, _ := json.Marshal(fi.valueOf(fv).Interface())
 	return maphash.Bytes(fpSeed, b)
+}
+
+// buildDec is the write side of a type's codec: JSON's canonical value into
+// the memory of a value of t, as json.Unmarshal into a fresh one writes it
+// (null leaves the zero value). Nil for a type the codec doesn't read.
+func buildDec(t reflect.Type, seen map[reflect.Type]bool) func(p unsafe.Pointer, v any) error {
+	if hasJSONForm(t) || seen[t] {
+		return nil
+	}
+	bad := func(v any) error { return fmt.Errorf("cannot use %T as %s", v, t) }
+	whole := func(v any, lo, hi float64) (float64, error) {
+		f, ok := v.(float64)
+		if !ok || f != math.Trunc(f) || f < lo || f > hi {
+			return 0, bad(v)
+		}
+		return f, nil
+	}
+	switch t.Kind() {
+	case reflect.Bool:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			b, ok := v.(bool)
+			if !ok {
+				return bad(v)
+			}
+			*(*bool)(p) = b
+			return nil
+		}
+	case reflect.Int, reflect.Int64:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, err := whole(v, -1<<63, 1<<63-1)
+			if err == nil {
+				*(*int64)(p) = int64(f)
+			}
+			return err
+		}
+	case reflect.Int8:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, err := whole(v, math.MinInt8, math.MaxInt8)
+			if err == nil {
+				*(*int8)(p) = int8(f)
+			}
+			return err
+		}
+	case reflect.Int16:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, err := whole(v, math.MinInt16, math.MaxInt16)
+			if err == nil {
+				*(*int16)(p) = int16(f)
+			}
+			return err
+		}
+	case reflect.Int32:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, err := whole(v, math.MinInt32, math.MaxInt32)
+			if err == nil {
+				*(*int32)(p) = int32(f)
+			}
+			return err
+		}
+	case reflect.Uint, reflect.Uint64:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, err := whole(v, 0, 1<<53)
+			if err == nil {
+				*(*uint64)(p) = uint64(f)
+			}
+			return err
+		}
+	case reflect.Uint8:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, err := whole(v, 0, math.MaxUint8)
+			if err == nil {
+				*(*uint8)(p) = uint8(f)
+			}
+			return err
+		}
+	case reflect.Uint16:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, err := whole(v, 0, math.MaxUint16)
+			if err == nil {
+				*(*uint16)(p) = uint16(f)
+			}
+			return err
+		}
+	case reflect.Uint32:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, err := whole(v, 0, math.MaxUint32)
+			if err == nil {
+				*(*uint32)(p) = uint32(f)
+			}
+			return err
+		}
+	case reflect.Float64:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, ok := v.(float64)
+			if !ok {
+				return bad(v)
+			}
+			*(*float64)(p) = f
+			return nil
+		}
+	case reflect.Float32:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			f, ok := v.(float64)
+			if !ok || math.Abs(f) > math.MaxFloat32 {
+				return bad(v)
+			}
+			*(*float32)(p) = float32(f)
+			return nil
+		}
+	case reflect.String:
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			s, ok := v.(string)
+			if !ok {
+				return bad(v)
+			}
+			*(*string)(p) = s
+			return nil
+		}
+	case reflect.Pointer:
+		seen[t] = true
+		defer delete(seen, t)
+		e := buildDec(t.Elem(), seen)
+		if e == nil {
+			return nil
+		}
+		et := t.Elem()
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			n := reflect.New(et)
+			if err := e(n.UnsafePointer(), v); err != nil {
+				return err
+			}
+			*(*unsafe.Pointer)(p) = n.UnsafePointer()
+			return nil
+		}
+	case reflect.Slice:
+		if t.Elem().Kind() == reflect.Uint8 {
+			return nil
+		}
+		seen[t] = true
+		defer delete(seen, t)
+		e := buildDec(t.Elem(), seen)
+		if e == nil {
+			return nil
+		}
+		es := t.Elem().Size()
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			l, ok := v.([]any)
+			if !ok {
+				return bad(v)
+			}
+			sl := reflect.MakeSlice(t, len(l), len(l))
+			data := sl.UnsafePointer()
+			for i, x := range l {
+				if err := e(unsafe.Add(data, uintptr(i)*es), x); err != nil {
+					return err
+				}
+			}
+			reflect.NewAt(t, p).Elem().Set(sl)
+			return nil
+		}
+	case reflect.Array:
+		seen[t] = true
+		defer delete(seen, t)
+		e := buildDec(t.Elem(), seen)
+		if e == nil {
+			return nil
+		}
+		es, n := t.Elem().Size(), t.Len()
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			l, ok := v.([]any)
+			if !ok {
+				return bad(v)
+			}
+			for i := 0; i < n && i < len(l); i++ {
+				if err := e(unsafe.Add(p, uintptr(i)*es), l[i]); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	case reflect.Map:
+		if t.Key().Kind() != reflect.String || hasJSONForm(t.Key()) {
+			return nil
+		}
+		seen[t] = true
+		defer delete(seen, t)
+		e := buildDec(t.Elem(), seen)
+		if e == nil {
+			return nil
+		}
+		et, kt := t.Elem(), t.Key()
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			m, ok := v.(map[string]any)
+			if !ok {
+				return bad(v)
+			}
+			out := reflect.MakeMapWithSize(t, len(m))
+			for k, x := range m {
+				tmp := reflect.New(et)
+				if err := e(tmp.UnsafePointer(), x); err != nil {
+					return err
+				}
+				out.SetMapIndex(reflect.ValueOf(k).Convert(kt), tmp.Elem())
+			}
+			reflect.NewAt(t, p).Elem().Set(out)
+			return nil
+		}
+	case reflect.Struct:
+		seen[t] = true
+		defer delete(seen, t)
+		type fld struct {
+			off uintptr
+			dec func(unsafe.Pointer, any) error
+		}
+		fs := map[string]fld{}
+		for i := 0; i < t.NumField(); i++ {
+			f := t.Field(i)
+			if !f.IsExported() || f.Anonymous {
+				if f.Anonymous {
+					return nil
+				}
+				continue
+			}
+			tag := f.Tag.Get("json")
+			if tag == "-" {
+				continue
+			}
+			name, _, _ := strings.Cut(tag, ",")
+			if name == "" {
+				name = f.Name
+			}
+			d := buildDec(f.Type, seen)
+			if d == nil {
+				return nil
+			}
+			fs[name] = fld{f.Offset, d}
+		}
+		return func(p unsafe.Pointer, v any) error {
+			if v == nil {
+				return nil
+			}
+			m, ok := v.(map[string]any)
+			if !ok {
+				return bad(v)
+			}
+			for k, x := range m {
+				f, ok := fs[k]
+				if !ok {
+					for name, g := range fs { // json matches names without regard to case
+						if strings.EqualFold(name, k) {
+							f, ok = g, true
+							break
+						}
+					}
+				}
+				if ok {
+					if err := f.dec(unsafe.Add(p, f.off), x); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		}
+	}
+	return nil
 }
