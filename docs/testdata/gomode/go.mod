@@ -9,8 +9,8 @@ replace github.com/vuka-lang/vuka/v2 => ../../..
 require (
 	github.com/vuka-lang/orm/v2 v2.26.0
 	github.com/vuka-lang/ui/v2 v2.28.5-0.20261207212025-32fa1d817512
-	github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.5-0.20261207160122-4f1805d940fb
-	github.com/vuka-lang/vuka/v2 v2.28.5-0.20261207160122-4f1805d940fb
+	github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.5-0.20261208005155-77bc4db25549
+	github.com/vuka-lang/vuka/v2 v2.28.5-0.20261208005155-77bc4db25549
 	github.com/vuka-lang/web/v2 v2.28.5-0.20261207223130-5d3da5b14f50
 	go.laravel.com v0.2.0
 )
@@ -42,7 +42,7 @@ require (
 	github.com/redis/go-redis/v9 v9.23.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rs/cors v1.11.1 // indirect
-	github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261207205008-f5f7920fe2b6 // indirect
+	github.com/vuka-lang/vuka/embed/v2 v2.28.5-0.20261208005155-77bc4db25549 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect
