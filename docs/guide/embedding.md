@@ -1243,8 +1243,7 @@ like the layouts of `layouts/`.
 a function for each page file, named for its route and taking its parameters in
 path order, so a link that goes stale fails the build (`-check` for CI):
 
-<!-- go:fragment -->
-```go
+```text
 href := UsersIDEdit(7) // "/users/7/edit", from users/[id]/edit.vuka.html
 home := Index()        // "/"
 ```
