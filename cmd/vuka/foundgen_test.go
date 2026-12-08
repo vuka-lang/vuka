@@ -321,17 +321,17 @@ func TestGenerateRoutesWritesTypedURLs(t *testing.T) {
 	}
 	got := string(src)
 	for _, want := range []string{
-		"func Index() string {\n\treturn \"/\"",
-		"func Users() string {\n\treturn \"/users\"",
-		"func UsersIDEdit(id int64) string {\n\treturn fmt.Sprintf(\"/users/%s/edit\", pathPart(id))",
-		"func DocsRest(rest any) string {\n\treturn fmt.Sprintf(\"/docs/%s\", pathRest(rest))",
-		"func Settings() string {\n\treturn \"/settings\"",
+		"func IndexURL() string {\n\treturn \"/\"",
+		"func UsersURL() string {\n\treturn \"/users\"",
+		"func UsersIDEditURL(id int64) string {\n\treturn fmt.Sprintf(\"/users/%s/edit\", pathPart(id))",
+		"func DocsRestURL(rest any) string {\n\treturn fmt.Sprintf(\"/docs/%s\", pathRest(rest))",
+		"func SettingsURL() string {\n\treturn \"/settings\"",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "Row") {
+	if strings.Contains(got, "RowURL") {
 		t.Errorf("a private file has no URL:\n%s", got)
 	}
 	if err := generateCmd([]string{"routes", "-check", dir}, &out, &out); err != nil {

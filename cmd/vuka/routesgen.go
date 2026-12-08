@@ -23,7 +23,7 @@ import (
 // vuka's typed URLs are, so a link to a page that moves or loses a parameter
 // fails the build. Each takes the route's parameters, in path order.
 //
-//	href := UsersIDEdit(7) // "/users/7/edit"
+//	href := UsersIDEditURL(7) // "/users/7/edit"
 const routesGenName = "vuka_routes_gen.go"
 
 func generateRoutes(args []string, stdout, stderr io.Writer) error {
@@ -101,6 +101,7 @@ func (p *foundPlan) routesSource() ([]byte, error) {
 		if fn == "" {
 			continue
 		}
+		fn += "URL" // a page struct of the package may be named for the route (Counter)
 		if prev, dup := seen[fn]; dup {
 			return nil, fmt.Errorf("%s and %s both make the function %s: rename a file", prev, f.rel, fn)
 		}
