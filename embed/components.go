@@ -101,6 +101,9 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 				return nil, fmt.Errorf("embed: %s is registered as a page (%s) and as a component (%s): a struct is one or the other", s.name, p.file, file)
 			}
 		}
+		if err := s.takePrivate(proto, deps); err != nil {
+			return nil, err
+		}
 		if err := checkComponent(s); err != nil {
 			return nil, err
 		}
@@ -122,7 +125,7 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 }
 
 // checkComponent refuses what a component can't hold. A component is live
-// when it declares a vuka.State field, an event method or Mount (liveReason),
+// when it keeps unexported state, an event method or Mount (liveReason),
 // otherwise it is stateless.
 func checkComponent(s *pageSchema) error {
 	for _, f := range s.fields {
@@ -133,18 +136,19 @@ func checkComponent(s *pageSchema) error {
 		case kindURL:
 			return fmt.Errorf("embed: component %s.%s is a vuka.URL: the URL belongs to the page; pass its value as a prop", s.name, f.name)
 		case kindBind, kindStream:
-			return fmt.Errorf("embed: component %s.%s: a component holds props and vuka.State fields; Bind and Stream belong to pages", s.name, f.name)
+			return fmt.Errorf("embed: component %s.%s: a component holds props and its own unexported state; Bind and Stream belong to pages", s.name, f.name)
 		}
 	}
 	return nil
 }
 
-// liveReason is why a component is live — it declares a vuka.State field,
-// an event method or Mount — or "" when it is stateless.
+// liveReason is why a component is live — it keeps unexported state, has
+// an event method, Mount, Update or Info, or an injected service — or ""
+// when it is stateless.
 func liveReason(s *pageSchema) string {
 	for _, f := range s.fields {
-		if f.kind == kindState {
-			return "the vuka.State field " + f.name
+		if f.kind == kindServer {
+			return "its own state " + f.name
 		}
 	}
 	for _, m := range []struct {

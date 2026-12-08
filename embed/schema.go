@@ -27,7 +27,8 @@ type pageSchema struct {
 	mount, update, info, onChange, unmount *methodInfo
 	preset                                 map[string]any // the prototype's non-zero values (app.Page)
 	groups                                 map[string]*groupInfo
-	embedded                               bool // a live component: placed by a call, never routed
+	embedded                               bool                  // a live component: placed by a call, never routed
+	private                                []reflect.StructField // unexported fields: a component's own state and injected services; a page has none
 }
 
 // groupInfo is a deferred group: the fields tagged defer:"name" and the
@@ -39,18 +40,8 @@ type groupInfo struct {
 	loader  *methodInfo
 }
 
+// fieldKind names a kind in the registry (kinds.go).
 type fieldKind int
-
-const (
-	kindPlain fieldKind = iota // string/int/float/bool/any: host state
-	kindURL
-	kindState // a live component's own state (State[T])
-	kindBind
-	kindStream
-	kindDep // a provided type: injected, never state
-	kindPageEmbed
-	kindSkip
-)
 
 type fieldInfo struct {
 	name      string // the state key: the field's name as written
@@ -64,7 +55,7 @@ type fieldInfo struct {
 	limit     int
 	group     string // the deferred group the field loads in
 	visible   bool
-	initial   any // kindState: the default tag's value
+	initial   any // kindServer: the default tag's value
 	depType   reflect.Type
 }
 
@@ -120,6 +111,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 			continue
 		}
 		if !f.IsExported() {
+			s.private = append(s.private, f)
 			continue
 		}
 		fi, err := fieldOf(f, deps)
@@ -133,21 +125,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 	if !embedded {
 		return nil, fmt.Errorf("embed: %s doesn't embed vuka.Component (by value)", s.name)
 	}
-	// the prototype's non-zero values are per-route presets and signal
-	// initials
-	s.preset = map[string]any{}
-	for _, fi := range s.fields {
-		v := pv.Elem().FieldByIndex(fi.idx)
-		switch fi.kind {
-		case kindPlain, kindURL, kindBind, kindState:
-			switch {
-			case !v.IsZero():
-				s.preset[fi.name] = jsonValue(fieldValue(v, fi))
-			case fi.initial != nil:
-				s.preset[fi.name] = fi.initial
-			}
-		}
-	}
+	s.presetFrom(pv.Elem())
 	pt := reflect.PtrTo(t)
 	for i := 0; i < pt.NumMethod(); i++ {
 		m := pt.Method(i)
@@ -219,68 +197,13 @@ func (s *pageSchema) bindGroups() error {
 }
 
 func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
-	if f.Tag.Get("vuka") == "-" {
-		return nil, nil
-	}
-	fi := &fieldInfo{name: f.Name, idx: f.Index}
-	t := f.Type
-	tn := t.Name()
-	switch {
-	case deps != nil && deps.has(t):
-		fi.kind, fi.depType = kindDep, t
-		return fi, nil
-	case injectable(t):
-		// a non-marker pointer or interface is a dependency: the Provide
-		// registry's, or the Resolve adapter's (the host app's container)
-		fi.kind, fi.depType = kindDep, t
-		return fi, nil
-	case strings.HasPrefix(tn, "URL[") && t.PkgPath() == pkgPath:
-		fi.kind = kindURL
-		fi.wire = wireOf(t.Field(0).Type)
-		fi.url = f.Tag.Get("url")
-		if fi.url == "" {
-			fi.url = lowerFirst(f.Name)
-		}
-	case strings.HasPrefix(tn, "State[") && t.PkgPath() == pkgPath:
-		fi.kind = kindState
-		fi.wire = wireOf(t.Field(0).Type)
-		fi.paramType = paramType(t.Field(0).Type)
-		if d := f.Tag.Get("default"); d != "" {
-			var v any
-			if err := json.Unmarshal([]byte(d), &v); err != nil {
-				return nil, fmt.Errorf("default %q isn't JSON", d)
-			}
-			fi.initial = v
-		}
-	case strings.HasPrefix(tn, "Bind[") && t.PkgPath() == pkgPath:
-		fi.kind = kindBind
-		fi.wire = wireOf(t.Field(0).Type)
-		if d := f.Tag.Get("debounce"); d != "" {
-			dd, err := time.ParseDuration(d)
-			if err != nil {
-				return nil, fmt.Errorf("debounce %q isn't a duration", d)
-			}
-			fi.debounce = dd
-		}
-	case strings.HasPrefix(tn, "Stream[") && t.PkgPath() == pkgPath:
-		fi.kind = kindStream
-		fi.key = f.Tag.Get("key")
-		if fi.key == "" {
-			fi.key = "id"
-		}
-		if l := f.Tag.Get("limit"); l != "" {
-			if _, err := fmt.Sscanf(l, "%d", &fi.limit); err != nil {
-				return nil, fmt.Errorf("limit %q isn't a number", l)
-			}
-		}
-	default:
-		fi.kind = kindPlain
-		fi.wire = wireOf(t)
-		fi.paramType = paramType(t)
+	fi, err := classify(f, deps)
+	if fi == nil || err != nil {
+		return nil, err
 	}
 	if tag := f.Tag.Get("defer"); tag != "" {
 		if fi.kind != kindPlain {
-			return nil, fmt.Errorf("defer: only a plain state field loads after the first paint, not %s", tn)
+			return nil, fmt.Errorf("defer: only a plain state field loads after the first paint, not %s", f.Type.Name())
 		}
 		name, when, _ := strings.Cut(tag, ",")
 		if !validGroup(name) {
@@ -296,6 +219,41 @@ func fieldOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 		fi.group = name
 	}
 	return fi, nil
+}
+
+// presetFrom records the prototype's non-zero values as per-route
+// presets, and the default tags as initials.
+func (s *pageSchema) presetFrom(proto reflect.Value) {
+	s.preset = map[string]any{}
+	for _, fi := range s.fields {
+		if !fi.kind.spec().preset {
+			continue
+		}
+		v := proto.FieldByIndex(fi.idx)
+		switch {
+		case !v.IsZero():
+			s.preset[fi.name] = jsonValue(fieldValue(v, fi))
+		case fi.initial != nil:
+			s.preset[fi.name] = fi.initial
+		}
+	}
+}
+
+// takePrivate makes a component's unexported fields its own state and
+// injected services, as full vuka does: a page ignores them.
+func (s *pageSchema) takePrivate(proto any, deps *depSet) error {
+	for _, f := range s.private {
+		fi, err := privateOf(f, deps)
+		if err != nil {
+			return fmt.Errorf("embed: %s.%s: %w", s.name, f.Name, err)
+		}
+		if fi != nil {
+			s.fields = append(s.fields, fi)
+		}
+	}
+	s.private = nil
+	s.presetFrom(reflect.ValueOf(proto).Elem())
+	return nil
 }
 
 func validGroup(s string) bool {
@@ -402,17 +360,6 @@ func lowerFirst(s string) string {
 	return string(rs)
 }
 
-// fieldValue is the field's wire value: markers unwrap to their inner
-// value.
-func fieldValue(v reflect.Value, fi *fieldInfo) any {
-	switch fi.kind {
-	case kindURL, kindBind, kindState:
-		return v.Field(0).Interface()
-	default:
-		return v.Interface()
-	}
-}
-
 // jsonValue round-trips v to its JSON shape (numbers as float64), the
 // shape state maps hold.
 func jsonValue(v any) any {
@@ -426,42 +373,31 @@ func jsonValue(v any) any {
 }
 
 // hydrate builds a fresh *T from the state the engine sent; dep resolves
-// the injected fields, with the call's context bound.
+// the injected fields, with the call's context bound. It and emit are the
+// codec of the state the engine holds between calls: every field's JSON
+// shape, unexported fields included.
 func (s *pageSchema) hydrate(state map[string]any, dep func(reflect.Type) (reflect.Value, error)) (reflect.Value, error) {
 	pv := reflect.New(s.typ)
 	for _, fi := range s.fields {
 		fv := pv.Elem().FieldByIndex(fi.idx)
-		switch fi.kind {
-		case kindDep:
+		switch k := fi.kind.spec(); {
+		case k.inject:
 			v, err := dep(fi.depType)
 			if err != nil {
 				return reflect.Value{}, fmt.Errorf("%s.%s: %w", s.name, fi.name, err)
 			}
-			fv.Set(v)
-		case kindPlain, kindURL, kindBind, kindState:
+			settable(fv).Set(v)
+		case k.state:
 			raw, ok := state[fi.name]
 			if !ok {
 				continue
 			}
-			if err := setJSON(fv, fi, raw); err != nil {
+			if err := fi.set(fv, raw); err != nil {
 				return reflect.Value{}, fmt.Errorf("%s.%s: %w", s.name, fi.name, err)
 			}
 		}
 	}
 	return pv, nil
-}
-
-func setJSON(fv reflect.Value, fi *fieldInfo, raw any) error {
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return err
-	}
-	dst := fv
-	switch fi.kind {
-	case kindURL, kindBind, kindState:
-		dst = fv.Field(0)
-	}
-	return json.Unmarshal(b, dst.Addr().Interface())
 }
 
 // emit is the instance's state after a call, and its streams' recorded
@@ -471,11 +407,12 @@ func (s *pageSchema) emit(ctx context.Context, pv reflect.Value) (map[string]any
 	var streams map[string][]streamOp
 	for _, fi := range s.fields {
 		fv := pv.Elem().FieldByIndex(fi.idx)
-		switch fi.kind {
-		case kindPlain, kindURL, kindBind, kindState:
-			state[fi.name] = jsonValue(fieldValue(fv, fi))
-		case kindStream:
-			if ops := fv.Addr().Interface().(streamField).takeOps(); len(ops) > 0 {
+		k := fi.kind.spec()
+		switch {
+		case k.state:
+			state[fi.name] = fi.get(fv)
+		case k.drain != nil:
+			if ops := k.drain(fv); len(ops) > 0 {
 				if streams == nil {
 					streams = map[string][]streamOp{}
 				}

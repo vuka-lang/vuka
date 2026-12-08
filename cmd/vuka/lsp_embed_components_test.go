@@ -153,8 +153,8 @@ type Tally struct {
 	vuka.Component
 	// Label names the counter.
 	Label string
-	// Total is the counter's own state.
-	Total vuka.State[int]
+	// total is the counter's own state.
+	total int
 }
 
 // Inc adds one.
@@ -167,7 +167,7 @@ type Room struct {
 }
 `
 	files["resources/pages/components/page-header.vuka.html"] = "<header>\n  <h1>{Title}</h1>\n  if !NoBack {\n    <a href={Home}>back</a>\n  }\n</header>\n"
-	files["resources/pages/components/tally.vuka.html"] = "<div>\n  <b>{Label}: {Total}</b>\n  <button onClick={Inc()}>+</button>\n</div>\n"
+	files["resources/pages/components/tally.vuka.html"] = "<div>\n  <b>{Label}: {total}</b>\n  <button onClick={Inc()}>+</button>\n</div>\n"
 	files["resources/pages/counter.vuka.html"] = "<components.PageHeader title=\"Counter\" noBack />\n<components.Tally key=\"a\" label=\"a\" />\n<h1>{Count}</h1>\n"
 	files["resources/pages/room.vuka.html"] = "<p>{ID}</p>\n"
 	return files
@@ -223,7 +223,7 @@ func TestLSPEmbedTypedComponents(t *testing.T) {
 	})
 	mustHave("hover on the typed tag", hover(uri, src, "PageHeader", 3), "Title string", "Home string", "NoBack bool", "PageHeader", "header.go")
 	mustHave("hover on a prop", hover(uri, src, "title=", 2), "Title string", "A prop of", "Title is the page's name")
-	mustHave("hover on the live tag", hover(uri, src, "Tally", 3), "A live component", "State field Total", "key")
+	mustHave("hover on the live tag", hover(uri, src, "Tally", 3), "A live component", "its own state total", "key")
 	mustHave("hover on key", hover(uri, src, "key=", 1), "instances")
 	locs, _ := c.call("textDocument/definition", at(uri, src, "title=", 2)).([]any)
 	if len(locs) != 1 || uriToPath(locs[0].(map[string]any)["uri"].(string)) != header {
@@ -241,7 +241,7 @@ func TestLSPEmbedTypedComponents(t *testing.T) {
 		t.Errorf("props of the header with a title: %s", got)
 	}
 	got = labels(c.call("textDocument/completion", at(uri, spaced, "Tally  ", len("Tally  "))))
-	if !strings.Contains(got, ",Label,") || !strings.Contains(got, ",key,") || strings.Contains(got, ",Total,") {
+	if !strings.Contains(got, ",Label,") || !strings.Contains(got, ",key,") || strings.Contains(got, ",total,") {
 		t.Errorf("props of the live tag: %s", got)
 	}
 
@@ -252,17 +252,17 @@ func TestLSPEmbedTypedComponents(t *testing.T) {
 		}
 		return true
 	})
-	mustHave("hover on state", hover(tally, tsrc, "Total}", 1), "Total vuka.State[int]", "own state", "live component")
+	mustHave("hover on state", hover(tally, tsrc, "total}", 1), "total int", "own state", "live component")
 	mustHave("hover on a prop", hover(tally, tsrc, "Label}", 1), "a prop", "Label names the counter")
 	mustHave("hover on an event", hover(tally, tsrc, "Inc()", 1), "an event of the live component")
-	locs, _ = c.call("textDocument/definition", at(tally, tsrc, "Total}", 1)).([]any)
+	locs, _ = c.call("textDocument/definition", at(tally, tsrc, "total}", 1)).([]any)
 	if len(locs) != 1 || uriToPath(locs[0].(map[string]any)["uri"].(string)) != header {
 		t.Errorf("definition of state: %v", locs)
 	}
 	open2 := "<div>{}</div>\n"
 	c.notify("textDocument/didChange", map[string]any{"textDocument": map[string]any{"uri": tally, "version": 2}, "contentChanges": []any{map[string]any{"text": open2}}})
 	got = labels(c.call("textDocument/completion", at(tally, open2, "{}", 1)))
-	for _, want := range []string{",Label,", ",Total,", ",Inc,"} {
+	for _, want := range []string{",Label,", ",total,", ",Inc,"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("a live component's names have no %s: %s", want, got)
 		}

@@ -375,44 +375,19 @@ func layoutTemplates(c *config, t *tree) []transpile.HostTemplate {
 // pageTemplate is a page's template, its state recorded for the compile.
 func pageTemplate(c *config, hctx *transpile.HostContext, t *tree, s *pageSchema) transpile.HostTemplate {
 	var fields []string
-	for _, f := range s.fields {
-		switch f.kind {
-		case kindPlain, kindURL, kindBind, kindState, kindStream:
-			fields = append(fields, f.name)
-		}
+	for _, f := range s.fieldsOf(isManifest) {
+		fields = append(fields, f.name)
 	}
 	hctx.State[s.file] = fields
 	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s)}
 }
 
+// stateOf is the manifest's state: what each field's kind declares.
 func stateOf(s *pageSchema) map[string]any {
 	state := map[string]any{}
 	for _, f := range s.fields {
-		switch f.kind {
-		case kindPlain, kindURL, kindBind:
-			d := map[string]any{"kind": f.wire}
-			if f.kind == kindPlain && s.embedded {
-				d["prop"] = true
-			}
-			if f.kind == kindURL {
-				d["url"] = f.url
-			}
-			if f.kind == kindBind {
-				bind := map[string]any{}
-				if f.debounce > 0 {
-					bind["debounce"] = f.debounce.Milliseconds()
-				}
-				d["bind"] = bind
-			}
-			state[f.name] = d
-		case kindState:
-			state[f.name] = map[string]any{"kind": f.wire}
-		case kindStream:
-			d := map[string]any{"kind": "stream", "key": []string{f.key}}
-			if f.limit > 0 {
-				d["limit"] = f.limit
-			}
-			state[f.name] = d
+		if m := f.kind.spec().manifest; m != nil {
+			state[f.name] = m(s, f)
 		}
 	}
 	return state

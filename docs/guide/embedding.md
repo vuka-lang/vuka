@@ -145,11 +145,14 @@ func (c *Counter) Add(ctx context.Context, n int) error {               // an ev
 ```
 
 - **Markers mirror the Python SDK**: `vuka.URL[T]` (URL-bound; `url:"name"`
-  renames), `vuka.State[T]` (a live component's own state, see [Live
-  components](#live-components); a page keeps its state in plain fields),
-  `vuka.Bind[T]` (written by `bind:value` inputs; `debounce:"300ms"`),
-  `vuka.Stream[T]` (append-only rows: `Insert`, `Prepend`, `Delete`,
-  `Reset`; `key:"id"`, `limit:"200"`). A `vuka:"-"` field is skipped.
+  renames), `vuka.Bind[T]` (written by `bind:value` inputs;
+  `debounce:"300ms"`), `vuka.Stream[T]` (append-only rows: `Insert`,
+  `Prepend`, `Delete`, `Reset`; `key:"id"`, `limit:"200"`). A `vuka:"-"` field
+  is skipped. `vuka.State[T]` is browser state, as in full vuka and the Python
+  SDK; it is [not available yet](#known-gaps-v2-29-0-in-progress), and a
+  struct that declares one is refused at the build. A page keeps its state in
+  its exported fields; a live component also has fields of its own, see [Live
+  components](#live-components).
 - **Dependencies by shape**: a field or method parameter whose type is a
   non-marker **pointer or interface** is a dependency — injected before
   every call, never state. Everything else (strings, numbers, bools,
@@ -193,11 +196,15 @@ the topics (a framework's channels) that listens only while a page needs it.
 The source hands what it receives to `App.Publish`; `vuka.Event(name, data)`
 as the data names the event, which the page's `Info` reads as `msg.Event`.
 
-Everything the manifest and engine already provide arrives free: loops,
-conditionals, signals, JS chains, streams, bound inputs, layouts
-(`layouts/app.vuka.html` wraps pages; `layouts/head.vuka.html` is every
-page's `<head>`), components (`components/`), error pages (`errors/404.vuka.html`,
-`errors/default.vuka.html`), the ui kit, guards, broadcast/subscribe.
+The engine gives every page loops and conditionals, streams, bound inputs,
+layouts (`layouts/app.vuka.html` wraps pages; `layouts/head.vuka.html` is every
+page's `<head>`), components (`components/`), error pages
+(`errors/404.vuka.html`, `errors/default.vuka.html`), deferred parts, the
+24 components of the ui kit it carries, guards and broadcast/subscribe. It
+does not yet give an embedded page everything a full vuka page has, and the
+list of what is missing is [Known gaps](#known-gaps-v2-29-0-in-progress):
+browser state and signals, `show`, event modifiers, slots, forms, uploads,
+presence and more are on it, each marked until it lands.
 
 ## Deferred parts
 
@@ -294,41 +301,44 @@ domain tree's components keep the props their markup reads.
 
 | | Page | Stateless component | Live component |
 |---|---|---|---|
-| plain exported fields | state | props, set by the tag | props |
-| `vuka.State[T]` | an error | — | its own state, per instance |
+| exported plain fields | state | props, set by the tag | props |
+| unexported fields (not pointers or interfaces) | never touched | — | its own state, per instance |
+| `vuka.State[T]` | an error (browser state, not available yet) | an error | an error |
 | `vuka.URL[T]` | bound from the URL | an error | an error |
 | event methods | events | — | its own events |
 | `Mount(ctx, deps…)` | on load | — | on first appearance |
 | `Update(ctx)` | — | — | when the tag passes new props |
-| pointer and interface fields | injected | injected | injected |
+| pointer and interface fields, exported or not | injected | injected | injected |
 
 A component is **stateless** when it is its props alone: its template compiles
 once and the engine renders it with no call into your Go. It is **live** when
-it declares a `vuka.State` field, an event method, `Mount`, or anything that
-needs your code to run, such as an injected service.
+it has an unexported field of its own, an event method, `Mount`, `Update` or
+`Info`, or anything that needs your code to run, such as an injected service.
 
 ## Live components
 
 A live component keeps its own state on the server, per placement, and its
-events run on that instance and patch only its part of the page:
+events run on that instance and patch only its part of the page. As in a full
+vuka app, **exported fields are the component's props** and **unexported
+fields are its own state**:
 
 ```go
 type Tally struct {
     vuka.Component
-    Name  string           // a prop, set by the tag
-    Start int              // a prop
-    Total vuka.State[int]  // its own, per instance
+    Name  string // a prop, set by the tag
+    Start int    // a prop
+    total int    // its own, per instance
 }
 
 func (t *Tally) Mount(ctx context.Context) error {
-    t.Total.Set(t.Start)
+    t.total = t.Start
     return nil
 }
 
 func (t *Tally) Update(ctx context.Context) error { return nil } // a prop changed
 
 func (t *Tally) Inc(ctx context.Context) error {
-    t.Total.Set(t.Total.Get() + 1)
+    t.total++
     return nil
 }
 
@@ -342,7 +352,7 @@ func tallyApp() (*vuka.App, error) {
 ```html
 <!-- components/tally.vuka.html -->
 <section>
-  <b>{Name}: {Total}</b>
+  <b>{Name}: {total}</b>
   <button onClick={Inc()}>+1</button>
 </section>
 ```
@@ -364,8 +374,17 @@ func tallyApp() (*vuka.App, error) {
   its middleware, policies and throttles run on a component's event as on
   the page's own, and the reply patches the instance alone. A component
   `Subscribe`s to topics and receives broadcasts in `Info`, as a page does.
-- **Props.** Only plain exported fields are props. A tag passes any of them
+- **Props.** Only exported plain fields are props. A tag passes any of them
   and leaves the rest unset; it takes no content between its tags.
+- **Own state.** An unexported field is the instance's: the markup reads it
+  by its name (`{total}`), events and `Mount` write it, and it survives the
+  instance's events. The engine holds it as JSON between calls, so its type
+  must have a JSON form: a field of a `func`, a `chan` or the like is an error
+  naming the field, and `vuka:"-"` leaves one out (it is its zero value at
+  every call). `default:"3"` (a JSON value) is what a new instance starts
+  with, else the zero value. An unexported pointer or interface field is an
+  injected service, as an exported one is. A page's unexported fields are its
+  own Go and are never touched.
 
 ## Calling Go packages from markup
 
@@ -866,10 +885,54 @@ it; one that can't take the name `vuka` keeps an alias and the fixer says
 so), or keep your code as it is and alias the import as it was named,
 `embed "github.com/vuka-lang/vuka/embed/v2"`.
 
-## What embedded mode doesn't do (v1)
+A live component of the first embed release kept its own state in
+`vuka.State[T]` fields. In v2.29.0 `vuka.State[T]` is browser state, as in
+full vuka, and a component's own state is an unexported field. Run
 
-Multi-process hosts,
-`vuka.query`-style engine-run reads (your app owns the database — inject
-your stores), forms (`vuka.Form`), presence, deferred loads, context
-processors, endpoints/crons/jobs. The full example lives at
+```sh
+vuka fix embed-state
+```
+
+which writes `Count vuka.State[int]` as `count int`, `c.Count.Get()` as
+`c.count`, `c.Count.Set(x)` as `c.count = x`, and `{Count}` in the
+component's markup as `{count}`. It leaves a note where it can't follow: a
+name that is taken, a use from another package (an unexported field is out of
+its reach, so give the component a method), an external test package.
+
+## What the host owns
+
+Your app owns the database (inject your stores), endpoints, crons, jobs, rate
+limits, page caching, mail and configuration: the engine runs none of them,
+and embedded mode has no `vuka.query`-style engine-run reads. Multi-process
+hosts aren't supported. The full example lives at
 [`examples/embedded`](https://github.com/vuka-lang/vuka/tree/main/examples/embedded).
+
+## Known gaps (v2.29.0 in progress)
+
+An embedded page is meant to give a host app every benefit a full vuka app
+gets, with the same performance. These don't match yet; each row goes when its
+work lands, and none will ship under a full-vuka name with less. The matrix
+by feature, for all host languages, is `docs/design/host-parity.md`.
+
+| Area | Full vuka | Embedded today |
+|---|---|---|
+| Browser state, `vuka.State[T]` | browser-only writes with no round trip; `Keep`, `Shared`, `Derived`, `Notify`, `optimistic` | refused at the build; every interaction is a server call |
+| Mixed handlers (`open = false; Save()`), writes to browser state from a method | yes | no |
+| `show=`, `transition=`, `<ui.Show>`, `<ui.Lazy>`, `<ui.Teleport>`, `<ui.Temporary>`, `<ui.ShowOnce>` | yes | not available |
+| Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
+| JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
+| Template expressions | any Go expression, indexing, `*` `/` `%`, loop index, local declarations, `switch` | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `len` |
+| Component content | named, scoped and repeated slots, `{children}` in a live component, events and attribute sets passed to a component, fallthrough attrs, type arguments | `{children}` in a stateless component only |
+| ui kit | the whole kit and the registry components that take state | 24 components; `ui.Tabs` takes no content, keyed ids in loops |
+| Forms | `<form for>`, `vuka.Form`, widgets, choices, formsets, no-JS POST | a plain `<form onSubmit>` taking a struct, `vuka.Invalid` |
+| Uploads with progress | yes | not available |
+| Presence | `Track`, presence fields and diffs | not available |
+| Shared broadcast renders | one render per group of viewers | one render per viewer |
+| Deferred parts | streamed in the first response; deferred methods | load after the socket joins; fields only |
+| Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page |
+| Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
+| Islands | state props, server rendering, in layouts | none of those |
+| Raw HTML | `ui.RawHTML` | not available |
+| Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
+| Testing | `viewtest` | the Laravel package's `vukatest` |
+| Debug toolbar | yes | not wired |

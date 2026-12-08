@@ -176,33 +176,41 @@ type Signal struct {
 	Open State[bool]
 }
 
-// A page holds its state in plain fields: State is a live component's own.
-func TestPageRefusesState(t *testing.T) {
+// State is browser state, which a build refuses until it exists: on a page
+// and on a component alike, so the name never means a server field.
+func TestStateIsRefusedUntilBrowserState(t *testing.T) {
 	app, err := New(Pages(fstest.MapFS{"signal.vuka.html": {Data: []byte(`<p>x</p>`)}}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer app.Close(context.Background())
 	app.Page(&Signal{}, Route("/"))
-	if err := app.Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "a page keeps its state in plain fields") {
+	if err := app.Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "vuka.State is browser state") {
 		t.Fatalf("a page with a State field: %v", err)
+	}
+	fsys := fstest.MapFS{
+		"comphome.vuka.html":          {Data: []byte(`<p>x</p>`)},
+		"components/signal.vuka.html": {Data: []byte(`<p>x</p>`)},
+	}
+	if _, err := compApp(t, fsys, &Signal{}); err == nil || !strings.Contains(err.Error(), "an unexported field") {
+		t.Fatalf("a component with a State field: %v", err)
 	}
 }
 
 type Toggle struct {
 	Component
 	Label string
-	On    State[bool] `default:"true"`
+	on    bool `default:"true"`
 }
 
-func (c *Toggle) Flip(ctx context.Context) error { c.On.Set(!c.On.Get()); return nil }
+func (c *Toggle) Flip(ctx context.Context) error { c.on = !c.on; return nil }
 
-// A live component's props are the plain fields; a State field is its own
-// and starts from its default tag.
+// A live component's props are its exported fields; an unexported field is
+// its own state and starts from its default tag.
 func TestLiveComponentFirstRenderAndManifest(t *testing.T) {
 	fsys := fstest.MapFS{
 		"comphome.vuka.html":          {Data: []byte(`<components.Toggle label="a"/>`)},
-		"components/toggle.vuka.html": {Data: []byte("<i>{Label}</i>\nif On {\n<u>on</u>\n}\n<button onClick={Flip()}>f</button>")},
+		"components/toggle.vuka.html": {Data: []byte("<i>{Label}</i>\nif on {\n<u>on</u>\n}\n<button onClick={Flip()}>f</button>")},
 	}
 	app, err := compApp(t, fsys, &Toggle{})
 	if err != nil {
@@ -217,7 +225,7 @@ func TestLiveComponentFirstRenderAndManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"embedded":true`, `"Label":{"kind":"string","prop":true}`, `"On":{"kind":"bool"}`, `"events":["Flip"]`} {
+	for _, want := range []string{`"embedded":true`, `"Label":{"kind":"string","prop":true}`, `"on":{"kind":"bool"}`, `"events":["Flip"]`} {
 		if !strings.Contains(string(m), want) {
 			t.Fatalf("the manifest lacks %s:\n%s", want, m)
 		}

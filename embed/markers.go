@@ -22,13 +22,12 @@ func (u URL[T]) Get() T { return u.V }
 func (u URL[T]) MarshalJSON() ([]byte, error)  { return json.Marshal(u.V) }
 func (u *URL[T]) UnmarshalJSON(b []byte) error { return json.Unmarshal(b, &u.V) }
 
-// State is a live component's own state: a value each instance keeps on
-// the server between its events, which only the component's own methods
-// change. The tag `default:"3"` (a JSON value) is what a new instance
-// starts with, else the zero value or the registered struct's. It is for
-// live components; a page holds its state in plain fields.
+// State is browser state, as full vuka's ui.State: a value the browser
+// holds and writes with no round trip. It is not available yet, and a
+// struct that declares one is refused at the build. A live component's own
+// state, kept on the server per instance, is an unexported field:
 //
-//	Count vuka.State[int]   // c.Count.Get(), c.Count.Set(n); {Count} in markup
+//	count int `default:"3"`   // {count} in markup
 type State[T any] struct{ V T }
 
 // Get is the current value.
