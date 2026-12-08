@@ -279,7 +279,9 @@ func checked(c *config, ts []transpile.HostTemplate) []transpile.HostTemplate {
 	}
 	out := slices.Clone(ts)
 	for i := range out {
-		out[i].Checker = ck
+		if out[i].Checker == nil {
+			out[i].Checker = ck
+		}
 	}
 	return out
 }

@@ -3,6 +3,7 @@ package importstest
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/vuka-lang/vuka/embed/v2"
@@ -29,3 +30,12 @@ func (c *Counter) Label(prefix string) string { return prefix + c.Title }
 
 // Feed returns a channel: not data.
 func (c *Counter) Feed() chan int { return nil }
+
+// Badge is a props-only component with a computed method.
+type Badge struct {
+	vuka.Component
+	Text string
+}
+
+// Shout is the text, loud.
+func (b *Badge) Shout(suffix string) string { return strings.ToUpper(b.Text) + suffix }
