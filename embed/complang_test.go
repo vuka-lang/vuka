@@ -142,7 +142,13 @@ type FtPage struct {
 	Orders []FtOrder
 	Cats   []FtCat
 	Tasks  []FtTask
+	Groups [][]FtTask
+	Board  FtBoard
 }
+
+type FtBoard struct{ Todo []FtOrder }
+
+func (p *FtPage) Open() []FtTask { return p.Tasks[:2] }
 
 type FtTask struct{ Title string }
 
@@ -220,7 +226,7 @@ func compLangApp(t *testing.T, c compLangCase) (*App, http.Handler, error) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { app.Close(context.Background()) })
-	h := app.Page(&FtPage{Email: "a@b.c", ID: "p1", Target: "x", Count: 3, Note: "<b>hi</b>", Orders: []FtOrder{{ID: 7, Ref: "A-1", Seq: 70, Tags: []string{"x", "y"}}, {ID: 9, Ref: "B-2", Seq: 90}}, Tasks: []FtTask{{"a"}, {"b"}, {"c"}}, Cats: []FtCat{{Name: "a", Kids: []FtCat{{Name: "b", Kids: []FtCat{{Name: "c"}}}, {Name: "d"}}}, {Name: "e"}}}, Route("/"))
+	h := app.Page(&FtPage{Email: "a@b.c", ID: "p1", Target: "x", Count: 3, Note: "<b>hi</b>", Orders: []FtOrder{{ID: 7, Ref: "A-1", Seq: 70, Tags: []string{"x", "y"}}, {ID: 9, Ref: "B-2", Seq: 90}}, Tasks: []FtTask{{"a"}, {"b"}, {"c"}}, Groups: [][]FtTask{{{"g"}, {"h"}}}, Board: FtBoard{Todo: []FtOrder{{ID: 5, Ref: "T-1"}}}, Cats: []FtCat{{Name: "a", Kids: []FtCat{{Name: "b", Kids: []FtCat{{Name: "c"}}}, {Name: "d"}}}, {Name: "e"}}}, Route("/"))
 	mux := http.NewServeMux()
 	mux.Handle("/{$}", h)
 	return app, mux, app.Ready(context.Background())

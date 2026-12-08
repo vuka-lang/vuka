@@ -28,5 +28,50 @@
   "want": "<ul><li>0</li><li>1</li><li>2</li></ul><ul><li>0</li><li>1</li></ul>",
   "err": "",
   "errText": ""
+ },
+ {
+  "name": "a generic's instantiation inferred from a loop item",
+  "components": [
+   {
+    "name": "grid",
+    "fields": "Rows []T",
+    "typeParams": "[T any]",
+    "markup": "<ul>\nfor i := range Rows {\n<li>{i}</li>\n}\n</ul>"
+   }
+  ],
+  "page": "for _, g := range Groups {\n<components.Grid rows={g}/>\n}",
+  "want": "<ul><li>0</li><li>1</li></ul>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a generic's instantiation inferred from a method's result",
+  "components": [
+   {
+    "name": "grid",
+    "fields": "Rows []T",
+    "typeParams": "[T any]",
+    "markup": "<ul>\nfor i := range Rows {\n<li>{i}</li>\n}\n</ul>"
+   }
+  ],
+  "page": "<components.Grid rows={Open()}/>",
+  "want": "<ul><li>0</li><li>1</li></ul>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a generic's instantiation inferred from a nested field",
+  "components": [
+   {
+    "name": "grid",
+    "fields": "Rows []T",
+    "typeParams": "[T any]",
+    "markup": "<ul>\nfor i := range Rows {\n<li>{i}</li>\n}\n</ul>"
+   }
+  ],
+  "page": "<components.Grid rows={Board.Todo}/>",
+  "want": "<ul><li>0</li></ul>",
+  "err": "",
+  "errText": ""
  }
 ]

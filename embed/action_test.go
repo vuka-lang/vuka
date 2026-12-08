@@ -13,7 +13,10 @@ type ChipHome struct {
 	Orders []TfOrder
 	Title  string
 	Names  []string
+	Groups [][]TfTask
 }
+
+func (c *ChipHome) Pending() []TfOrder { return nil }
 
 func (c *ChipHome) Pick(id int) error { return nil }
 func (c *ChipHome) Drop() error       { return nil }

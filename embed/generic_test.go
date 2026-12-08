@@ -80,3 +80,21 @@ func TestGenericInferenceNamesTheInstantiationItPicked(t *testing.T) {
 		t.Fatalf("%v\n%s", err, body)
 	}
 }
+
+func TestGenericInferenceFromTypedMarkup(t *testing.T) {
+	grids := map[string]string{"tf-grid": gridMarkup}
+	for _, c := range []struct{ tag, want string }{
+		{`for _, g := range Groups {<components.TfGrid rows={g} row={func(r TfTask) { <i>{r.Title}</i> }}/>}`, ""},
+		{`for _, g := range Groups {<components.TfGrid rows={g[0:1]}/>}`, "it can't tell which"},
+		{`<components.TfGrid rows={Pending()} row={func(r TfOrder) { <b>{r.Number}</b> }}/>`, ""},
+		{`for _, n := range Names {<components.TfGrid rows={n}/>}`, "which no registered instantiation of TfGrid takes"},
+	} {
+		_, err := tfBody(t, c.tag, grids, &TfGrid[TfTask]{}, &TfGrid[TfOrder]{})
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: %v", c.tag, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: %v, want %q", c.tag, err, c.want)
+		}
+	}
+}
