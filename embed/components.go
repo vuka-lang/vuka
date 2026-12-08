@@ -152,6 +152,9 @@ func (a *App) treeComponents(deps *depSet, t *tree, protos []compProto, pages []
 		if cs.live {
 			s.embedded = true
 			s.name = transpile.HostComponentName(file)
+			if t.name != "" {
+				s.tree, s.name = t, t.name+"."+s.name
+			}
 		}
 		for i := range t.components {
 			if t.components[i].Name == file {
@@ -305,8 +308,10 @@ func layoutKey(lname string) string {
 // which the manifest's layout names.
 func (a *App) layoutSchemas(deps *depSet, t *tree) ([]*compSchema, error) {
 	var protos []layoutProto
-	for _, p := range a.cfg.layoutStructs {
-		protos = append(protos, layoutProto{proto: p})
+	if t.name == "" {
+		for _, p := range a.cfg.layoutStructs {
+			protos = append(protos, layoutProto{proto: p})
+		}
 	}
 	fs, _, err := foundIn(t.stems())
 	if err != nil {
@@ -351,6 +356,9 @@ func (a *App) layoutSchemas(deps *depSet, t *tree) ([]*compSchema, error) {
 		}
 		file := t.layoutFile(lname)
 		s.file, s.embedded, s.name = file, true, transpile.HostComponentName(file)
+		if t.name != "" {
+			s.tree, s.name = t, t.name+"."+s.name
+		}
 		cs := &compSchema{pageSchema: s, template: file, live: true}
 		t.components = append(t.components, transpile.HostTemplate{Name: file, Src: t.layouts[lname], GoHost: true, Params: paramsOf(s), Live: true, Methods: s.computedNames(), Checker: importChecker(&a.cfg, s)})
 		if t.layoutStruct == nil {

@@ -109,3 +109,66 @@ func TestFolderLayoutTakesAStruct(t *testing.T) {
 		})
 	}
 }
+
+type DomShell struct {
+	Component
+	hits int
+}
+
+func (l *DomShell) Mount(ctx context.Context) error { l.hits = 9; return nil }
+
+type DomLayoutHome struct{ Component }
+
+// A domain tree's layout takes the struct found beside it, as the app's own.
+func TestDomainTreeLayoutTakesAStruct(t *testing.T) {
+	resetFound(t)
+	RegisterLayoutStruct("mod/users/pages", "layouts/domshell", &DomShell{})
+	users := fstest.MapFS{
+		"domlayouthome.vuka.html":    {Data: []byte(`<p>page</p>`)},
+		"layouts/domshell.vuka.html": {Data: []byte(`<section data-hits="{hits}">{children}</section>`)},
+	}
+	app, err := New(Pages(fstest.MapFS{"x.vuka.html": {Data: []byte("x")}}), Tree("users", users))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	h := app.Page(&DomLayoutHome{}, Route("/"), InTree("users"), Layouts("domshell"))
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if body := getBody(t, h, "/"); !strings.Contains(body, `data-hits="9"`) || !strings.Contains(body, ">page</p>") {
+		t.Fatalf("the domain's layout is live:\n%s", body)
+	}
+}
+
+type DomLive struct {
+	Component
+	N int
+}
+
+func (d *DomLive) Add(ctx context.Context) error { d.N++; return nil }
+
+type DomLiveHome struct{ Component }
+
+// A live component of a domain tree is compiled with its domain and renamed
+// as the domain's other components are.
+func TestDomainTreeLiveComponent(t *testing.T) {
+	resetFound(t)
+	RegisterComponent("mod/users/pages", "components/dom-live", &DomLive{})
+	users := fstest.MapFS{
+		"domlivehome.vuka.html":         {Data: []byte(`<components.DomLive/>`)},
+		"components/dom-live.vuka.html": {Data: []byte(`<b onClick={Add()}>{N}</b>`)},
+	}
+	app, err := New(Pages(fstest.MapFS{"x.vuka.html": {Data: []byte("x")}}), Tree("users", users))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	h := app.Page(&DomLiveHome{}, Route("/"), InTree("users"))
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if body := getBody(t, h, "/"); !strings.Contains(body, ">0</b>") || !strings.Contains(body, "data-vk-on-click") {
+		t.Fatalf("the domain's live component:\n%s", body)
+	}
+}
