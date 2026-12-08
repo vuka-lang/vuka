@@ -54,7 +54,7 @@ func TestFoundComponentIsTyped(t *testing.T) {
 	t.Cleanup(func() { app.Close(context.Background()) })
 	app.Page(&CompHome{}, Route("/"))
 	err = app.Ready(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "no param lable") {
+	if err == nil || !strings.Contains(err.Error(), "has no attribute lable") {
 		t.Fatalf("a misspelt prop of a found struct is an error: %v", err)
 	}
 }
@@ -331,7 +331,7 @@ func TestFoundComponentOfADomainTree(t *testing.T) {
 	app2, _ := New(Pages(fstest.MapFS{"x.vuka.html": {Data: []byte("x")}}), Tree("users", users))
 	t.Cleanup(func() { app2.Close(context.Background()) })
 	app2.Page(&DomHome{}, Route("/"), InTree("users"))
-	if err := app2.Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "no param lable") {
+	if err := app2.Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "has no attribute lable") {
 		t.Fatalf("%v", err)
 	}
 }
