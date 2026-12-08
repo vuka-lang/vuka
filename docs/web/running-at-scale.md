@@ -62,11 +62,16 @@ read back as it was:
   if the page ends asleep it is told the instance is gone, as when a page
   closes. `vuka-engine` takes `--hibernate-after`, and the embedded engine's
   `engine.Config` a `HibernateAfter`.
-- A page stays awake when a component holds a pointer, interface, func or
-  channel that is set, or memory two of its fields share, or has a deferred group, a
-  form, a stream, an open `Call`, a field kept in the address, a `Temporary`
-  region, or an `Unmount` hook that a page put to sleep would never run. It is
-  tried again after its next activity. `App.LiveSleepStats` counts the pages
+- A page with services sleeps: a pointer or interface field that holds what the
+  app's injector gives for its type (a store, a client, the user) is not
+  written; the injector fills it again when the page wakes. A `ui.State` field,
+  a form with no record behind it and no submit under way (its values, baseline
+  and errors are written), and an `Unmount` hook (it runs if the page ends
+  asleep) sleep too. A page stays awake when a component holds a pointer,
+  interface, func or channel that is set and isn't one the injector gives, or
+  memory two of its fields share, or has a deferred group, a pinned form error,
+  a stream, an open `Call`, a field kept in the address, a `Temporary` region, a
+  shared or kept state. It is tried again after its next activity. `App.LiveSleepStats` counts the pages
   that stayed awake.
 
 A render must be a function of the component's state and props, as it must be for

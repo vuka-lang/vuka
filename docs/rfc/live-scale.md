@@ -549,10 +549,12 @@ is exact: the page wakes, its components' `Update` methods take the messages in
 order, and one patch follows, as for a page that never slept.
 
 A page stays awake when what it holds can't be read back as it was: a pointer,
-interface, func or channel that is set, memory two fields share, a deferred
-group, a form, a stream, an open Call, a field kept in the address, a pending
-command, a running load, an `Unmount` hook (a mount that was never undone), or
-a `ui.State` field. These pages are tried again after their next activity and
+interface, func or channel that is set and isn't a service the app's injector
+gives (those are filled by the injector again on wake), memory two fields share,
+a deferred group, a form with a record, pinned errors or a submit under way, a
+stream, an open Call, a field kept in the address, a pending command, a running
+load, or a shared, kept or notified `ui.State`. Plain `ui.State` fields, quiet
+forms and `Unmount` hooks sleep. These pages are tried again after their next activity and
 counted (`App.LiveSleepStats`). The tests put the demo page to sleep before
 each of 400 random events and compare every reply with a page that never
 slept, byte for byte, with the table of stored trees on and off and with
