@@ -773,3 +773,66 @@ func TestFormFieldsetAndBoundControl(t *testing.T) {
 		}
 	}
 }
+
+type LineItem struct {
+	Product  string `validate:"required"`
+	Quantity int    `validate:"min=1"`
+}
+
+type BasketForm struct {
+	Customer string
+	Lines    []LineItem `min:"1" max:"3" label:"Basket lines"`
+}
+
+type Basket struct {
+	Page
+	Form  Form[BasketForm]
+	Saved string
+}
+
+func (o *Basket) Mount(ctx context.Context) error {
+	o.Form.V.Lines = []LineItem{{Product: "mug", Quantity: 2}}
+	o.Form.Load(o.Form.V)
+	return nil
+}
+
+func (o *Basket) Save(ctx context.Context, f BasketForm) error {
+	var parts []string
+	for _, l := range f.Lines {
+		parts = append(parts, fmt.Sprintf("%sx%d", l.Product, l.Quantity))
+	}
+	o.Saved = strings.Join(parts, ";")
+	o.PushNavigate("/ordered?" + o.Saved)
+	return nil
+}
+
+var basketFS = fstest.MapFS{"basket.vuka.html": {Data: []byte(`<ui.Form for={Form} onSubmit={Save}>
+  <ui.Field for={Form.Customer}/>
+  <ui.FormRows for={Form.Lines} addLabel="Add line">
+    <slot:row let={r}>
+      <ui.Field for={r.Product}/>
+      <ui.Field for={r.Quantity}/>
+    </slot:row>
+  </ui.FormRows>
+</ui.Form>`)}}
+
+// A formset is a slice of row structs: the rows bind, check and submit with
+// the form, a row's error shows at its field, and the handler takes the rows.
+func TestFormRows(t *testing.T) {
+	srv, c := formPage(t, basketFS, "/basket", &Basket{})
+	page := get(t, c, srv.URL+"/basket")
+	for _, want := range []string{`name="Lines.r1.Product"`, `name="Lines.r1.Quantity"`, `value="mug"`, `value="2"`, "Add line", ">Remove<"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %q:\n%s", want, page)
+		}
+	}
+	status, _, body := postForm(t, c, srv.URL+"/basket", page, url.Values{"Customer": {"Ann"}, "Lines.r1.Product": {"mug"}, "Lines.r1.Quantity": {"0"}})
+	if status != 422 || !strings.Contains(body, "There is a problem") {
+		t.Fatalf("a bad row: %d\n%s", status, body)
+	}
+	page = get(t, c, srv.URL+"/basket")
+	status, loc, body := postForm(t, c, srv.URL+"/basket", page, url.Values{"Customer": {"Ann"}, "Lines.r1.Product": {"cap"}, "Lines.r1.Quantity": {"3"}})
+	if status != 303 || loc != "/ordered?capx3" {
+		t.Fatalf("a good row: %d %q\n%s", status, loc, body)
+	}
+}

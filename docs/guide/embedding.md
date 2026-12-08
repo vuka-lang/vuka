@@ -796,6 +796,17 @@ func (p *Join) Save(ctx context.Context, f JoinForm, users *Users) error {
 - **Dates.** A `time.Time` field (or `*time.Time` for an optional one) is a
   date: its control is `input:"date"` by default, or `datetime-local`,
   `time`; the engine holds it as text (`2026-12-08`, `2026-12-08T14:30`).
+- **Formsets.** A slice of row structs is a formset, as a full vuka form's
+  `ui.Rows`: `Lines []Line` with `min:"1" max:"20"` bounding the rows. Each
+  row is a form of its own, with the row struct's tags, bound, checked and
+  submitted with the form (its controls are named `Lines.r1.Product`); a
+  row's error shows at its field and in the summary, a submit with too few or
+  too many rows is refused, and the handler's argument holds the rows.
+  `<ui.FormRows for={Order.Lines} addLabel="Add line">` lays them out: the
+  `<slot:row let={r}>` is a row's markup, its fields `<ui.Field
+  for={r.Product}/>`, and the component adds a remove button to each row and
+  an add button, up to `max`. Set the rows in `Mount` or `Init` with
+  `Load`, and read them in the handler.
 - **The form's own markup.** `<ui.Form for={Signup}>` renders every field.
   `<form for={Signup} onSubmit={Save} class="stack">` is the page's own
   element (its `class`, `autocomplete`, `aria-*` and `data-*` stay) with its
