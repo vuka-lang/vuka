@@ -310,13 +310,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		m["external"] = ext
 	}
 	if len(hctx.Vars) > 0 {
-		// the members are the compiler's alone: the engine takes the names
-		wire := make([]hostir.ContextVar, len(hctx.Vars))
-		for i, v := range hctx.Vars {
-			v.Members = nil
-			wire[i] = v
-		}
-		m["context"] = wire
+		m["context"] = hctx.Vars
 	}
 	if len(tmpl) > 0 {
 		m["templates"] = tmpl
