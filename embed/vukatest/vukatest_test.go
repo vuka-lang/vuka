@@ -86,3 +86,38 @@ func TestAddNote(t *testing.T) {
 	p.Expect("ul li").Text("Buy milk")
 	p.Expect(".empty").Absent()
 }
+
+type UsersIndex struct{ vuka.Component }
+
+type UsersShow struct {
+	vuka.Page
+	ID vuka.URL[int]
+}
+
+// The twin of web's folder-routes guide: a folder of pages routes by its
+// paths, the folder's layout wraps them, and viewtest drives each route.
+func TestFolderRoutesAreDriven(t *testing.T) {
+	fsys := fstest.MapFS{
+		"_layout.vuka.html":         {Data: []byte(`<div class="shell">{children}</div>`)},
+		"users/index.vuka.html":     {Data: []byte(`<main><h1>Users</h1><a href="/users/7/show">ada</a></main>`)},
+		"users/[id]/show.vuka.html": {Data: []byte(`<main><h1>User {ID}</h1></main>`)},
+	}
+	app, err := vuka.New(vuka.Pages(fsys))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	pages, err := vuka.Folder(fsys, &UsersIndex{}, &UsersShow{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/_vuka/", app.Runtime())
+	for _, fp := range pages {
+		mux.Handle(fp.Under(""), app.Page(fp.Proto, vuka.Route(fp.Under("")), vuka.File(fp.File)))
+	}
+	p := vukatest.Open(t, mux, "/users")
+	p.Expect(".shell h1").Text("Users")
+	p.Click("ada")
+	p.Expect(".shell h1").Text("User 7")
+}
