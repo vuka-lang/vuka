@@ -1498,6 +1498,18 @@ name that doesn't embed `vuka.Component`, and a struct that embeds it beside
 markup and is named for none of it. The language server reads the same pairing
 for hover and completion.
 
+### Page titles and crumbs
+
+A page's `Title() string` and `Crumbs() []vuka.Crumb` (a `Label` and the `Href`
+it links to, `""` for the page itself) are the page's title and breadcrumbs, as
+full vuka's: a layout reads them with `ui.PageTitle(ctx)` and
+`ui.PageCrumbs(ctx)`. They take no arguments, read the page's state, may also
+return an error, and are never events. The engine calls them after the page
+mounts and after every call that changed its state, so a title follows what the
+page does (full vuka reads them from the URL's fields before mount; this is the
+superset). Known gap: the document's own first `<title>` still comes from the
+route or the app's name until the engine reads the instance's title.
+
 ### Layouts by directive
 
 `//vuka:layout` above a page's struct names its layouts, outermost first, as
