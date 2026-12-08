@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/vuka-lang/ui/v2/live/host"
 )
 
 type Crumb struct {
@@ -36,16 +38,16 @@ type Banner struct {
 func (b *Banner) Shout() string            { return strings.ToUpper(b.Title) }
 func (b *Banner) Joined(sep string) string { return strings.Join(b.Tags, sep) }
 
-// A live component's computed method reads its State.
+// A live component's computed method reads its own state, an unexported field.
 type Switch struct {
 	Component
 	Label string
-	On    State[bool] `default:"true"`
+	on    bool
 }
 
-func (s *Switch) Flip() error { s.On.Set(!s.On.Get()); return nil }
+func (s *Switch) Flip() error { s.on = !s.on; return nil }
 func (s *Switch) Word() string {
-	if s.On.Get() {
+	if s.on {
 		return "on:" + s.Label
 	}
 	return "off:" + s.Label
@@ -111,7 +113,7 @@ func TestComputedMethodsOfALiveComponentReadItsState(t *testing.T) {
 		"components/switch.vuka.html": {Data: []byte("<p>{Word()}</p><button onClick={Flip()}>f</button>")},
 	}
 	app, mux := computedApp(t, fsys, &Switch{})
-	if body := compBody(t, app, mux); !strings.Contains(body, "<p>on:x</p>") {
+	if body := compBody(t, app, mux); !strings.Contains(body, "<p>off:x</p>") {
 		t.Fatalf("%s", body)
 	}
 }
@@ -130,5 +132,26 @@ func TestComputedMethodsAreNotEvents(t *testing.T) {
 	}
 	if _, ok := s.events["Crumbs"]; ok {
 		t.Error("Crumbs is an event")
+	}
+}
+
+// The method runs on the struct the request's state makes: a live
+// component's own state comes back as it was kept.
+func TestComputedMethodRunsOnTheRequestsState(t *testing.T) {
+	fsys := fstest.MapFS{
+		"crumbpage.vuka.html":         {Data: []byte(`<components.Switch label="x"/>`)},
+		"components/switch.vuka.html": {Data: []byte("<p>{Word()}</p><button onClick={Flip()}>f</button>")},
+	}
+	app, _ := computedApp(t, fsys, &Switch{})
+	br := app.built.Load().br
+	res, err := br.Call(t.Context(), host.CallRequest{Self: true, Component: "components.Switch", Name: "Word", State: map[string]any{"Label": "y", "on": true}})
+	if err != nil || res.Value != "on:y" {
+		t.Fatalf("%v %v", res.Value, err)
+	}
+	if _, err := br.Call(t.Context(), host.CallRequest{Self: true, Component: "components.Switch", Name: "Flip"}); err == nil {
+		t.Fatal("an event was called as a computed method")
+	}
+	if _, err := br.Call(t.Context(), host.CallRequest{Self: true, Component: "nope", Name: "Word"}); err == nil {
+		t.Fatal("an unknown component")
 	}
 }
