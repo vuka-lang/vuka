@@ -37,7 +37,7 @@ require (
 	github.com/vuka-lang/orm/v2 v2.18.0 // indirect
 	github.com/vuka-lang/ui/v2 v2.28.5-0.20261208072021-1f3742f1f42f // indirect
 	github.com/vuka-lang/vuka/v2 v2.28.5-0.20261208003049-a29d3f9cd406 // indirect
-	github.com/vuka-lang/web/v2 v2.28.5-0.20261208052005-ad60cfcf2e16 // indirect
+	github.com/vuka-lang/web/v2 v2.28.5-0.20261208062315-4bf22f46fd11 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect
