@@ -2,6 +2,7 @@ package vuka
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/vuka-lang/ui/v2/live/host"
 )
@@ -20,10 +21,16 @@ type stateResultHook func(ctx context.Context, b *bridge, s *pageSchema, cc *cal
 // mountResultHook adds to the result of a mount.
 type mountResultHook func(ctx context.Context, b *bridge, s *pageSchema, cc *callState, res *host.MountResult) error
 
+// mountInitHook runs on a new instance before its Mount method: a kind
+// that sets the values an instance starts with.
+type mountInitHook func(ctx context.Context, b *bridge, s *pageSchema, pv reflect.Value) error
+
 var (
 	stateResultHooks []stateResultHook
 	mountResultHooks []mountResultHook
+	mountInitHooks   []mountInitHook
 )
 
 func onStateResult(h stateResultHook) { stateResultHooks = append(stateResultHooks, h) }
+func onMountInit(h mountInitHook)     { mountInitHooks = append(mountInitHooks, h) }
 func onMountResult(h mountResultHook) { mountResultHooks = append(mountResultHooks, h) }

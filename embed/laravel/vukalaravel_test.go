@@ -178,6 +178,7 @@ func newCountedApp(t *testing.T, mods ...func(*Config[TUser])) (*laravel.App, *P
 			route.Middleware(counted).Handle("/board", pkg.Page(&Board{}, vuka.Route("/board")))
 			route.Handle("/profile", pkg.Page(&Profile{}, vuka.Route("/profile")))
 			route.Handle("/settings", pkg.Page(&Settings{}, vuka.Route("/settings")))
+			route.Handle("/contact", pkg.Page(&Contact{}, vuka.Route("/contact")))
 			route.Get("/flash", func(r *web.Request) *web.Response {
 				r.Session().Flash("status", "welcome back")
 				return web.Redirect("/profile")

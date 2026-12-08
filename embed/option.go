@@ -47,6 +47,7 @@ type config struct {
 	shutdown     time.Duration
 	onMount      func(ctx context.Context, page any)
 	external     func() []ExternalRoute
+	forms        *FormsConfig
 }
 
 // Pages is the markup tree: pages at its root (orders.vuka.html,

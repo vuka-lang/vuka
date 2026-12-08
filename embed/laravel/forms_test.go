@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/vuka-lang/vuka/embed/v2"
 	"go.laravel.com/auth"
@@ -132,5 +133,70 @@ func TestEventsValidateAuthorizeAndFlash(t *testing.T) {
 	}
 	if got := ev(5, "del"); !strings.Contains(got, "may not delete") && !strings.Contains(got, "not allowed") && !strings.Contains(got, "forbidden") {
 		t.Fatalf("auth.Authorize in an event: %s", got)
+	}
+}
+
+// ContactForm is a vuka form checked by the framework's rules: its names
+// are the json tags the rules' errors come back under.
+type ContactForm struct {
+	Email   string `json:"email" label:"Your email" input:"email"`
+	Message string `json:"message" input:"textarea"`
+}
+
+func (f *ContactForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Email, rule.Required, rule.Email),
+		rule.Field(&f.Message, rule.Required, rule.Max(20)),
+	)
+}
+
+type Contact struct {
+	vuka.Component
+	Form vuka.Form[ContactForm]
+	Sent string
+}
+
+func (c *Contact) Send(ctx context.Context, f ContactForm) error {
+	if err := Validate(ctx, &f); err != nil {
+		return err
+	}
+	c.Sent = f.Email
+	return nil
+}
+
+func init() {
+	boardFS["contact.vuka.html"] = &fstest.MapFile{Data: []byte(`<main>
+  <p class="sent">sent:{Sent}</p>
+  <ui.Form for={Form} onSubmit={Send} submitLabel="Send"/>
+</main>`)}
+}
+
+// A vuka.Form submits through the framework's validation: the rules'
+// messages show at the fields the json tags name, and the visitor's input
+// stays.
+func TestFormValidatedByTheFramework(t *testing.T) {
+	srv, client := profileServer(t)
+	page := fetch(t, client, srv.URL+"/contact")
+	for _, want := range []string{"Your email", `name="email"`, `type="email"`, `name="message"`, "<textarea"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("the form lacks %q:\n%s", want, page)
+		}
+	}
+	token, csrf := tokenOf(t, page), csrfOf(t, page)
+	s := openEvents(t, client, srv.URL, token)
+	post(t, client, srv.URL+"/_vuka/live?c="+s.id, csrf, "", map[string]any{"type": "join", "ref": 1, "v": 1})
+	s.next(t)
+	submit := func(ref int, fields map[string][]string) string {
+		post(t, client, srv.URL+"/contact", csrf, s.id, map[string]any{"type": "event", "ref": ref, "event": "submit", "target": attrOf(t, page, `data-vk-on-submit`, "data-vk-on-submit"), "form": fields})
+		return s.next(t)
+	}
+	if got := submit(2, map[string][]string{"email": {"nope"}, "message": {"hi"}}); !strings.Contains(got, "valid email address") {
+		t.Fatalf("the framework's email rule: %s", got)
+	}
+	if got := submit(3, map[string][]string{"email": {"ada@example.com"}, "message": {"this message is far too long"}}); !strings.Contains(got, "greater than 20") {
+		t.Fatalf("the framework's max rule: %s", got)
+	}
+	if got := submit(4, map[string][]string{"email": {"ada@example.com"}, "message": {"hello"}}); !strings.Contains(got, "sent:ada@example.com") {
+		t.Fatalf("a passing submit: %s", got)
 	}
 }

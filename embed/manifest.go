@@ -357,6 +357,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	if c.identity != nil {
 		m["identity"] = map[string]any{}
 	}
+	if c.forms != nil {
+		m["forms"] = c.forms.manifest()
+	}
 	if islandsDir != "" {
 		m["islands"] = map[string]any{"dir": islandsDir}
 	}

@@ -60,8 +60,8 @@ once.
 | Element reads, bound fields (`Bind[T]`, `on_change`) | 🔧 vuka#639 | 🔧 vuka#639 | IR + manifest + one call | ✅ `vuka.Bind[T]`, `OnChange`; 🔧 W1 (element reads) |
 | Browser signals (`State[T]`) | 🔧 ui#146 | reserved | manifest kind | 🔧 W1 |
 | Embedded live components, `Prop[T]` | 🔧 ui#147 | — | manifest/IR | ✅ unexported fields (`vuka fix embed-state`) |
-| Engine-side declared validation | ✅ ui#165 (form fields: Go's rules and messages) | ✅ `vuka.field(validate=…)` | manifest | 🔧 W3 |
-| Forms: a Go form's machinery (`<ui.Form for>`, widgets, merge rules, dirty, load/reset, choices, no-script POST, catalogue) | ✅ ui#165 (kind `form`, `choices` call, cap `forms`) | ✅ `vuka.Form[T]`, `vuka.field` | manifest + one call | 🔧 W3 |
+| Engine-side declared validation | ✅ ui#165 (form fields: Go's rules and messages) | ✅ `vuka.field(validate=…)` | manifest | ✅ `validate:` tags of `vuka.Form[F]` |
+| Forms: a Go form's machinery (`<ui.Form for>`, widgets, merge rules, dirty, load/reset, choices, no-script POST, catalogue) | ✅ ui#165 (kind `form`, `choices` call, cap `forms`) | ✅ `vuka.Form[T]`, `vuka.field` | manifest + one call | 🔧 W3: `vuka.Form[F]` with `<ui.Form for>`, tags, choices, `Init`, load/reset/status, config ✅; `<form for>` element, own markup, `Clean`, formsets, dates, files 🔧 |
 | Field errors from handlers | 🔧 ui#164 (`form_errors`) | 🔧 `vuka.Invalid` | cap | ✅ `vuka.Invalid` |
 | Computed broadcast keys (templates) | 🔧 web#158 | — | manifest | 🔧 W4 |
 | Layouts and guards | 🔧 web#164 | 🔧 web#164 | manifest/IR + one call | ✅ stateless layouts, guards; 🔧 W6 (live and kept layouts) |

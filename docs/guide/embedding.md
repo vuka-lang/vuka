@@ -33,6 +33,10 @@ func (frameworkSession) Put(ctx context.Context, set map[string]any, del []strin
 
 var mux = http.NewServeMux()
 
+type Users struct{}
+
+func (u *Users) Exists(ctx context.Context, email string) bool { return false }
+
 var app *vuka.App
 
 // stand-ins for a domain package's: modules/users' Index and Edit,
@@ -483,6 +487,97 @@ nothing, is an event, as always. Arguments and the result are data, as for
 [calls of imported packages](#calling-go-packages-from-markup) and checked as
 Go checks them. A computed method does not make a props-only component
 live; a live component's reads its `vuka.State`.
+
+## Forms
+
+A form is a Go struct, as in a full vuka app: its exported fields are the
+values the visitor edits, and its tags say how each is checked and shown.
+vuka binds what the visitor sends, checks it as they go and on submit,
+renders accessible markup, and keeps the form's state, and your handler runs
+only once every check passed.
+
+```go
+type JoinForm struct {
+    Name     string  `label:"Full name" validate:"required,max=80"`
+    Email    string  `validate:"required,email" help:"We'll send a link"`
+    Password string  `input:"password" validate:"required,min=12"`
+    Plan     string  `input:"radio" validate:"required"`
+    Nickname *string `help:"What we call you"`
+    Agree    bool    `label:"I accept the terms" validate:"required" msg:"required=Accept the terms to continue"`
+}
+
+func (f *JoinForm) PlanChoices(ctx context.Context) ([]vuka.Choice, error) {
+    return []vuka.Choice{{Value: "free", Label: "Free"}, {Value: "pro", Label: "Pro"}}, nil
+}
+
+func (f *JoinForm) Init(ctx context.Context) error {
+    f.Plan = "free"
+    return nil
+}
+
+type Join struct {
+    vuka.Component
+    Signup vuka.Form[JoinForm]
+}
+
+func (p *Join) Save(ctx context.Context, f JoinForm, users *Users) error {
+    if users.Exists(ctx, f.Email) {
+        return vuka.Invalid{}.Field("Email", "That address is already registered")
+    }
+    p.PushNavigate("/welcome")
+    return nil
+}
+```
+
+```html
+<ui.Form for={Signup} onSubmit={Save} submitLabel="Create account"/>
+```
+
+- **Names.** A field's name in the form is its `form:` tag, else its `json`
+  tag's name, else its Go name; markup and `Invalid` use it
+  (`for={Signup.Email}`). `form:"-"` leaves a field out. Two forms of one
+  page have two struct types (their ids start with the type's name).
+- **What is required** follows the type, as for a full vuka form of a plain
+  struct: a string, number or slice must be filled; a pointer field may
+  stay empty (`nil`); a `bool` is a checkbox, unticked `false`
+  (`validate:"required"` means it must be ticked); a `[]string` is a
+  checkbox per choice, or a multiple select.
+- **Tags** are the full vuka ones: `label`, `help`, `placeholder`, `input`
+  (`textarea`, `radio`, `password`, `email`, `numeric`, …), `autocomplete`,
+  `validate` (`required`, `min=n`, `max=n`, `len=n`, `oneof=a b`, `email`),
+  `msg` (`rule=message`, comma separated, `\,` writes a comma) and
+  `depends` (the fields whose values its choices follow, for a browser
+  without script).
+- **Choices.** `<Field>Choices(ctx, deps…) ([]vuka.Choice, error)` gives a
+  field's options. It runs on a form holding the current values, so one
+  field's choices follow another's, with its dependencies injected; a
+  value that isn't among them is an error ("Select city from the list").
+- **Init.** `Init(ctx, deps…) error` sets the values a new form starts
+  with, before the page's `Mount`. They aren't a change.
+- **The handler** takes the checked values as its last argument and runs
+  only when every rule passed. `vuka.Invalid{}.Field(name, msg)` shows a
+  field's error (the first message at the field, `""` in the summary);
+  `p.Signup.Fail(msg)` is a message for the summary. `PushNavigate` is the
+  submit's redirect. On success the form empties, unless the handler
+  called `Load` or the markup says `keep`.
+- **State.** `p.Signup.Dirty()`, `Valid()`, `Submitted()`, `Saved()`,
+  `Changed(&p.Signup.V.Email)`, `Touched(…)` and `ErrorOf(…)` read how the
+  form stands, and the markup reads them as members of the field:
+  `if Signup.dirty { … }`, `{Signup.values.Email}`. `p.Signup.V` is the
+  values. `Load(v)` makes `v` the record the form edits (what `Dirty`
+  compares with), `LoadFrom(record)` copies the fields a record shares
+  with the form by Go name and kind, and `Reset()` puts the loaded values
+  back and clears the errors; `vuka.Apply(f, &record)` writes a submitted
+  form's fields into a record and returns the Go names it set.
+- **Messages.** `vuka.Forms(vuka.FormsConfig{…})` sets how every form
+  renders (`MarkRequired`, `RequiredAttr`, `BrowserChecks`) and the message
+  catalogue by language, chosen by the visitor's `Accept-Language`.
+
+A form works without script (it posts to its page and the page answers 422
+with the errors, or redirects) and over the socket from the same code. With
+a Laravel app, return `vukalaravel.Validate(ctx, &f)` from the handler to
+check with the framework's rules: the errors land at the fields named by
+the `json` tags.
 
 ## Calling Go packages from markup
 
@@ -1022,7 +1117,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
 | Component content | named, scoped and repeated slots, `{children}` in a live component, events and attribute sets passed to a component, fallthrough attrs, type arguments | `{children}` in a stateless component only |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
-| Forms | `<form for>`, `vuka.Form`, widgets, choices, formsets, no-JS POST | a plain `<form onSubmit>` taking a struct, `vuka.Invalid` |
+| Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
 | Uploads with progress | yes | not available |
 | Presence | `Track`, presence fields and diffs | not available |
 | Shared broadcast renders | one render per group of viewers | one render per viewer |

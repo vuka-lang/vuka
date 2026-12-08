@@ -230,6 +230,11 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 	} else if u, ok := ctx.Value(userCtxKey).(*User); ok && u != nil {
 		cc.user = u
 	}
+	for _, h := range mountInitHooks {
+		if err := h(ctx, b, s, pv); err != nil {
+			return host.MountResult{}, err
+		}
+	}
 	if s.mount != nil {
 		if err := b.invoke(ctx, s.mount, pv, nil); err != nil {
 			return host.MountResult{}, hostError(err)
@@ -683,7 +688,13 @@ func wireArgs(s *pageSchema, mi *methodInfo, args []any) ([]reflect.Value, error
 			a = args[i]
 		}
 		v := reflect.New(t)
-		if a != nil {
+		if spec := formSpecOf(t); spec != nil {
+			if vals, ok := a.(map[string]any); ok {
+				if err := spec.set(v.Elem(), vals); err != nil {
+					return nil, &host.Error{Code: "bad_args", Message: fmt.Sprintf("%s.%s: argument %d: %v", s.name, mi.name, i+1, err)}
+				}
+			}
+		} else if a != nil {
 			b, err := json.Marshal(a)
 			if err != nil {
 				return nil, &host.Error{Code: "bad_args", Message: err.Error()}
