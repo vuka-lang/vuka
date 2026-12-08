@@ -753,6 +753,8 @@ Each is an option with a default; 0 lifts it.
 | `web.LiveMaxConnsPerPage(n)` | the sockets opened with one page token; 4. One beyond is refused with 429 |
 | `web.LiveCheckEvery(d)` | how often the app's `LiveCheck`s run on each joined page; 30s; 0 for never |
 | `web.LiveAdopt(d)` | how long after a page's GET its join may adopt the session the render mounted, so the mount hook runs once per view; 10s. At most 1024 pages wait at a time, oldest dropped first; `web.LiveAdopt(0)` mounts fresh on every join, and renders no page ahead on a link's hover ([Navigation](/web/navigation#prefetch-on-a-live-page)) |
+| `web.LiveHibernateAfter(d)` | puts a joined page that sends and receives nothing for `d` to sleep: its session is written down as a few bytes and let go, and its next event, broadcast or navigation wakes it; off by default. See [Putting Idle Pages to Sleep](/web/running-at-scale#hibernation) |
+| `web.LiveSocketBuffers(n)` | the kernel's send and receive buffers of each live socket; 32 KB, 0 for the system's. See [Kernel Buffers](/web/running-at-scale#kernel-buffers) |
 | `web.LiveCompression(m)` | how sockets compress messages (permessage-deflate, negotiated with each client): `web.NoContextTakeover` (the default), `web.ContextTakeover` or `web.Off`. See [Compression](#compression) |
 
 ### Compression {#compression}
