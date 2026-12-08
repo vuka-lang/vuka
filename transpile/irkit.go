@@ -240,6 +240,8 @@ func (w *irWriter) kitAttr(el *jsxElem, comp string, p *hostir.KitProp, a *jsxAt
 		return hostir.KitValue{}, false
 	case hostir.KitEvent:
 		return w.kitEvent(el, a)
+	case hostir.KitChain:
+		return w.kitChain(el, a)
 	case hostir.KitNode:
 		if v, ok, handled := w.kitIcon(el, a); handled {
 			return v, ok
@@ -394,6 +396,40 @@ func (w *irWriter) kitEvent(el *jsxElem, a *jsxAttr) (hostir.KitValue, bool) {
 		return hostir.KitValue{Event: fn.Name, Args: args}, true
 	}
 	return bad("no event call")
+}
+
+// kitChain is a chain prop's value: a ui.JS chain, compiled as an on…
+// attribute's is, to its command list.
+func (w *irWriter) kitChain(el *jsxElem, a *jsxAttr) (hostir.KitValue, bool) {
+	bad := func(what string) (hostir.KitValue, bool) {
+		e := w.errs.add("E0383", w.f.at(a.off), "%s on <%s> is a chain of ui.JS commands, and this is %s", a.name, el.tag, what)
+		e.Help = a.name + "={ui.JS.Hide(ui.Sel(\"#dialog\"))}"
+		return hostir.KitValue{}, false
+	}
+	if a.kind != 'e' || a.stmts {
+		return bad("no chain")
+	}
+	if w.layout {
+		w.unsupported(a.off, "a chain in a layout, "+a.name+"={…},", "a host layout is stateless in template IR v0: set the chain in the page")
+		return hostir.KitValue{}, false
+	}
+	x, err := parser.ParseExpr(w.text(a.expr))
+	if err != nil {
+		return bad("no expression")
+	}
+	x = ast.Unparen(x)
+	if c, ok := x.(*ast.CallExpr); !ok {
+		if !isUI(x, "JS") {
+			return bad("no ui.JS chain")
+		}
+	} else if _, ident := c.Fun.(*ast.Ident); ident {
+		return bad("a call of " + w.exprText(a.expr, c.Fun))
+	}
+	js := w.jsChain(a, "", x)
+	if js == nil {
+		return hostir.KitValue{}, false
+	}
+	return hostir.KitValue{Ops: js.Ops}, true
 }
 
 // kitSlot writes the <slot:name> elements a kit tag holds into vals: a

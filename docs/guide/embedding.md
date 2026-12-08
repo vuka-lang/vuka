@@ -942,6 +942,17 @@ func (p *Join) Save(ctx context.Context, f JoinForm, users *Users) error {
   for={r.Product}/>`, and the component adds a remove button to each row and
   an add button, up to `max`. Set the rows in `Mount` or `Init` with
   `Load`, and read them in the handler.
+- **Files.** A `vuka.FormFile` field takes a file, as a full vuka form's
+  `ui.File` does: `Avatar vuka.FormFile` with `accept:"image/*"` (what it
+  takes, as the HTML attribute lists it), `max:"5MB"` (its largest size; 10MB
+  when absent) and `validate:"required"` when it must be filled. The browser
+  sends the file as soon as it is chosen, over HTTP with a progress bar, its
+  size enforced as it streams; the form carries a reference to it, so a
+  submit failing on another field keeps it ("photo.jpg ✓ Change"), and
+  without script it posts as multipart. The handler reads it with
+  `f.Avatar.Open()` (an `io.ReadCloser`) while the submit's event runs, and
+  `Name`, `Size` and `Type` describe it: `Name` is what the visitor's device
+  called it, to show back, never to use as a path.
 - **The form's own markup.** `<ui.Form for={Signup}>` renders every field.
   `<form for={Signup} onSubmit={Save} class="stack">` is the page's own
   element (its `class`, `autocomplete`, `aria-*` and `data-*` stay) with its
@@ -977,6 +988,57 @@ passed. (`vukalaravel.Validate(ctx, &f)` still checks a plain struct a handler
 takes.) A plain `string` or number field must be filled, as for any form
 (declare an optional one as a pointer, as Laravel's own docs do), and what a
 form left empty says is the framework's own message.
+
+### Forms in stream rows
+
+A stream's rows are forgotten once sent, so a row's form isn't a state field.
+Take the form struct as the last parameter of an event no `vuka.Form[F]` field
+holds and place it with `<ui.RowForm>`, which builds the form from the row's
+record and checks it as it is submitted:
+
+```go
+type RenameForm struct {
+	Name string `validate:"required,max=12"`
+}
+
+type Task struct {
+	ID   int
+	Name string
+}
+
+type Tasks struct {
+	vuka.Component
+	List vuka.Stream[Task] `key:"ID"`
+}
+
+func (p *Tasks) Rename(ctx context.Context, id int, f RenameForm) error {
+	if f.Name == "taken" {
+		return vuka.Invalid{}.Field("Name", "That name is taken")
+	}
+	p.List.Insert(Task{ID: id, Name: f.Name})
+	return nil
+}
+```
+
+```html
+for _, t := range List.Rows() {
+  <li key={t.ID}>
+    <ui.RowForm form="Rename" values={t} key={t.ID} onSubmit={Rename(t.ID)} submitLabel="Save"/>
+  </li>
+}
+```
+
+Failing rules and the handler's `Invalid` errors show on that row's form only;
+the row isn't rendered again. A row form has no `onChange`, and its bound
+arguments are strings, numbers or booleans.
+
+A form's outcomes are `ui.JS` chains the browser runs after a submit's reply,
+as for a Go page: `<ui.Form for={Signup} onSubmit={Save}
+onSuccess={ui.JS.Hide(ui.Sel("#dialog"))} onError={ui.JS.Show(ui.Sel("#help"))}
+onInvalid={ui.JS.AddClass(ui.Sel("#f"), "bad")}/>`. `onSuccess` runs once the
+reply is in place without errors, `onError` once it shows errors (a field's or
+the summary), and `onInvalid` when the browser's own checks stop the submit
+before it is sent.
 
 ## Uploads
 

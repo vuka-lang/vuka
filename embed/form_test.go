@@ -1,11 +1,13 @@
 package vuka
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"html"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -95,7 +97,7 @@ func get(t *testing.T, c *http.Client, u string) string {
 	return string(b)
 }
 
-var hiddenRE = regexp.MustCompile(`<input type="hidden" name="(_vk_[a-z]+)" value="([^"]*)">`)
+var hiddenRE = regexp.MustCompile(`<input type="hidden" name="(_vk_[A-Za-z_.]+)" value="([^"]*)">`)
 
 // postForm posts what a browser without script would: the page's hidden
 // fields (the form's id, idempotency key, csrf token) and the values.
@@ -880,5 +882,174 @@ func TestFormGroup(t *testing.T) {
 	status, loc, body := postForm(t, c, srv.URL+"/ship", page, url.Values{"Name": {"Ann"}, "Address_Street": {"Main St"}, "Address_City": {"Dar"}})
 	if status != 303 || loc != "/shipped?Main St,Dar" {
 		t.Fatalf("a group submit: %d %q\n%s", status, loc, body)
+	}
+}
+
+type RenameForm struct {
+	Name string `validate:"required,max=12"`
+}
+
+type Task struct {
+	ID   int
+	Name string
+}
+
+type Tasks struct {
+	Page
+	List Stream[Task] `key:"ID"`
+	Last string
+}
+
+func (p *Tasks) Mount(ctx context.Context) error {
+	p.List.Insert(Task{ID: 1, Name: "one"}, Task{ID: 2, Name: "two"})
+	return nil
+}
+
+func (p *Tasks) Rename(ctx context.Context, id int, f RenameForm) error {
+	if f.Name == "taken" {
+		return Invalid{}.Field("Name", "That name is taken")
+	}
+	p.Last = fmt.Sprintf("%d=%s", id, f.Name)
+	return nil
+}
+
+var tasksFS = fstest.MapFS{"tasks.vuka.html": {Data: []byte(`<main>
+  <p class="last">{Last}</p>
+  <ul>
+    for _, t := range List.Rows() {
+      <li key={t.ID}>
+        <ui.RowForm form="Rename" values={t} key={t.ID} onSubmit={Rename(t.ID)} submitLabel="Save"/>
+      </li>
+    }
+  </ul>
+</main>`)}}
+
+// A form in a stream row is the event's last parameter's struct: built from
+// the row's record at each render, checked as it is submitted.
+func TestFormInStreamRows(t *testing.T) {
+	srv, c := formPage(t, tasksFS, "/tasks", &Tasks{})
+	page := get(t, c, srv.URL+"/tasks")
+	for _, want := range []string{`value="one"`, `value="two"`, `data-vk-row-form`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("the page lacks %q:\n%s", want, page)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, strings.Replace(srv.URL, "http://", "ws://", 1)+"/_vuka/live?t="+joinInfo(t, page), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	send(t, ctx, ws, map[string]any{"type": "join", "ref": 1, "v": 2})
+	if m := read(t, ctx, ws); m["type"] == "error" {
+		t.Fatalf("join: %v", m)
+	}
+	submit := func(ref int, name string) string {
+		send(t, ctx, ws, map[string]any{"type": "event", "ref": ref, "event": "submit", "target": "c1:vkrow~Rename~Rename", "args": []any{2}, "form": map[string][]string{
+			"Name": {name}, "_vk_form": {"rename-form-2"}, "_vk_row": {"2"}}})
+		var out strings.Builder
+		for i := 0; i < 4; i++ {
+			b, _ := json.Marshal(read(t, ctx, ws))
+			out.Write(b)
+			if strings.Contains(out.String(), `"ref":`+fmt.Sprint(ref)) {
+				break
+			}
+		}
+		return out.String()
+	}
+	if got := submit(2, ""); strings.Contains(got, "2=") {
+		t.Fatalf("a failing row form ran the handler: %s", got)
+	}
+	if got := submit(3, "taken"); !strings.Contains(got, "That name is taken") {
+		t.Fatalf("the handler's field error: %s", got)
+	}
+	if got := submit(4, "Zed"); !strings.Contains(got, "2=Zed") {
+		t.Fatalf("a passing row form: %s", got)
+	}
+}
+
+var chainFS = fstest.MapFS{"join.vuka.html": {Data: []byte(`<main>
+  <ui.Form for={Signup} onSubmit={Save} onSuccess={ui.JS.Hide(ui.Sel("#dialog"))} onError={ui.JS.Show(ui.Sel("#help"))}/>
+</main>`)}}
+
+// A form's onSuccess, onError and onInvalid are ui.JS chains the browser runs
+// after a submit.
+func TestFormOutcomeChains(t *testing.T) {
+	srv, c := formPage(t, chainFS, "/join", &Join{})
+	page := get(t, c, srv.URL+"/join")
+	for _, want := range []string{`data-vk-js-vksuccess=`, `data-vk-js-vkerror=`, `#dialog`, `#help`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("the page lacks %q:\n%s", want, page)
+		}
+	}
+}
+
+type PhotoForm struct {
+	Caption string
+	Avatar  FormFile `accept:"image/*,.txt" max:"1KB" validate:"required"`
+}
+
+type Photos struct {
+	Page
+	Form  Form[PhotoForm]
+	Saved string
+}
+
+func (p *Photos) Save(ctx context.Context, f PhotoForm) error {
+	r, err := f.Avatar.Open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	b, _ := io.ReadAll(r)
+	p.Saved = fmt.Sprintf("%s|%s|%d|%s|%s", f.Caption, f.Avatar.Name, f.Avatar.Size, f.Avatar.Type, b)
+	p.PushNavigate("/photos?saved=" + p.Saved)
+	return nil
+}
+
+var photosFS = fstest.MapFS{"photos.vuka.html": {Data: []byte(`<ui.Form for={Form} onSubmit={Save}/>`)}}
+
+// A file field is a form's own: the browser sends it ahead, or without
+// script with the post, and the submit's event reads it.
+func TestFormFileField(t *testing.T) {
+	srv, c := formPage(t, photosFS, "/photos", &Photos{})
+	page := get(t, c, srv.URL+"/photos")
+	for _, want := range []string{`type="file"`, `accept="image/*,.txt"`, `name="_vk_upload.Avatar"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %q:\n%s", want, page)
+		}
+	}
+	body := func(caption string, file []byte) (string, string) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		for _, m := range hiddenRE.FindAllStringSubmatch(page, -1) {
+			mw.WriteField(m[1], html.UnescapeString(m[2]))
+		}
+		mw.WriteField("Caption", caption)
+		if file != nil {
+			fw, _ := mw.CreateFormFile("_vk_file.Avatar", "note.txt")
+			fw.Write(file)
+		}
+		mw.Close()
+		return buf.String(), mw.FormDataContentType()
+	}
+	post := func(caption string, file []byte) (int, string, string) {
+		b, ct := body(caption, file)
+		res, err := c.Post(srv.URL+"/photos", ct, strings.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		out, _ := io.ReadAll(res.Body)
+		return res.StatusCode, res.Header.Get("Location"), string(out)
+	}
+	if status, _, out := post("hello", nil); status != 422 {
+		t.Fatalf("a form without its required file: %d\n%s", status, out)
+	}
+	page = get(t, c, srv.URL+"/photos")
+	status, loc, out := post("hello", []byte("file bytes"))
+	if status != 303 || !strings.Contains(loc, "hello|note.txt|10|text/plain; charset=utf-8|file bytes") {
+		t.Fatalf("a form with its file: %d %q\n%s", status, loc, out)
 	}
 }
