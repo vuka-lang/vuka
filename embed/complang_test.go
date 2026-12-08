@@ -47,6 +47,40 @@ type FtTile struct {
 	OnKey   Action
 }
 
+type FtNote struct {
+	Component
+	Text Optional[string]
+}
+
+type FtBtn struct {
+	Component
+	Type string `vuka:"default=button"`
+	Size int    `vuka:"default=2"`
+	On   bool   `vuka:"default=true"`
+}
+
+type FtDlg struct {
+	Component
+	ID    AutoID
+	Title string
+}
+
+type FtModal struct {
+	Component
+	Title string
+	Label string `vuka:"required"`
+}
+
+type FtCountreq struct {
+	Component
+	N int `vuka:"required,default=1"`
+}
+
+type FtCountbad struct {
+	Component
+	N int `vuka:"default=abc"`
+}
+
 type FtChip struct {
 	Component
 	On bool
@@ -66,7 +100,7 @@ type FtPage struct {
 
 // compLangProtos are the structs of the golden cases' components, by the
 // name of their files.
-var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "pill": &FtPill{}, "field": &FtField{}}
+var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "note": &FtNote{}, "btn": &FtBtn{}, "dlg": &FtDlg{}, "modal": &FtModal{}, "countreq": &FtCountreq{}, "countbad": &FtCountbad{}, "pill": &FtPill{}, "field": &FtField{}}
 
 type compLangCase struct {
 	Name       string `json:"name"`
@@ -80,6 +114,7 @@ type compLangCase struct {
 	Want    string `json:"want"`
 	Err     string `json:"err"`
 	ErrText string `json:"errText"`
+	GoOnly  bool   `json:"goOnly"`
 }
 
 func loadCompLang(t *testing.T, files ...string) []compLangCase {
@@ -126,7 +161,10 @@ var compLangTag = regexp.MustCompile(`components\.([A-Z]\w*)`)
 var compLangMain = regexp.MustCompile(`(?s)<main[^>]*>(.*)</main>`)
 
 func TestComponentLanguageFallthrough(t *testing.T) {
-	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json") {
+	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json") {
+		if c.GoOnly {
+			continue // constants are read from the module's source: props_enum_test.go
+		}
 		t.Run(c.Name, func(t *testing.T) {
 			app, h, err := compLangApp(t, c)
 			if c.Err != "" {

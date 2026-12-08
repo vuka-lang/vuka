@@ -83,7 +83,7 @@ func (w *irWriter) isOperation(x ast.Expr) bool {
 		_, lit := irLiteral(x)
 		return !lit
 	case *ast.CallExpr:
-		return isLen(x) || isRouteCall(x) || isCtxCan(x) || isHasCall(x) || w.callsUnimported(x)
+		return isLen(x) || isRouteCall(x) || isCtxCan(x) || isHasCall(x) || w.callsUnimported(x) || w.suffixCall(x) != nil
 	}
 	return false
 }
@@ -180,6 +180,16 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		}
 		return hostir.Operation(op, a), true
 	case *ast.CallExpr:
+		if id := w.suffixCall(e); id != nil && len(e.Args) == 1 && !e.Ellipsis.IsValid() {
+			part, ok := w.irExpr(base, e.Args[0], where)
+			if !ok {
+				return hostir.Expr{}, false
+			}
+			if !w.read(at, hostir.Path{id.Name}, "") {
+				return hostir.Expr{}, false
+			}
+			return hostir.Operation("suffix", hostir.Expr{P: hostir.Path{id.Name}}, part), true
+		}
 		if isLen(e) && len(e.Args) == 1 && !e.Ellipsis.IsValid() {
 			a, ok := w.irExpr(base, e.Args[0], where)
 			if !ok {
@@ -272,7 +282,8 @@ func (w *irWriter) attrExpr(b *irBuilder, a *jsxAttr, name string) {
 		return
 	}
 	if op.P != nil || op.X != nil {
-		b.dyn(&hostir.Attribute{Name: name, X: op.AsExpr(), Omit: a.omit})
+		omit := a.omit || len(op.P) == 1 && w.isAutoID(op.P[0]) || op.X != nil && op.X.Op == "suffix"
+		b.dyn(&hostir.Attribute{Name: name, X: op.AsExpr(), Omit: omit})
 		return
 	}
 	var v any

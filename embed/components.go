@@ -120,7 +120,11 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 		}
 		for i := range t.components {
 			if t.components[i].Name == file {
-				t.components[i].Params = paramsOf(s)
+				ps, err := a.propsOf(s, cs.live)
+				if err != nil {
+					return nil, err
+				}
+				t.components[i].Params = ps
 				t.components[i].Live = cs.live
 				t.components[i].Methods = s.computedNames()
 				t.components[i].Checker = importChecker(&a.cfg, s)
@@ -199,6 +203,9 @@ func paramsOf(s *pageSchema) []transpile.HostParam {
 // paramType is the type a prop is declared as: the compiler checks a
 // literal against it.
 func paramType(t reflect.Type) string {
+	if el := optionalElemOf(t); el != nil {
+		return paramType(el)
+	}
 	if t == reflect.TypeFor[Attrs]() {
 		return "attrs"
 	}

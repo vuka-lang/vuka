@@ -16,6 +16,8 @@ type compLangComp struct {
 	Children bool   `json:"children"`
 	Markup   string `json:"markup"`
 	Methods  string `json:"methods"`
+	Imports  string `json:"imports"`
+	Extra    string `json:"extra"`
 }
 
 type compLangCase struct {
@@ -56,7 +58,7 @@ func compLangFiles(i int, c compLangCase, files map[string]string) {
 			fields += "\nChildren ui.Node"
 			markup = strings.ReplaceAll(markup, "{{CHILDREN}}", "{Children}")
 		}
-		files[fmt.Sprintf("c%d/components/%s.vuka.html", i, comp.Name)] = fmt.Sprintf("<script lang=\"go\">\npackage components\n\nimport \"github.com/vuka-lang/ui/v2\"\n\nvar _ ui.Node\n\ntype %s struct {\n%s\n}\n\n%s\n</script>\n\n%s\n", compTypeName(comp.Name), fields, comp.Methods, markup)
+		files[fmt.Sprintf("c%d/components/%s.vuka.html", i, comp.Name)] = fmt.Sprintf("<script lang=\"go\">\npackage components\n\nimport (\n\t\"github.com/vuka-lang/ui/v2\"\n%s)\n\nvar _ ui.Node\n\n%s\n\ntype %s struct {\n%s\n}\n\n%s\n</script>\n\n%s\n", comp.Imports, comp.Extra, compTypeName(comp.Name), fields, comp.Methods, markup)
 	}
 	imp := ""
 	if strings.Contains(c.Page, "components.") {
@@ -73,7 +75,7 @@ func TestCompLangFallthroughGo(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command")
 	}
-	cases := loadCompLang(t, "fallthrough.json", "actions.json")
+	cases := loadCompLang(t, "fallthrough.json", "actions.json", "props.json")
 	var ok []int
 	files := map[string]string{}
 	var main strings.Builder
@@ -129,7 +131,7 @@ func TestCompLangFallthroughErrors(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command")
 	}
-	for i, c := range loadCompLang(t, "fallthrough.json", "actions.json") {
+	for i, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json") {
 		if c.Err == "" {
 			continue
 		}

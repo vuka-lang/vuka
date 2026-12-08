@@ -85,6 +85,17 @@ type HostParam struct {
 	Slot *HostSlot
 	// Required: every tag sets it (vuka:"required", E0158).
 	Required bool
+	// Optional: an Option[T] prop, whose Type is T's: a plain T given
+	// wraps, and a tag leaving it out passes none (null).
+	Optional bool
+	// Default is the value a tag that leaves the prop out gives it
+	// (vuka:"default=…"), read as the prop's type, when HasDefault.
+	Default    any
+	HasDefault bool
+	// AutoID: an id a tag that leaves it out gets, named by its place.
+	AutoID bool
+	// Enum is the constants a defined type of the prop declares (irprops.go).
+	Enum *HostEnum
 }
 
 // tplExtra is what a template is compiled with beyond its source: the
@@ -731,6 +742,7 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 					Help = "pass " + typeHelp(p.Type, n)
 				continue
 			}
+			w.checkEnum(c, a, p, c.node.Args[n])
 		}
 		if why := litFits(c.node.Args[n], kind); why != "" {
 			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s: it takes a state path or nil there", n, c.tag, why, d.Name, n, kindText(kind)).
@@ -741,7 +753,7 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 		// a param left out is null, as a Go component's field left out
 		// is its zero value
 		if c.attrs[n] == nil && !c.slotSet[n] {
-			c.node.Args[n] = zeroArg(typed[n].Type)
+			c.node.Args[n] = w.omittedArg(c, typed[n], false)
 		}
 	}
 	w.requiredFields(c)
@@ -807,6 +819,12 @@ func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]
 		}
 		if why := litFits(c.node.Args[n], typeKind(p.Type)); why != "" {
 			w.errs.add("E0366", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, c.tag, why, d.Name, n, kindText(typeKind(p.Type)))
+		}
+		w.checkEnum(c, a, p, c.node.Args[n])
+	}
+	for _, n := range names {
+		if p := typed[n]; c.attrs[n] == nil && !c.slotSet[n] && p.HasDefault {
+			c.node.Args[n] = w.omittedArg(c, p, true)
 		}
 	}
 	if c.content && !d.Children {

@@ -1321,6 +1321,44 @@ nothing. A component forwards its own action prop to another component's with
 `onClick={OnClick}` on that tag. A stateless component takes action props; a
 live one doesn't yet (known gap).
 
+### Props: defaults, required, Optional, constants, AutoID
+
+A component struct's exported fields are props, with what full vuka's
+`components.md` gives them:
+
+```go
+type Button struct {
+	vuka.Component
+	Type  string          `vuka:"default=button"`   // a tag that leaves it out gets it
+	Tone  Tone            `vuka:"default=ToneNeutral"`
+	Label string          `vuka:"required"`         // every tag sets it
+	Note  vuka.Optional[string]                     // a plain value given is Some, left out None
+	ID    vuka.AutoID                               // an id a tag that leaves it out gets
+}
+```
+
+- **`vuka:"default=…"`** is read as the field's type: a string's text, a number,
+  `true` or `false`, or the name of one of the constants of a defined type
+  (`ToneNeutral`). A tag that sets the prop, even to its zero value, sets what
+  it says. A default beside `required`, one that isn't of the type, or one that
+  is none of its type's constants is an error at the build. `required` is an
+  E0158 at the tag, as in Go.
+- **`vuka.Optional[T]`** (full vuka's `Option[T]`: `vuka.Option` is the app's
+  option type here) is the `T` or null on the wire. A tag gives it a plain `T`;
+  markup shows None as nothing, `""` in a string prop and false in a condition.
+  `IsSome`, `Value` and `UnwrapOr` are Go methods; markup reads the value.
+- **A quoted value on a prop of a defined type** is one of the constants its
+  package declares (E0196 with the closest value), unless the type's doc
+  comment has a `//vuka:open` line. The constants are read from the module's
+  source, where the app checks its markup (`Dev`, `Check`, `vuka:check`);
+  without source (a deployed binary) a prop takes any value.
+- **`vuka.AutoID`** is an id a tag that leaves it out gets: unique on the page
+  and the same in every render, named by the tag's place, the component
+  instance and the loop items around it. `id="confirm"` on the tag sets it.
+  `ID.Suffix("title")` is the id of a part, and an empty id writes no
+  attribute. Ids differ from a Go page's byte for byte (Go names them by
+  program counter); their behaviour is the same.
+
 ## Known gaps (v2.29.0 in progress)
 
 An embedded page is meant to give a host app every benefit a full vuka app
@@ -1337,6 +1375,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
 | Component content | an action prop on a live component, the `any` prop given to `ui.On`, a `let` on the tag when the content is a func (`ui.ModalOf`), slot content that is a markup func or a func literal | named, scoped and repeated slots, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
+| Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant, `AutoID` on a live component | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` on stateless components; markup reads an Optional's value only |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |

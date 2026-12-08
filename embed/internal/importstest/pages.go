@@ -39,3 +39,34 @@ type Badge struct {
 
 // Shout is the text, loud.
 func (b *Badge) Shout(suffix string) string { return strings.ToUpper(b.Text) + suffix }
+
+// Tone is a prop type with constants a tag's value is one of.
+type Tone string
+
+const (
+	ToneNeutral Tone = "neutral"
+	ToneDanger  Tone = "danger"
+)
+
+// Accent is a colour: a preset or any CSS colour.
+//
+//vuka:open
+type Accent string
+
+const AccentBrand Accent = "brand"
+
+// Size is a prop type with integer constants.
+type Size int
+
+const (
+	SizeSmall Size = 1
+	SizeLarge Size = 3
+)
+
+// Pill is a component whose props are defined types.
+type Pill struct {
+	vuka.Component
+	Tone   Tone `vuka:"default=ToneNeutral"`
+	Accent Accent
+	Size   Size
+}

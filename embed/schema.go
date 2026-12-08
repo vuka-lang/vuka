@@ -64,6 +64,8 @@ type fieldInfo struct {
 	form      *formSpec           // kindForm
 	class     bool                // a prop tagged vuka:"class": the caller's class, merged where the markup uses it
 	required  bool                // a prop tagged vuka:"required": every tag sets it
+	typ       reflect.Type        // the field's type
+	field     reflect.StructField // the field, for its tags
 	slot      *transpile.HostSlot // kindSlot
 	validated bool                // kindForm: the app's FormValidator checks it
 	probe     map[string]string   // its messages for an empty form, by field

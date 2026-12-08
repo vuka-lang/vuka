@@ -539,6 +539,27 @@ props: the host's `mount`, `event` and `update` calls never carry them, and new
 slots alone don't call `update`. The param kind `"slot"` and the member
 `slots` are the Python SDK's to declare from its component's fields.
 
+### Props
+
+A component's declared param (HostParam) may carry more than a type:
+`Default` (a value, read as the prop's type by the host's compiler, which a tag
+leaving the prop out passes as a literal), `Optional` (a tag leaving it out
+passes null), `AutoID`, and `Enum`. A prop with `AutoID` a tag leaves out is
+passed the expression
+
+```json
+{"op": "autoid", "args": [{"lit": "<the tag's place>"}]}
+```
+
+which the engine evaluates, where the call renders, to an id (`vk-…`) named by
+the place, the instance rendering it and the loop items around it: the same in
+every render, unique on the page. The operation `suffix` (`{"op":"suffix",
+"args":[<id>, <part>]}`) is `ID.Suffix(part)`: the id, a dash and the part, empty
+for an empty id; an attribute node set to an AutoID or a suffix omits itself when
+the value is empty. `Enum` (a type's name and its constants by name and value,
+and whether it is open) makes the compiler refuse a quoted value or whole
+number that is none of them: E0196, with the closest value.
+
 ### Actions
 
 A component prop that takes what an event does (full vuka's `ui.Action` and
