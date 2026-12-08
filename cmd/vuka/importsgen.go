@@ -146,6 +146,9 @@ func generateFound(root string, check bool, stdout io.Writer) error {
 		case check:
 			return fmt.Errorf("%w: %s: run vuka generate imports", errImportsStale, relSlash(root, t))
 		default:
+			if err := os.MkdirAll(filepath.Dir(t), 0o755); err != nil {
+				return err
+			}
 			if err := os.WriteFile(t, files[t], 0o644); err != nil {
 				return err
 			}

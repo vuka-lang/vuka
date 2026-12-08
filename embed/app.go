@@ -307,6 +307,10 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			if _, ok := pageTree.src[s.file]; !ok {
 				return nil, fmt.Errorf("embed: %s: no %s in %s", s.name, s.file, pageTree.describe())
 			}
+		} else if f, err := foundPageFile(s.typ, pageTree); err != nil {
+			return nil, err
+		} else if f != "" {
+			s.file = f + ext
 		} else {
 			p, err := pageTree.fileFor(s.typeName)
 			if err != nil {
