@@ -42,12 +42,20 @@ func (el *jsxElem) hostBoundary() string {
 		return "Await"
 	case "ui.Suspense":
 		return "Suspense"
+	case "ui.Part":
+		return "Part"
 	}
 	return ""
 }
 
-// await writes a <ui.Await> or <ui.Suspense>: an await node.
+// await writes a <ui.Await> or <ui.Suspense>: an await node. A <ui.Part
+// method="Stats" as="stats"> is a part node: the host's method, its value
+// bound to the name in the body, the slots pending and error as an Await's.
 func (w *irWriter) await(b *irBuilder, el *jsxElem, kind string) {
+	if kind == "Part" {
+		w.part(b, el)
+		return
+	}
 	switch {
 	case kind == "Await" && (w.layout || w.comp):
 		what := "a layout"
@@ -255,4 +263,107 @@ func isIdentName(s string) bool {
 		}
 	}
 	return true
+}
+
+// part writes a <ui.Part method="Stats" as="stats">: a part node.
+func (w *irWriter) part(b *irBuilder, el *jsxElem) {
+	if w.layout || w.comp {
+		what := "a layout"
+		if w.comp {
+			what = "a component's template"
+		}
+		w.errs.add("E0370", w.f.at(el.start), "<ui.Part> is the page's, and %s is not a page", what).help("put the part in the page that holds the method")
+		return
+	}
+	n := &hostir.Part{}
+	ok := true
+	attr := func(a *jsxAttr, what string) (string, bool) {
+		if a.kind != 's' || !isIdentName(a.val) {
+			w.errs.add("E0370", w.f.at(a.off), "<ui.Part %s> is a name, written as a string", what).help(`write %s="Stats"`, what)
+			return "", false
+		}
+		return a.val, true
+	}
+	var method, as *jsxAttr
+	for _, a := range el.attrs {
+		switch htmlName(a.name) {
+		case "method":
+			method = a
+		case "as":
+			as = a
+		default:
+			w.errs.add("E0370", w.f.at(a.off), "<ui.Part> takes only method, the host's method it runs, and as, the name its body reads the value by").help("drop %s", a.name)
+			ok = false
+		}
+	}
+	if method == nil || as == nil {
+		w.errs.add("E0370", w.f.at(el.start), "<ui.Part> needs method and as").help(`write <ui.Part method="Stats" as="stats">`)
+		return
+	}
+	var good bool
+	if n.Method, good = attr(method, "method"); !good {
+		ok = false
+	}
+	if n.As, good = attr(as, "as"); !good {
+		ok = false
+	}
+	var pending, failed *jsxElem
+	var body []jsxNode
+	for _, k := range el.kids {
+		s, isEl := k.(*jsxElem)
+		if !isEl || !s.isSlot() {
+			body = append(body, k)
+			continue
+		}
+		switch strings.TrimPrefix(s.tag, "slot:") {
+		case "pending":
+			pending = s
+		case "error":
+			failed = s
+		default:
+			w.errs.add("E0106", w.f.at(s.start), "%s", unknownSlot(el.tag, strings.TrimPrefix(s.tag, "slot:"), []string{"pending", "error"}))
+			ok = false
+		}
+	}
+	if !ok {
+		return
+	}
+	if !w.methods[n.Method] {
+		names := make([]string, 0, len(w.methods))
+		for m := range w.methods {
+			names = append(names, m)
+		}
+		slices.Sort(names)
+		e := w.errs.add("E0370", w.f.at(method.off), "<ui.Part method=%q>: the page has no method of that name that returns a value", n.Method)
+		if near := closestName(n.Method, names); near != "" {
+			e.Suggest = near
+		} else {
+			e.Help = "a part is a method that returns (value, error): func (p *Page) Stats(ctx context.Context) (Stats, error)"
+		}
+		return
+	}
+	if !w.bindable(as.off, n.As) {
+		return
+	}
+	w.arms++
+	w.guard++
+	defer func() { w.arms--; w.guard-- }()
+	w.loops = append(w.loops, n.As)
+	then := &irBuilder{}
+	w.nodes(then, trimBody(body), false)
+	w.loops = w.loops[:len(w.loops)-1]
+	n.Then = then.tree()
+	if pending != nil && hasContent(pending.kids) {
+		pb := &irBuilder{}
+		w.nodes(pb, pending.kids, false)
+		t := pb.tree()
+		n.Fallback = &t
+	}
+	if failed != nil && hasContent(failed.kids) {
+		eb := &irBuilder{}
+		w.nodes(eb, failed.kids, false)
+		t := eb.tree()
+		n.Error = &t
+	}
+	b.dyn(n)
 }

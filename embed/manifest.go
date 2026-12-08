@@ -551,7 +551,7 @@ func externalOf(c *config, schemas []*pageSchema) []map[string]string {
 // content. Any other node (an event, a command of the browser, a binding, a
 // kit component, an island, an upload, a deferred section) needs the runtime,
 // so the page is live.
-var docNodes = map[string]bool{"v": true, "cat": true, "if": true, "for": true, "let": true, "call": true, "children": true, "cslot": true, "slot": true}
+var docNodes = map[string]bool{"v": true, "cat": true, "if": true, "for": true, "let": true, "call": true, "children": true, "cslot": true, "slot": true, "part": true}
 
 // irLiveWhy is why the IR (a page's compiled tree) needs a live page: the
 // first node that does, or a call of a live component; "" for none.
@@ -568,14 +568,6 @@ func irLiveWhy(ir json.RawMessage, live map[string]bool) string {
 		}
 		switch x := v.(type) {
 		case map[string]any:
-			if st, ok := x["s"].([]any); ok {
-				for _, e := range st {
-					if str, _ := e.(string); strings.Contains(str, "<form") {
-						why = "a form in its markup"
-						return
-					}
-				}
-			}
 			if t, ok := x["t"].(string); ok {
 				switch {
 				case !docNodes[t]:
