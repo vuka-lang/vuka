@@ -9,7 +9,7 @@ for running tens of thousands: what a page costs, the options that lower it, and
 the settings of the machine and the Go runtime around the app. The numbers come
 from the load test in `examples/loadtest` of the web repository (see
 [Measuring](#measuring)); the design is the
-[30,000 connections RFC](/rfc/live-scale).
+[30,000 connections RFC](https://github.com/vuka-lang/vuka/blob/main/docs/rfc/live-scale.md).
 
 ## What a Page Costs {#cost}
 
