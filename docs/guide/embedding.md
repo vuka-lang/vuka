@@ -1248,13 +1248,15 @@ a function for each page file, named for its route and taking its parameters in
 path order, so a link that goes stale fails the build (`-check` for CI):
 
 ```text
-href := UsersIDEdit(7) // "/users/7/edit", from users/[id]/edit.vuka.html
+href := UsersIDEdit(7) // "/users/7/edit", from users/[id]/edit.vuka.html (ID vuka.URL[int64])
 home := Index()        // "/"
 ```
 
 A `[...rest]` parameter keeps its slashes, the others are path-escaped, a group
-adds no word to the name, and a private file has no function. The functions take
-`any` for a parameter: the page's `vuka.URL[T]` field is the type that binds it.
+adds no word to the name, and a private file has no function. A parameter has the
+type of the page's `vuka.URL[T]` field that binds it (`UsersIDEdit(id int64)` for
+`ID vuka.URL[int64]`), as full vuka's typed routes do; one with no such field, or
+a type the file can't name without an import, is `any`.
 
 ## Upgrading
 
