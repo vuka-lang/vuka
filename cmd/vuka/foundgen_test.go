@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -17,6 +18,7 @@ var foundApp = map[string]string{
 	"main.go": `package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"github.com/vuka-lang/vuka/embed/v2"
 
@@ -294,5 +296,47 @@ func TestDiscoverTakesStructsBesideRuntimeMarkup(t *testing.T) {
 	}
 	if strings.Join(got, ",") != "resources/pages/users/[id],sibling" {
 		t.Fatalf("packages %v, want the Go of the [id] folder, and sibling, which is outside every pages tree", got)
+	}
+}
+
+func TestGenerateRoutesWritesTypedURLs(t *testing.T) {
+	files := map[string]string{}
+	for k, v := range foundApp {
+		files[k] = v
+	}
+	files["resources/pages/docs/[...rest].vuka.html"] = "<p>doc</p>\n"
+	files["resources/pages/(admin)/settings.vuka.html"] = "<p>s</p>\n"
+	files["resources/pages/_parts/row.vuka.html"] = "<p>r</p>\n"
+	dir := importsGenModule(t, files)
+	var out bytes.Buffer
+	if err := generateCmd([]string{"routes", dir}, &out, &out); err != nil {
+		t.Fatal(err, out.String())
+	}
+	src, err := os.ReadFile(filepath.Join(dir, "vuka_routes_gen.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(src)
+	for _, want := range []string{
+		"func Index() string {\n\treturn \"/\"",
+		"func Users() string {\n\treturn \"/users\"",
+		"func UsersIDEdit(id any) string {\n\treturn fmt.Sprintf(\"/users/%s/edit\", pathPart(id))",
+		"func DocsRest(rest any) string {\n\treturn fmt.Sprintf(\"/docs/%s\", pathRest(rest))",
+		"func Settings() string {\n\treturn \"/settings\"",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "Row") {
+		t.Errorf("a private file has no URL:\n%s", got)
+	}
+	if err := generateCmd([]string{"routes", "-check", dir}, &out, &out); err != nil {
+		t.Fatalf("current: %v", err)
+	}
+	os.WriteFile(filepath.Join(dir, "resources/pages/new.vuka.html"), []byte("x\n"), 0o644)
+	forgetEmbedScans()
+	if err := generateCmd([]string{"routes", "-check", dir}, &out, &out); !errors.Is(err, errImportsStale) {
+		t.Fatalf("a new page leaves it stale: %v", err)
 	}
 }

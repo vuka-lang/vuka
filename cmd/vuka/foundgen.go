@@ -63,6 +63,7 @@ type foundPlan struct {
 	pkgs          []*foundPkg
 	appDir        string
 	appPkg        string
+	pages         []markupFile // the page files of the trees (vuka generate routes)
 	shared        *embedimports.Shape
 	hasShared     bool
 	errs          []string
@@ -180,6 +181,7 @@ func (p *foundPlan) pairMarkup(types []*embedType, roots []string, reg func(dir 
 				files = append(files, markupFile{root: r, rel: rel, path: path, comp: true})
 			case transpile.HostTreePage:
 				files = append(files, markupFile{root: r, rel: rel, path: path})
+				p.pages = append(p.pages, markupFile{root: r, rel: rel, path: path})
 			}
 			return nil
 		})

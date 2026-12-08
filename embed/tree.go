@@ -400,64 +400,6 @@ func Folder(fsys fs.FS, protos ...any) ([]FolderPage, error) {
 	return out, nil
 }
 
-// fileRouteName is the name a page file's route has with none declared, as
-// full vuka names folder routes: the segments joined with dots, an index
-// the folder's own, a [param] its name; the tree's own index is "index".
-func fileRouteName(file string) string {
-	var segs []string
-	parts := strings.Split(file, "/")
-	for i, seg := range parts {
-		switch {
-		case isGroup(seg):
-			continue
-		case seg == "index" && i == len(parts)-1 && len(parts) > 1:
-			continue
-		case strings.HasPrefix(seg, "[...") && strings.HasSuffix(seg, "]"):
-			seg = seg[4 : len(seg)-1]
-		case strings.HasPrefix(seg, "[") && strings.HasSuffix(seg, "]"):
-			seg = seg[1 : len(seg)-1]
-		}
-		segs = append(segs, seg)
-	}
-	return strings.Join(segs, ".")
-}
-
-// isGroup reports a route group's folder, (admin): it holds pages that share
-// what the folder declares, and adds nothing to their URLs or names.
-func isGroup(seg string) bool {
-	return len(seg) > 2 && seg[0] == '(' && seg[len(seg)-1] == ')'
-}
-
-// isPrivate reports a path with a private folder or file, _parts: a partial
-// of its neighbours, no route.
-func isPrivate(file string) bool {
-	for _, seg := range strings.Split(file, "/") {
-		if strings.HasPrefix(seg, "_") {
-			return true
-		}
-	}
-	return false
-}
-
-// fileRoute is the path a page file at file (no extension) serves.
-func fileRoute(file string) string {
-	var segs []string
-	for i, seg := range strings.Split(file, "/") {
-		switch {
-		case isGroup(seg):
-			continue
-		case seg == "index" && i == strings.Count(file, "/"):
-			continue
-		case strings.HasPrefix(seg, "[...") && strings.HasSuffix(seg, "]"):
-			seg = "{" + seg[4:len(seg)-1] + "...}"
-		case strings.HasPrefix(seg, "[") && strings.HasSuffix(seg, "]"):
-			seg = "{" + seg[1:len(seg)-1] + "}"
-		}
-		segs = append(segs, seg)
-	}
-	return "/" + strings.Join(segs, "/")
-}
-
 // TreeInfo is a tree as added: its name, its FS and its prefix.
 type TreeInfo struct {
 	Name   string
@@ -476,3 +418,8 @@ func (a *App) TreeInfo(name string) (TreeInfo, bool) {
 	}
 	return TreeInfo{}, false
 }
+
+func fileRoute(file string) string     { return transpile.HostFileRoute(file) }
+func fileRouteName(file string) string { return transpile.HostFileRouteName(file) }
+func isPrivate(file string) bool       { return transpile.HostFilePrivate(file) }
+func isGroup(seg string) bool          { return transpile.HostIsGroup(seg) }
