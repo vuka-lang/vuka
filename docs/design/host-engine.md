@@ -1962,6 +1962,17 @@ bound arguments and the checked values last; its errors come back as the row's
 report, put in place without rendering the row, and a row's form checks only as
 it is submitted. The host answers as it does any form's submit (`form_errors`).
 
+What the engine needs, found reading ui (`streamform.go`, `push.go`): a row form's
+submit is `ui.JS.Push(method, args…)` whose method takes the form as its last
+parameter, and a push names its method through the push registry
+(`RegisterPush`, keyed by the method's name, written by the generated code). A
+host's handlers are closures made at run time, which share one code pointer and
+so one name, so the engine needs a registration by an id of its own: the
+component's event name and its argument shape, with the form's type, made at
+the manifest's check. That registry change (ui `push.go`) is the one piece not
+built; the rest is the transient host form (`NewHostForm` + `Load` from the row's
+record) and the `ui.RowForm` kit tag.
+
 ## Context processors
 
 A host app's template variables (vuka-lang/web#181) are Go's context
