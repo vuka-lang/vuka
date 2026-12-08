@@ -46,6 +46,11 @@ type HostTemplate struct {
 	// of a standard library package it doesn't import is E0400, which tells
 	// it to import the package, where another host's is E0318.
 	GoHost bool
+	// Imports are the packages a non-Go host's markup may call, by the name
+	// the markup uses for each: a host whose code isn't Go declares them
+	// here, where a Go host's template declares them in its script. A call
+	// compiles to a call expression named by the import path and the member.
+	Imports map[string]string
 	// Params are a component's declared props, the exported fields of the
 	// struct paired with its file: the template reads them by those names
 	// and a tag's attributes name them in any case. nil: the params are

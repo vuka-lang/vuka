@@ -106,6 +106,14 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 			unused = append(unused, im)
 		}
 	}
+	if len(ht.Imports) > 0 {
+		if imports == nil {
+			imports = map[string]string{}
+		}
+		for n, path := range ht.Imports {
+			imports[n] = path
+		}
+	}
 	if bad := hostHeader(name, src); bad != nil {
 		*errs = append(*errs, bad)
 		return nil, nil
