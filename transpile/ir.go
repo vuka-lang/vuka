@@ -939,7 +939,7 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 	switch x := x.(type) {
 	case *ast.Ident:
 		if p, ok := w.ownAction(x.Name); ok {
-			if w.read(a.expr.start, p, "") {
+			if w.readSlot(a.expr.start, p) {
 				b.dyn(&hostir.Act{P: p, On: on})
 			}
 			return

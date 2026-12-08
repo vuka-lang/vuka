@@ -170,7 +170,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 			sort.Slice(d.Params, func(i, j int) bool { return d.Params[i].Name < d.Params[j].Name })
 			d.Children = w.children
 			for _, p := range c.Params {
-				if p.Slot != nil && !strings.EqualFold(p.Name, "children") {
+				if (p.Slot != nil || p.Type == "action") && !strings.EqualFold(p.Name, "children") {
 					if out.LiveSlots == nil {
 						out.LiveSlots = map[string][]string{}
 					}

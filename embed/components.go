@@ -110,11 +110,6 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 		s.file = file
 		cs := &compSchema{pageSchema: s, template: file, live: liveReason(s) != ""}
 		if cs.live {
-			for _, f := range s.fields {
-				if f.kind == kindAction {
-					return nil, fmt.Errorf("embed: component %s.%s is a vuka.Action, and %s is live (%s): a live component takes no action prop yet; use a stateless component, or pass the event's data as props", s.name, f.name, s.name, liveReason(s))
-				}
-			}
 			s.embedded = true
 			s.name = transpile.HostComponentName(file)
 		}

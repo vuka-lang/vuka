@@ -83,9 +83,12 @@ type ChipWrap struct {
 
 type LiveChip struct {
 	Component
-	on      bool
+	Label   string
+	n       int
 	OnClick Action
 }
+
+func (c *LiveChip) Bump() error { c.n++; return nil }
 
 func TestActionPropForwardedThroughAComponent(t *testing.T) {
 	app, err := New(Pages(fstest.MapFS{
@@ -111,18 +114,24 @@ func TestActionPropForwardedThroughAComponent(t *testing.T) {
 	}
 }
 
-func TestActionPropOnALiveComponentIsRefused(t *testing.T) {
+func TestActionPropOnALiveComponent(t *testing.T) {
 	app, err := New(Pages(fstest.MapFS{
-		"chiphome.vuka.html":             {Data: []byte(`<main><components.LiveChip/></main>`)},
-		"components/live-chip.vuka.html": {Data: []byte(`<button onClick={OnClick}>{on}</button>`)},
+		"chiphome.vuka.html":             {Data: []byte(`<main><components.LiveChip label="a" onClick={Pick(5)}/><components.LiveChip label="b"/></main>`)},
+		"components/live-chip.vuka.html": {Data: []byte(`<button onClick={OnClick}>{Label}{n}</button>`)},
 	}), Components(&LiveChip{}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { app.Close(t.Context()) })
-	app.Page(&ChipHome{Title: "T"}, Route("/"))
-	if err := app.Ready(t.Context()); err == nil || !strings.Contains(err.Error(), "takes no action prop yet") {
-		t.Fatalf("an action prop of a live component: %v", err)
+	h := app.Page(&ChipHome{Title: "T"}, Route("/"))
+	if err := app.Ready(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/{$}", h)
+	body := compBody(t, app, mux)
+	if !strings.Contains(body, `data-vk-on-click="c1:Pick:5">a0`) || strings.Count(body, "data-vk-on-click") != 1 {
+		t.Fatalf("a live component forwards the caller's action, and writes nothing without one:\n%s", body)
 	}
 }
 
