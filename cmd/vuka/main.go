@@ -603,7 +603,10 @@ func runGoAs(cmd string, args []string, stdout, stderr io.Writer, plain bool) er
 				if s != os.Interrupt || !isTerminal(os.Stdin) {
 					signalTree(c.Process.Pid, s, false)
 				}
-				c.Process.Signal(s)
+				// Windows has no signal to send: its tree ends.
+				if c.Process.Signal(s) != nil {
+					killTree(c)
+				}
 				if cmd == "run" {
 					stopFrontend()
 				}
