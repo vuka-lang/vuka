@@ -1326,7 +1326,15 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 	if rs.Value == nil && key != nil && key.Name != "_" {
 		val = &ast.Ident{Name: "_"}
 	}
+	bare := rs.Key == nil && rs.Value == nil && rs.Tok == token.ILLEGAL // for range n
+	if bare {
+		key, val = &ast.Ident{Name: "_"}, &ast.Ident{Name: "_"}
+	}
+	if rs.Value == nil && w.countLoop(b, n, rs, key, bare) {
+		return
+	}
 	switch {
+	case bare:
 	case key == nil || val == nil || rs.Tok != token.DEFINE:
 		bad("its index named or blank and its item named")
 		return
