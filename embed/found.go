@@ -228,3 +228,24 @@ func nearest(got string, names []string) string {
 	}
 	return best
 }
+
+// foundPageFile is the markup a page struct was found beside, in the tree
+// t: its path without .vuka.html, "" when it wasn't found there.
+func foundPageFile(typ reflect.Type, t *tree) (string, error) {
+	fs, _, err := foundIn(t.stems())
+	if err != nil {
+		return "", err
+	}
+	for _, f := range fs {
+		if f.comp {
+			continue
+		}
+		if pt := reflect.TypeOf(f.proto); pt != nil && pt.Kind() == reflect.Pointer && pt.Elem() == typ {
+			if t.name != "" {
+				return t.name + treeSep + f.file, nil
+			}
+			return f.file, nil
+		}
+	}
+	return "", nil
+}

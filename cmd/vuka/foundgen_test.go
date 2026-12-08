@@ -55,9 +55,12 @@ type PageHeader struct {
 import "github.com/vuka-lang/vuka/embed/v2"
 
 type Index struct{ vuka.Component }
+`,
+	"resources/pages/users/[id]/edit.go": `package id
 
-// Edit is the page of users/[id]/edit: a bracket folder holds no Go.
-type IDEdit struct{ vuka.Component }
+import "github.com/vuka-lang/vuka/embed/v2"
+
+type Edit struct{ vuka.Component }
 `,
 	"resources/pages/users/[id]/edit.vuka.html": "<p>edit</p>\n",
 	"pages/home.go": `package pages
@@ -95,13 +98,12 @@ func TestFoundRegistersStructsBesideMarkup(t *testing.T) {
 		t.Errorf("components:\n%s", comps)
 	}
 	users := got["resources/pages/users/vuka_pages_gen.go"]
-	for _, want := range []string{
-		`vukaembed.RegisterPage("resources/pages", "users/index", &Index{})`,
-		`vukaembed.RegisterPage("resources/pages", "users/[id]/edit", &IDEdit{})`,
-	} {
-		if !strings.Contains(users, want) {
-			t.Errorf("no %s in\n%s", want, users)
-		}
+	if !strings.Contains(users, `vukaembed.RegisterPage("resources/pages", "users/index", &Index{})`) {
+		t.Errorf("users:\n%s", users)
+	}
+	byID := got["resources/pages/users/param_id/vuka_pages_gen.go"]
+	if !strings.Contains(byID, "package id") || !strings.Contains(byID, `vukaembed.RegisterPage("resources/pages", "users/[id]/edit", &Edit{})`) {
+		t.Errorf("a bracket folder's registration is in its GoDir:\n%s", byID)
 	}
 	pages := got["pages/vuka_pages_gen.go"]
 	if !strings.Contains(pages, `vukaembed.RegisterLayouts(&Home{}, "pages/home.go:5", "app", "admin")`) {
@@ -109,7 +111,7 @@ func TestFoundRegistersStructsBesideMarkup(t *testing.T) {
 	}
 	app := got["vuka_pages_gen.go"]
 	for _, want := range []string{
-		`_ "lsptest/pages"`, `_ "lsptest/resources/pages/components"`, `_ "lsptest/resources/pages/users"`,
+		`_ "lsptest/pages"`, `_ "lsptest/resources/pages/components"`, `_ "lsptest/resources/pages/users"`, `_ "lsptest/resources/pages/users/param_id"`,
 		`vukaembed.RegisterShared(map[string][]string{ "": {"name", "nav"}, "nav": {"users"}, })`,
 	} {
 		if !strings.Contains(app, want) {
@@ -290,7 +292,7 @@ func TestDiscoverTakesStructsBesideRuntimeMarkup(t *testing.T) {
 		rel, _ := filepath.Rel(real, pd)
 		got = append(got, filepath.ToSlash(rel))
 	}
-	if strings.Join(got, ",") != "sibling" {
-		t.Fatalf("packages %v, want only sibling, which is outside every pages tree", got)
+	if strings.Join(got, ",") != "resources/pages/users/[id],sibling" {
+		t.Fatalf("packages %v, want the Go of the [id] folder, and sibling, which is outside every pages tree", got)
 	}
 }
