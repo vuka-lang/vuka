@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/vuka-lang/vuka/embed/v2"
 	"go.laravel.com/model"
@@ -55,13 +56,22 @@ func (r *Routes[U]) with(route *routing.Router) *Routes[U] {
 	return &Routes[U]{pkg: r.pkg, router: route}
 }
 
-// Get routes a live page at path and returns the framework's route. The
+// Get routes a live page at path and returns the framework's route, named
+// after the page's struct (Counter is "counter", IDEdit "id-edit") under the
+// router's Name prefix; Name on the route replaces it, and two routes of one
+// name are an error when the app checks its pages. The
 // page's events are POSTs to the same path, so the route takes them too and
 // they run its middleware: Name and Middleware chain on it, and it is listed by
 // route:list. opts are the page's embed options.
 func (r *Routes[U]) Get(path string, page any, opts ...vuka.PageOption) *routing.Route {
+	return r.get(path, page, routeNameOf(page), opts...)
+}
+
+// get is Get with the route's default name: the struct's, or a Folder's
+// path. Name on the returned route replaces it.
+func (r *Routes[U]) get(path string, page any, routeName string, opts ...vuka.PageOption) *routing.Route {
 	h := &pageHandler{presenting: func(req *web.Request) bool { return r.pkg.presenter(req) != nil }}
-	route := r.router.Any(path, h.serve)
+	route := r.router.Any(path, h.serve).Name(routeName)
 	uri := uriOf(route)
 	enginePath, fields, err := enginePath(uri)
 	if err != nil {
@@ -102,7 +112,7 @@ func (r *Routes[U]) Folder(tree string, protos ...any) ([]*routing.Route, error)
 	}
 	var routes []*routing.Route
 	for _, f := range found {
-		routes = append(routes, group.Get(f.Route, f.Proto, vuka.InTree(tree), vuka.File(f.File)))
+		routes = append(routes, group.get(f.Route, f.Proto, f.Name, vuka.InTree(tree), vuka.File(f.File)))
 	}
 	return routes, nil
 }
@@ -276,4 +286,35 @@ func linkable(path string) bool {
 		}
 	}
 	return true
+}
+
+// routeNameOf is a page's default route name: its struct's name in
+// kebab case.
+func routeNameOf(page any) string {
+	t := reflect.TypeOf(page)
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil {
+		return ""
+	}
+	return kebab(t.Name())
+}
+
+// kebab is a Go name as kebab-case words: UserProfile is user-profile and
+// IDEdit id-edit.
+func kebab(name string) string {
+	rs := []rune(name)
+	var b strings.Builder
+	for i, r := range rs {
+		if i > 0 && unicode.IsUpper(r) {
+			prev := rs[i-1]
+			next := i+1 < len(rs) && unicode.IsLower(rs[i+1])
+			if unicode.IsLower(prev) || unicode.IsDigit(prev) || unicode.IsUpper(prev) && next {
+				b.WriteByte('-')
+			}
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	return b.String()
 }

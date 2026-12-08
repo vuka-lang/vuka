@@ -342,7 +342,9 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 			hasSource, markupOnly = true, false
 			generated[TemplGoName(name)] = true // a `templ generate` output; the fresh one replaces it
 		case strings.HasSuffix(name, ".go"):
-			markupOnly = false
+			// in an embed app's pages tree, Go beside markup is the markup's
+			// struct: ordinary Go, not a package that holds the markup
+			markupOnly = markupOnly && InEmbedTree(root, dir)
 		}
 	}
 	if !hasSource && RouteMapped(root, dir) {

@@ -29,6 +29,12 @@ type ContextVar struct {
 	Fields   []string `json:"fields,omitempty"`
 	Personal bool     `json:"personal,omitempty"`
 
+	// Members are the members of a field whose value the host knows the
+	// shape of (a struct's), by the field's dotted path from the variable:
+	// {"nav": ["users", "open"]} lets ctx.shared.nav.users read and
+	// ctx.shared.nav.nmae fail. A path absent reads any member.
+	Members map[string][]string `json:"members,omitempty"`
+
 	// Scalar is a variable with no members (csrfToken, a string): a read
 	// naming one is an error. The built-ins' alone; never in a manifest.
 	Scalar bool `json:"-"`
