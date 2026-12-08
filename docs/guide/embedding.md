@@ -1054,9 +1054,10 @@ arguments are strings, numbers or booleans.
 A form's outcomes are `ui.JS` chains the browser runs after a submit's reply,
 as for a Go page: `<ui.Form for={Signup} onSubmit={Save}
 onSuccess={ui.JS.Hide(ui.Sel("#dialog"))} onError={ui.JS.Show(ui.Sel("#help"))}
-onInvalid={ui.JS.AddClass(ui.Sel("#f"), "bad")}/>`. `onSuccess` runs when the
-submit passed, `onInvalid` when the form's checks refused it, `onError` when
-the handler failed.
+onInvalid={ui.JS.AddClass(ui.Sel("#f"), "bad")}/>`. `onSuccess` runs once the
+reply is in place without errors, `onError` once it shows errors (a field's or
+the summary), and `onInvalid` when the browser's own checks stop the submit
+before it is sent.
 
 ## Calling Go packages from markup
 
