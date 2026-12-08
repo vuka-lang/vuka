@@ -63,7 +63,16 @@ func TemplateWith(src []byte, pkg string, o Options) ([]byte, error) {
 			out.WriteString(lead + "\n")
 		}
 		goText := text[parts.GoStart:parts.GoEnd]
-		f, err := formatGo(goText, lineOf(text, parts.GoStart)-1)
+		var f string
+		var err error
+		if hasPackageClause(goText) {
+			f, err = formatGo(goText, lineOf(text, parts.GoStart)-1)
+		} else {
+			// no package clause (a host page's imports): formatted as a file
+			// that has one, which is not written back
+			f, err = formatGo("package p\n"+goText, lineOf(text, parts.GoStart)-2)
+			f = strings.TrimLeft(strings.TrimPrefix(f, "package p\n"), "\n")
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -331,4 +340,10 @@ func closeBrace(l string, i int) int {
 		}
 	}
 	return -1
+}
+
+// hasPackageClause reports whether the Go text starts with a package clause.
+func hasPackageClause(goText string) bool {
+	_, err := parser.ParseFile(token.NewFileSet(), "", goText, parser.PackageClauseOnly)
+	return err == nil
 }

@@ -60,3 +60,45 @@ func TestDiscoverEmbedMarkup(t *testing.T) {
 		}
 	}
 }
+
+// TestDiscoverEmbedMarkupImports: in an embed app a template whose script
+// is imports alone is runtime markup too, the imports its markup's calls
+// use; with a package clause, or in a module that doesn't use the embed
+// package, the same file is a Vuka package.
+func TestDiscoverEmbedMarkupImports(t *testing.T) {
+	page := "<script lang=\"go\">\nimport (\n\t\"strings\"\n)\n</script>\n<h1>{strings.ToUpper(Title)}</h1>\n"
+	for _, c := range []struct {
+		name, require string
+		want          []string
+	}{
+		{"embed", "require github.com/vuka-lang/vuka/embed/v2 v2.28.2\n", nil},
+		{"laravel", "require github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.2\n", nil},
+		{"plain", "", []string{"resources/pages"}},
+	} {
+		root := t.TempDir()
+		files := map[string]string{
+			"go.mod":                            "module example.com/app\n\ngo 1.25\n\n" + c.require,
+			"resources/pages/counter.vuka.html": page,
+			"resources/pages/other.vuka.html":   "<p>{Count}</p>\n",
+		}
+		for rel, src := range files {
+			p := filepath.Join(root, rel)
+			os.MkdirAll(filepath.Dir(p), 0o755)
+			if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pkgs, err := Discover(root, "example.com/app", root, true, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, p := range pkgs {
+			rel, _ := filepath.Rel(realPath(root), p.Dir)
+			got = append(got, filepath.ToSlash(rel))
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: packages %v, want %v", c.name, got, c.want)
+		}
+	}
+}

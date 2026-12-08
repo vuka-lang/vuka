@@ -251,6 +251,11 @@ same page in the terminal.
 | [E0392](./E0392) | An optimistic effect that can't be sound |
 | [E0393](./E0393) | A <ui.…> tag naming nothing of the ui kit |
 | [E0394](./E0394) | A name declared as ctx in a host build |
+| [E0395](./E0395) | An embed page's script with a package clause |
+| [E0396](./E0396) | A declaration in an embed page's script |
+| [E0397](./E0397) | A dot or blank import in an embed page's script |
+| [E0398](./E0398) | A Go error in a call of an imported package |
+| [E0399](./E0399) | An argument or result of a call that isn't data |
 | [W0301](./W0301) | A live page routed as one that isn't live |
 | [W0302](./W0302) | A live page configured by struct tags |
 | [W0306](./W0306) | A hand-written LiveSchema |
@@ -272,6 +277,7 @@ same page in the terminal.
 
 | Code | |
 |---|---|
+| [E0400](./E0400) | A package called in markup without an import |
 | [E0401](./E0401) | A route is declared twice |
 | [E0402](./E0402) | A frontend serves a route a handler serves |
 | [E0403](./E0403) | A handler isn't a function |

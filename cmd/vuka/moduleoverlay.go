@@ -31,6 +31,9 @@ func moduleOverlay(snap *load.Snapshot, root, modPath, tmp, overlay string, pkgs
 	t0 = time.Now()
 	overlay, gens = typedFields(root, tmp, overlay, gens, tests, stderr)
 	traceStep("module overlay: typed fields %v", time.Since(t0))
+	if overlay, gens, err = importsRegistry(snap, root, tmp, overlay, gens); err != nil {
+		return overlay, gens, "", err
+	}
 	t0 = time.Now()
 	defer func() { traceStep("module overlay: call adapters %v", time.Since(t0)) }()
 	if calls := newGens(gens, goCallAdapters(snap, root)); len(calls) > 0 {

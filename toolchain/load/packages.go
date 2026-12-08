@@ -359,7 +359,7 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 		// app that compiles it at run time (the embed package), its structs
 		// in the app's Go elsewhere. Not a Vuka package; the go command
 		// sees nothing here either.
-		if ok, err := runtimeMarkup(dir, entries, read); err != nil || ok {
+		if ok, err := runtimeMarkup(dir, entries, read, UsesEmbed(root)); err != nil || ok {
 			return nil, err
 		}
 	}
@@ -496,8 +496,10 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 }
 
 // runtimeMarkup reports whether every .vuka.html file of dir, whose
-// entries hold no .go, .vuka or .templ file, is markup alone.
-func runtimeMarkup(dir string, entries []os.DirEntry, read ReadFunc) (bool, error) {
+// entries hold no .go, .vuka or .templ file, is markup alone — or, in an
+// embed app (embed), markup with a script of imports alone, which the
+// embed package compiles with the markup (transpile.ImportsOnlyScript).
+func runtimeMarkup(dir string, entries []os.DirEntry, read ReadFunc, embed bool) (bool, error) {
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".vuka.html") {
 			continue
@@ -506,7 +508,7 @@ func runtimeMarkup(dir string, entries []os.DirEntry, read ReadFunc) (bool, erro
 		if err != nil {
 			return false, err
 		}
-		if !transpile.MarkupAlone(src) {
+		if !transpile.MarkupAlone(src) && !(embed && transpile.ImportsOnlyScript(src)) {
 			return false, nil
 		}
 	}

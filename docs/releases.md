@@ -66,6 +66,18 @@ the `github.com/vuka-lang/vuka` package your module requires.
   state in plain fields. See [Embedding in a Go
   App](/guide/embedding#live-components).
 
+- **An embed page may call any Go package from markup.** A `<script lang="go">` of imports alone — no
+  `package`, no declarations — and `{strings.ToUpper(Title)}`,
+  `{money.New(Fee).Format("TZS")}`: functions, constants, variables, conversions and the
+  methods and fields of what a call returns. Calls are type-checked as Go (E0398), their
+  arguments and results must be data (E0399), and a package clause, a declaration, a dot or
+  blank import and a missing import are E0395–E0397 and E0400. `vuka generate imports` writes
+  the registry the engine runs them through, `vuka_imports_gen.go` in the package that calls
+  `vuka.New`; vuka's go commands overlay it. Under `vuka.Dev()` a new import writes it and
+  the program's watcher rebuilds, with a notice on open pages; `laravel vuka:check` fails on a
+  stale one. The editor completes, hovers, jumps, helps with signatures, organizes imports and
+  fixes. See [Calling Go packages from markup](/guide/embedding#calling-go-packages-from-markup).
+
 ## v2.28.4 — 2026-12-06
 
 A patch release of the whole set. An app using `embed/laravel` moves to it

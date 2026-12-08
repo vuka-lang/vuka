@@ -1,0 +1,10 @@
+<script lang="go">
+// the page's imports
+import (
+	"strings"
+	wf "app/workflow"
+)
+</script>
+
+<h1>{strings.ToUpper(Title)}</h1>
+<p>{wf.StatusLabel(App.State)}</p>

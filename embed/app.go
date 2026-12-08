@@ -28,6 +28,8 @@ type App struct {
 	islandsDir string // IslandsFS unpacked, once per App
 
 	devWatch sync.Once
+	appFile  string                 // the Go file that declares the app (devnotice.go)
+	notice   atomic.Pointer[notice] // the rebuild notice of Dev
 }
 
 // decl is one app.Page registration.
@@ -52,6 +54,7 @@ type build struct {
 // (or Ready), so every Page registration is in by then.
 func New(opts ...Option) (*App, error) {
 	a := &App{}
+	a.declaredAt()
 	for _, o := range opts {
 		if err := o(&a.cfg); err != nil {
 			return nil, err
@@ -95,6 +98,7 @@ func (a *App) Page(proto any, opts ...PageOption) http.Handler {
 			a.serveBuildError(w, b.err)
 			return
 		}
+		w, r = a.withNotice(w, r)
 		b.handler.ServeHTTP(w, a.withIdentity(r))
 	})
 }
@@ -132,6 +136,7 @@ func (a *App) Render(w http.ResponseWriter, r *http.Request, page any) error {
 	r2 := r.Clone(context.WithValue(r.Context(), renderCtxKey, &renderPreset{component: s.name, value: pv}))
 	r2.URL.Path = fillRoute(s, pv)
 	r2.RequestURI = r2.URL.RequestURI() // consistent with the rewritten path (mount-prefix resolution)
+	w, r2 = a.withNotice(w, r2)
 	b.handler.ServeHTTP(w, a.identityInto(r2, r))
 	return nil
 }
@@ -146,6 +151,10 @@ func (a *App) Runtime() http.Handler {
 		p := pathOnly(r)
 		if p != "/_vuka" && !strings.HasPrefix(p, "/_vuka/") {
 			http.NotFound(w, r)
+			return
+		}
+		if a.cfg.dev && strings.HasSuffix(p, "/dev-status") {
+			a.devStatus(w)
 			return
 		}
 		b, err := a.ready(r.Context())
@@ -382,6 +391,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.syncRegistry(append([]*tree{t}, trees...), mb)
 	e, err := engine.New(ctx, engine.Config{
 		Manifest:        mb,
 		Host:            br,

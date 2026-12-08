@@ -199,6 +199,79 @@ type Expr struct {
 	Args []Expr
 	// Link is a url expression: route("name", args…, query{…}) in markup.
 	Link *Link
+	// Call is a call expression: a function of the host's code, run where
+	// the template renders (imports in a Go host's markup).
+	Call *FuncCall
+}
+
+// FuncCall is a function of the host's code applied to Args, and Then, the
+// steps over its result: a method called or a field read on it. The name
+// is the host's (a Go host's is an import path and the member's name,
+// "app/money.Format"); a value (a constant, a variable) is a call of no
+// args.
+//
+//	{"call": "app/money.New", "args": [{"p": ["fee"]}], "then": [{"method": "Format", "args": [{"lit": "TZS"}]}]}
+type FuncCall struct {
+	Name string
+	Args []Expr
+	Then []FuncStep
+}
+
+// FuncStep is a method called (Field false) or a field read (Field true)
+// on the value before it.
+type FuncStep struct {
+	Name  string
+	Field bool
+	Args  []Expr
+}
+
+func (c FuncCall) MarshalJSON() ([]byte, error) {
+	type step struct {
+		Method string `json:"method,omitempty"`
+		Field  string `json:"field,omitempty"`
+		Args   []Expr `json:"args,omitempty"`
+	}
+	v := struct {
+		Call string `json:"call"`
+		Args []Expr `json:"args"`
+		Then []step `json:"then,omitempty"`
+	}{Call: c.Name, Args: c.Args}
+	if v.Args == nil {
+		v.Args = []Expr{}
+	}
+	for _, s := range c.Then {
+		st := step{Args: s.Args}
+		if s.Field {
+			st.Field = s.Name
+		} else {
+			st.Method = s.Name
+		}
+		v.Then = append(v.Then, st)
+	}
+	return encode(v)
+}
+
+func (c *FuncCall) UnmarshalJSON(b []byte) error {
+	var v struct {
+		Call string `json:"call"`
+		Args []Expr `json:"args"`
+		Then []struct {
+			Method string `json:"method"`
+			Field  string `json:"field"`
+			Args   []Expr `json:"args"`
+		} `json:"then"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	*c = FuncCall{Name: v.Call, Args: v.Args}
+	for _, s := range v.Then {
+		if (s.Method == "") == (s.Field == "") {
+			return fmt.Errorf("hostir: a call's step has a method or a field")
+		}
+		c.Then = append(c.Then, FuncStep{Name: s.Method + s.Field, Field: s.Field != "", Args: s.Args})
+	}
+	return nil
 }
 
 // Link is a link to a route by name, Go's route("orders.order", id,
@@ -221,6 +294,8 @@ var ExprOps = map[string]int{CanOp: 1, "!": 1, "neg": 1, "len": 1, "&&": 2, "||"
 
 func (x Expr) MarshalJSON() ([]byte, error) {
 	switch {
+	case x.Call != nil:
+		return encode(x.Call)
 	case x.Link != nil:
 		return encode(x.Link)
 	case x.Op != "":
@@ -257,6 +332,9 @@ func (x *Expr) UnmarshalJSON(b []byte) error {
 	}
 	*x = Expr{}
 	switch {
+	case raw["call"] != nil:
+		x.Call = &FuncCall{}
+		return json.Unmarshal(b, x.Call)
 	case raw["url"] != nil:
 		x.Link = &Link{}
 		return json.Unmarshal(b, x.Link)

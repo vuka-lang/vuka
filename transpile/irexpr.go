@@ -53,9 +53,10 @@ func (w *irWriter) exprOperand(s span, where string) (hostir.Operand, bool) {
 		w.unfit(s.start, "E0318", "{%s} can't be compiled for a host build: %s is a state path (user.name), a literal, or an operation of them", strings.TrimSpace(text), where)
 		return hostir.Operand{}, false
 	}
-	if !isOperation(x) {
+	if !w.isOperation(x) {
 		return w.operand(s, where)
 	}
+	w.checkImports(s, x)
 	e, ok := w.irExpr(s, x, where)
 	if !ok {
 		return hostir.Operand{}, false
@@ -66,7 +67,10 @@ func (w *irWriter) exprOperand(s span, where string) (hostir.Operand, bool) {
 // isOperation reports whether x is an operation an expression of the IR
 // may be (whether or not of its operators), or len(…): not a path or a
 // literal.
-func isOperation(x ast.Expr) bool {
+func (w *irWriter) isOperation(x ast.Expr) bool {
+	if w.importRoot(x) {
+		return true
+	}
 	switch x := ast.Unparen(x).(type) {
 	case *ast.BinaryExpr:
 		return true
@@ -74,7 +78,7 @@ func isOperation(x ast.Expr) bool {
 		_, lit := irLiteral(x)
 		return !lit
 	case *ast.CallExpr:
-		return isLen(x) || isRouteCall(x) || isCtxCan(x)
+		return isLen(x) || isRouteCall(x) || isCtxCan(x) || w.callsUnimported(x)
 	}
 	return false
 }
@@ -130,6 +134,11 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 	if lit, ok := irLiteral(x); ok {
 		return hostir.Expr{Lit: lit}, true
 	}
+	if w.importRoot(x) {
+		if c, ok, handled := w.irImportCall(base, x, whole, where); handled {
+			return c, ok
+		}
+	}
 	switch e := x.(type) {
 	case *ast.BinaryExpr:
 		op, ok := exprBinary[e.Op]
@@ -184,6 +193,15 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 			}
 			return hostir.Operation(hostir.CanOp, args...), true
 		}
+		if sel, ok := e.Fun.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok {
+				if path := w.unimported(id); path != "" {
+					w.unfit(at, "E0400", "%s calls %s, and %s isn't imported: add `import %q` to the page's <script lang=\"go\">", whole, w.exprText(base, e.Fun), id.Name, path).
+						Help = "a page's script holds imports alone, and its markup calls any package it imports"
+					return hostir.Expr{}, false
+				}
+			}
+		}
 		fn := w.exprText(base, e.Fun)
 		err := w.unfit(at, "E0318", "%s can't be compiled for a host build: %s calls %s, code of the host's; an expression of the IR is state paths and literals combined by %s", whole, where, fn, exprSet)
 		err.Help = "compute the value in the host and keep it in the state: the template reads it by its path"
@@ -215,6 +233,7 @@ func (w *irWriter) notOperator(at int, whole, op string) {
 // exprCond is an if's condition that is an operation: its expression, or
 // false after reporting it.
 func (w *irWriter) exprCond(s span, x ast.Expr) (hostir.Cond, bool) {
+	w.checkImports(s, x)
 	e, ok := w.irExpr(s, x, "a condition")
 	if !ok {
 		return hostir.Cond{}, false
