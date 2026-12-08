@@ -64,6 +64,9 @@ func (w *irWriter) mfuncSlot(off int) (*hostir.SlotArg, bool) {
 // markupFuncLet writes the statement text when it binds a markup func
 // literal: a let of its slot. false for another statement.
 func (w *irWriter) markupFuncLet(b *irBuilder, head span, text string) bool {
+	if w.markupFuncVar(b, head, text) {
+		return true
+	}
 	i := strings.Index(text, "func")
 	if i < 0 {
 		return false
@@ -136,4 +139,52 @@ func containsName(names []string, n string) bool {
 		}
 	}
 	return false
+}
+
+// markupFuncVar writes var name func(params) ui.Node: the declaration of a
+// markup func assigned later, which lets its body (or another func's) call
+// it by name, as a recursive func does. The name is bound to nothing until
+// the assignment.
+func (w *irWriter) markupFuncVar(b *irBuilder, head span, text string) bool {
+	if !strings.HasPrefix(strings.TrimSpace(text), "var ") {
+		return false
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), "", "package p\nfunc _() {\n"+text+"\n}\n", 0)
+	if err != nil {
+		return false
+	}
+	body := file.Decls[0].(*ast.FuncDecl).Body.List
+	if len(body) != 1 {
+		return false
+	}
+	ds, ok := body[0].(*ast.DeclStmt)
+	if !ok {
+		return false
+	}
+	gd, ok := ds.Decl.(*ast.GenDecl)
+	if !ok || gd.Tok != token.VAR || len(gd.Specs) != 1 {
+		return false
+	}
+	vs := gd.Specs[0].(*ast.ValueSpec)
+	ft, ok := vs.Type.(*ast.FuncType)
+	if !ok || len(vs.Names) != 1 || len(vs.Values) > 0 || ft.Results == nil || len(ft.Results.List) != 1 {
+		return false
+	}
+	name := vs.Names[0].Name
+	if name == "_" {
+		return false
+	}
+	arity := 0
+	for _, f := range ft.Params.List {
+		arity += max(len(f.Names), 1)
+	}
+	w.guardName(head.start, name)
+	b.dyn(&hostir.Let{Name: name, X: hostir.Expr{Lit: hostir.Literal(nil).Lit}})
+	w.loops = append(w.loops, name)
+	w.lets++
+	if w.mfuncs == nil {
+		w.mfuncs = map[string]int{}
+	}
+	w.mfuncs[name] = arity
+	return true
 }

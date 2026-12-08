@@ -607,6 +607,22 @@ the component declares the prop (HostParam type `"action"`), under the prop's
 name in any case (`func=`, `onClick=` for `OnClick`), and checks the value as an
 event as an element's own would be. A live component takes no action prop yet.
 
+### Markup funcs and generic instantiations
+
+A markup func is a `let` whose value is a slot expression. A `let` with
+`"set": true` that rebinds a name to a slot makes the slot see that name bound
+to itself, so a func declared with `var tree func(…) ui.Node` (a `let` of
+`null`) and assigned later calls itself, `{"t":"cslot","p":["tree"],…}`; the
+funcs bound so far also see the name as it is assigned, so funcs declared
+together call each other. A slot nests at most `MaxCallDepth` (64) calls: beyond
+it the render fails, naming the markup func.
+
+A generic component registered for several instantiations is one template per
+instantiation, named after the file's component and the instantiation's type
+arguments without their packages, `components.Grid_Task`; the compiler picks the
+name from the type arguments a tag writes (`<components.Grid[Task]>`). The engine
+sees ordinary templates (or live components) of those names.
+
 ### Fallthrough and asChild
 
 What a tag writes that no param takes goes on to the component's **forward

@@ -1,0 +1,18 @@
+[
+ {
+  "name": "a recursive markup func",
+  "components": [],
+  "page": "<ul>\n  var tree func(c Cat) ui.Node\n  tree = func(c Cat) {\n    <li>\n      {c.Name}\n      if len(c.Kids) > 0 {\n        <ul>\n          for _, sub := range c.Kids { {tree(sub)} }\n        </ul>\n      }\n    </li>\n  }\n  for _, c := range Cats { {tree(c)} }\n</ul>",
+  "want": "<ul><li>a<ul><li>b<ul><li>c</li></ul></li><li>d</li></ul></li><li>e</li></ul>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "mutually recursive markup funcs",
+  "components": [],
+  "page": "var a func(c Cat) ui.Node\nvar b func(c Cat) ui.Node\na = func(c Cat) { <i>{c.Name}</i> for _, k := range c.Kids { {b(k)} } }\nb = func(c Cat) { <b>{c.Name}</b> for _, k := range c.Kids { {a(k)} } }\nfor _, c := range Cats { {a(c)} }",
+  "want": "<i>a</i> <b>b</b> <i>c</i> <b>d</b> <i>e</i>",
+  "err": "",
+  "errText": ""
+ }
+]
