@@ -46,6 +46,12 @@ type FtFallbox struct {
 	Fallthrough Fallthrough
 }
 
+type FtAnyprop struct {
+	Component
+	Label string
+	On    any
+}
+
 type FtTile struct {
 	Component
 	Label   string
@@ -117,6 +123,10 @@ type FtCat struct {
 	Kids []FtCat
 }
 
+func (*FtPage) Lead() HTML { return "<em>lead</em>" }
+
+func (*FtPage) Plain() string { return "plain" }
+
 type FtPage struct {
 	Component
 	Email  string
@@ -145,7 +155,7 @@ type FtArticle struct {
 
 // compLangProtos are the structs of the golden cases' components, by the
 // name of their files.
-var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "fallbox": &FtFallbox{}, "dialog": &FtDialog{}, "dialog2": &FtDialog2{}, "list": &FtList{}, "article": &FtArticle{}, "note": &FtNote{}, "btn": &FtBtn{}, "dlg": &FtDlg{}, "modal": &FtModal{}, "countreq": &FtCountreq{}, "countbad": &FtCountbad{}, "pill": &FtPill{}, "field": &FtField{}}
+var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "fallbox": &FtFallbox{}, "anyprop": &FtAnyprop{}, "dialog": &FtDialog{}, "dialog2": &FtDialog2{}, "list": &FtList{}, "article": &FtArticle{}, "note": &FtNote{}, "btn": &FtBtn{}, "dlg": &FtDlg{}, "modal": &FtModal{}, "countreq": &FtCountreq{}, "countbad": &FtCountbad{}, "pill": &FtPill{}, "field": &FtField{}}
 
 type compLangCase struct {
 	Name       string `json:"name"`
@@ -206,7 +216,7 @@ var compLangTag = regexp.MustCompile(`components\.([A-Z]\w*)`)
 var compLangMain = regexp.MustCompile(`(?s)<main[^>]*>(.*)</main>`)
 
 func TestComponentLanguageFallthrough(t *testing.T) {
-	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json", "fallfield.json", "recursion.json") {
+	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json", "fallfield.json", "recursion.json", "onany.json") {
 		if c.GoOnly {
 			continue // constants are read from the module's source: props_enum_test.go
 		}

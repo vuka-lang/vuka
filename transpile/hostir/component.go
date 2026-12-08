@@ -18,7 +18,10 @@ type Component struct {
 	Name     string  `json:"name"`
 	Params   []Param `json:"params"`
 	Children bool    `json:"children"`
-	IR       Tree    `json:"ir"`
+	// HTMLMethods are the component's own methods whose result is markup
+	// it trusts, which a prop of markup may be given.
+	HTMLMethods []string `json:"html_methods,omitempty"`
+	IR          Tree     `json:"ir"`
 }
 
 // Param is a component's param: a name its template reads that no loop

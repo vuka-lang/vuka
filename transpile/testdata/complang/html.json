@@ -5,12 +5,12 @@
    {
     "name": "article",
     "fields": "Title string\nBody ui.RawHTML",
-    "markup": "\u003carticle\u003e\u003ch1\u003e{Title}\u003c/h1\u003e\u003cdiv class=\"prose\" innerHTML={Body} /\u003e\u003c/article\u003e",
+    "markup": "<article><h1>{Title}</h1><div class=\"prose\" innerHTML={Body} /></article>",
     "methods": ""
    }
   ],
-  "page": "\u003ccomponents.Article title={Target} body={Note}/\u003e",
-  "want": "\u003carticle\u003e\u003ch1\u003ex\u003c/h1\u003e\u003cdiv class=\"prose\"\u003e\u003cb\u003ehi\u003c/b\u003e\u003c/div\u003e\u003c/article\u003e",
+  "page": "<components.Article title={Target} body={Note}/>",
+  "want": "<article><h1>x</h1><div class=\"prose\"><b>hi</b></div></article>",
   "err": "",
   "errText": ""
  },
@@ -20,12 +20,12 @@
    {
     "name": "article",
     "fields": "Title string\nBody ui.RawHTML",
-    "markup": "\u003csection\u003e{Body}\u003cp\u003e{Title}\u003c/p\u003e\u003c/section\u003e",
+    "markup": "<section>{Body}<p>{Title}</p></section>",
     "methods": ""
    }
   ],
-  "page": "\u003ccomponents.Article title={Target} body={Note}/\u003e",
-  "want": "\u003csection\u003e\u003cb\u003ehi\u003c/b\u003e\u003cp\u003ex\u003c/p\u003e\u003c/section\u003e",
+  "page": "<components.Article title={Target} body={Note}/>",
+  "want": "<section><b>hi</b><p>x</p></section>",
   "err": "",
   "errText": ""
  },
@@ -35,11 +35,11 @@
    {
     "name": "article",
     "fields": "Title string\nBody ui.RawHTML",
-    "markup": "\u003carticle\u003e\u003ch1\u003e{Title}\u003c/h1\u003e\u003cdiv class=\"prose\" innerHTML={Body} /\u003e\u003c/article\u003e",
+    "markup": "<article><h1>{Title}</h1><div class=\"prose\" innerHTML={Body} /></article>",
     "methods": ""
    }
   ],
-  "page": "\u003ccomponents.Article title=\"t\" body={Target}/\u003e",
+  "page": "<components.Article title=\"t\" body={Target}/>",
   "want": "",
   "err": "E0002",
   "errText": "kind html"
@@ -50,13 +50,88 @@
    {
     "name": "article",
     "fields": "Title string\nBody ui.RawHTML",
-    "markup": "\u003carticle\u003e\u003ch1\u003e{Title}\u003c/h1\u003e\u003cdiv class=\"prose\" innerHTML={Body} /\u003e\u003c/article\u003e",
+    "markup": "<article><h1>{Title}</h1><div class=\"prose\" innerHTML={Body} /></article>",
     "methods": ""
    }
   ],
-  "page": "\u003ccomponents.Article title=\"t\" body=\"\u003cb\u003ex\u003c/b\u003e\"/\u003e",
-  "want": "\u003carticle\u003e\u003ch1\u003et\u003c/h1\u003e\u003cdiv class=\"prose\"\u003e\u003cb\u003ex\u003c/b\u003e\u003c/div\u003e\u003c/article\u003e",
+  "page": "<components.Article title=\"t\" body=\"<b>x</b>\"/>",
+  "want": "<article><h1>t</h1><div class=\"prose\"><b>x</b></div></article>",
   "err": "",
   "errText": ""
+ },
+ {
+  "name": "markup concatenated with markup",
+  "components": [
+   {
+    "name": "article",
+    "fields": "Title string\nBody ui.RawHTML",
+    "markup": "<article><h1>{Title}</h1><div class=\"prose\" innerHTML={Body} /></article>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Article title={Target} body={Note + \"<i>x</i>\"}/>",
+  "want": "<article><h1>x</h1><div class=\"prose\"><b>hi</b><i>x</i></div></article>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a method returning markup",
+  "components": [
+   {
+    "name": "article",
+    "fields": "Title string\nBody ui.RawHTML",
+    "markup": "<article><h1>{Title}</h1><div class=\"prose\" innerHTML={Body} /></article>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Article title={Target} body={Lead()}/>",
+  "want": "<article><h1>x</h1><div class=\"prose\"><em>lead</em></div></article>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "methods and fields of markup concatenated",
+  "components": [
+   {
+    "name": "article",
+    "fields": "Title string\nBody ui.RawHTML",
+    "markup": "<article><h1>{Title}</h1><div class=\"prose\" innerHTML={Body} /></article>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Article title={Target} body={Lead() + Note}/>",
+  "want": "<article><h1>x</h1><div class=\"prose\"><em>lead</em><b>hi</b></div></article>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a plain string concatenated",
+  "components": [
+   {
+    "name": "article",
+    "fields": "Title string\nBody ui.RawHTML",
+    "markup": "<article><h1>{Title}</h1><div class=\"prose\" innerHTML={Body} /></article>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Article title={Target} body={Target + \"x\"}/>",
+  "want": "",
+  "err": "E0002",
+  "errText": "holds something else"
+ },
+ {
+  "name": "a method returning a plain string",
+  "components": [
+   {
+    "name": "article",
+    "fields": "Title string\nBody ui.RawHTML",
+    "markup": "<article><h1>{Title}</h1><div class=\"prose\" innerHTML={Body} /></article>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Article title={Target} body={Plain()}/>",
+  "want": "",
+  "err": "E0002",
+  "errText": "isn't markup it trusts"
  }
 ]

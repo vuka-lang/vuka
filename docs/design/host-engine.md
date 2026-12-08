@@ -502,8 +502,19 @@ writes it as markup: a hole or `{"t":"v","esc":"html"}` reading it, as it
 does a page's field of kind `html`. The call's argument is the caller's trust,
 checked when the manifest is decoded: a state field of kind `html` read
 whole, one of the caller's own params of that kind, a string literal, or
-null; anything else (a plain string field, a loop's item, an expression) is an
-error naming the argument.
+null, or an expression of those: `+` over trusted operands, and a call of the
+component's own method (`{"call":…,"self":true}`, no steps) that the manifest
+lists in the component's (or template's) `"html_methods"`, the methods whose Go
+result is `vuka.HTML`; anything else (a plain string field, a loop's item, an
+operation other than `+`, a method not listed) is an error naming the argument.
+The compiler checks the same shape and writes `"html_methods"` on a template
+from the template struct's methods.
+
+An `any` param holds an action as it holds any value: a call's argument
+`{"slot":{"tree":…,"act":true}}` (see Actions) and the component's `act` node
+forward it; the compiler writes the argument for an `any` prop when the tag gives
+it an event, a `ui.JS…` chain or statements, and `onClick={ui.On(Prop)}` on an
+element as the `act` node.
 
 ### Keyed items
 

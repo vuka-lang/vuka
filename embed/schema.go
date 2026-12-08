@@ -329,6 +329,19 @@ func isComputed(t reflect.Type) bool {
 }
 
 // computedNames are the names of the computed methods markup calls, sorted.
+// htmlMethodNames are the computed methods that return vuka.HTML: markup
+// the struct trusts, which a tag may give a prop of markup.
+func (s *pageSchema) htmlMethodNames() []string {
+	var out []string
+	for n, m := range s.computed {
+		if m.Type.NumOut() > 0 && m.Type.Out(0) == htmlType {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (s *pageSchema) computedNames() []string {
 	out := make([]string, 0, len(s.computed))
 	for n := range s.computed {

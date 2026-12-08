@@ -132,6 +132,7 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 	}
 	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, liveTpl: ht.Live, pkg: pkg, params: map[string]string{}},
 		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(ht, comp)}
+	w.htmlMethods = methodSet(ht.HTMLMethods)
 	if len(ex) > 0 {
 		w.declared = ex[0].declared
 		w.actions = ex[0].actions
@@ -942,6 +943,19 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 		return
 	}
 	x = ast.Unparen(x)
+	if name, args, ok := uiCall(x); ok && name == "On" && len(args) == 1 {
+		// ui.On(Prop): the action an any prop holds, written to an element
+		if id, ok := ast.Unparen(args[0]).(*ast.Ident); ok {
+			if p := w.ownAnyOrAction(id.Name); p != nil {
+				if w.read(a.expr.start, p, "") {
+					b.dyn(&hostir.Act{P: p, On: on})
+				}
+				return
+			}
+		}
+		w.unsupported(a.off, "ui.On of something that isn't one of the component's own handler props,", "name a prop of the component that takes a handler: onClick={ui.On(OnClick)}")
+		return
+	}
 	if c, ok := x.(*ast.CallExpr); ok {
 		if _, ident := c.Fun.(*ast.Ident); !ident {
 			if js := w.jsChain(a, on, x); js != nil {

@@ -506,10 +506,13 @@ type Article struct {
 A page or a live component holds one as a field. A stateless component takes
 one as a prop, written the same way, and only its caller decides what is
 trusted: the tag's argument is a `vuka.HTML` field of the page (or one of the
-caller's own `vuka.HTML` props), read whole, or a string literal the template's
-author wrote. A plain string field, or an expression, is refused (`body={Name}`:
-"a prop of markup the caller trusts takes a state field of kind html"); a
-`string` prop beside it stays escaped.
+caller's own `vuka.HTML` props), read whole, a string literal the template's
+author wrote, or an expression of those: a concatenation (`body={Lead() + Body + "<hr>"}`)
+and calls of the page's own methods that return `vuka.HTML`. A plain string field
+or a method returning a string is refused (`body={Name}`: "a prop of markup the
+caller trusts takes a state field of kind html"; an expression holding one:
+"holds something else"), as Go refuses a `string` where a `ui.RawHTML` goes
+(E0002); a `string` prop beside it stays escaped.
 
 ```html
 <components.Article title={Title} body={Body}/>
@@ -1352,6 +1355,16 @@ and checked by nothing.
 
 ### Event props
 
+A prop declared `any` takes the same forms: a tag that gives it an event, a chain
+of browser commands or statements (`on={ui.JS.Toggle(ui.Ref("panel"))}`,
+`on={Pick(3)}`; a bare name that is no state field of the page is an event), and
+the component forwards it to an element as `onClick={ui.On(On)}`. A value given to an
+`any` prop (a state field, a literal) stays a value, and forwarding one with `ui.On`
+writes nothing. In a full vuka component the same forwarding is a Go method
+returning `[]ui.Attr{{Name: "onClick", Value: ui.On(h)}}` spread on the element
+(`{Handler()...}`): a host component has no Go, so `ui.On(prop)` on an element's
+`on…` attribute is its spelling; the golden compares both as bytes.
+
 A prop of type `vuka.Action` (or `vuka.JSChain`) takes what an event does: a
 server event, a chain of browser commands or signal statements. The component
 forwards it to an element with `onClick={OnClick}`; a tag sets it under the
@@ -1437,7 +1450,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | the `any` prop given to `ui.On`, `let` on `ui.ModalOf` (it waits for browser state) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
+| Component content | `let` on `ui.ModalOf` (it waits for browser state) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
 | Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` (on live components it is the instance's own id, the same for its life); markup reads an Optional's value only |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool | E0135 for a bool | no E0135 (a bool is left out when false) |
@@ -1450,7 +1463,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |
-| Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page, a live component and a stateless component's prop (a field, a literal or a trusted prop; not an expression) |
+| Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page, a live component and a stateless component's prop (a field, a literal, a trusted prop, a concatenation of those and a method returning `vuka.HTML`) |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
 | Testing | `viewtest` | the Laravel package's `vukatest` |
 | Debug toolbar | yes | not wired |

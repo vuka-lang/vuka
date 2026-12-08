@@ -106,7 +106,7 @@ func TestHTMLPropTakesOnlyATrustedField(t *testing.T) {
 	for _, c := range []struct{ name, page, want string }{
 		{"a plain string field", `<components.HtmlProp body={Plain}/>`, "kind html"},
 		{"a number", `<components.HtmlProp body={3}/>`, "a literal that is no string"},
-		{"an expression", `<components.HtmlProp body={Body + "x"}/>`, "an expression"},
+		{"an expression holding a plain string", `<components.HtmlProp body={Plain + "x"}/>`, "holds something else"},
 	} {
 		_, err := htmlPropBody(t, c.page, &HTMLProp{}, &HTMLLive{})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
