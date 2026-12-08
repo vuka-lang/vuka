@@ -219,7 +219,7 @@ default: the gain is modest, a mistake in it would be a silently wrong update, a
 it hasn't yet run on a real page. On the active page, 91 KB per socket is live heap: about 45 KB the
 session, 7 KB the app's rows, 8 KB socket buffers, the rest the request and
 socket. Go's GC headroom and about 40 KB of goroutine stacks make up most of the
-rest. See `examples/loadtest`'s README for running it.
+rest. See `examples/loadtest`'s README for running it. These figures are of an older measurement, with 8 KB of socket buffers and 40 KB of stacks a page; [Running at Scale](/web/running-at-scale) has what a page costs now and the options that lower it.
 
 ## Known Limits {#known-limits}
 
