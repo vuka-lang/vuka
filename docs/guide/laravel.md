@@ -758,6 +758,21 @@ a running server.
 To fail at boot rather than on the first request when a page doesn't
 compile, call `Vuka.Ready(ctx)` from `main` after the app is built.
 
+### The toolbar's SQL and Logs panels
+
+Under `vuka.Dev()` every host call is a span on the toolbar's Timeline. To
+fill the SQL and Logs panels from Laravel too, wrap the options once:
+
+```go
+laravel.Run(vukalaravel.Observe(laravel.Options{
+	Routes: laravel.Routes{Web: routes.Web},
+}))
+```
+
+Each query is a row of the request's SQL panel, and the application's log
+records are rows of its Logs panel; a click on a live page records its own.
+A `QueryListener` or `LogHandler` you set still runs.
+
 ## Editor support
 
 With `vuka lsp` as your editor's language server (see
