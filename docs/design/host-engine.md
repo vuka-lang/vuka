@@ -1946,8 +1946,19 @@ sets the manifest's `"forms"`.
 A form's `Init` is the host's: the values its mount result sets are the form's
 starting values.
 
-Not in this version: formsets (`ui.Rows`) and file fields in a form (an upload
-field is a page's, see Uploads).
+**File fields.** A field of kind `file` is a Go form's `ui.File`, its tags
+`accept` (the HTML attribute's list) and `max_size` (bytes; 10 MiB when
+absent), `validate: "required"` when it must be filled. The browser sends the
+file as it does a Go form's, ahead, with its ticket and a progress bar, or
+posted as multipart without script, and the form keeps a signed reference, so a
+submit failing elsewhere keeps the file. The field's value in the state is
+`{"name", "size", "type"}`, or `null` for none: a host never sets one, and
+returns it as it was given it or clears it with `null`. The submit's
+event is given the same object with a `"ref"` as its argument, which
+`read_upload` (or, in process, `Uploads.Open`) reads while that event runs; the
+form consumes the file as a Go form does, when the submit succeeds.
+
+Not in this version: formsets (`ui.Rows`).
 
 **Forms in stream rows.** A stream's rows are forgotten once sent, and so is a
 form in one (docs/ui/forms.md, "Forms in Stream Rows"). For a host: a component
