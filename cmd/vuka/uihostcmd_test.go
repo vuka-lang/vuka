@@ -142,11 +142,10 @@ func TestUIAddHost(t *testing.T) {
 		t.Errorf("diff after -f:\n%s", out)
 	}
 
-	// Components with Go code or browser behaviour of their own have no
-	// host copy yet.
+	// A component the conversion can't express, with no host copy of its
+	// own, has none yet.
 	for name, msg := range map[string]string{
-		"tabs":   "tabs has no copy for a host project yet: it has Go code of its own (tabs.go)",
-		"dialog": "dialog has no copy for a host project yet: dialog.vuka.html: it has a script of its own",
+		"skeleton": "skeleton has no copy for a host project yet",
 	} {
 		if _, err := runUI(t, dir, "add", "--offline", name); err == nil || !strings.Contains(err.Error(), msg) {
 			t.Errorf("add %s: %v, want …%s…", name, err, msg)
@@ -160,4 +159,82 @@ func hostKeys(m map[string]string) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// TestUIAddHostScripted: dialog, dropdown-menu and tabs have a host copy of
+// their own (the index's host files), written as they are with their tags
+// naming the project's directory; they compile as a build's components with
+// the params a host declares for them, a page using them too.
+func TestUIAddHostScripted(t *testing.T) {
+	dir := hostApp(t)
+	mustUI(t, dir, "init", "--offline", "--dir", "components/kit")
+	out := mustUI(t, dir, "add", "--offline", "dialog", "dropdown-menu", "tabs")
+	for _, w := range []string{"wrote components/kit/button.vuka.html\n", "wrote components/kit/dialog.vuka.html\n", "wrote components/kit/dropdown_menu.vuka.html\n", "wrote components/kit/dropdown_item.vuka.html\n",
+		"wrote components/kit/tabs.vuka.html\n", "wrote components/kit/tabs_list.vuka.html\n", "wrote components/kit/tabs_trigger.vuka.html\n", "wrote components/kit/tabs_content.vuka.html\n"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("output lacks %q:\n%s", w, out)
+		}
+	}
+	params := map[string][]transpile.HostParam{
+		"dialog":        {{Name: "Show", Type: "signal"}, {Name: "ID", Type: "string"}, {Name: "Title", Type: "string"}, {Name: "Description", Type: "string"}, {Name: "Class", Type: "string"}, {Name: "Footer", Type: "slot", Slot: &transpile.HostSlot{Kind: 'n'}}},
+		"dropdown_menu": {{Name: "Show", Type: "signal"}, {Name: "Class", Type: "string"}, {Name: "Trigger", Type: "slot", Slot: &transpile.HostSlot{Kind: 'n'}}},
+		"dropdown_item": {{Name: "Disabled", Type: "bool"}, {Name: "Destructive", Type: "bool"}},
+		"tabs":          {{Name: "Class", Type: "string"}},
+		"tabs_list":     {{Name: "Class", Type: "string"}},
+		"tabs_trigger":  {{Name: "Value", Type: "signal"}, {Name: "Name", Type: "string"}, {Name: "Disabled", Type: "bool"}, {Name: "Class", Type: "string"}},
+		"tabs_content":  {{Name: "Value", Type: "signal"}, {Name: "Name", Type: "string"}, {Name: "Class", Type: "string"}},
+	}
+	var comps []transpile.HostTemplate
+	for _, name := range []string{"button", "dialog", "dropdown_menu", "dropdown_item", "tabs", "tabs_list", "tabs_trigger", "tabs_content"} {
+		src := read(t, filepath.Join(dir, "components/kit", name+".vuka.html"))
+		if strings.Contains(src, "<design.") || strings.Contains(src, "</design.") {
+			t.Errorf("%s names the registry's directory, not the project's:\n%s", name, src)
+		}
+		comps = append(comps, transpile.HostTemplate{Name: "components/kit/" + name + ".vuka.html", Src: []byte(src), Params: params[name]})
+	}
+	page := `<main>
+  <button onClick={open = true}>Add</button>
+  <kit.Dialog show={open} id="d" title="Add scale" description="Name it."><p>hi</p><slot:footer><kit.Button onClick={open = false}>Cancel</kit.Button></slot:footer></kit.Dialog>
+  <kit.DropdownMenu show={menu}>
+    <slot:trigger>Options</slot:trigger>
+    <kit.DropdownItem onClick={n = 1}>Edit</kit.DropdownItem>
+    <kit.DropdownItem destructive onClick={n = 2}>Delete</kit.DropdownItem>
+  </kit.DropdownMenu>
+  <kit.Tabs>
+    <kit.TabsList>
+      <kit.TabsTrigger value={tab} name="account">Account</kit.TabsTrigger>
+      <kit.TabsTrigger value={tab} name="password" disabled>Password</kit.TabsTrigger>
+    </kit.TabsList>
+    <kit.TabsContent value={tab} name="account">Account panel</kit.TabsContent>
+    <kit.TabsContent value={tab} name="password">Password panel</kit.TabsContent>
+  </kit.Tabs>
+  <button onClick={tab = "password"}>Change the password</button>
+</main>`
+	b, err := transpile.EmitHost([]transpile.HostTemplate{{Name: "pages/index.vuka.html", Src: []byte(page), Signals: []string{"open", "menu", "n", "tab"}}}, comps)
+	if err != nil {
+		t.Fatalf("a page using them: %v", err)
+	}
+	for _, name := range []string{"kit.Dialog", "kit.DropdownMenu", "kit.TabsTrigger"} {
+		if !hasComponent(b, name) {
+			t.Errorf("no component %s compiled", name)
+		}
+	}
+	for _, name := range []string{"dialog", "dropdown_menu"} {
+		if sc := extractBrowserScript("components/kit/"+name+".vuka.html", []byte(read(t, filepath.Join(dir, "components/kit", name+".vuka.html")))); sc == nil || sc.scope != "kit."+strings.ReplaceAll(name, "_", "") {
+			t.Errorf("%s: its script's scope is %v", name, sc)
+		}
+	}
+	// Again: up to date, and diff agrees.
+	if out := mustUI(t, dir, "diff", "--offline", "tabs", "dialog"); !strings.Contains(out, "the same as the registry's") {
+		t.Errorf("diff:\n%s", out)
+	}
+}
+
+func hasComponent(b *transpile.HostBuild, name string) bool {
+	for _, c := range b.Components {
+		if c.Name == name {
+			return true
+		}
+	}
+	return false
 }

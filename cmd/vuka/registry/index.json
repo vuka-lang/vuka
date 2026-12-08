@@ -174,6 +174,24 @@
           "sha256": "0432808a15b82e3a9db33e7a2a02a3b60d7d58b65dac544ef45fcf0cf78ea9f9"
         }
       ],
+      "host": [
+        {
+          "path": "host/tabs.vuka.html",
+          "sha256": "24a6b9108822ca08baa7c57b346bc3e80973053797141dda365ed707953f3ec3"
+        },
+        {
+          "path": "host/tabs_list.vuka.html",
+          "sha256": "63dd538c661e8aab2c482cd7d286a0b7024cc21fd13706c6f123cbb1450095b4"
+        },
+        {
+          "path": "host/tabs_trigger.vuka.html",
+          "sha256": "dc73a176c98264d41fbab3f872e650c45a4f87a09ed4a724ed03ec6cb117da93"
+        },
+        {
+          "path": "host/tabs_content.vuka.html",
+          "sha256": "4bba1555ea992a1b073cef6bacf38f37e2a90767aeeefede628619f12afad5cb"
+        }
+      ],
       "deps": [
         "cn"
       ],
@@ -190,6 +208,12 @@
         {
           "path": "ui/dialog.vuka.html",
           "sha256": "3dfa758b470cdd473be1b1222042b042f66f6254356db6ea233d9d6a3570a8c8"
+        }
+      ],
+      "host": [
+        {
+          "path": "host/dialog.vuka.html",
+          "sha256": "f819dbc06073dc69d7bf90023fd9d195f02e166400b05f3452cc3fdad22e3862"
         }
       ],
       "deps": [
@@ -213,6 +237,16 @@
         {
           "path": "ui/dropdown_menu.go",
           "sha256": "b5399fd19406d9b3a94ee72438502ded52e0664e3e6dc0039824cc330454d26c"
+        }
+      ],
+      "host": [
+        {
+          "path": "host/dropdown_menu.vuka.html",
+          "sha256": "77e179182bebfc0308e17abd123ed704a231094510f035a69f4364910b6365d1"
+        },
+        {
+          "path": "host/dropdown_item.vuka.html",
+          "sha256": "0e731aed2a124bcdfd8c70e1d4bca49df36689113eaba4511f7ca1bd49b70a57"
         }
       ],
       "deps": [

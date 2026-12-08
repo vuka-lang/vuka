@@ -537,6 +537,14 @@ func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
 func (w *irWriter) readTyped(off int, p hostir.Path, kind string) bool {
 	d, ok := w.typed[p[0]]
 	if !ok {
+		// a lower-case read names the field of that name in any case, as a
+		// tag's attribute does: variant is Variant, type_ is Type, id is ID
+		if f := w.fieldOfRead(p[0]); f != "" {
+			p[0] = f
+			d, ok = w.typed[f]
+		}
+	}
+	if !ok {
 		e := w.errs.add("E0380", w.f.at(off), "%s: %s is no field of the component's struct", strings.Join(p, "."), p[0])
 		names := make([]string, 0, len(w.typed))
 		for n := range w.typed {
@@ -561,6 +569,26 @@ func (w *irWriter) readTyped(off int, p hostir.Path, kind string) bool {
 		return false
 	}
 	return true
+}
+
+// fieldOfRead is the declared param a lower-case read of name means: the
+// one whose name is name's in any case, without the underscore a Go
+// keyword's carries; "" when name isn't lower-case or means none, or two.
+func (w *irWriter) fieldOfRead(name string) string {
+	if name == "" || name[0] < 'a' || name[0] > 'z' {
+		return ""
+	}
+	want := strings.ToLower(strings.TrimSuffix(name, "_"))
+	found := ""
+	for n := range w.typed {
+		if strings.ToLower(n) == want {
+			if found != "" {
+				return ""
+			}
+			found = n
+		}
+	}
+	return found
 }
 
 // typeText is a declared type as a message says it.

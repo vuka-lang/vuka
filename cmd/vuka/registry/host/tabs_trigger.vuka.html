@@ -1,0 +1,11 @@
+<!-- TabsTrigger is the button of a tab: it shows the panel named Name while the Value signal holds it.
+   Params: Value (a signal: the page's, value={tab}), Name (a string: the tab's), Disabled (a bool), Class (a string); each but Value may be left out.
+   Written by vuka ui add: a template for a host project, whose Go copy is the registry's tabs.vuka.html. -->
+<button
+  type="button"
+  role="tab"
+  aria-selected={Value == Name}
+  disabled={Disabled}
+  class={"inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-1 text-sm font-medium text-foreground transition-[color,box-shadow] disabled:pointer-events-none disabled:opacity-50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring aria-selected:bg-background aria-selected:shadow-sm", Class}
+  onClick={Value = Name}
+>{children}</button>

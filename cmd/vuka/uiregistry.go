@@ -56,13 +56,17 @@ type registry struct {
 // helper, 1 HTML and JS commands in the browser, 2 state on the server
 // over the live connection, 3 an island.
 type registryItem struct {
-	Name        string            `json:"name"`
-	Title       string            `json:"title"`
-	Description string            `json:"description"`
-	Tier        int               `json:"tier"`
-	Files       []registryFile    `json:"files"`
-	Deps        []string          `json:"deps,omitempty"`
-	Requires    map[string]string `json:"requires,omitempty"` // vuka, ui or web → its lowest version
+	Name        string         `json:"name"`
+	Title       string         `json:"title"`
+	Description string         `json:"description"`
+	Tier        int            `json:"tier"`
+	Files       []registryFile `json:"files"`
+	// Host are the item's files for a host project, written as a host
+	// template is (a component and its parts, the tags <ui.Name>): used in
+	// place of Files' components, which a host can't take as they are.
+	Host     []registryFile    `json:"host,omitempty"`
+	Deps     []string          `json:"deps,omitempty"`
+	Requires map[string]string `json:"requires,omitempty"` // vuka, ui or web → its lowest version
 }
 
 type registryFile struct {
@@ -296,7 +300,7 @@ func (r *registry) check() error {
 		if it.Tier < 0 || it.Tier > 3 || len(it.Files) == 0 {
 			return fmt.Errorf("item %s: a tier from 0 to 3 and its files", it.Name)
 		}
-		for _, f := range it.Files {
+		for _, f := range append(slices.Clone(it.Files), it.Host...) {
 			if err := checkFile(f, true); err != nil {
 				return fmt.Errorf("item %s: %v", it.Name, err)
 			}
@@ -391,7 +395,7 @@ func (r *registry) fetchFiles(items []*registryItem, styles []string) error {
 		}
 	}
 	for _, it := range items {
-		for _, f := range it.Files {
+		for _, f := range append(slices.Clone(it.Files), it.Host...) {
 			if _, err := r.file(f); err != nil {
 				return err
 			}
