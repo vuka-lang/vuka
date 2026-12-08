@@ -172,3 +172,33 @@ func TestDomainTreeLiveComponent(t *testing.T) {
 		t.Fatalf("the domain's live component:\n%s", body)
 	}
 }
+
+type SideShell struct {
+	Component
+	open State[bool] `default:"true"`
+	hits int
+}
+
+func (l *SideShell) Mount(ctx context.Context) error { l.hits = 3; return nil }
+
+type SideHome struct{ Component }
+
+func TestLayoutStructHoldsBrowserState(t *testing.T) {
+	resetFound(t)
+	app, err := New(Pages(fstest.MapFS{
+		"sidehome.vuka.html":          {Data: []byte(`<p>page</p>`)},
+		"layouts/sideshell.vuka.html": {Data: []byte(`<nav><button onClick={open = !open}>menu</button><i hidden={!open}>{hits}</i></nav>{children}`)},
+	}), LayoutStructs(&SideShell{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	h := app.Page(&SideHome{}, Route("/"), Layouts("sideshell"))
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	body := getBody(t, h, "/")
+	if !strings.Contains(body, ">3</i>") || !strings.Contains(body, ">page</p>") {
+		t.Fatalf("a layout with browser state:\n%s", body)
+	}
+}

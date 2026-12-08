@@ -1574,8 +1574,10 @@ func (s *Shell) Toggle(ctx context.Context) error { s.opened++; return nil }
 The instance is kept while a navigation goes to another page of the same layouts:
 its state and focus stay, its `Mount` doesn't run again, and only the page below it
 is replaced; a page outside it unmounts it. A layout takes no props, and a stateful
-layout is outside the stateless ones of a chain. Signals in a layout (browser state)
-come with W1's. A domain tree's layouts take no struct yet.
+layout is outside the stateless ones of a chain. A `vuka.State[T]` field of a layout
+struct is the layout's own browser state, as a page's (`open = !open` in its markup),
+not a prop. A domain tree's layouts take the struct found beside them, and its
+components may be live, as the root's.
 
 ## Pages that are documents
 
@@ -1842,7 +1844,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |
 | Groups, private folders, folder layouts | yes, with guards and typed URLs per folder | groups, `_private` and `_layout` folders; typed URL functions (`vuka generate routes`); `vuka.FolderGuards` |
-| Structs beside markup | pages, components and layouts own their folder | pages and components found, in bracket folders too; a domain tree's components too; layouts take none yet |
+| Structs beside markup | pages, components and layouts own their folder | pages, components and layouts found, in bracket folders too, and in domain trees too |
 | Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
 | Typed markup | every name typed, in the compile and the editor | the compile types fields, loop items, statements' names and computed methods' results; a layout's reads of the page's fields are unchecked; the editor doesn't complete after a statement's name (`x.`); a call of an imported package is typed by `vuka:check` and the editor, not at `App.Ready` |

@@ -247,6 +247,18 @@ func paramsOf(s *pageSchema) []transpile.HostParam {
 	return ps
 }
 
+// layoutParamsOf are a layout's props: none are allowed, and a State field is
+// its own browser state, as a page's.
+func layoutParamsOf(s *pageSchema) []transpile.HostParam {
+	var ps []transpile.HostParam
+	for _, p := range paramsOf(s) {
+		if p.Type != "signal" {
+			ps = append(ps, p)
+		}
+	}
+	return ps
+}
+
 // paramType is the type a prop is declared as: the compiler checks a
 // literal against it.
 func paramType(t reflect.Type) string {
@@ -351,8 +363,9 @@ func (a *App) layoutSchemas(deps *depSet, t *tree) ([]*compSchema, error) {
 		if err := checkComponent(s); err != nil {
 			return nil, err
 		}
-		if ps := paramsOf(s); len(ps) > 0 {
-			return nil, fmt.Errorf("embed: layout %s has the prop %s: the engine places a layout, so it takes none", s.name, ps[0].Name)
+		ps := layoutParamsOf(s)
+		if len(ps) > 0 {
+			return nil, fmt.Errorf("embed: layout %s has the prop %s: the engine places a layout, so it takes none (a State field is the layout's own browser state)", s.name, ps[0].Name)
 		}
 		file := t.layoutFile(lname)
 		s.file, s.embedded, s.name = file, true, transpile.HostComponentName(file)
@@ -360,7 +373,7 @@ func (a *App) layoutSchemas(deps *depSet, t *tree) ([]*compSchema, error) {
 			s.tree, s.name = t, t.name+"."+s.name
 		}
 		cs := &compSchema{pageSchema: s, template: file, live: true}
-		t.components = append(t.components, transpile.HostTemplate{Name: file, Src: t.layouts[lname], GoHost: true, Params: paramsOf(s), Live: true, Methods: s.computedNames(), Checker: importChecker(&a.cfg, s)})
+		t.components = append(t.components, transpile.HostTemplate{Name: file, Src: t.layouts[lname], GoHost: true, Params: ps, Live: true, Signals: signalNames(s), Methods: s.computedNames(), Checker: importChecker(&a.cfg, s)})
 		if t.layoutStruct == nil {
 			t.layoutStruct = map[string]*compSchema{}
 		}
