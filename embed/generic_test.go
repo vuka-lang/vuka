@@ -33,7 +33,7 @@ func TestGenericComponentTypeArgumentsQualified(t *testing.T) {
 
 func TestGenericComponentSeveralNeedTypeArguments(t *testing.T) {
 	for _, c := range []struct{ tag, want string }{
-		{`<components.TfGrid/>`, "write its type arguments"},
+		{`<components.TfGrid/>`, "write the type arguments in the tag"},
 		{`<components.TfGrid[TfTsk]/>`, "is no instantiation of TfGrid the app registers"},
 		{`<components.TfGrid[TfOrder]/>`, ""},
 	} {
@@ -48,5 +48,35 @@ func TestGenericComponentSeveralNeedTypeArguments(t *testing.T) {
 	_, err := tfBody(t, `<components.TfGrid/>`, map[string]string{"tf-grid": "<b>x</b>"}, &TfGrid[TfTask]{}, &TfGrid[TfOrder]{})
 	if err == nil || !strings.Contains(err.Error(), "TfGrid[TfOrder]") || !strings.Contains(err.Error(), "TfGrid[TfTask]") {
 		t.Errorf("the error names the instantiations: %v", err)
+	}
+}
+
+func TestGenericInstantiationInferredFromAttributes(t *testing.T) {
+	grids := map[string]string{"tf-grid": gridMarkup}
+	body, err := tfBody(t, `<components.TfGrid rows={Tasks} row={func(r TfTask) { <i>{r.Title}</i> }}/><components.TfGrid rows={Orders} row={func(r TfOrder) { <b>{r.Number}</b> }}/>`,
+		grids, &TfGrid[TfTask]{}, &TfGrid[TfOrder]{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = body
+	for _, c := range []struct{ tag, want string }{
+		{`<components.TfGrid rows={Names}/>`, "which no registered instantiation of TfGrid takes"},
+		{`<components.TfGrid rows={Tasks} row={func(r TfOrder) { <i>x</i> }}/>`, ""},
+		{`<components.TfGrid row={func(r TfTask) { <i>x</i> }}/>`, "it can't tell which"},
+	} {
+		_, err := tfBody(t, c.tag, grids, &TfGrid[TfTask]{}, &TfGrid[TfOrder]{})
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: %v", c.tag, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: %v, want %q", c.tag, err, c.want)
+		}
+	}
+}
+
+func TestGenericInferenceNamesTheInstantiationItPicked(t *testing.T) {
+	body, err := tfBody(t, `<components.TfGrid rows={Orders}/>`, map[string]string{"tf-grid": "<u>{len(Rows)}</u>"}, &TfGrid[TfTask]{}, &TfGrid[TfOrder]{})
+	if err != nil || !strings.Contains(body, "<u>0</u>") {
+		t.Fatalf("%v\n%s", err, body)
 	}
 }
