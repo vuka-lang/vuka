@@ -84,7 +84,7 @@ func planFound(root string) (*foundPlan, error) {
 	m.mu.Lock()
 	types := append([]*embedType(nil), m.types...)
 	var roots []string
-	for _, d := range m.dirs {
+	for _, d := range m.named {
 		if !filepath.IsAbs(d) {
 			d = filepath.Join(root, filepath.FromSlash(d))
 		}
