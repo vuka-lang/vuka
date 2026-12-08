@@ -48,6 +48,10 @@ func privateOf(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 		return nil, nil
 	}
 	fi := &fieldInfo{name: f.Name, idx: f.Index}
+	if f.Type == reflect.TypeFor[Upload]() {
+		fi.kind = kindUpload
+		return fi, kindUpload.spec().build(fi, f)
+	}
 	if isMarker(f.Type, "Form[") {
 		fi.kind = kindForm
 		return fi, kindForm.spec().build(fi, f)

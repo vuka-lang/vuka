@@ -330,6 +330,7 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 	}
 	generated := map[string]bool{RouteGoName: true}
 	hasSource, markupOnly := false, true
+	runtime := false
 	for _, e := range entries {
 		switch name := e.Name(); {
 		case e.IsDir():
@@ -342,7 +343,9 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 			hasSource, markupOnly = true, false
 			generated[TemplGoName(name)] = true // a `templ generate` output; the fresh one replaces it
 		case strings.HasSuffix(name, ".go"):
-			markupOnly = false
+			// in an embed app's pages tree, Go beside markup is the markup's
+			// struct: ordinary Go, not a package that holds the markup
+			markupOnly = markupOnly && InEmbedTree(root, dir)
 		}
 	}
 	if !hasSource && RouteMapped(root, dir) {
@@ -359,9 +362,17 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 		// app that compiles it at run time (the embed package), its structs
 		// in the app's Go elsewhere. Not a Vuka package; the go command
 		// sees nothing here either.
-		if ok, err := runtimeMarkup(dir, entries, read, UsesEmbed(root)); err != nil || ok {
+		ok, err := runtimeMarkup(dir, entries, read, UsesEmbed(root))
+		if err != nil {
 			return nil, err
 		}
+		if ok && !(RouteMapped(root, dir) && hasGoFile(entries, generated)) {
+			return nil, nil
+		}
+		// a bracket folder of a pages tree with Go beside its markup: the
+		// package is the Go alone, which the go command sees in the
+		// folder's GoDir (param_id); the markup stays the engine's
+		runtime = ok
 	}
 	rel, err := filepath.Rel(root, dir)
 	if err != nil {
@@ -394,6 +405,9 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 	for _, e := range entries {
 		name := e.Name()
 		if !e.IsDir() && strings.HasSuffix(name, ".vuka.html") {
+			if runtime {
+				continue
+			}
 			src, err := read(filepath.Join(dir, name))
 			if err != nil {
 				return nil, err
@@ -493,6 +507,15 @@ func readDir(snap *Snapshot, root, modPath, dir string, read ReadFunc, templ, li
 		}
 	}
 	return pkgs, nil
+}
+
+func hasGoFile(entries []os.DirEntry, generated map[string]bool) bool {
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") && !generated[e.Name()] {
+			return true
+		}
+	}
+	return false
 }
 
 // runtimeMarkup reports whether every .vuka.html file of dir, whose

@@ -564,3 +564,10 @@ func TestCheckTypeChecksImports(t *testing.T) {
 	client, _ = commandApp(t, page("strings.ToUpper(1)"))
 	client.Command("vuka:check").AssertExitCode(1).AssertErrorOutputContains("board.vuka.html:5:")
 }
+
+// vuka:check lists which pages are live and which are documents, and why.
+func TestCheckListsLiveAndDocumentPages(t *testing.T) {
+	client, _ := commandApp(t, boardFS)
+	res := client.Command("vuka:check").AssertSuccessful()
+	res.AssertErrorOutputContains("/board")
+}

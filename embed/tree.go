@@ -185,6 +185,28 @@ func layoutsOf(t, root *tree, names []string) []string {
 	return out
 }
 
+// folderLayouts is the chain of the _layout.vuka.html files of the folders
+// above page file in tree t, outermost first: what wraps the page unless a
+// route or a directive names its layouts.
+func folderLayouts(t *tree, file string) []string {
+	if t == nil {
+		return nil
+	}
+	file = strings.TrimPrefix(file, t.name+treeSep)
+	var out []string
+	dir := ""
+	segs := strings.Split(file, "/")
+	for i := -1; i < len(segs)-1; i++ {
+		if i >= 0 {
+			dir += segs[i] + "/"
+		}
+		if _, ok := t.layouts[transpile.FolderLayoutName(dir+"_layout")]; ok {
+			out = append(out, transpile.FolderLayoutName(dir+"_layout"))
+		}
+	}
+	return out
+}
+
 // defaultLayouts is a page's layouts when it names none: app, from its
 // tree or the root's.
 func defaultLayouts(t, root *tree) []string {
@@ -310,6 +332,7 @@ func (a *App) hasTreeDir() bool {
 type FolderPage struct {
 	Route string // the path under the tree's prefix: [id]/edit.vuka.html is /{id}/edit
 	File  string // the file's path without .vuka.html, for File
+	Name  string // the route's default name, full vuka's: users.id.edit for users/[id]/edit
 	Proto any    // the page struct paired with it
 }
 
@@ -326,12 +349,14 @@ func (p FolderPage) Under(prefix string) string {
 	return prefix + p.Route
 }
 
-// Folder routes a tree's page files by their paths, each paired with the
-// struct among protos that its name (or File's pin of it) finds: index.vuka.html
-// is the tree's root, orders/index.vuka.html is /orders, [id]/edit.vuka.html
-// is /{id}/edit and [...rest].vuka.html is /{rest...}. A file no struct
-// pairs with is no route (a page routed by hand, or a partial); a struct
-// with no file is an error.
+// Folder routes a tree's page files by their paths: index.vuka.html is the
+// tree's root, orders/index.vuka.html is /orders, [id]/edit.vuka.html is
+// /{id}/edit and [...rest].vuka.html is /{rest...}. Each file pairs with the
+// struct declared beside it, which vuka generate finds (vuka_pages_gen.go);
+// the structs among protos pair by their names (or File's pin of it) and win
+// over a found one for the same file. A file no struct pairs with is no route
+// (a page routed by hand, or a partial); a listed struct with no file is an
+// error.
 func Folder(fsys fs.FS, protos ...any) ([]FolderPage, error) {
 	t, err := readTree(unwrapPages(fsys), "")
 	if err != nil {
@@ -348,31 +373,31 @@ func Folder(fsys fs.FS, protos ...any) ([]FolderPage, error) {
 		if err != nil {
 			return nil, err
 		}
+		if isPrivate(file) {
+			return nil, fmt.Errorf("embed: %s pairs with %s%s, a private file (a folder or file named _…): a partial is no route", s.name, file, ext)
+		}
 		if prev, dup := seen[file]; dup {
 			return nil, fmt.Errorf("embed: %s and %s both pair with %s%s", prev, s.name, file, ext)
 		}
 		seen[file] = s.name
-		out = append(out, FolderPage{Route: fileRoute(file), File: file, Proto: p})
+		out = append(out, FolderPage{Route: fileRoute(file), File: file, Name: fileRouteName(file), Proto: p})
+	}
+	fs, _, err := foundIn(t.stems())
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range fs {
+		if f.comp || f.layout {
+			continue
+		}
+		if _, taken := seen[f.file]; taken || isPrivate(f.file) {
+			continue
+		}
+		seen[f.file] = reflect.TypeOf(f.proto).Elem().Name()
+		out = append(out, FolderPage{Route: fileRoute(f.file), File: f.file, Name: fileRouteName(f.file), Proto: f.proto})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Route < out[j].Route })
 	return out, nil
-}
-
-// fileRoute is the path a page file at file (no extension) serves.
-func fileRoute(file string) string {
-	var segs []string
-	for i, seg := range strings.Split(file, "/") {
-		switch {
-		case seg == "index" && i == strings.Count(file, "/"):
-			continue
-		case strings.HasPrefix(seg, "[...") && strings.HasSuffix(seg, "]"):
-			seg = "{" + seg[4:len(seg)-1] + "...}"
-		case strings.HasPrefix(seg, "[") && strings.HasSuffix(seg, "]"):
-			seg = "{" + seg[1:len(seg)-1] + "}"
-		}
-		segs = append(segs, seg)
-	}
-	return "/" + strings.Join(segs, "/")
 }
 
 // TreeInfo is a tree as added: its name, its FS and its prefix.
@@ -393,3 +418,8 @@ func (a *App) TreeInfo(name string) (TreeInfo, bool) {
 	}
 	return TreeInfo{}, false
 }
+
+func fileRoute(file string) string     { return transpile.HostFileRoute(file) }
+func fileRouteName(file string) string { return transpile.HostFileRouteName(file) }
+func isPrivate(file string) bool       { return transpile.HostFilePrivate(file) }
+func isGroup(seg string) bool          { return transpile.HostIsGroup(seg) }

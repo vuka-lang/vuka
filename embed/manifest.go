@@ -1,6 +1,7 @@
 package vuka
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -33,6 +34,8 @@ type tree struct {
 	byPascal   map[string]string // PascalCase(path) → page path (sans ext)
 	byShort    map[string]string // the same without the path's [params]: [id]/edit pairs with Edit
 	src        map[string][]byte
+
+	layoutStruct map[string]*compSchema // layout name → the struct behind it
 }
 
 const ext = ".vuka.html"
@@ -76,7 +79,11 @@ func readTree(fsys fs.FS, name string) (*tree, error) {
 		case transpile.HostTreeHead:
 			t.head = b
 		case transpile.HostTreeLayout:
-			t.layouts[strings.TrimPrefix(rel, "layouts/")] = b
+			if transpile.IsFolderLayout(p) {
+				t.layouts[transpile.FolderLayoutName(rel)] = b
+			} else {
+				t.layouts[strings.TrimPrefix(rel, "layouts/")] = b
+			}
 		case transpile.HostTreeComponent:
 			t.components = append(t.components, transpile.HostTemplate{Name: full, Src: b, GoHost: true})
 		case transpile.HostTreeError:
@@ -151,7 +158,21 @@ const ambiguous = "\x00"
 func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, comps []*compSchema, islands []transpile.HostIsland, islandsDir string) ([]byte, error) {
 	hctx := &transpile.HostContext{State: map[string][]string{}}
 	for _, v := range c.vars {
-		hctx.Vars = append(hctx.Vars, hostir.ContextVar{Name: v.name, Fields: v.fields, Personal: true})
+		cv := hostir.ContextVar{Name: v.name, Fields: v.fields, Personal: true}
+		if v.name == sharedName && v.fields == nil {
+			if shape, ok := foundSharedMembers(); ok {
+				cv.Fields = shape[""]
+				for at, names := range shape {
+					if at != "" {
+						if cv.Members == nil {
+							cv.Members = map[string][]string{}
+						}
+						cv.Members[at] = names
+					}
+				}
+			}
+		}
+		hctx.Vars = append(hctx.Vars, cv)
 	}
 	all := slices.Clone(schemas)
 	for _, cs := range comps {
@@ -199,6 +220,30 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 				return nil, err
 			}
 		}
+	}
+	liveNames := map[string]bool{}
+	for _, cs := range comps {
+		if cs.live {
+			liveNames[cs.name] = true
+		}
+	}
+	for _, s := range schemas {
+		why := s.liveWhy()
+		if why == "" {
+			why = irLiveWhy(compiled[s], liveNames)
+		}
+		for _, ln := range s.layouts {
+			if why == "" && t.layoutStruct[ln] != nil {
+				why = "its layout " + ln + " (a struct)"
+			}
+		}
+		switch {
+		case s.assertDoc && why != "":
+			return nil, fmt.Errorf("embed: %s is NotLive, and %s needs a live page", s.name, why)
+		case s.forceLive && why == "":
+			why = "vuka.Live()"
+		}
+		s.docWhy = why
 	}
 	var tmpl []json.RawMessage
 	for _, comp := range b.Components {
@@ -285,8 +330,17 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		if hm := s.htmlMethodNames(); len(hm) > 0 {
 			comp["html_methods"] = hm
 		}
+		if s.docWhy == "" {
+			comp["live"] = false
+		}
 		if s.onChange != nil {
 			comp["on_change"] = true
+		}
+		if _, ok := s.computed["Title"]; ok {
+			comp["title_call"] = true
+		}
+		if _, ok := s.computed["Crumbs"]; ok {
+			comp["crumbs_call"] = true
 		}
 		if len(s.groups) > 0 {
 			comp["deferred"] = deferredOf(s)
@@ -331,6 +385,13 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	}
 	var layouts []any
 	for _, lname := range sortedKeys(t.layouts) {
+		if cs := t.layoutStruct[lname]; cs != nil {
+			if !b.LiveChildren[cs.template] {
+				return nil, fmt.Errorf("embed: %s: the layout's struct %s places the page where its markup writes {children}, and %s has none", cs.template, cs.typeName, cs.template)
+			}
+			layouts = append(layouts, map[string]any{"name": lname, "component": cs.name})
+			continue
+		}
 		ir, err := rawTree(b.Layouts["layouts/"+lname+ext])
 		if err != nil {
 			return nil, err
@@ -398,6 +459,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 func layoutTemplates(c *config, t *tree) []transpile.HostTemplate {
 	var out []transpile.HostTemplate
 	for _, lname := range sortedKeys(t.layouts) {
+		if t.layoutStruct[lname] != nil {
+			continue // compiled as the component it is
+		}
 		out = append(out, transpile.HostTemplate{Name: "layouts/" + lname + ext, Src: t.layouts[lname], GoHost: true, Checker: importChecker(c, nil)})
 	}
 	return out
@@ -491,4 +555,76 @@ func externalOf(c *config, schemas []*pageSchema) []map[string]string {
 		out = append(out, map[string]string{"name": x.Name, "path": x.Path})
 	}
 	return out
+}
+
+// docNodes are the dynamic nodes a page of plain HTML is made of: a value, a
+// condition, a loop, a binding of a local, a component's own call and its
+// content. Any other node (an event, a command of the browser, a binding, a
+// kit component, an island, an upload, a deferred section) needs the runtime,
+// so the page is live.
+var docNodes = map[string]bool{"v": true, "cat": true, "if": true, "for": true, "let": true, "call": true, "children": true, "cslot": true, "slot": true, "part": true}
+
+// irLiveWhy is why the IR (a page's compiled tree) needs a live page: the
+// first node that does, or a call of a live component; "" for none.
+func irLiveWhy(ir json.RawMessage, live map[string]bool) string {
+	var v any
+	if json.Unmarshal(ir, &v) != nil {
+		return "its markup"
+	}
+	var why string
+	var walk func(v any)
+	walk = func(v any) {
+		if why != "" {
+			return
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			if t, ok := x["t"].(string); ok {
+				switch {
+				case !docNodes[t]:
+					why = "a " + t + " node in its markup"
+					return
+				case t == "call":
+					if c, _ := x["component"].(string); live[c] {
+						why = "the live component " + c
+						return
+					}
+				}
+			}
+			for _, e := range x {
+				walk(e)
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	walk(v)
+	return why
+}
+
+// PageReport says whether a page is live, and why: what vuka:check lists.
+type PageReport struct {
+	Page  string // the page's name
+	Route string
+	Live  bool
+	Why   string // what needs the connection; "" for a document
+}
+
+// Report is the pages of the app, each live or a document, after the build.
+func (a *App) Report(ctx context.Context) ([]PageReport, error) {
+	b, err := a.ready(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []PageReport
+	for _, s := range b.br.schemas {
+		if s.embedded || s.route == "" {
+			continue
+		}
+		out = append(out, PageReport{Page: s.name, Route: s.route, Live: s.docWhy != "", Why: s.docWhy})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Route < out[j].Route })
+	return out, nil
 }

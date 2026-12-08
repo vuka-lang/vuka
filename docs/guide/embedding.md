@@ -37,6 +37,10 @@ type Users struct{}
 
 func (u *Users) Exists(ctx context.Context, email string) bool { return false }
 
+type Files struct{}
+
+func (f *Files) Put(ctx context.Context, name, contentType string, r io.Reader) error { return nil }
+
 var app *vuka.App
 
 // stand-ins for a domain package's: modules/users' Index and Edit,
@@ -479,6 +483,15 @@ func headerApp() (*vuka.App, error) {
 <components.PageHeader title="Dashboard" noBack links={links}/>
 ```
 
+A struct beside its markup needs no list. `components/page-header.go`, in the
+same directory, declaring `PageHeader` (which embeds `vuka.Component`) is that
+component's struct, and `vuka generate imports` (run for you by `vuka build`,
+`run`, `test` and `vet`, and `laravel dev`, from the build's overlay) registers
+it: a `vuka_pages_gen.go` beside the struct, linked by a blank import in the
+package that calls `New`. [Found structs](#structs-found-beside-their-markup)
+says how, and what is an error. `vuka.Components` stays as the override, for
+structs kept elsewhere, and a listed struct wins.
+
 A tag names a prop in any case (`noBack` is `NoBack`), a prop it leaves out is
 its type's zero value, and the compiler checks the tag against the struct:
 `noBack="yes"` on a bool, a string for an int, a misspelt prop (it says which
@@ -488,7 +501,7 @@ struct is — a file at the top of the tree makes it a page, one under
 `components/` a component — and one that pairs with both is an error naming
 both files. `vuka.Components` is `vukalaravel.Config.Components` in the
 framework package. It takes the components of the root pages tree; a
-domain tree's components keep the props their markup reads.
+domain tree's components take the structs found beside their markup.
 
 ### Passing attributes on to a component
 
@@ -911,6 +924,24 @@ func (p *Join) Save(ctx context.Context, f JoinForm, users *Users) error {
 - **Dates.** A `time.Time` field (or `*time.Time` for an optional one) is a
   date: its control is `input:"date"` by default, or `datetime-local`,
   `time`; the engine holds it as text (`2026-12-08`, `2026-12-08T14:30`).
+- **Groups.** A struct field of fields (`Address Delivery`) is a group: its
+  fields are the form's, named by the group and their own name
+  (`Address_Street`), the struct field's `label:` the group's label.
+  `<fieldset for={Form.Address}>` lays them out under a legend (alone, every
+  field; with content, yours, where `<ui.Field for={City}/>` and `<input
+  model={Street}/>` are relative to it, and an empty `<legend/>` is the
+  group's label).
+- **Formsets.** A slice of row structs is a formset, as a full vuka form's
+  `ui.Rows`: `Lines []Line` with `min:"1" max:"20"` bounding the rows. Each
+  row is a form of its own, with the row struct's tags, bound, checked and
+  submitted with the form (its controls are named `Lines.r1.Product`); a
+  row's error shows at its field and in the summary, a submit with too few or
+  too many rows is refused, and the handler's argument holds the rows.
+  `<ui.FormRows for={Order.Lines} addLabel="Add line">` lays them out: the
+  `<slot:row let={r}>` is a row's markup, its fields `<ui.Field
+  for={r.Product}/>`, and the component adds a remove button to each row and
+  an add button, up to `max`. Set the rows in `Mount` or `Init` with
+  `Load`, and read them in the handler.
 - **The form's own markup.** `<ui.Form for={Signup}>` renders every field.
   `<form for={Signup} onSubmit={Save} class="stack">` is the page's own
   element (its `class`, `autocomplete`, `aria-*` and `data-*` stay) with its
@@ -946,6 +977,69 @@ passed. (`vukalaravel.Validate(ctx, &f)` still checks a plain struct a handler
 takes.) A plain `string` or number field must be filled, as for any form
 (declare an optional one as a pointer, as Laravel's own docs do), and what a
 form left empty says is the framework's own message.
+
+## Uploads
+
+A file a visitor chooses goes up on its own, over HTTP with a progress bar, as
+soon as it is chosen: the page, the form and the socket carry nothing of it.
+A field of the page takes it, a `vuka.Upload`:
+
+```go
+type Profile struct {
+    vuka.Component
+    Avatar vuka.Upload `accept:"image/*" max:"5MB" entries:"1"`
+    Saved  string
+}
+
+func (p *Profile) Save(ctx context.Context, files *Files) error {
+    for _, f := range p.Avatar.Entries() {
+        r, err := f.Open()
+        if err != nil {
+            return err
+        }
+        err = files.Put(ctx, f.Name, f.Type, r)
+        r.Close()
+        if err != nil {
+            return err
+        }
+        p.Saved = f.Name
+    }
+    return nil
+}
+```
+
+```html
+<input type="file" upload={Avatar}/>
+for _, e := range Avatar.entries {
+  <p>{e.name} <progress value={e.progress} max="100"/></p>
+}
+<button onClick={Save()}>Save</button>
+```
+
+- **Tags.** `accept` is the HTML attribute's list (`image/*`, `.pdf`,
+  `application/pdf`), matched against the file's name, its declared type and
+  the type its first bytes show; `max` the largest size (`5MB`, `500KB`,
+  bytes; 10MB when absent); `entries` how many files the field holds at once
+  (one by default: a new file replaces the one held). A file the field
+  refuses is never stored and the page never hears of it: the control shows
+  why.
+- **The control.** `<input type="file" upload={Avatar}/>` takes only `type`,
+  `upload` and a static `class`: the engine writes the control a full vuka
+  `ui.File` field writes, with its progress bar. The field's state is the
+  markup's: `Avatar.busy`, `Avatar.error` (the last refusal's rule), and
+  `Avatar.entries`, each with `name`, `size`, `type`, `progress` (0 to 100) and
+  `done`. Choosing another file while one goes up cancels the first.
+- **Reading.** In an event, `Entries()` lists the files that finished
+  (`Ref`, `Name`, `Size`, `Type`), `First()` the first, and `Open()` (or
+  `Avatar.Open(ref)`) reads one: in process, a handle on the file itself, no
+  copy. `Name` is what the visitor's device called it: show it back, never
+  use it as a path.
+- **Consumption.** A file is consumed once: an event that opened it and
+  succeeded removes it from the field, and one that fails keeps every file.
+  Files a page never consumed go with the page, and the store removes any left
+  behind after 24 hours.
+- **Where.** A page's field, or a live component's own (an unexported field:
+  `avatar vuka.Upload`); each instance's files are its own.
 
 ## Calling Go packages from markup
 
@@ -1370,6 +1464,160 @@ A layout is stateless, so a component it places binds no events and places
 no island; a tag naming no component of the tree is an error from
 `App.Ready` (and `vuka:check`), as it is in a page.
 
+## Structs found beside their markup
+
+A Go file in the same directory as a markup file, declaring a struct that
+embeds `vuka.Component` and is named for the file, is that file's struct:
+
+```text
+resources/pages/
+  components/page-header.vuka.html   ← PageHeader in page-header.go, beside it
+  components/page-header.go
+  users/index.vuka.html              ← Index in users.go
+  users/users.go
+  users/[id]/edit.vuka.html          ← IDEdit (or Edit) in users.go, the folder above
+```
+
+The name pairs as `vuka.File` and the engine's own pairing do: letters and
+digits, case apart (`PageHeader` is `page-header`). A page file also pairs with
+the name of its path from the Go file's folder (`[id]/edit` is `IDEdit`) and
+without its `[param]` segments (`Edit`). A bracket folder, `[id]` or `(group)`, holds its Go as full vuka's route
+folders do: no import path can name it, so vuka's go commands build it where
+the go command sees it, `param_id` (`vuka generate imports` writes its
+`vuka_pages_gen.go` there too; gitignore the folder). Name its package as you
+like (`package id`) and import it by that path (`…/users/param_id`).
+
+`vuka generate imports` (the generator that writes `vuka_imports_gen.go`) finds
+them: `vuka build`, `run`, `test` and `vet`, `laravel dev` and `vuka:check` put
+the result in the build's overlay, so nothing lands in your tree, and
+`vuka generate imports` writes it to disk, with `-check` for CI. In each
+package with structs it is a `vuka_pages_gen.go`:
+
+```text
+// Code generated by vuka generate imports. DO NOT EDIT.
+func init() {
+    vukaembed.RegisterComponent("resources/pages", "components/page-header", &PageHeader{})
+    vukaembed.RegisterPage("resources/pages", "users/[id]/edit", &IDEdit{})
+}
+```
+
+and the package that calls `New` links the others with blank imports. A tree
+takes the registrations of the root that matches its files best, so two apps
+(or two trees) laid out alike keep their own.
+
+`vuka.Folder(fsys)` with no struct list routes a tree whose structs sit beside
+the markup; a listed struct wins over a found one, and a file with no struct
+beside it and none listed is still a markup-only page, routed by hand
+(`Routes().Get(path, &Edit{})` is unchanged). These are errors, with the
+`file:line` of the struct: two structs pairing one file, a struct of a file's
+name that doesn't embed `vuka.Component`, and a struct that embeds it beside
+markup and is named for none of it. The language server reads the same pairing
+for hover and completion.
+
+### Page titles and crumbs
+
+A page's `Title() string` and `Crumbs() []vuka.Crumb` (a `Label` and the `Href`
+it links to, `""` for the page itself) are the page's title and breadcrumbs, as
+full vuka's: a layout reads them with `ui.PageTitle(ctx)` and
+`ui.PageCrumbs(ctx)`. They take no arguments, read the page's state, may also
+return an error, and are never events. The engine calls them after the page
+mounts and after every call that changed its state, so a title follows what the
+page does (full vuka reads them from the URL's fields before mount; this is the
+superset). The document's first `<title>` and a navigation's reply take
+`Title()` before the mount, with the URL's fields bound and the rest of the
+state empty, as a Go page's `Title()` runs: read the URL's fields there, and let
+the layouts' `ui.PageTitle(ctx)` show the one that follows the state.
+
+### Layouts by directive
+
+`//vuka:layout` above a page's struct names its layouts, outermost first, as
+full vuka's `@ui.Layout` does:
+
+<!-- go:fragment -->
+```go
+//vuka:layout app admin
+type Counter struct{ vuka.Component }
+```
+
+A route's `vuka.Layouts(...)` wins over the directive, and the directive over
+the tree's `app` layout. A name no `layouts/` file has is an error from
+`App.Ready` and `vuka:check`, at the directive's `file:line`, with the nearest
+name. The editor completes the names. Paths, prefixes and middleware stay in
+the routes file: the framework owns the request, so there is no directive for
+them.
+
+### ctx.shared typed from the share function
+
+`ctx.shared` holds what the app shares with every page (the `Share` function of
+`inertia.Middleware`, `Config.Shared`, or `vuka.Shared`). `vuka generate
+imports` reads that function's source with go/types: when every return is a map
+literal (`inertia.Props{…}`, or a local variable assigned once from one and
+written only as `props["k"] = v`) with constant keys, the keys are the fields of
+`ctx.shared`, and a value whose static type is a struct (or a nested map
+literal) gives its members, as JSON names them. So `ctx.shared.nmae` is an
+error naming the fields, `ctx.shared.nav.usres` one naming `nav`'s members, and
+a value of type `any` or `map[string]any` stays open.
+
+A function it can't follow (keys computed, maps merged from calls) leaves the
+reads untyped, as without a list; `vuka:check` says why, once, as a note.
+`Config.SharedFields` (or `vuka.Shared`'s field names) stays as the override,
+and wins when set.
+
+## Layouts with state
+
+A layout can have a struct, as a full vuka layout does: its own state, its `Mount`
+(full vuka's `Load`), events and injected services, on one instance the engine
+wraps around the page. Register it with `vuka.LayoutStructs(&Shell{})`
+(`Config.LayoutStructs` in the framework package); it pairs with
+`layouts/shell.vuka.html`, which writes `{children}` where the page goes:
+
+```go
+type Shell struct {
+    vuka.Component
+    user   string
+    opened int
+}
+
+func (s *Shell) Mount(ctx context.Context) error { s.user = "ada"; return nil }
+func (s *Shell) Toggle(ctx context.Context) error { s.opened++; return nil }
+```
+
+```html
+<nav><b>{user}</b><button onClick={Toggle()}>menu</button></nav>
+<main>{children}</main>
+```
+
+The instance is kept while a navigation goes to another page of the same layouts:
+its state and focus stay, its `Mount` doesn't run again, and only the page below it
+is replaced; a page outside it unmounts it. A layout takes no props, and a stateful
+layout is outside the stateless ones of a chain. Signals in a layout (browser state)
+come with W1's. A domain tree's layouts take no struct yet.
+
+## Pages that are documents
+
+A page with nothing live on it is sent as a document, as a full vuka shape without
+`ui.Live` is: plain HTML, no socket, no runtime script, no token, no instance ids.
+The engine mounts it for the request, renders it, lets it go.
+
+A page needs the connection, and so is live, when its markup holds an event
+(`onClick={Add()}`), a command of the browser, a binding, a kit component, an
+island, a form, an upload or a deferred section, or places a live component, or
+when its struct has an `Update`, `Info` or `OnChange`, a stream or bound field, or
+deferred fields. A method its markup never sends is no event, and `Mount` and the
+computed methods run once for the render as they do for any page. Anything else
+is a document, except that a page with a layout struct stays live (the layout's instance lives on the connection). Two page options override the decision: `vuka.Live()` keeps a page
+live (its script or islands count on the runtime), and `vuka.NotLive()` asserts it
+is a document, so the build fails, saying what makes it live, when it isn't.
+`laravel vuka:check` lists each page, `document /about` or `live /orders  (a send
+node in its markup)`.
+
+**This changes pages that were already fully static**: they no longer load
+`live.js`. Add `vuka.Live()` to one that needs it. Streaming slow parts into a
+document's first response and `//vuka:defer` methods are designed in
+`docs/design/embed-nonlive-parts.md` and are not there yet; browser-only commands
+and kit components keep a page live until a document carries the small runtime
+they need.
+
 ## Islands
 
 Markup may place browser components — `<Chart points={sales} client:load />`
@@ -1472,8 +1720,9 @@ directory while it exists, reloading under `Dev`, with the FS as the fallback.
 `vuka.Folder` routes a tree by its files, so a domain doesn't list a line
 per page: a file's path is its route (`index` the tree's root,
 `[id]/edit` is `/{id}/edit`, `[...rest]` is `/{rest...}`), and it is paired
-with the struct of its name (`[id]/edit.vuka.html` finds `Edit`, or `IDEdit`).
-Name the domain's structs once:
+with the struct of its name (`[id]/edit.vuka.html` finds `Edit`, or `IDEdit`),
+declared beside it ([found structs](#structs-found-beside-their-markup)), or,
+for a struct kept elsewhere, listed once:
 
 <!-- go:fragment -->
 ```go
@@ -1487,9 +1736,63 @@ for _, p := range pages {
 }
 ```
 
-A file no listed struct pairs with is not routed (a page you route by hand,
-or a partial), and a struct with no file is an error; explicit routes and
-folder routes mix freely.
+A file no struct pairs with is not routed (a page you route by hand, or a
+partial), and a listed struct with no file is an error; explicit routes and
+folder routes mix freely. Each `FolderPage` also carries `Name`, the route's
+default name as full vuka names folder routes (`users.id.edit` for
+`users/[id]/edit`, `users` for `users/index`).
+
+### Groups, private folders and folder layouts
+
+As in full vuka's folder routes: a folder in parentheses, `(admin)`, is a route
+group, which adds nothing to its pages' URLs or route names (`(admin)/users/index`
+is `/users`, named `users`). A folder or file whose name starts with `_` is private,
+a partial of its neighbours with no route; a struct listed for one is an error.
+
+A folder's `_layout.vuka.html` wraps the pages of its folder and below, outermost
+first (`_layout.vuka.html` at the root, then `(admin)/_layout.vuka.html`, …),
+in place of the tree's `app` layout. A route's `vuka.Layouts(...)` and a
+`//vuka:layout` directive still win over them. A folder layout is stateless
+like the layouts of `layouts/`.
+
+A folder's guards are declared on the app, `vuka.FolderGuards("(admin)",
+"staff")`: they run before every page below that folder, outer folders' first, ahead
+of the page's own; a domain tree takes `TreeGuards`.
+
+### Typed URLs
+
+`vuka generate routes` writes `vuka_routes_gen.go` beside the app's `New` call:
+a function for each page file, named for its route and taking its parameters in
+path order, so a link that goes stale fails the build (`-check` for CI):
+
+```text
+href := UsersIDEditURL(7) // "/users/7/edit", from users/[id]/edit.vuka.html (ID vuka.URL[int64])
+home := IndexURL()     // "/"
+```
+
+A `[...rest]` parameter keeps its slashes, the others are path-escaped, a group
+adds no word to the name, and a private file has no function. A parameter has the
+type of the page's `vuka.URL[T]` field that binds it (`UsersIDEditURL(id int64)` for
+`ID vuka.URL[int64]`), as full vuka's typed routes do; one with no such field, or
+a type the file can't name without an import, is `any`.
+
+## Testing pages
+
+`embed/vukatest` is `viewtest` over any `http.Handler`: `Open` drives a page
+over HTTP and its live connection, `Browse` does the same in headless Chrome,
+`Mount` drives a page's struct form. Your framework's router is the handler,
+so its middleware and session are the ones under test.
+
+```text
+func TestAddNote(t *testing.T) {
+	p := vukatest.Open(t, handler, "/notes")
+	p.Fill("Title", "Buy milk").Click("Add")
+	p.Expect("ul li").Text("Buy milk")
+}
+```
+
+A page's state is its exported fields: an unexported field is not state, and
+a click that changes one shows nothing.
 
 ## Upgrading
 
@@ -1731,23 +2034,24 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 |---|---|---|
 | Browser state: `<script lang="ts">` of a component and its `watch` | yes | not available (`notify` calls the server) |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
-| Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `for range n`, `for i := range n` over an integer (a literal, a field, an expression; `for i := range xs` over a list of known type counts too, so `key={i}` keys by the number), `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
+| Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
 | Component content | (nothing: every form of the component language is supported) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
 | Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` (on live components it is the instance's own id, the same for its life); markup reads an Optional's value only |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool | E0135 for a bool | no E0135 (a bool is left out when false) |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
-| Uploads with progress | yes | not available |
 | Presence | `Track`, presence fields and diffs | not available |
 | Cost of a click and of an idle page | one struct per session, tracked state | a click costs 7% more allocations (counter) and 16-56% more bytes; an idle page holds 1.4-1.6x the bytes of a Go page's (`HostComponent` and the page's state as a map); a page used once holds a copy of its struct beside the engine's state |
 | Shared broadcast renders | one render per group of viewers | one render per viewer |
 | Deferred parts | streamed in the first response; deferred methods | load after the socket joins; fields only |
-| Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page |
+| Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page; named by `vuka.Layouts` or `//vuka:layout` |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |
+| Groups, private folders, folder layouts | yes, with guards and typed URLs per folder | groups, `_private` and `_layout` folders; typed URL functions (`vuka generate routes`); `vuka.FolderGuards` |
+| Structs beside markup | pages, components and layouts own their folder | pages and components found, in bracket folders too; a domain tree's components too; layouts take none yet |
 | Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page, a live component and a stateless component's prop (a field, a literal, a trusted prop, a concatenation of those and a method returning `vuka.HTML`) |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
 | Typed markup | every name typed, in the compile and the editor | the compile types fields, loop items, statements' names and computed methods' results; a layout's reads of the page's fields are unchecked; the editor doesn't complete after a statement's name (`x.`); a call of an imported package is typed by `vuka:check` and the editor, not at `App.Ready` |
-| Testing | `viewtest` | the Laravel package's `vukatest` |
-| Debug toolbar | yes | not wired |
+| Testing | `viewtest` | `embed/vukatest`, the same API over any handler |
+| Debug toolbar | yes | under `vuka.Dev()`: a span for every host call; SQL and Logs panels from Laravel with `vukalaravel.Observe` |

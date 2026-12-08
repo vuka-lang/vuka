@@ -25,6 +25,17 @@ the `github.com/vuka-lang/vuka` package your module requires.
 
 ### Embedding
 
+- **A page with nothing live on it is a document.** As in full vuka, where a
+  shape without `ui.Live` is no live page, an embedded page whose markup holds
+  no event, browser command, binding, kit component, island, form, upload or
+  deferred section, no live component, and whose struct has no `Update`, `Info`
+  or `OnChange`, no stream or bound field and no deferred fields, is sent as
+  plain HTML: no socket, no runtime script, no token, no instance ids. **Pages
+  that were already fully static change behaviour**: they no longer load
+  `live.js`, so a script of yours that reads `__vk` or `data-vk-id` on such a
+  page stops finding them. `vuka.Live()` on the page keeps it live, `vuka.NotLive()`
+  asserts it is a document (the build says what makes it live when it isn't), and
+  `laravel vuka:check` lists each page as live, with why, or as a document.
 - **The embed package is named `vuka`.** `github.com/vuka-lang/vuka/embed/v2`
   (and `embed/laravel/v2`, `vukatest`, the example) keeps its import path, but
   its package clause is now `vuka`, so a file that embeds files with

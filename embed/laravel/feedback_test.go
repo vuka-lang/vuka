@@ -87,7 +87,7 @@ func TestValidationErrorsAndOldInputShowOnAPlainForm(t *testing.T) {
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	client, _, _ := signedIn(t, srv)
-	csrf := csrfOf(t, fetch(t, client, srv.URL+"/settings"))
+	csrf := formTokenOf(t, fetch(t, client, srv.URL+"/settings"))
 
 	req, _ := http.NewRequest("POST", srv.URL+"/save-settings", strings.NewReader(url.Values{"name": {""}, "note": {"a <draft> note"}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -112,4 +112,17 @@ func TestValidationErrorsAndOldInputShowOnAPlainForm(t *testing.T) {
 	if again := fetch(t, client, srv.URL+"/settings"); strings.Contains(again, "vk-summary") || strings.Contains(again, "draft") {
 		t.Errorf("the errors survived a second visit\n%s", again)
 	}
+}
+
+// formTokenOf is the token a document's plain form carries, as the markup
+// writes it with {csrfToken}.
+func formTokenOf(t *testing.T, page string) string {
+	t.Helper()
+	const mark = `name="_token" value="`
+	i := strings.Index(page, mark)
+	if i < 0 {
+		t.Fatalf("the form carries no token:\n%s", page)
+	}
+	rest := page[i+len(mark):]
+	return rest[:strings.Index(rest, `"`)]
 }

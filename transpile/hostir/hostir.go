@@ -457,6 +457,8 @@ func decodeNode(b json.RawMessage) (Node, error) {
 		return decodeKit(b)
 	case "await":
 		return decodeAwait(b)
+	case "part":
+		return decodePart(b)
 	case "slot":
 		x := &Slot{}
 		n, into = x, (*slot)(x)

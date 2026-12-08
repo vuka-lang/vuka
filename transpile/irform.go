@@ -2,6 +2,8 @@ package transpile
 
 import (
 	"strings"
+
+	"github.com/vuka-lang/vuka/v2/transpile/hostir"
 )
 
 // A form's own markup in a host template (docs/design/host-engine.md,
@@ -51,6 +53,21 @@ func formTags(w *irWriter, b *irBuilder, el *jsxElem) bool {
 	switch {
 	case el.tag == "ui.Form" && w.kitTag(el):
 		w.inForm(func() { w.kit(b, el) })
+		return true
+	case w.formDepth > 0 && strings.HasPrefix(el.tag, "ui.") && w.kitTag(el) && w.scopedFor(el) != nil:
+		kel := *el
+		kel.attrs = nil
+		for _, a := range el.attrs {
+			if a == w.scopedFor(el) {
+				na := *a
+				na.viaPath = w.f.chainText(&na)
+				na.ref, na.scope = false, nil
+				kel.attrs = append(kel.attrs, &na)
+				continue
+			}
+			kel.attrs = append(kel.attrs, a)
+		}
+		w.kit(b, &kel)
 		return true
 	case el.tag == "form" && w.exprAttr(el, "for") != nil:
 		w.formElement(b, el)
@@ -129,6 +146,17 @@ func (w *irWriter) exprAttr(el *jsxElem, name string) *jsxAttr {
 	return nil
 }
 
+// scopedFor is a kit tag's for attribute written relative to the <fieldset
+// for> around it: <ui.Field for={City}/>.
+func (w *irWriter) scopedFor(el *jsxElem) *jsxAttr {
+	for _, a := range el.attrs {
+		if a.name == "for" && a.kind == 'e' && a.scope != nil {
+			return a
+		}
+	}
+	return nil
+}
+
 // refAttr is the element's for attribute when it names a field, as the
 // parser marks it.
 func (w *irWriter) refAttr(el *jsxElem) *jsxAttr {
@@ -190,6 +218,9 @@ func (w *irWriter) kitAs(b *irBuilder, el *jsxElem, comp string, extra []*jsxAtt
 		switch {
 		case a.model || a.name == "for" && a.kind == 'e':
 			na := *a
+			if a.scope != nil {
+				na.viaPath = w.f.chainText(&na)
+			}
 			na.name, na.model, na.mods, na.ref, na.scope = "for", false, "", false, nil
 			kel.attrs = append(kel.attrs, &na)
 		default:
@@ -198,4 +229,14 @@ func (w *irWriter) kitAs(b *irBuilder, el *jsxElem, comp string, extra []*jsxAtt
 	}
 	kel.attrs = append(kel.attrs, extra...)
 	w.kit(b, &kel)
+}
+
+// joinFormPath is a form path as the host form names it: a field of a group
+// is one name, its path's segments joined, signup.Address.Street being
+// signup.Address_Street.
+func joinFormPath(op hostir.Operand, p *hostir.KitProp) hostir.Operand {
+	if p != nil && p.Kind == "form" && len(op.P) > 2 {
+		op.P = hostir.Path{op.P[0], strings.Join(op.P[1:], "_")}
+	}
+	return op
 }

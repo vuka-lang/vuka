@@ -48,6 +48,7 @@ type build struct {
 	broken   map[string]bool // Dev: routes of the pages a failed reload named
 	manifest []byte
 	br       *bridge
+	reports  []PageReport
 }
 
 // New collects the app's options. The engine builds on the first request
@@ -279,6 +280,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		declOf = append(declOf, d)
 	}
 	qualifyNames(schemas)
+	routeNames := map[string]*pageSchema{}
 	bare := map[string]int{}
 	for _, s := range schemas {
 		bare[s.typeName]++
@@ -302,6 +304,10 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			if _, ok := pageTree.src[s.file]; !ok {
 				return nil, fmt.Errorf("embed: %s: no %s in %s", s.name, s.file, pageTree.describe())
 			}
+		} else if f, err := foundPageFile(s.typ, pageTree); err != nil {
+			return nil, err
+		} else if f != "" {
+			s.file = f + ext
 		} else {
 			p, err := pageTree.fileFor(s.typeName)
 			if err != nil {
@@ -310,6 +316,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			s.file = p + ext
 		}
 		s.route = d.d.route
+		s.assertDoc, s.forceLive = d.d.notLive, d.d.forceLive
 		s.routeName = d.d.routeName
 		if s.routeName == "" && d.d.nameFn != nil {
 			s.routeName = d.d.nameFn()
@@ -321,6 +328,11 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		} else {
 			s.guards = d.d.guards
 		}
+		if pt == nil {
+			if fg := a.cfg.folderGuardsOf(strings.TrimSuffix(s.file, ext)); len(fg) > 0 {
+				s.guards = append(fg, s.guards...)
+			}
+		}
 		if s.route == "" {
 			s.route = tcfg.routeOf(defaultRoute(s.typeName))
 		}
@@ -329,8 +341,15 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 				return nil, fmt.Errorf("embed: %s names guard %q, which no vuka.GuardFunc declares", s.name, g)
 			}
 		}
-		if d.d.hasLayouts {
+		if fl, ok := foundLayoutsOf(s.typ); ok && !d.d.hasLayouts {
+			if err := checkLayoutNames(s, fl, pt, t); err != nil {
+				return nil, err
+			}
+			s.layouts = layoutsOf(pt, t, fl.names)
+		} else if d.d.hasLayouts {
 			s.layouts = layoutsOf(pt, t, d.d.layouts)
+		} else if fl := folderLayouts(pageTree, strings.TrimSuffix(s.file, ext)); len(fl) > 0 {
+			s.layouts = layoutsOf(pt, t, fl)
 		} else {
 			s.layouts = defaultLayouts(pt, t)
 		}
@@ -359,7 +378,16 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		}
 		br.schemas[s.name] = s
 	}
-	comps, err := a.componentSchemas(deps, t, schemas)
+	for _, s := range schemas {
+		if s.routeName == "" {
+			continue
+		}
+		if prev := routeNames[s.routeName]; prev != nil {
+			return nil, fmt.Errorf("embed: the routes of %s (%s) and %s (%s) are both named %q: name one of them (.Name(…) or vuka.RouteName)", prev.name, prev.route, s.name, s.route, s.routeName)
+		}
+		routeNames[s.routeName] = s
+	}
+	comps, err := a.componentSchemas(deps, t, trees, schemas)
 	if err != nil {
 		return nil, err
 	}
@@ -371,6 +399,11 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			markValidated(c.pageSchema, v)
 		}
 	}
+	lcomps, err := a.layoutSchemas(deps, t)
+	if err != nil {
+		return nil, err
+	}
+	comps = append(comps, lcomps...)
 	for _, c := range comps {
 		if !c.live {
 			br.stateless[c.component] = c.pageSchema
@@ -407,7 +440,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	e, err := engine.New(ctx, engine.Config{
 		Manifest:        mb,
 		Host:            br,
-		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "forms", "kit", "signals"},
+		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "forms", "kit", "signals", "uploads"},
 		Dev:             a.cfg.dev,
 		SecureCookie:    a.cfg.secure,
 		Store:           a.cfg.store,
@@ -423,6 +456,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	if err != nil {
 		return nil, err
 	}
+	br.engine = e
 	return &build{e: e, handler: e.Handler(), schemas: byType, manifest: mb, br: br}, nil
 }
 

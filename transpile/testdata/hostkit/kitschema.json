@@ -1188,6 +1188,37 @@
       ]
     },
     {
+      "name": "ui.FormRows",
+      "children": false,
+      "props": [
+        {
+          "name": "for",
+          "field": "For",
+          "kind": "form"
+        },
+        {
+          "name": "row",
+          "field": "Row",
+          "kind": "slot"
+        },
+        {
+          "name": "addLabel",
+          "field": "AddLabel",
+          "kind": "string"
+        },
+        {
+          "name": "removeLabel",
+          "field": "RemoveLabel",
+          "kind": "string"
+        },
+        {
+          "name": "class",
+          "field": "Class",
+          "kind": "string"
+        }
+      ]
+    },
+    {
       "name": "ui.Image",
       "children": false,
       "fallthrough": true,

@@ -150,6 +150,25 @@ func Web(route *routing.Router, cfg *config.Config) {
 }
 ```
 
+A route with no `.Name(...)` is named after its struct, kebab-cased under the
+router's `Name` prefix: `Counter` is `counter`, `IDEdit` is `id-edit`, and
+`vuka.Prefix("/admin").Name("admin.")` makes `admin.counter`. `.Name(...)`
+replaces it, `route("counter")` resolves in markup, `route:list` shows it, and
+the framework refuses two routes of one name at registration, naming both. A
+`Folder` route is named as full vuka names folder routes, by its path
+(`users.id.edit` for `users/[id]/edit`, `users` for `users/index`).
+
+A page's layouts can go on its struct instead of on each route: `//vuka:layout
+admin` above `type Counter struct{…}` (several names allowed) is the page's
+layout chain, read by `vuka generate imports` (run for you by `vuka build`, `run`,
+`test`, `vet` and `laravel dev`). A route's `vuka.Layouts(...)` wins over it. A
+name no `layouts/` file has fails `laravel vuka:check` at the directive's
+`file:line`, with the nearest name. Paths, prefixes and middleware stay in the
+routes file, which is the framework's: `Web` is a fixed `func(*routing.Router,
+*config.Config)`, so write `v := Vuka.Routes(route)` once at its top and route
+from `v`. (An injected router parameter would take framework support; it is on
+the list of upstream asks.)
+
 The path is the framework's, a group's prefix included, so you write it
 once. Its parameters (`{order}`) are the page's `vuka.URL` fields, with no
 `vuka.Route` beside it; `{post:slug}` is `{post}` to the page. An optional
@@ -422,9 +441,14 @@ reads as it is, a lazy function by its value, and a prop wrapped by
 Inertia's own helpers (`Defer`, `Optional`, `Merge`) is left out, as it is
 for Inertia's client. `Config.Shared` wins when set
 (`vukalaravel.InertiaShared(share)` adapts an Inertia function for it).
-`SharedFields` stays optional: it types the reads, so a misspelt
-`ctx.shared.nmae` is a compile error, and a function's keys can't be read
-without calling it:
+The reads are typed with no list: `vuka generate imports` reads the `Share`
+function's source (go/types), and when every return is an `inertia.Props` or
+`map[string]any` literal with constant keys, those keys are the fields, so a
+misspelt `ctx.shared.nmae` is a compile error and `ctx.shared.nav.users` is
+checked through the struct a value's type gives. A function it can't follow
+(keys computed, maps merged from calls) leaves the reads untyped, and
+`laravel vuka:check` says why, once. `SharedFields` is the override, and wins
+when set:
 
 ```go
 var Vuka = vukalaravel.New[User](vukalaravel.Config[User]{
@@ -606,8 +630,9 @@ loaded.
 - **`Config.Shared`** is the function an Inertia app passes as its `Share`:
   `func(r *web.Request) (map[string]any, error)`. Its map is `ctx.shared`:
   `{ctx.shared.name}`. Plug the same function into both kinds of page.
-  `Config.SharedFields` lists the keys it gives, which types the reads: a
-  page naming another is a compile error with the fields listed. Shared
+  The keys type the reads (read from the function's source by `vuka generate
+  imports`; `Config.SharedFields` overrides): a page naming another is a
+  compile error with the fields listed. Shared
   data is read only as `ctx.shared.*`; a bare `{shared.name}` is an error
   that suggests it.
 - **`Config.Abilities`** names abilities (`func(ctx, *User) error`); the ones
@@ -732,6 +757,21 @@ a running server.
 
 To fail at boot rather than on the first request when a page doesn't
 compile, call `Vuka.Ready(ctx)` from `main` after the app is built.
+
+### The toolbar's SQL and Logs panels
+
+Under `vuka.Dev()` every host call is a span on the toolbar's Timeline. To
+fill the SQL and Logs panels from Laravel too, wrap the options once:
+
+```text
+laravel.Run(vukalaravel.Observe(laravel.Options{
+	Routes: laravel.Routes{Web: routes.Web},
+}))
+```
+
+Each query is a row of the request's SQL panel, and the application's log
+records are rows of its Logs panel; a click on a live page records its own.
+A `QueryListener` or `LogHandler` you set still runs.
 
 ## Editor support
 
@@ -1058,7 +1098,7 @@ func StaticRoutes(route *routing.Router, cfg *config.Config) {
 | `RootView` | none (`Handler`: `app`) | the root view the pages given to `Page` render in; `Handler` always renders in one |
 | `Presenter` | none | answers `Handler`'s and `Routes`' pages in the app's own protocol; unset, a request that went through `inertia.Middleware` gets Inertia pages (`vukalaravel.InertiaPresenter{}` tunes them: `Layout`, `NoServerRender`) |
 | `NoInertia` | `false` | turns the Inertia detection off (`Presenter` still applies) |
-| `Components` | none | the structs behind `components/` templates: typed props, and live components (see [Components](/guide/embedding#components)) |
+| `Components` | found beside the markup | override: the structs behind `components/` templates: typed props, and live components (see [Components](/guide/embedding#components)) |
 | `Options` | none | further `vuka` options, applied after the package's own (`vuka.IslandsFS`, `vuka.GuardFunc`, …) |
 
 A runnable app lives in

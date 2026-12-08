@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -24,10 +25,12 @@ type config struct {
 	checkImports  bool // type-check the calls markup makes of imported packages (Dev, Check)
 	provides      []any
 	components    []any
+	layoutStructs []any
 	resolve       func(ctx context.Context, t reflect.Type) (any, bool)
 	identity      func(*http.Request) *User
 	users         func(ctx context.Context, id string) (*User, error)
 	guards        map[string]any
+	folderGuards  []folderGuard
 	islands       string
 	islandsFS     fs.FS
 	islandSrc     string
@@ -153,6 +156,38 @@ func Users(fn func(ctx context.Context, id string) (*User, error)) Option {
 		c.users = fn
 		return nil
 	}
+}
+
+// FolderGuards names the guards that run before every page of the folder
+// of the pages tree (a path as the tree writes it, "(admin)/users"), outer
+// folders' first, then the page's own: a folder's pages share what it
+// declares, as full vuka's per-folder guards. A domain tree takes its own
+// with TreeGuards.
+func FolderGuards(folder string, names ...string) Option {
+	return func(c *config) error {
+		folder = strings.Trim(folder, "/")
+		if folder == "" {
+			return fmt.Errorf("embed: FolderGuards names a folder of the tree: the whole tree's guards are the pages' own, or TreeGuards")
+		}
+		c.folderGuards = append(c.folderGuards, folderGuard{folder, names})
+		return nil
+	}
+}
+
+type folderGuard struct {
+	folder string
+	names  []string
+}
+
+// folderGuardsOf are the guards of the folders above file, outermost first.
+func (c *config) folderGuardsOf(file string) []string {
+	var out []string
+	for _, f := range slices.SortedFunc(slices.Values(c.folderGuards), func(a, b folderGuard) int { return len(a.folder) - len(b.folder) }) {
+		if strings.HasPrefix(file, f.folder+"/") {
+			out = append(out, f.names...)
+		}
+	}
+	return out
 }
 
 // GuardFunc declares a guard pages name (app.Page's Guards): fn is
@@ -502,7 +537,19 @@ type pageDecl struct {
 	layouts    []string
 	hasLayouts bool
 	tree       string
+	notLive    bool
+	forceLive  bool
 }
+
+// NotLive asserts the page is a document: one with nothing live on it is sent
+// as plain HTML, with no socket, as a full vuka page with no ui.Live is, and
+// the build refuses a page marked NotLive that needs a connection — saying
+// what does. It changes nothing a page without it does.
+func NotLive() PageOption { return func(d *pageDecl) { d.notLive = true } }
+
+// Live keeps the page live whatever is on it: the runtime joins it. For a page
+// whose script or islands count on the runtime being there.
+func Live() PageOption { return func(d *pageDecl) { d.forceLive = true } }
 
 // Route declares the page's path, with its parameters: what the
 // program's router mounts the handler on ("/orders/{id}"). Without it
@@ -627,4 +674,23 @@ func (d *depSet) get(t reflect.Type) (reflect.Value, error) {
 		return reflect.Value{}, fmt.Errorf("embed: %s isn't provided", t)
 	}
 	return v, nil
+}
+
+// LayoutStructs registers the structs behind layouts: a struct embedding
+// Component pairs with the layout of its name (Admin ↔ layouts/admin.vuka.html),
+// and is the layout's own, live state: its unexported fields, its Mount,
+// events and injected services run on one instance the engine places around
+// the page, kept while the pages of a navigation share it. The layout's markup
+// writes {children} where the page goes. A layout with no struct is the
+// stateless layout it was. A layout takes no props.
+func LayoutStructs(protos ...any) Option {
+	return func(c *config) error {
+		for _, p := range protos {
+			if p == nil {
+				return fmt.Errorf("vuka.LayoutStructs(nil)")
+			}
+		}
+		c.layoutStructs = append(c.layoutStructs, protos...)
+		return nil
+	}
 }

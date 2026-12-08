@@ -34,6 +34,9 @@ func moduleOverlay(snap *load.Snapshot, root, modPath, tmp, overlay string, pkgs
 	if overlay, gens, err = importsRegistry(snap, root, tmp, overlay, gens); err != nil {
 		return overlay, gens, "", err
 	}
+	if overlay, gens, err = foundOverlay(root, tmp, overlay, gens); err != nil {
+		return overlay, gens, "", err
+	}
 	t0 = time.Now()
 	defer func() { traceStep("module overlay: call adapters %v", time.Since(t0)) }()
 	if calls := newGens(gens, goCallAdapters(snap, root)); len(calls) > 0 {
