@@ -75,20 +75,37 @@ type compProto struct {
 // componentSchemas resolves the registered component structs and pairs
 // each with its file; the pages' structs are given so a struct that is both
 // is refused.
-func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*compSchema, error) {
-	var out []*compSchema
-	seen := map[reflect.Type]bool{}
+func (a *App) componentSchemas(deps *depSet, t *tree, trees []*tree, pages []*pageSchema) ([]*compSchema, error) {
 	protos := make([]compProto, 0, len(a.cfg.components))
 	for _, p := range a.cfg.components {
 		protos = append(protos, compProto{proto: p})
 	}
+	out, err := a.treeComponents(deps, t, protos, pages)
+	if err != nil {
+		return nil, err
+	}
+	for _, dt := range trees {
+		more, err := a.treeComponents(deps, dt, nil, pages)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, more...)
+	}
+	return out, nil
+}
+
+// treeComponents pairs the structs of tree t: those listed, and those found
+// beside its markup.
+func (a *App) treeComponents(deps *depSet, t *tree, protos []compProto, pages []*pageSchema) ([]*compSchema, error) {
+	var out []*compSchema
+	seen := map[reflect.Type]bool{}
 	fs, _, err := foundIn(t.stems())
 	if err != nil {
 		return nil, err
 	}
 	for _, f := range fs {
 		if f.comp {
-			protos = append(protos, compProto{proto: f.proto, file: f.file + ext})
+			protos = append(protos, compProto{proto: f.proto, file: treeFileOf(t, f.file) + ext})
 		}
 	}
 	for _, cp := range protos {
@@ -225,4 +242,13 @@ func paramType(t reflect.Type) string {
 		return w
 	}
 	return "any"
+}
+
+// treeFileOf is a file of tree t as its templates are named: a domain's
+// carries its name.
+func treeFileOf(t *tree, file string) string {
+	if t.name == "" {
+		return file
+	}
+	return treeFile(t.name, file)
 }

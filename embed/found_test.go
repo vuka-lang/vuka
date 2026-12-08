@@ -298,3 +298,40 @@ func TestRoutedStructPairsWithTheMarkupItWasFoundBeside(t *testing.T) {
 	}
 	_ = h
 }
+
+type DomRow struct {
+	Component
+	Label string
+}
+
+type DomHome struct{ Component }
+
+func TestFoundComponentOfADomainTree(t *testing.T) {
+	resetFound(t)
+	RegisterComponent("mod/users/pages", "components/dom-row", &DomRow{})
+	RegisterPage("mod/users/pages", "domhome", &DomHome{})
+	users := fstest.MapFS{
+		"domhome.vuka.html":           {Data: []byte(`<components.DomRow label="a"/>`)},
+		"components/dom-row.vuka.html": {Data: []byte(`<i>{Label}</i>`)},
+	}
+	app, err := New(Pages(fstest.MapFS{"x.vuka.html": {Data: []byte("x")}}), Tree("users", users))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	h := app.Page(&DomHome{}, Route("/"), InTree("users"))
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if body := getBody(t, h, "/"); !strings.Contains(body, "<i>a</i>") {
+		t.Fatalf("%s", body)
+	}
+	// a misspelt prop of the domain's struct is an error
+	users["domhome.vuka.html"] = &fstest.MapFile{Data: []byte(`<components.DomRow lable="a"/>`)}
+	app2, _ := New(Pages(fstest.MapFS{"x.vuka.html": {Data: []byte("x")}}), Tree("users", users))
+	t.Cleanup(func() { app2.Close(context.Background()) })
+	app2.Page(&DomHome{}, Route("/"), InTree("users"))
+	if err := app2.Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "no param lable") {
+		t.Fatalf("%v", err)
+	}
+}
