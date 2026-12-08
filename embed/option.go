@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -28,6 +29,7 @@ type config struct {
 	identity      func(*http.Request) *User
 	users         func(ctx context.Context, id string) (*User, error)
 	guards        map[string]any
+	folderGuards  []folderGuard
 	islands       string
 	islandsFS     fs.FS
 	islandSrc     string
@@ -153,6 +155,38 @@ func Users(fn func(ctx context.Context, id string) (*User, error)) Option {
 		c.users = fn
 		return nil
 	}
+}
+
+// FolderGuards names the guards that run before every page of the folder
+// of the pages tree (a path as the tree writes it, "(admin)/users"), outer
+// folders' first, then the page's own: a folder's pages share what it
+// declares, as full vuka's per-folder guards. A domain tree takes its own
+// with TreeGuards.
+func FolderGuards(folder string, names ...string) Option {
+	return func(c *config) error {
+		folder = strings.Trim(folder, "/")
+		if folder == "" {
+			return fmt.Errorf("embed: FolderGuards names a folder of the tree: the whole tree's guards are the pages' own, or TreeGuards")
+		}
+		c.folderGuards = append(c.folderGuards, folderGuard{folder, names})
+		return nil
+	}
+}
+
+type folderGuard struct {
+	folder string
+	names  []string
+}
+
+// folderGuardsOf are the guards of the folders above file, outermost first.
+func (c *config) folderGuardsOf(file string) []string {
+	var out []string
+	for _, f := range slices.SortedFunc(slices.Values(c.folderGuards), func(a, b folderGuard) int { return len(a.folder) - len(b.folder) }) {
+		if strings.HasPrefix(file, f.folder+"/") {
+			out = append(out, f.names...)
+		}
+	}
+	return out
 }
 
 // GuardFunc declares a guard pages name (app.Page's Guards): fn is

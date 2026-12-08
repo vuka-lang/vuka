@@ -327,6 +327,11 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		} else {
 			s.guards = d.d.guards
 		}
+		if pt == nil {
+			if fg := a.cfg.folderGuardsOf(strings.TrimSuffix(s.file, ext)); len(fg) > 0 {
+				s.guards = append(fg, s.guards...)
+			}
+		}
 		if s.route == "" {
 			s.route = tcfg.routeOf(defaultRoute(s.typeName))
 		}
