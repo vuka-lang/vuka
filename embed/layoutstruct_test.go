@@ -71,3 +71,41 @@ func TestLayoutStructNeedsItsLayoutAndChildren(t *testing.T) {
 		})
 	}
 }
+
+type AdminLayout struct {
+	Component
+	hits int
+}
+
+func (l *AdminLayout) Mount(ctx context.Context) error { l.hits = 7; return nil }
+
+func folderLayoutFS() fstest.MapFS {
+	return fstest.MapFS{
+		"(admin)/shellpage.vuka.html": {Data: []byte(`<p>page</p>`)},
+		"(admin)/_layout.vuka.html":   {Data: []byte(`<section data-hits="{hits}">{children}</section>`)},
+	}
+}
+
+// A folder's _layout takes a struct beside it, listed or found.
+func TestFolderLayoutTakesAStruct(t *testing.T) {
+	for name, setup := range map[string]func() []Option{
+		"listed": func() []Option { return []Option{LayoutStructs(&AdminLayout{})} },
+		"found": func() []Option {
+			RegisterLayoutStruct("res/pages", "(admin)/_layout", &AdminLayout{})
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resetFound(t)
+			app, err := New(append([]Option{Pages(folderLayoutFS())}, setup()...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { app.Close(context.Background()) })
+			h := app.Page(&ShellPage{}, Route("/admin"), File("(admin)/shellpage"))
+			if body := getBody(t, h, "/admin"); !strings.Contains(body, `data-hits="7"`) || !strings.Contains(body, ">page</p>") {
+				t.Fatalf("the folder's layout is live:\n%s", body)
+			}
+		})
+	}
+}

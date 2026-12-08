@@ -146,6 +146,7 @@ type markupFile struct {
 	root, rel string // the tree's directory; the path in it without .vuka.html
 	path      string
 	comp      bool
+	layout    bool
 }
 
 func (p *foundPlan) pairMarkup(types []*embedType, roots []string, reg func(dir string, r foundReg)) {
@@ -181,6 +182,8 @@ func (p *foundPlan) pairMarkup(types []*embedType, roots []string, reg func(dir 
 			switch transpile.HostTreeRoleOf(rel + ".vuka.html") {
 			case transpile.HostTreeComponent:
 				files = append(files, markupFile{root: r, rel: rel, path: path, comp: true})
+			case transpile.HostTreeLayout:
+				files = append(files, markupFile{root: r, rel: rel, path: path, layout: true})
 			case transpile.HostTreePage:
 				files = append(files, markupFile{root: r, rel: rel, path: path})
 				p.pages = append(p.pages, markupFile{root: r, rel: rel, path: path})
@@ -198,7 +201,16 @@ func (p *foundPlan) pairMarkup(types []*embedType, roots []string, reg func(dir 
 		dir := filepath.Dir(f.path)
 		besideDirs[dir] = true
 		keys := map[string]bool{transpile.HostPageKey(filepath.Base(f.rel)): true}
-		if !f.comp {
+		if f.layout {
+			// layouts/shell: Shell; a folder's _layout: Layout, or the folder's
+			// words and Layout (AdminLayout for (admin)/_layout)
+			delete(keys, transpile.HostPageKey("_layout"))
+			if transpile.IsFolderLayout(f.rel + ".vuka.html") {
+				words := strings.NewReplacer("(", "", ")", "", "[", "", "]", "").Replace(strings.TrimSuffix(strings.TrimSuffix(f.rel, "_layout"), "/"))
+				keys[transpile.HostPageKey("layout")] = true
+				keys[transpile.HostPageKey(words+"layout")] = true
+			}
+		} else if !f.comp {
 			own, _ := filepath.Rel(dir, strings.TrimSuffix(f.path, ".vuka.html"))
 			for _, rel := range []string{f.rel, filepath.ToSlash(own)} {
 				keys[transpile.HostPageKey(rel)] = true
@@ -220,8 +232,11 @@ func (p *foundPlan) pairMarkup(types []*embedType, roots []string, reg func(dir 
 			t := hit[0]
 			paired[t] = true
 			kind, file := "page", f.rel
-			if f.comp {
+			switch {
+			case f.comp:
 				kind = "component"
+			case f.layout:
+				kind = "layout"
 			}
 			reg(dir, foundReg{kind: kind, root: relSlash(p.root, f.root), file: file, typ: t.name})
 		default:
@@ -439,6 +454,8 @@ func (pk *foundPkg) source(p *foundPlan, isApp bool, imports []string) ([]byte, 
 			fmt.Fprintf(&body, "\tvukaembed.RegisterPage(%q, %q, &%s{})\n", r.root, r.file, r.typ)
 		case "component":
 			fmt.Fprintf(&body, "\tvukaembed.RegisterComponent(%q, %q, &%s{})\n", r.root, r.file, r.typ)
+		case "layout":
+			fmt.Fprintf(&body, "\tvukaembed.RegisterLayoutStruct(%q, %q, &%s{})\n", r.root, r.file, r.typ)
 		case "layouts":
 			names := make([]string, len(r.names))
 			for i, n := range r.names {
