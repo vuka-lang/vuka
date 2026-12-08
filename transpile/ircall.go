@@ -66,6 +66,9 @@ type HostTemplate struct {
 	// names it) and the events it sends. Params are its props; its tags
 	// pass props by name, leave the others unset, and take a key.
 	Live bool
+	// fwdMode writes the template's forward element for a tag to pass
+	// attributes on to (irfwd.go).
+	fwdMode bool
 }
 
 // HostParam is a declared prop: its name, and its type as the host's
@@ -74,6 +77,9 @@ type HostTemplate struct {
 type HostParam struct {
 	Name string
 	Type string
+	// Class marks the prop tagged vuka:"class": the caller's class, which
+	// the component merges into the class attribute that uses it.
+	Class bool
 }
 
 // tplExtra is what a template is compiled with beyond its source: the
@@ -196,12 +202,52 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		out.Layouts[l.Name] = t
 		units = append(units, w)
 	}
+	need, fwds := map[string]bool{}, map[string]*fwdInfo{}
+	byName := map[string]HostTemplate{}
+	for _, c := range components {
+		if !c.Live {
+			byName[HostComponentName(c.Name)] = c
+		}
+	}
+	for _, w := range units {
+		if w.decl != nil && w.fwd != nil {
+			fwds[w.decl.Name] = w.fwd
+		}
+	}
+	for _, w := range units {
+		w.need, w.fwds = need, fwds
+	}
 	for _, w := range units {
 		for _, c := range w.calls {
 			w.resolve(c, decls, types, live)
 		}
 	}
 	recursion(units, &errs)
+	if len(errs) == 0 {
+		w2s := map[string]bool{}
+		for again := true; again && len(errs) == 0; {
+			again = false
+			for name := range need {
+				ht, ok := byName[name]
+				if !ok || w2s[name] || decls[name] == nil {
+					continue
+				}
+				w2s[name] = true
+				again = true
+				ht.fwdMode = true
+				w, t := emitTemplate(ht.Name, ht.Src, ht, nil, true, false, &errs, hc, isl, tplExtra{declared, ht.Params})
+				if w == nil {
+					continue
+				}
+				decls[name].IR = *t
+				w.decl, w.need, w.fwds = decls[name], need, fwds
+				units = append(units, w)
+				for _, c := range w.calls {
+					w.resolve(c, decls, types, live)
+				}
+			}
+		}
+	}
 	if len(errs) > 0 {
 		sortErrors(errs)
 		return nil, errs
@@ -223,6 +269,11 @@ type irCalls struct {
 	guard    int               // the ifs, loops and call contents around what is written
 	decl     *hostir.Component // the component, once compiled
 	declared map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
+	fwd      *fwdInfo          // a stateless component's forward element (irfwd.go)
+	classUsed bool // a class attribute merges the Class prop tagged vuka:"class"
+	fwdMode  bool              // its forward element is written as a fwdel node
+	fwds     map[string]*fwdInfo
+	need     map[string]bool   // the components a call passes attributes on to, or gives a child
 }
 
 // irCall is a component tag written as a call.
@@ -236,6 +287,9 @@ type irCall struct {
 	keyTaken bool     // a loop took it as its item's key
 	guarded  bool     // inside an if, a loop or another call's content: it may not render
 	resolved *hostir.Component
+	el       *jsxElem
+	cands    []*fwdCand // the attributes that are params, or are passed on, in written order
+	asChild  *jsxAttr   // its bare asChild
 }
 
 func (w *irWriter) prevFile(d *hostir.Component, units []*irWriter) string {
@@ -265,6 +319,8 @@ func typeKind(t string) string {
 		return hostir.KindList
 	case "object":
 		return hostir.KindObject
+	case "attrs":
+		return hostir.KindAttrs
 	}
 	return hostir.KindAny
 }
@@ -419,7 +475,7 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 		w.unsupported(el.start, "type arguments on a component tag, <"+string(w.f.src[el.start+1:el.tagEnd])+">,", "a host build's component takes JSON values: drop the type arguments")
 		return
 	}
-	c := &irCall{node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0}
+	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0}
 	ok := true
 	for _, a := range el.attrs {
 		if a.name == "key" {
@@ -437,11 +493,24 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 		if w.keys[a] {
 			continue
 		}
+		n := len(*w.errs)
+		if w.passOn(c, el, a) {
+			if len(*w.errs) > n {
+				ok = false
+			}
+			continue
+		}
 		if !w.arg(c, a) {
 			ok = false
+			continue
 		}
+		c.cands = append(c.cands, &fwdCand{a: a, plain: true})
 	}
-	if hasContent(el.kids) {
+	if c.asChild != nil {
+		if !w.fwdChild(c, el) {
+			ok = false
+		}
+	} else if hasContent(el.kids) {
 		cb := &irBuilder{}
 		w.guard++
 		w.nodes(cb, el.kids, false)
@@ -501,7 +570,7 @@ func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 	case isEvent(a.name) && !a.pass:
 		w.unsupported(a.off, "an event passed to a component, "+a.name+",", "bind the event in the component's markup: its sends reach the page rendering it")
 		return false
-	case a.pass || a.omit || a.emods != nil || a.model || a.ref || a.of || a.idStr || a.scope != nil || a.classList ||
+	case a.pass || a.emods != nil || a.model || a.ref || a.of || a.idStr || a.scope != nil || a.classList ||
 		strings.Contains(a.name, ":") || a.name == "ref" || a.name == "show" || a.name == "transition":
 		w.unsupported(a.off, "the attribute "+w.writtenName(a)+" on a component tag", "pass a param by its bare name: title={post.title}")
 		return false
@@ -592,6 +661,7 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 			}
 		}
 	}
+	w.takeFwd(c, d, params, names)
 	argNames := make([]string, 0, len(c.attrs))
 	for n := range c.attrs {
 		argNames = append(argNames, n)
@@ -644,6 +714,14 @@ func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	for _, cd := range c.cands {
+		if !cd.plain {
+			w.errs.add("E0138", w.f.at(cd.a.off), "<%s %s> passes %s on, and %s is a live component, whose markup renders in its own instance: it takes the props it declares", c.tag, passName(cd.a), passName(cd.a), c.tag)
+		}
+	}
+	if c.asChild != nil {
+		w.errs.add("E0138", w.f.at(c.asChild.off), "<%s asChild> gives %s's forward element to the child, and %s is a live component, whose markup renders in its own instance: asChild takes a component that isn't", c.tag, c.tag, c.tag)
+	}
 	for n, a := range c.attrs {
 		if _, ok := typed[n]; ok {
 			continue

@@ -58,7 +58,7 @@ func init() {
 	for _, n := range []Node{
 		&Cat{}, &If{}, &For{}, &Send{}, &Submit{}, &Slot{}, &Upload{}, &Stream{}, &Rows{},
 		&Call{}, &Children{}, &Await{}, &BindValue{}, &Island{}, &ExprValue{}, &Attribute{},
-		&Style{}, &JS{}, &Bind{}, &BindAttr{}, &Kit{},
+		&Style{}, &JS{}, &Bind{}, &BindAttr{}, &Kit{}, &FwdEl{}, &Spread{},
 	} {
 		RegisterDeps(n, opaque)
 	}
