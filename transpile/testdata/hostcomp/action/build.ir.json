@@ -158,7 +158,9 @@
         }
       },
       "children": null,
-      "deps": []
+      "deps": [
+        "id"
+      ]
     },
     {
       "t": "call",
