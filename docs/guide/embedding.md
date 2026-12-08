@@ -912,7 +912,7 @@ hosts aren't supported. The full example lives at
 An embedded page is meant to give a host app every benefit a full vuka app
 gets, with the same performance. These don't match yet; each row goes when its
 work lands, and none will ship under a full-vuka name with less. The matrix
-by feature, for all host languages, is [Host parity](/design/host-parity).
+by feature, for all host languages, is `docs/design/host-parity.md`.
 
 | Area | Full vuka | Embedded today |
 |---|---|---|
@@ -921,7 +921,7 @@ by feature, for all host languages, is [Host parity](/design/host-parity).
 | `show=`, `transition=`, `<ui.Show>`, `<ui.Lazy>`, `<ui.Teleport>`, `<ui.Temporary>`, `<ui.ShowOnce>` | yes | not available |
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
-| Template expressions | any Go expression, indexing, `*` `/` `%`, loop index, `{{ x := … }}`, `switch` | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `len` |
+| Template expressions | any Go expression, indexing, `*` `/` `%`, loop index, local declarations, `switch` | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `len` |
 | Component content | named, scoped and repeated slots, `{children}` in a live component, events and attribute sets passed to a component, fallthrough attrs, type arguments | `{children}` in a stateless component only |
 | ui kit | the whole kit and the registry components that take state | 24 components; `ui.Tabs` takes no content, keyed ids in loops |
 | Forms | `<form for>`, `vuka.Form`, widgets, choices, formsets, no-JS POST | a plain `<form onSubmit>` taking a struct, `vuka.Invalid` |
