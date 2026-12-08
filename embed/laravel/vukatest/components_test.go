@@ -68,7 +68,7 @@ var tallyFS = fstest.MapFS{
 	"roster.vuka.html": {Data: []byte(`<ul>
   <li><button onClick={Reverse()}>reverse</button><button onClick={Drop()}>drop</button></li>
   for _, r := range Rows {
-    <li><components.Tally key={r.id} name={r.name}/></li>
+    <li><components.Tally key={r.ID} name={r.Name}/></li>
   }
 </ul>`)},
 	"board.vuka.html": {Data: []byte(`<main>

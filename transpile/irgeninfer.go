@@ -12,8 +12,10 @@ import (
 // components"): a tag that writes no type arguments takes the instantiation
 // its attributes' types fit, as a Go build infers them from the attributes
 // it passes. A host build knows the Go type of a path into the page's (or
-// the component's) fields, and of a literal; an attribute whose type it
-// can't know (a loop's item, an expression) doesn't pin, and the instances
+// the component's) fields, and of a literal; typed markup (hosttypes.go)
+// gives the type of a loop's item, an index, a method's result and a
+// statement's name too. An attribute whose type it can't know (an
+// operation of several values) doesn't pin, and the instances
 // registered are concrete, so inference is a match: the instantiations
 // whose props take every attribute of known type. One left is the
 // component; none or several are E0181.
@@ -55,8 +57,11 @@ func (w *irWriter) attrType(a *jsxAttr) string {
 		}
 		return ""
 	}
+	if t := w.exprType(x); t.checked() && t.Name != "" {
+		return t.Name
+	}
 	p, why := irPath(x)
-	if why != "" || w.pathType == nil || len(p) == 0 {
+	if why != "" || w.genPathType == nil || len(p) == 0 {
 		return ""
 	}
 	for _, l := range w.loops {
@@ -64,7 +69,7 @@ func (w *irWriter) attrType(a *jsxAttr) string {
 			return ""
 		}
 	}
-	return w.pathType(p)
+	return w.genPathType(p)
 }
 
 // fitsAttr reports whether a prop takes an attribute of type t.
@@ -155,7 +160,7 @@ func (w *irWriter) inferInst(el *jsxElem, base string, list, forms []string) (st
 	}
 	e := w.errs.add("E0181", w.f.at(el.start), "<%s> is generic and registered for %d instantiations, and %s: it can't tell which", el.tag, len(list), what)
 	e.Len = len(el.tag) + 1
-	e.Help = "write the type arguments in the tag: one of " + strings.Join(forms, ", ") + "; a host build knows the type of a field of the page or component and of a literal, not of a loop's item or an expression"
+	e.Help = "write the type arguments in the tag: one of " + strings.Join(forms, ", ") + "; a host build knows the type of a field, a loop item, an index, a method result and a literal, not of an operation on several values"
 	e.Suggest = strings.TrimSuffix(strings.TrimPrefix(fits[0], "<"), ">")
 	return "", false
 }

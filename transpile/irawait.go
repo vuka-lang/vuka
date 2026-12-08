@@ -127,6 +127,7 @@ func (w *irWriter) await(b *irBuilder, el *jsxElem, kind string) {
 				return
 			}
 			w.loops = append(w.loops, n.Let)
+			w.bindType(n.Let, nil)
 			w.errLets = append(w.errLets, n.Let)
 		}
 		eb := &irBuilder{}

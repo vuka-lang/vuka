@@ -66,6 +66,9 @@ type HostTemplate struct {
 	// HTMLMethods are the computed methods whose result is markup the
 	// struct trusts (vuka.HTML): a tag may give one to a prop of markup.
 	HTMLMethods []string
+	// Type is the Go type of the template's struct, which types its reads
+	// (hosttypes.go); nil: untyped, the state's names as written.
+	Type *HostType
 	// Params are a component's declared props, the exported fields of the
 	// struct paired with its file: the template reads them by those names
 	// and a tag's attributes name them in any case. nil: the params are
@@ -393,7 +396,7 @@ type irCalls struct {
 	mfuncs      map[string]int        // the markup funcs the template binds, by name: their parameters (irmfunc.go)
 	htmlMethods map[string]bool       // the template's methods returning markup it trusts
 	actions     actionSet             // the components' action props (iract.go)
-	pathType    func([]string) string // the Go type of a path into the template's state (HostTemplate.PathType)
+	genPathType func([]string) string // the Go type of a path into the template's state (HostTemplate.PathType)
 	insts       *instSet              // the generic components registered for several instantiations (irgeneric.go)
 	declared    map[string]bool       // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
 	fwd         *fwdInfo              // a stateless component's forward element (irfwd.go)
@@ -495,6 +498,9 @@ func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
 	}
 	if done, ok := w.contextRead(off, p); done {
 		return ok
+	}
+	if !w.typeRead(off, p) {
+		return false
 	}
 	if !w.comp || slices.Contains(w.loops, p[0]) {
 		return true

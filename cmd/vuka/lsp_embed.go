@@ -1069,12 +1069,14 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 		page := transpile.HostTemplate{Name: path, Src: src, GoHost: true, GoHome: pg.goHome(), Checker: pg.checker()}
 		if pg.typ != nil && pg.role == transpile.HostTreePage {
 			page.Methods = pg.typ.computed()
+			page.Type = pg.mod.hostType(pg.typ)
 		}
 		for i := range comps {
 			comps[i].Checker = &embedimports.Checker{Root: pg.mod.root}
 			if t := pg.mod.componentType(comps[i].Name); t != nil {
 				comps[i].Params = t.params()
 				comps[i].Methods = t.computed()
+				comps[i].Type = pg.mod.hostType(t)
 				if live, _ := t.live(); live {
 					comps[i].Live = true
 					hctx.State[comps[i].Name] = t.liveState()
@@ -1142,7 +1144,7 @@ func (pg *embedPage) diagnostics(path string, src []byte) *diagSet {
 				end++ // the name it is about
 			}
 		}
-		d.list = append(d.list, lspFromError(lspRange{d.at(off), d.at(end)}, e))
+		d.list = append(d.list, diagnosticFix(lspFromError(lspRange{d.at(off), d.at(end)}, e), e, src, func(o int) int { return o }))
 	}
 	if pg.role == transpile.HostTreePage && pg.typ == nil {
 		name := strings.TrimSuffix(pg.rel, ".vuka.html")
@@ -1843,6 +1845,9 @@ func readEmbedDecls(dir string, into map[string]*embedDeclInfo) {
 // an imported package's names are first (imports.go), then the page's own.
 func (p *proxy) embedAnswer(pg *embedPage, method, path string, src []byte, off int) any {
 	ic := pg.importsOf(path, src)
+	if ic == nil && pg.typ != nil {
+		ic = pg.noScript(path, src) // the struct types the markup's paths
+	}
 	if ic != nil && ic.inScript(off) {
 		if method == "textDocument/completion" {
 			if items, ok := ic.importPathItems(off); ok {
