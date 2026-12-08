@@ -661,7 +661,11 @@ func tallyApp() (*vuka.App, error) {
   the page's own, and the reply patches the instance alone. A component
   `Subscribe`s to topics and receives broadcasts in `Info`, as a page does.
 - **Props.** Only exported plain fields are props. A tag passes any of them
-  and leaves the rest unset; it takes no content between its tags.
+  and leaves the rest unset. Content between its tags renders where its
+  markup writes `{children}`, in the parent's scope: it reads the parent's
+  fields, loops and handlers, and follows the parent's renders, while the
+  component keeps its own state. A component that writes no `{children}` takes
+  no content.
 - **Own state.** An unexported field is the instance's: the markup reads it
   by its name (`{total}`), events and `Mount` write it, and it survives the
   instance's events. The engine holds it as JSON between calls, so its type
@@ -1503,7 +1507,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Browser state: `<script lang="ts">` of a component and its `watch` | yes | not available (`notify` calls the server) |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | named, scoped and repeated slots, `{children}` in a live component, events passed as props, type arguments | `{children}` in a stateless component only |
+| Component content | named, scoped and repeated slots, events passed as props, type arguments | `{children}` in stateless and live components |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
