@@ -509,10 +509,6 @@ func (w *irWriter) slot(s span) bool {
 // call writes a component tag: a call of the component it names, which
 // resolve checks once every template is compiled.
 func (w *irWriter) call(b *irBuilder, el *jsxElem) {
-	if el.tagEnd != el.start+1+len(el.tag) {
-		w.unsupported(el.start, "type arguments on a component tag, <"+string(w.f.src[el.start+1:el.tagEnd])+">,", "a host build's component takes JSON values: drop the type arguments")
-		return
-	}
 	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0, slotSet: map[string]bool{}}
 	ok := true
 	for _, a := range el.attrs {

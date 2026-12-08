@@ -1285,6 +1285,12 @@ and embedded mode has no `vuka.query`-style engine-run reads. Multi-process
 hosts aren't supported. The full example lives at
 [`examples/embedded`](https://github.com/vuka-lang/vuka/tree/main/examples/embedded).
 
+### Type arguments
+
+A component tag may write type arguments, `<components.Table[Order]>`, as full
+vuka's generic components do; a host build has JSON values, so they are dropped
+and checked by nothing.
+
 ### Event props
 
 A prop of type `vuka.Action` (or `vuka.JSChain`) takes what an event does: a
@@ -1330,7 +1336,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | type arguments, an action prop on a live component, the `any` prop given to `ui.On`, a `let` on the tag when the content is a func (`ui.ModalOf`), slot content that is a markup func or a func literal | named, scoped and repeated slots, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
+| Component content | an action prop on a live component, the `any` prop given to `ui.On`, a `let` on the tag when the content is a func (`ui.ModalOf`), slot content that is a markup func or a func literal | named, scoped and repeated slots, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |

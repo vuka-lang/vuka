@@ -125,3 +125,14 @@ func TestActionPropOnALiveComponentIsRefused(t *testing.T) {
 		t.Fatalf("an action prop of a live component: %v", err)
 	}
 }
+
+func TestTypeArgumentsOnATagAreDropped(t *testing.T) {
+	body := chipBody(t, fstest.MapFS{
+		"chiphome.vuka.html":            {Data: []byte(`<main><components.Chip[int] label="a"/><components.Chip[string] label="b"></components.Chip[string]></main>`)},
+		"components/chip.vuka.html":     {Data: []byte(`<i>{Label}</i>`)},
+		"components/chip-row.vuka.html": {Data: []byte(`<b>{Label}</b>`)},
+	})
+	if !strings.Contains(body, "<i>a</i><i>b</i>") {
+		t.Fatalf("type arguments change nothing in the JSON world:\n%s", body)
+	}
+}
