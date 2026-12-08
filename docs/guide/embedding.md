@@ -1760,6 +1760,24 @@ type of the page's `vuka.URL[T]` field that binds it (`UsersIDEditURL(id int64)`
 `ID vuka.URL[int64]`), as full vuka's typed routes do; one with no such field, or
 a type the file can't name without an import, is `any`.
 
+## Testing pages
+
+`embed/vukatest` is `viewtest` over any `http.Handler`: `Open` drives a page
+over HTTP and its live connection, `Browse` does the same in headless Chrome,
+`Mount` drives a page's struct form. Your framework's router is the handler,
+so its middleware and session are the ones under test.
+
+```text
+func TestAddNote(t *testing.T) {
+	p := vukatest.Open(t, handler, "/notes")
+	p.Fill("Title", "Buy milk").Click("Add")
+	p.Expect("ul li").Text("Buy milk")
+}
+```
+
+A page's state is its exported fields: an unexported field is not state, and
+a click that changes one shows nothing.
+
 ## Upgrading
 
 Before v2.29.0 the package was named `embed`, which clashed with the standard
@@ -1828,5 +1846,5 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
 | Typed markup | every name typed, in the compile and the editor | the compile types fields, loop items, statements' names and computed methods' results; a layout's reads of the page's fields are unchecked; the editor doesn't complete after a statement's name (`x.`); a call of an imported package is typed by `vuka:check` and the editor, not at `App.Ready` |
-| Testing | `viewtest` | the Laravel package's `vukatest` |
-| Debug toolbar | yes | not wired |
+| Testing | `viewtest` | `embed/vukatest`, the same API over any handler |
+| Debug toolbar | yes | under `vuka.Dev()`: a span for every host call; SQL and Logs panels from Laravel with `vukalaravel.Observe` |

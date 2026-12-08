@@ -48,3 +48,41 @@ func TestOpenDrivesAnEmbeddedPage(t *testing.T) {
 	p.Click("Add")
 	p.Expect("#total").Text("2")
 }
+
+type NoteForm struct {
+	Title string `validate:"required,max=80"`
+}
+
+type Notes struct {
+	vuka.Page
+	Add   vuka.Form[NoteForm]
+	Notes []string
+}
+
+func (n *Notes) Save(ctx context.Context, f NoteForm) error {
+	n.Notes = append(n.Notes, f.Title)
+	return nil
+}
+
+func notesHandler(t *testing.T) http.Handler {
+	t.Helper()
+	app, err := vuka.New(vuka.Pages(fstest.MapFS{
+		"notes.vuka.html": {Data: []byte("<main><ul>\nfor _, n := range Notes {\n<li>{n}</li>\n}\n</ul><ui.Form for={Add} onSubmit={Save} submitLabel=\"Add\"/></main>")},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	mux := http.NewServeMux()
+	mux.Handle("/_vuka/", app.Runtime())
+	mux.Handle("/notes", app.Page(&Notes{}, vuka.Route("/notes")))
+	return mux
+}
+
+// The twin of web's testing guide: fill a field, click, read the page.
+func TestAddNote(t *testing.T) {
+	p := vukatest.Open(t, notesHandler(t), "/notes")
+	p.Fill("Title", "Buy milk").Click("Add")
+	p.Expect("ul li").Text("Buy milk")
+	p.Expect(".empty").Absent()
+}
