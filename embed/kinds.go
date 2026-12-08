@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"unsafe"
 )
 
@@ -74,6 +75,9 @@ func classify(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 		return nil, nil
 	}
 	fi := &fieldInfo{name: f.Name, idx: f.Index, kind: kindPlain}
+	for _, o := range strings.Split(f.Tag.Get("vuka"), ",") {
+		fi.class = fi.class || strings.TrimSpace(o) == "class"
+	}
 	for _, k := range matchOrder {
 		if kindTable[k].match(f, deps) {
 			fi.kind = k

@@ -60,6 +60,7 @@ type fieldInfo struct {
 	initial   any // kindServer: the default tag's value
 	depType   reflect.Type
 	form      *formSpec // kindForm
+	class     bool      // a prop tagged vuka:"class": the caller's class, merged where the markup uses it
 }
 
 type methodInfo struct {

@@ -174,3 +174,15 @@ type User struct {
 	Perms []string
 	Data  any
 }
+
+// Attr is one attribute a component's tag passed on: its name, and its
+// value as a Go component's attribute takes one.
+type Attr struct {
+	Name  string
+	Value any
+}
+
+// Attrs is a component's field that takes every attribute its tag passes
+// on, where a template component otherwise passes them to its forward
+// element; its markup spreads them on an element, {Attrs...}.
+type Attrs []Attr

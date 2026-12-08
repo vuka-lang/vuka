@@ -180,7 +180,7 @@ func paramsOf(s *pageSchema) []transpile.HostParam {
 	ps := []transpile.HostParam{}
 	for _, f := range s.fields {
 		if f.kind == kindPlain {
-			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType})
+			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Class: f.class})
 		}
 	}
 	return ps
@@ -189,6 +189,9 @@ func paramsOf(s *pageSchema) []transpile.HostParam {
 // paramType is the type a prop is declared as: the compiler checks a
 // literal against it.
 func paramType(t reflect.Type) string {
+	if t == reflect.TypeFor[Attrs]() {
+		return "attrs"
+	}
 	switch t.Kind() {
 	case reflect.Slice, reflect.Array:
 		return "list"

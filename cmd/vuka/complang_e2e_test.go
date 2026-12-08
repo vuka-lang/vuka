@@ -1,0 +1,147 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+type compLangComp struct {
+	Name     string `json:"name"`
+	Fields   string `json:"fields"`
+	Children bool   `json:"children"`
+	Markup   string `json:"markup"`
+	Methods  string `json:"methods"`
+}
+
+type compLangCase struct {
+	Name       string         `json:"name"`
+	Components []compLangComp `json:"components"`
+	Page       string         `json:"page"`
+	Want       string         `json:"want"`
+	Err        string         `json:"err"`
+	ErrText    string         `json:"errText"`
+}
+
+func loadCompLang(t *testing.T, file string) []compLangCase {
+	t.Helper()
+	raw, err := os.ReadFile("../../transpile/testdata/complang/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []compLangCase
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	return cases
+}
+
+func compTypeName(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+
+// compLangFiles are the Go shapes of one case: each component as a struct
+// in a template of package components, the page as views.Page.
+func compLangFiles(i int, c compLangCase, files map[string]string) {
+	for _, comp := range c.Components {
+		fields := comp.Fields
+		markup := comp.Markup
+		if comp.Children {
+			fields += "\nChildren ui.Node"
+			markup = strings.ReplaceAll(markup, "{{CHILDREN}}", "{Children}")
+		}
+		files[fmt.Sprintf("c%d/components/%s.vuka.html", i, comp.Name)] = fmt.Sprintf("<script lang=\"go\">\npackage components\n\nimport \"github.com/vuka-lang/ui/v2\"\n\nvar _ ui.Node\n\ntype %s struct {\n%s\n}\n\n%s\n</script>\n\n%s\n", compTypeName(comp.Name), fields, comp.Methods, markup)
+	}
+	imp := ""
+	if strings.Contains(c.Page, "components.") {
+		imp = fmt.Sprintf("import \"example.com/app/c%d/components\"\n\n", i)
+	}
+	files[fmt.Sprintf("c%d/views/page.vuka.html", i)] = fmt.Sprintf("<script lang=\"go\">\npackage views\n\n%stype Page struct {\n\tEmail string\n\tBusy bool\n\tID string\n\tTarget string\n\tEmpty string\n\tItems []string\n}\n\nfunc (p Page) Go() {}\n</script>\n\n<main>\n%s\n</main>\n", imp, c.Page)
+}
+
+var compLangMain = regexp.MustCompile(`(?s)<main[^>]*>(.*)</main>`)
+
+// TestCompLangFallthroughGo renders each case of fallthrough.json as Go
+// shapes: the bytes the embed test pins its host render to.
+func TestCompLangFallthroughGo(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs the go command")
+	}
+	cases := loadCompLang(t, "fallthrough.json")
+	var ok []int
+	files := map[string]string{}
+	var main strings.Builder
+	main.WriteString("package main\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\t\"strings\"\n\n\t\"github.com/vuka-lang/ui/v2\"\n")
+	for i, c := range cases {
+		if c.Err == "" {
+			fmt.Fprintf(&main, "\tv%d \"example.com/app/c%d/views\"\n", i, i)
+			ok = append(ok, i)
+			compLangFiles(i, c, files)
+		}
+	}
+	main.WriteString(")\n\nfunc render(n ui.Node) {\n\tvar b strings.Builder\n\tif _, err := ui.RenderPage(context.Background(), n, &b); err != nil {\n\t\tpanic(err)\n\t}\n\tfmt.Printf(\"%q\\n\", b.String())\n}\n\nfunc main() {\n")
+	for _, i := range ok {
+		fmt.Fprintf(&main, "\trender(v%d.Page{Email: \"a@b.c\", ID: \"p1\", Target: \"x\"})\n", i)
+	}
+	main.WriteString("}\n")
+	files["main.go"] = main.String()
+	files["go.mod"], files["go.sum"] = testModule(t, "example.com/app")
+	root := tempModule(t, files)
+	t.Setenv("GOFLAGS", "")
+	t.Chdir(root)
+	var stdout, stderr bytes.Buffer
+	if err := runGo("run", []string{"."}, &stdout, &stderr); err != nil {
+		t.Fatalf("vuka run: %v\n%s", err, stderr.String())
+	}
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) != len(ok) {
+		t.Fatalf("%d lines for %d cases:\n%s", len(lines), len(ok), stdout.String())
+	}
+	for n, i := range ok {
+		c := cases[i]
+		var page string
+		if err := json.Unmarshal([]byte(strings.ReplaceAll(lines[n], `\x`, `\u00`)), &page); err != nil {
+			t.Fatalf("%s: %v\n%s", c.Name, err, lines[n])
+		}
+		m := compLangMain.FindStringSubmatch(page)
+		if m == nil {
+			t.Fatalf("%s: no <main> in %s", c.Name, page)
+		}
+		got := strings.TrimSpace(m[1])
+		if os.Getenv("COMPLANG_PRINT") != "" {
+			fmt.Printf("GO %s: %s\n", c.Name, got)
+		}
+		if got != c.Want {
+			t.Errorf("%s:\n got  %s\n want %s", c.Name, got, c.Want)
+		}
+	}
+}
+
+// TestCompLangFallthroughErrors builds each error case as a Go shape: the
+// code a Go build reports.
+func TestCompLangFallthroughErrors(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs the go command")
+	}
+	for i, c := range loadCompLang(t, "fallthrough.json") {
+		if c.Err == "" {
+			continue
+		}
+		t.Run(c.Name, func(t *testing.T) {
+			files := map[string]string{}
+			compLangFiles(i, c, files)
+			files["main.go"] = fmt.Sprintf("package main\n\nimport _ \"example.com/app/c%d/views\"\n\nfunc main() {}\n", i)
+			files["go.mod"], files["go.sum"] = testModule(t, "example.com/app")
+			root := tempModule(t, files)
+			t.Setenv("GOFLAGS", "")
+			t.Chdir(root)
+			var stdout, stderr bytes.Buffer
+			err := runGo("run", []string{"."}, &stdout, &stderr)
+			if err == nil || !strings.Contains(stderr.String(), c.Err) {
+				t.Fatalf("a Go build: %v, want %s\n%s", err, c.Err, stderr.String())
+			}
+		})
+	}
+}

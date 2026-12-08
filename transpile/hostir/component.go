@@ -34,6 +34,9 @@ const (
 	KindAny    = "any"
 	KindObject = "object"
 	KindList   = "list"
+	// KindAttrs is a component's Attrs: the attributes its tag passes on,
+	// which its markup spreads on an element ({Attrs...}).
+	KindAttrs = "attrs"
 )
 
 // Call renders a component where it stands: its tree, executed against
@@ -47,6 +50,12 @@ type Call struct {
 	// Key tells the instances of a live component's calls apart: a path
 	// or a literal. Only a call of a live component has one.
 	Key *Operand `json:"key,omitempty"`
+	// Fwd are the attributes the tag passes on to the component's
+	// forward element, in the order written; AsChild is the element the
+	// tag gives it (fwd.go).
+	Fwd     []FwdAttr `json:"fwd,omitempty"`
+	FwdTag  string    `json:"fwdtag,omitempty"`
+	AsChild *FwdChild `json:"aschild,omitempty"`
 }
 
 // Children is the place a component's tree renders its caller's content:

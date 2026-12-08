@@ -136,6 +136,11 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 		w.declared = ex[0].declared
 		w.setTyped(ex[0].params)
 	}
+	w.need, w.fwds = map[string]bool{}, map[string]*fwdInfo{}
+	if comp {
+		w.fwd = w.forwardAnalysis(root)
+		w.fwdMode = ht.fwdMode && w.fwd != nil && w.fwd.el != nil
+	}
 	b := &irBuilder{}
 	kids := root.kids
 	if layout {
@@ -143,6 +148,10 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 	}
 	w.nodes(b, kids, false)
 	w.checkRefs()
+	if comp && w.classTag() && !w.classUsed && len(*errs) == n0 {
+		e := errs.add("E0123", token.Position{Filename: name, Line: 1, Column: 1}, "%s's Class is tagged vuka:\"class\" and no class attribute uses it: a caller's class={…} would be lost", ShapeTypeName(name))
+		e.Help = "merge it into the class of the element it styles: class={\"base \" + Class}; or drop the tag, and the caller's class falls through to the forward element"
+	}
 	if len(*errs) == n0 {
 		for _, im := range unused {
 			if !w.used[im.Name] {
@@ -627,83 +636,94 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 	classDone := false
 	isForm := el.tag == "form"
 	for _, a := range el.attrs {
-		name := htmlName(a.name)
-		if w.hookedAttr(b, el, a) {
-			continue
-		}
-		switch {
-		case a.name == "is:inline":
-			continue
-		case w.rowKeys[a] != nil:
-			// a stream row's key: what the browser matches the row by
-			b.static(` data-vk-row="`)
-			b.dyn(&hostir.Value{P: w.rowKeys[a], Esc: hostir.Attr, At: w.locate(a.off)})
-			b.static(`"`)
-			continue
-		case w.keys[a]:
-			continue
-		case a.kind == 'r':
+		w.attr(b, el, a, &classDone, isForm)
+	}
+}
+
+// attr writes one attribute of el: its class attributes together, at the
+// first of them.
+func (w *irWriter) attr(b *irBuilder, el *jsxElem, a *jsxAttr, classDone *bool, isForm bool) {
+	name := htmlName(a.name)
+	if w.hookedAttr(b, el, a) {
+		return
+	}
+	if a.name == "forward" && !a.pass && w.fwd != nil && w.fwd.el == el {
+		return
+	}
+	switch {
+	case a.name == "is:inline":
+		return
+	case w.rowKeys[a] != nil:
+		// a stream row's key: what the browser matches the row by
+		b.static(` data-vk-row="`)
+		b.dyn(&hostir.Value{P: w.rowKeys[a], Esc: hostir.Attr, At: w.locate(a.off)})
+		b.static(`"`)
+		return
+	case w.keys[a]:
+		return
+	case a.kind == 'r':
+		if !w.spreadAttrs(b, el, a) {
 			w.unsupported(a.off, "an attribute set, {…...},", "")
-			continue
-		case a.name == "bind:value":
-			w.bindValue(b, el, a) // irbind.go
-			continue
-		case a.model || a.ref || a.of || a.idStr || a.scope != nil:
-			w.unsupported(a.off, "a form binding, "+a.name+",", "name the fields and take them with onSubmit={Save} on the <form>")
-			continue
-		case w.styleGroup(b, el, a):
-			continue
-		case !a.pass && a.name == "ref" && a.kind == 's' && a.val != "":
-			w.refs[a.val] = true
-			b.static(` data-vk-ref="` + html.EscapeString(a.val) + `"`)
-			continue
-		case !a.pass && (a.name == "ref" || a.name == "show" || a.name == "transition"):
-			w.unsupported(a.off, "the "+a.name+" attribute", "")
-			continue
-		case !a.pass && a.name == "key":
-			w.unsupported(a.off, "a key outside a loop's item", "key goes on the element a for's body renders for each item: for _, it := range items { <li key={it.id}>…</li> }")
-			continue
-		case !a.pass && isClassAttr(a):
-			if !classDone {
-				classDone = true
-				w.class(b, el)
-			}
-			continue
-		case !a.pass && isEvent(a.name):
-			w.event(b, a, name, isForm)
-			continue
 		}
-		switch a.kind {
-		case 'b':
-			b.static(" " + name)
-		case 's':
-			b.static(" " + name + `="` + html.EscapeString(a.val) + `"`)
-		case 'e':
-			if x, err := parser.ParseExpr(w.text(a.expr)); err == nil && w.readsSignal(x) {
-				if bx, ok := w.bindExpr(a.expr, x); ok {
-					b.dyn(&hostir.BindAttr{Name: name, X: bx})
-				}
+		return
+	case a.name == "bind:value":
+		w.bindValue(b, el, a) // irbind.go
+		return
+	case a.model || a.ref || a.of || a.idStr || a.scope != nil:
+		w.unsupported(a.off, "a form binding, "+a.name+",", "name the fields and take them with onSubmit={Save} on the <form>")
+		return
+	case w.styleGroup(b, el, a):
+		return
+	case !a.pass && a.name == "ref" && a.kind == 's' && a.val != "":
+		w.refs[a.val] = true
+		b.static(` data-vk-ref="` + html.EscapeString(a.val) + `"`)
+		return
+	case !a.pass && (a.name == "ref" || a.name == "show" || a.name == "transition"):
+		w.unsupported(a.off, "the "+a.name+" attribute", "")
+		return
+	case !a.pass && a.name == "key":
+		w.unsupported(a.off, "a key outside a loop's item", "key goes on the element a for's body renders for each item: for _, it := range items { <li key={it.id}>…</li> }")
+		return
+	case !a.pass && isClassAttr(a):
+		if !*classDone {
+			*classDone = true
+			w.class(b, el)
+		}
+		return
+	case !a.pass && isEvent(a.name):
+		w.event(b, a, name, isForm)
+		return
+	}
+	switch a.kind {
+	case 'b':
+		b.static(" " + name)
+	case 's':
+		b.static(" " + name + `="` + html.EscapeString(a.val) + `"`)
+	case 'e':
+		if x, err := parser.ParseExpr(w.text(a.expr)); err == nil && w.readsSignal(x) {
+			if bx, ok := w.bindExpr(a.expr, x); ok {
+				b.dyn(&hostir.BindAttr{Name: name, X: bx})
+			}
+			return
+		}
+		w.attrExpr(b, a, name)
+	case 'p':
+		if w.signalAttr(b, name, a) {
+			return
+		}
+		var parts []hostir.Operand
+		for _, pt := range a.parts {
+			if pt.expr.end == 0 {
+				parts = append(parts, hostir.Literal(pt.text))
 				continue
 			}
-			w.attrExpr(b, a, name)
-		case 'p':
-			if w.signalAttr(b, name, a) {
-				continue
+			op, ok := w.exprOperand(pt.expr, "an attribute")
+			if !ok {
+				return
 			}
-			var parts []hostir.Operand
-			for _, pt := range a.parts {
-				if pt.expr.end == 0 {
-					parts = append(parts, hostir.Literal(pt.text))
-					continue
-				}
-				op, ok := w.exprOperand(pt.expr, "an attribute")
-				if !ok {
-					return
-				}
-				parts = append(parts, op)
-			}
-			w.attrValue(b, name, a.off, parts)
+			parts = append(parts, op)
 		}
+		w.attrValue(b, name, a.off, parts)
 	}
 }
 
@@ -776,7 +796,7 @@ func litString(lit json.RawMessage) string {
 // target merges them into, in written order and space-separated: class,
 // className, class:"more", class={a, "b"}, then each bare class:name.
 func (w *irWriter) class(b *irBuilder, el *jsxElem) {
-	if w.classMerge(b, el) {
+	if w.classMerge(b, el) || w.classProp(b, el) {
 		return
 	}
 	var groups [][]hostir.Operand

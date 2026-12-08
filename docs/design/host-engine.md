@@ -474,8 +474,7 @@ written, `type="submit"`, and the call's `args` key is the param's,
 `type_`. Content for a component
 without `{children}`, or `children={…}` on its tag, is E0367. A
 component's own `send`/`submit` nodes bind events of the live component
-whose page renders it. Not in this IR: named slots, events passed to a
-component, attribute sets, type arguments (E0317); stateful/embedded
+whose page renders it. Not in this IR: named slots, type arguments (E0317); stateful/embedded
 children and islands are later milestones.
 
 Scoping: a component's tree sees its args alone — never its caller's
@@ -494,6 +493,83 @@ name is E0380 — a tag's attribute names one in any case, a literal that
 doesn't fit the type is E0366, and a param the tag leaves out is passed the
 type's zero value (`false`, `""`, `0`) rather than `null`. The IR a build
 emits is the same: `params` carry a name and a kind.
+
+### Fallthrough and asChild
+
+What a tag writes that no param takes goes on to the component's **forward
+element**, its template's one top-level element or the one marked with a
+bare `forward`, as a Go build passes it (docs/ui/components.md, "Fallthrough"
+and "asChild"). The bytes are a Go component's: the engine writes the
+element with ui's own functions (`ui.Fallthrough`, `ui.MergeClasses`,
+`ui.AttrHTML`).
+
+A call carries the attributes its tag passes on, in the order written, and
+the child its `asChild` gives, both read in the caller's scope:
+
+```json
+{"t":"call", "component":"components.Card", "args":{}, "children":<tree>,
+ "fwd":[<attr>…], "fwdtag":"div",
+ "aschild":{"tag":"a", "void":false, "attrs":[<attr>…], "kids":<tree-or-null>}}
+```
+
+An `<attr>` is a name as HTML writes it and one of three values:
+
+| member | meaning |
+|---|---|
+| `"x": <operand>` | a value, written as a Go component writes an attribute set to it: null and false leave it out, true writes the name alone; `"omit": true` (`name?={v}`) also leaves it out when zero |
+| `"parts": [<operand>…]` | the text of a value with holes, `title="a {b}"`, its parts joined as text |
+| `"tree": <tree>` | the attribute text the markup writes: an event, `bind:value`, `ref`; on an element, any attribute |
+
+`fwdtag` is the forward element's tag, which a tree's html context needs
+(a `bindvalue` binds a control). The component's tree writes its forward
+element as a node, once a tag passes something on or gives it a child (a
+component no tag passes anything to compiles as it always did):
+
+```json
+{"t":"fwdel", "tag":"div", "void":false, "all":false,
+ "attrs":[{"name":"class","class":true,"tree":<tree>}, {"name":"role","or":true,"tree":<tree>}],
+ "kids":<tree-or-null>}
+```
+
+The engine writes `<tag`, then the caller's attributes (the call's `fwd`, a
+later one of a name replacing an earlier), then the element's own `attrs`,
+then `>`, `kids` and `</tag>`. An own attribute with `or` is one the element
+writes as text or bare, which a caller's of that name replaces; one with
+`class` is the element's class, which the caller's classes merge into with
+`ui.MergeClasses`, the caller's utilities replacing those of the same group
+(`all` says the element has no class: the caller's is written with its
+attributes). Everything else the element writes is its own: a caller passing
+it is E0139.
+
+When the call has `aschild`, the child is the forward element: its tag, its
+attributes first, then the forward element's that the child doesn't set; the
+class merged with the child's winning; two handlers of one event composed
+into one `data-vk-js-<event>` chain, the child's first; its content is the
+child's, the forward element's own dropped.
+
+A component that declares a param of kind `attrs` (`Attrs`) takes
+everything its tag passes on in that param, and spreads it where its markup
+writes `{Attrs...}`:
+
+```json
+{"t":"spread", "p":["Attrs"], "tag":"input"}
+```
+
+The call passes `"Attrs": {"lit": null}` and the engine fills it.
+
+The compiler checks a tag as a Go build does: a name that is a prop is the
+prop; one a letter or two off a prop is E0106 with the prop it meant; then an
+HTML, ARIA or `data-` attribute, or an event, falls through and anything else
+is E0106; `attr:name` skips the checks and passes the name as written. A
+component with no forward element (several roots and none marked, a root
+that is `{children}` or a component's tag) takes none: E0138. `bind:value`
+needs a control as the forward element and an own `value` or handler can't
+be replaced (E0139); two `forward` markers, one in a loop or with a value is
+E0137; `asChild` takes one element child (E0171) and a component with a
+forward element (E0138); a live component takes its props alone (E0138). A
+prop tagged `vuka:"class"` is the caller's class, merged where the markup's
+class attribute uses it (`class={"inline-flex " + Class}`), and E0123 when
+none does.
 
 ### Embedded live components
 

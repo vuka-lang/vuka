@@ -1,0 +1,299 @@
+{
+"components": [
+  {
+    "name": "components.Card",
+    "params": [],
+    "children": true,
+    "ir": {
+      "s": [
+        "",
+        ""
+      ],
+      "d": [
+        {
+          "t": "fwdel",
+          "tag": "div",
+          "attrs": [
+            {
+              "name": "class",
+              "tree": {
+                "s": [
+                  " class=\"rounded border\""
+                ],
+                "d": []
+              },
+              "class": true
+            },
+            {
+              "name": "role",
+              "tree": {
+                "s": [
+                  " role=\"region\""
+                ],
+                "d": []
+              },
+              "or": true
+            }
+          ],
+          "kids": {
+            "s": [
+              "",
+              ""
+            ],
+            "d": [
+              {
+                "t": "children"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "components.Field",
+    "params": [
+      {
+        "name": "Attrs",
+        "kind": "attrs"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<p><input type=\"text\"",
+        "></p>"
+      ],
+      "d": [
+        {
+          "t": "spread",
+          "p": [
+            "Attrs"
+          ],
+          "tag": "input"
+        }
+      ]
+    }
+  },
+  {
+    "name": "components.Input",
+    "params": [
+      {
+        "name": "label",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<label>",
+        " ",
+        "</label>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "label"
+          ],
+          "esc": "text",
+          "at": "components/input.vuka.html:1"
+        },
+        {
+          "t": "fwdel",
+          "tag": "input",
+          "void": true,
+          "attrs": [
+            {
+              "name": "class",
+              "tree": {
+                "s": [
+                  " class=\"h-10\""
+                ],
+                "d": []
+              },
+              "class": true
+            }
+          ],
+          "kids": null
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "",
+    "",
+    "",
+    "",
+    ""
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Card",
+      "args": {},
+      "children": {
+        "s": [
+          "hi"
+        ],
+        "d": []
+      },
+      "fwd": [
+        {
+          "name": "class",
+          "x": {
+            "lit": "mt-4"
+          }
+        },
+        {
+          "name": "id",
+          "x": {
+            "lit": "billing"
+          }
+        },
+        {
+          "name": "aria-label",
+          "x": {
+            "p": [
+              "title"
+            ]
+          }
+        },
+        {
+          "name": "data-x",
+          "x": {
+            "p": [
+              "title"
+            ]
+          },
+          "omit": true
+        },
+        {
+          "name": "form",
+          "x": {
+            "lit": "f"
+          }
+        },
+        {
+          "name": "onclick",
+          "tree": {
+            "s": [
+              "",
+              ""
+            ],
+            "d": [
+              {
+                "t": "send",
+                "event": "Open",
+                "on": "click",
+                "args": []
+              }
+            ]
+          }
+        }
+      ],
+      "fwdtag": "div"
+    },
+    {
+      "t": "call",
+      "component": "components.Input",
+      "args": {
+        "label": {
+          "lit": "Email"
+        }
+      },
+      "children": null,
+      "fwd": [
+        {
+          "name": "disabled",
+          "x": {
+            "lit": true
+          }
+        }
+      ],
+      "fwdtag": "input"
+    },
+    {
+      "t": "call",
+      "component": "components.Card",
+      "args": {},
+      "children": null,
+      "aschild": {
+        "tag": "a",
+        "attrs": [
+          {
+            "name": "href",
+            "tree": {
+              "s": [
+                " href=\"/x\""
+              ],
+              "d": []
+            }
+          },
+          {
+            "name": "class",
+            "tree": {
+              "s": [
+                " class=\"px-2\""
+              ],
+              "d": []
+            },
+            "class": true
+          },
+          {
+            "name": "onclick",
+            "tree": {
+              "s": [
+                "",
+                ""
+              ],
+              "d": [
+                {
+                  "t": "send",
+                  "event": "Open",
+                  "on": "click",
+                  "args": []
+                }
+              ]
+            }
+          }
+        ],
+        "kids": {
+          "s": [
+            "go"
+          ],
+          "d": []
+        }
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Field",
+      "args": {
+        "Attrs": {
+          "lit": null
+        }
+      },
+      "children": null,
+      "fwd": [
+        {
+          "name": "id",
+          "x": {
+            "lit": "e"
+          }
+        },
+        {
+          "name": "class",
+          "x": {
+            "lit": "w"
+          }
+        }
+      ]
+    }
+  ]
+}
+}
+}

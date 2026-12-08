@@ -2,5 +2,5 @@ E0366 pages/index.vuka.html:2:36: noBack on <components.PageHeader> is a string,
 E0366 pages/index.vuka.html:3:36: count on <components.PageHeader> is a string, and components.PageHeader's Count is a number (int); pass a number: Count={3}, or a state path
 E0366 pages/index.vuka.html:4:26: count on <components.PageHeader> is a fractional number, and components.PageHeader's Count is a number (int); pass a number: Count={3}, or a state path
 E0366 pages/index.vuka.html:5:26: title on <components.PageHeader> is a bool, and components.PageHeader's Title is a string; pass a string: Title="text", or a state path
-E0366 pages/index.vuka.html:6:26: <components.PageHeader> has no param titel; did you mean Title?
+E0106 pages/index.vuka.html:6:26: <components.PageHeader> has no attribute titel; did you mean Title?
 E0366 pages/index.vuka.html:7:26: items on <components.PageHeader> is a string, and components.PageHeader's Items is a list; pass a state path: Items={items}

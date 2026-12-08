@@ -394,6 +394,9 @@ func decodeNode(b json.RawMessage) (Node, error) {
 	if n, ok, err := decodeBindNode(tag.T, b); ok {
 		return n, err
 	}
+	if n, ok, err := decodeFwdNode(tag.T, b); ok {
+		return n, err
+	}
 	var n Node
 	var into any
 	switch tag.T {

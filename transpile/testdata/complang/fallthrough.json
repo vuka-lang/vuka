@@ -1,0 +1,437 @@
+[
+ {
+  "name": "class and attributes fall through",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<div class=\"rounded-xl border bg-card shadow-xs\">{{CHILDREN}}</div>"
+   }
+  ],
+  "page": "<components.Card class=\"border-red-200 mt-4\" id=\"billing\" aria-label=\"Billing\"><p>x</p></components.Card>",
+  "want": "<div id=\"billing\" aria-label=\"Billing\" class=\"rounded-xl border bg-card shadow-xs border-red-200 mt-4\"><p>x</p></div>"
+ },
+ {
+  "name": "a caller's utility replaces the component's",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<div class=\"rounded-xl border bg-card shadow-xs\">{{CHILDREN}}</div>"
+   }
+  ],
+  "page": "<components.Card class=\"bg-muted\"><p>x</p></components.Card>",
+  "want": "<div class=\"rounded-xl border shadow-xs bg-muted\"><p>x</p></div>"
+ },
+ {
+  "name": "nothing passed on",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<div class=\"rounded-xl border bg-card shadow-xs\">{{CHILDREN}}</div>"
+   }
+  ],
+  "page": "<components.Card><p>x</p></components.Card>",
+  "want": "<div class=\"rounded-xl border bg-card shadow-xs\"><p>x</p></div>"
+ },
+ {
+  "name": "forward marks the control",
+  "components": [
+   {
+    "name": "input",
+    "fields": "Label string",
+    "markup": "<label>{Label} <input class=\"h-10 rounded-md border\" forward/></label>"
+   }
+  ],
+  "page": "<components.Input label=\"Email\" placeholder=\"you@example.com\" disabled={Busy}/>",
+  "want": "<label>Email <input placeholder=\"you@example.com\" class=\"h-10 rounded-md border\"></label>"
+ },
+ {
+  "name": "forward marker takes a class and an id",
+  "components": [
+   {
+    "name": "input",
+    "fields": "Label string",
+    "markup": "<label>{Label} <input class=\"h-10 rounded-md border\" forward/></label>"
+   }
+  ],
+  "page": "<components.Input label=\"Email\" class=\"w-full\" id=\"email\" disabled/>",
+  "want": "<label>Email <input id=\"email\" disabled class=\"h-10 rounded-md border w-full\"></label>"
+ },
+ {
+  "name": "attr passes a name as written",
+  "components": [
+   {
+    "name": "button",
+    "fields": "Variant string",
+    "children": true,
+    "markup": "<button class=\"btn rounded-md px-4 py-2\" type=\"button\" data-variant={Variant}>{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Button variant=\"x\" attr:form={\"rule-\" + Target} attr:data-tester-open={ID}>Save</components.Button>",
+  "want": "<button form=\"rule-x\" data-tester-open=\"p1\" class=\"btn rounded-md px-4 py-2\" type=\"button\" data-variant=\"x\">Save</button>"
+ },
+ {
+  "name": "omit leaves an attribute out when zero",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<div class=\"rounded-xl border bg-card shadow-xs\">{{CHILDREN}}</div>"
+   }
+  ],
+  "page": "<components.Card id?={ID} title?={Empty}><p>x</p></components.Card>",
+  "want": "<div id=\"p1\" class=\"rounded-xl border bg-card shadow-xs\"><p>x</p></div>"
+ },
+ {
+  "name": "omit on an element",
+  "components": [
+   {
+    "name": "chip",
+    "children": true,
+    "markup": "<p>{{CHILDREN}}</p>"
+   }
+  ],
+  "page": "<input id?={ID} placeholder?={Empty} />",
+  "want": "<input id=\"p1\">"
+ },
+ {
+  "name": "a caller replaces an attribute the element writes as text",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<section role=\"region\" class=\"c\">{{CHILDREN}}</section>"
+   }
+  ],
+  "page": "<components.Card role=\"alert\">a</components.Card><components.Card>b</components.Card>",
+  "want": "<section role=\"alert\" class=\"c\">a</section><section role=\"region\" class=\"c\">b</section>"
+ },
+ {
+  "name": "a bare attribute is replaced too",
+  "components": [
+   {
+    "name": "chip",
+    "children": true,
+    "markup": "<button hidden class=\"chip\">{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Chip hidden?={Empty}>a</components.Chip><components.Chip title=\"t\">b</components.Chip>",
+  "want": "<button hidden class=\"chip\">a</button><button title=\"t\" hidden class=\"chip\">b</button>"
+ },
+ {
+  "name": "an element with no class takes the caller's",
+  "components": [
+   {
+    "name": "chip",
+    "children": true,
+    "markup": "<span>{{CHILDREN}}</span>"
+   }
+  ],
+  "page": "<components.Chip class=\"x y\" data-id={ID}>a</components.Chip>",
+  "want": "<span data-id=\"p1\" class=\"x y\">a</span>"
+ },
+ {
+  "name": "the first of two roots is not forwarded when one is marked",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<h2>t</h2><div forward>{{CHILDREN}}</div>"
+   }
+  ],
+  "page": "<components.Card class=\"k\" id=\"i\">a</components.Card>",
+  "want": "<h2>t</h2><div id=\"i\" class=\"k\">a</div>"
+ },
+ {
+  "name": "asChild gives the button's attributes to the link",
+  "components": [
+   {
+    "name": "button",
+    "fields": "Variant string",
+    "children": true,
+    "markup": "<button class=\"btn rounded-md px-4 py-2\" type=\"button\" data-variant={Variant}>{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Button asChild variant=\"outline\" class=\"mt-4\" aria-label=\"Report 42\">\n  <a href=\"/reports/42\" class=\"px-2\" target=\"_blank\" download>Report</a>\n</components.Button>",
+  "want": "<a href=\"/reports/42\" class=\"btn rounded-md py-2 mt-4 px-2\" target=\"_blank\" download aria-label=\"Report 42\" type=\"button\" data-variant=\"outline\">Report</a>"
+ },
+ {
+  "name": "asChild keeps the child's content and takes none passed",
+  "components": [
+   {
+    "name": "button",
+    "fields": "Variant string",
+    "children": true,
+    "markup": "<button class=\"btn rounded-md px-4 py-2\" type=\"button\" data-variant={Variant}>{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Button asChild><a href=\"/x\" id=\"r\"><b>Go</b> now</a></components.Button>",
+  "want": "<a href=\"/x\" id=\"r\" class=\"btn rounded-md px-4 py-2\" type=\"button\" data-variant=\"\"><b>Go</b> now</a>"
+ },
+ {
+  "name": "a misspelt prop is a did-you-mean error",
+  "components": [
+   {
+    "name": "input",
+    "fields": "Label string",
+    "markup": "<label>{Label} <input class=\"h-10 rounded-md border\" forward/></label>"
+   }
+  ],
+  "page": "<components.Input lable=\"x\"/>",
+  "err": "E0106",
+  "errText": "has no attribute lable; did you mean Label"
+ },
+ {
+  "name": "an attribute of no element is an error",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<div class=\"rounded-xl border bg-card shadow-xs\">{{CHILDREN}}</div>"
+   }
+  ],
+  "page": "<components.Card colour=\"x\"><p>a</p></components.Card>",
+  "err": "E0106",
+  "errText": "colour is none"
+ },
+ {
+  "name": "several roots and none marked",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<h2>t</h2><div>{{CHILDREN}}</div>"
+   }
+  ],
+  "page": "<components.Card class=\"k\">a</components.Card>",
+  "err": "E0138",
+  "errText": "several roots"
+ },
+ {
+  "name": "a computed attribute is the component's",
+  "components": [
+   {
+    "name": "input",
+    "fields": "Label string",
+    "markup": "<input aria-label={Label} class=\"c\" />"
+   }
+  ],
+  "page": "<components.Input label=\"x\" aria-label=\"y\"/>",
+  "err": "E0139",
+  "errText": "sets aria-label itself"
+ },
+ {
+  "name": "an event the component binds is its own",
+  "components": [
+   {
+    "name": "button",
+    "fields": "Variant string",
+    "children": true,
+    "markup": "<button onClick={Go()}>{{CHILDREN}}</button>",
+    "methods": "func (b Button) Go() {}"
+   }
+  ],
+  "page": "<components.Button variant=\"a\" onClick={Go()}>a</components.Button>",
+  "err": "E0139",
+  "errText": "sets onClick itself"
+ },
+ {
+  "name": "two forward markers",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<div forward>a</div><p forward>{{CHILDREN}}</p>"
+   }
+  ],
+  "page": "<components.Card>a</components.Card>",
+  "err": "E0137",
+  "errText": "marks two forward elements"
+ },
+ {
+  "name": "a forward marker in a loop",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<ul>\nfor _, i := range Items {\n<li forward>{i}</li>\n}\n</ul>",
+    "fields": "Items []string"
+   }
+  ],
+  "page": "<components.Card>a</components.Card>",
+  "err": "E0137",
+  "errText": "inside a for loop"
+ },
+ {
+  "name": "asChild with no child",
+  "components": [
+   {
+    "name": "button",
+    "fields": "Variant string",
+    "children": true,
+    "markup": "<button class=\"btn rounded-md px-4 py-2\" type=\"button\" data-variant={Variant}>{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Button asChild></components.Button>",
+  "err": "E0171",
+  "errText": "has no children"
+ },
+ {
+  "name": "asChild with text",
+  "components": [
+   {
+    "name": "button",
+    "fields": "Variant string",
+    "children": true,
+    "markup": "<button class=\"btn rounded-md px-4 py-2\" type=\"button\" data-variant={Variant}>{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Button asChild>Report</components.Button>",
+  "err": "E0171",
+  "errText": "has text and no element"
+ },
+ {
+  "name": "asChild with two children",
+  "components": [
+   {
+    "name": "button",
+    "fields": "Variant string",
+    "children": true,
+    "markup": "<button class=\"btn rounded-md px-4 py-2\" type=\"button\" data-variant={Variant}>{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Button asChild><a>1</a><b>2</b></components.Button>",
+  "err": "E0171",
+  "errText": "has 2 children"
+ },
+ {
+  "name": "asChild on a component with no forward element",
+  "components": [
+   {
+    "name": "card",
+    "children": true,
+    "markup": "<h2>t</h2><div>{{CHILDREN}}</div>"
+   }
+  ],
+  "page": "<components.Card asChild><a>1</a></components.Card>",
+  "err": "E0138",
+  "errText": "several roots"
+ },
+ {
+  "name": "a class toggle and the caller's class",
+  "components": [
+   {
+    "name": "chip",
+    "children": true,
+    "markup": "<button class=\"chip\" class:on={On}>{{CHILDREN}}</button>",
+    "fields": "On bool"
+   }
+  ],
+  "page": "<components.Chip on class=\"x\">a</components.Chip><components.Chip>b</components.Chip>",
+  "want": "<button class=\"chip on x\">a</button><button class=\"chip\">b</button>"
+ },
+ {
+  "name": "a toggle and no class",
+  "components": [
+   {
+    "name": "chip",
+    "children": true,
+    "markup": "<button class:on={On}>{{CHILDREN}}</button>",
+    "fields": "On bool"
+   }
+  ],
+  "page": "<components.Chip on class=\"x\">a</components.Chip><components.Chip>b</components.Chip>",
+  "want": "<button class=\"on x\">a</button><button class=\"\">b</button>"
+ },
+ {
+  "name": "a class from a value",
+  "components": [
+   {
+    "name": "button",
+    "fields": "Variant string",
+    "children": true,
+    "markup": "<button class={Variant}>{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Button variant=\"p-2 text-sm\" class=\"p-4\">a</components.Button>",
+  "want": "<button class=\"text-sm p-4\">a</button>"
+ },
+ {
+  "name": "a class from text and a value",
+  "components": [
+   {
+    "name": "button",
+    "fields": "Variant string",
+    "children": true,
+    "markup": "<button class=\"btn {Variant}\">{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Button variant=\"p-2\" class=\"p-4\">a</components.Button>",
+  "want": "<button class=\"btn p-4\">a</button>"
+ },
+ {
+  "name": "a style the element writes is its own",
+  "components": [
+   {
+    "name": "chip",
+    "children": true,
+    "markup": "<button style=\"color: red;\" class=\"chip\">{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Chip id=\"i\">a</components.Chip>",
+  "want": "<button id=\"i\" style=\"color: red;\" class=\"chip\">a</button>"
+ },
+ {
+  "name": "a void forward element",
+  "components": [
+   {
+    "name": "input",
+    "fields": "Label string",
+    "markup": "<input class=\"c\" type=\"text\" value={Label}/>"
+   }
+  ],
+  "page": "<components.Input label=\"v\" class=\"d\" id=\"z\" placeholder=\"p\"/>",
+  "want": "<input id=\"z\" placeholder=\"p\" class=\"c d\" type=\"text\" value=\"v\">"
+ },
+ {
+  "name": "a tagged Class is merged where the markup uses it",
+  "components": [
+   {
+    "name": "pill",
+    "fields": "Class string `vuka:\"class\"`",
+    "children": true,
+    "markup": "<button class={\"inline-flex rounded-md px-4 \" + Class}>{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Pill class=\"px-2 bg-red\">a</components.Pill><components.Pill>b</components.Pill>",
+  "want": "<button class=\"inline-flex rounded-md px-2 bg-red\">a</button><button class=\"inline-flex rounded-md px-4\">b</button>"
+ },
+ {
+  "name": "a Class no class attribute uses",
+  "components": [
+   {
+    "name": "pill",
+    "fields": "Class string `vuka:\"class\"`",
+    "children": true,
+    "markup": "<button>{{CHILDREN}}</button>"
+   }
+  ],
+  "page": "<components.Pill>a</components.Pill>",
+  "err": "E0123",
+  "errText": "no class attribute uses it"
+ },
+ {
+  "name": "a component declaring Attrs takes everything",
+  "components": [
+   {
+    "name": "field",
+    "fields": "Label string\nAttrs []ui.Attr",
+    "markup": "<label>{Label}<input type=\"text\" {Attrs...}/></label>"
+   }
+  ],
+  "page": "<components.Field label=\"E\" id=\"e\" class=\"w\" data-x={ID} placeholder?={Empty}/>",
+  "want": "<label>E<input type=\"text\" id=\"e\" class=\"w\" data-x=\"p1\"></label>"
+ }
+]

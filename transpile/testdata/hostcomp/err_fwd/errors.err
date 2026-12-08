@@ -1,0 +1,12 @@
+E0137 components/marked.vuka.html:1:21: Marked marks two forward elements, <div> (line 1) and <p> (line 1): what its tag passes on goes to one; keep forward on the element a caller's class and attributes belong on
+E0106 pages/index.vuka.html:1:18: <components.Card> has no attribute colour; its fields are label; an HTML attribute of Card's element is passed on to it by its tag, and colour is none: attr:colour={…} passes it on as written
+E0106 pages/index.vuka.html:2:18: <components.Card> has no attribute lable; did you mean label?
+E0139 pages/index.vuka.html:3:18: <components.Card title> passes title on to Card's <div>, which sets title itself; declare a prop for it in Card, or drop it here
+E0139 pages/index.vuka.html:4:18: <components.Card onClick> passes onClick on to Card's <div>, which sets onClick itself; declare a prop for it in Card, or drop it here
+E0139 pages/index.vuka.html:5:18: <components.Card bind:value> binds the forward element, and Card's is <div>, not an input, select or textarea; mark the control with forward, or declare a prop for the value
+E0138 pages/index.vuka.html:6:17: <components.Two id> passes id on, and Two's markup has several roots, <h2>, <p>, and none is marked forward; mark the element a caller's attributes belong on: <div forward>
+E0171 pages/index.vuka.html:7:1: <components.Plain asChild> has text and no element: asChild makes its one element child components.Plain's forward element; wrap the text in the element it is: <a href=…>text</a>
+E0171 pages/index.vuka.html:8:1: <components.Plain asChild> has no children: asChild makes its one element child components.Plain's forward element; write it inside: <components.Plain asChild><a href=…>…</a></components.Plain>
+E0171 pages/index.vuka.html:9:1: <components.Plain asChild> has 2 children: asChild makes its one element child components.Plain's forward element; keep one, its content inside it
+E0138 pages/index.vuka.html:10:17: <components.Two asChild> gives the forward element to the child, and Two's markup has several roots, <h2>, <p>, and none is marked forward; mark the element a caller's attributes belong on: <div forward>
+E0106 pages/index.vuka.html:11:19: <components.Plain asChild> takes asChild bare: <components.Plain asChild>, the child its element
