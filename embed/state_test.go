@@ -247,7 +247,7 @@ func TestStateKeptAndShared(t *testing.T) {
 type SigCart struct {
 	Page
 	Count State[int]
-	Price State[int] `default:"7"`
+	Price State[int]    `default:"7"`
 	Total Derived[int]  `from:"Count * Price"`
 	Over  Derived[bool] `from:"Total > 20"`
 }

@@ -31,7 +31,7 @@ type Param struct {
 // A param's kind: List when the template ranges over it, Object when it
 // reads a member of it (card.title), Any otherwise.
 const (
-	KindAny    = "any"
+	KindAny = "any"
 	// KindSignal is a signal of the caller's, handed on: the call's argument is
 	// {"sig": […]} (ircall.go).
 	KindSignal = "signal"

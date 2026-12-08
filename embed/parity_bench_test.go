@@ -151,7 +151,7 @@ func (t *ParityTable) Bump(ctx context.Context, i int) error { t.Cells[i].V++; r
 
 var parityFS = fstest.MapFS{
 	"paritycounter.vuka.html": {Data: []byte(`<main><p>{Count}</p><button onClick={Inc()}>+</button></main>`)},
-	"paritystate.vuka.html": {Data: []byte(`<main><b class="q">{q}</b><p>{Got}</p><button onClick={Submit()}>go</button></main>`)},
+	"paritystate.vuka.html":   {Data: []byte(`<main><b class="q">{q}</b><p>{Got}</p><button onClick={Submit()}>go</button></main>`)},
 	"paritytable.vuka.html": {Data: []byte(`<div><h1 onClick={Retitle()}>Table {Title}</h1><table>
 for _, c := range Cells {
 <tr key={c.I}>
