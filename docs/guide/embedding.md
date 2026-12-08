@@ -1373,14 +1373,17 @@ and checked by nothing.
   instantiation its attributes fit, as Go infers them from the attributes'
   types: `<components.Grid rows={Tasks}/>` with `Tasks []Task` on the page is
   `Grid[Task]`. The host compiler knows the Go type of a path of fields into the
-  page's or component's struct (a marker field is the value it holds) and of a
-  literal (an untyped constant fits a prop of a number, string or bool kind), and
+  page's or component's struct (a marker field is the value it holds), of a
+  literal (an untyped constant fits a prop of a number, string or bool kind) and,
+  through typed markup, of a loop's item or index, a statement's name, an element
+  of a list or map and a computed method's result: `for _, g := range Groups
+  { <components.Grid rows={g}/> }`, `rows={Open()}`, `rows={Board.Todo}`. It
   keeps the registered instantiations whose props take every attribute of known
   type. One left is the component; none is E0181 naming the attribute and its
   type, and several (no attribute of a known type, or one several take) is E0181
   naming the instantiations it fits, to write in the tag. It doesn't know the
-  type of a loop's item or of an expression (`rows={Filter(Tasks)}`), which pin
-  nothing: write the type arguments there. Ones the app didn't register are E0181
+  type of an operation of several values (`rows={Tasks[1:]}`), which pins nothing:
+  write the type arguments there. Ones the app didn't register are E0181
   with the nearest. Two instantiations whose type arguments have one name
   (`a.Task`, `b.Task`) are refused at build.
 - **Action props on live components** work as on stateless ones: the tag's
@@ -1498,7 +1501,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | `show=`, `transition=`, `<ui.Show>`, `<ui.Lazy>`, `<ui.Teleport>`, `<ui.Temporary>`, `<ui.ShowOnce>` | yes | not available |
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
-| Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `for range n`, `for i := range n` over an integer (a literal, a field, an expression), `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
+| Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `for range n`, `for i := range n` over an integer (a literal, a field, an expression; `for i := range xs` over a list of known type counts too, so `key={i}` keys by the number), `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
 | Component content | `let` on `ui.ModalOf` (it waits for browser state) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
 | Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` (on live components it is the instance's own id, the same for its life); markup reads an Optional's value only |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
