@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -72,6 +73,10 @@ func TestModalOfGo(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command")
 	}
+	golden, err := filepath.Abs("../../transpile/testdata/complang/modalof.go.html")
+	if err != nil {
+		t.Fatal(err)
+	}
 	files := map[string]string{"views/repos.vuka.html": modalOfPage, "main.go": modalOfMain}
 	files["go.mod"], files["go.sum"] = testModule(t, "example.com/app")
 	root := tempModule(t, files)
@@ -88,8 +93,7 @@ func TestModalOfGo(t *testing.T) {
 		t.Fatalf("no page in\n%s", out)
 	}
 	got := out[i+len("HTML: ") : j+len("</vk-c>")]
-	const golden = "transpile/testdata/complang/modalof.go.html"
-	path := "../../" + golden
+	path := golden
 	if os.Getenv("MODALOF_UPDATE") != "" {
 		if err := os.WriteFile(path, []byte(got+"\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -101,7 +105,7 @@ func TestModalOfGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	if normModalOf(got) != normModalOf(strings.TrimSpace(string(want))) {
-		t.Errorf("Go renders another page than %s:\n%s", golden, got)
+		t.Errorf("Go renders another page than %s:\n%s", filepath.Base(golden), got)
 	}
 }
 
