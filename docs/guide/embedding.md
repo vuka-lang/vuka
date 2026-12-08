@@ -363,7 +363,7 @@ A field of type `vuka.HTML` is markup you trust, as full vuka's `ui.RawHTML`:
 `<div innerHTML={Body}></div>` writes it as is, where a `string` field would
 be escaped. Never put what a visitor typed in one.
 
-```go
+```text
 type Article struct {
     vuka.Component
     Body vuka.HTML
