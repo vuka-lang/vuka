@@ -199,7 +199,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		}
 	}
 	for _, cs := range comps {
-		if cs.live {
+		if cs.live && cs.tree == nil {
 			pageTemplate(c, hctx, t, cs.pageSchema)
 		}
 	}
@@ -216,7 +216,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		}
 	}
 	for _, cs := range comps {
-		if cs.live {
+		if cs.live && cs.tree == nil {
 			if compiled[cs.pageSchema], err = rawTree(b.Pages[cs.template]); err != nil {
 				return nil, err
 			}
@@ -255,6 +255,8 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		tmpl = append(tmpl, raw)
 	}
 	var domainLayouts []map[string]any
+	domChildren := map[*compSchema]bool{}
+	domSlots := map[*compSchema][]string{}
 	for _, dt := range trees {
 		var own []*pageSchema
 		var pages []transpile.HostTemplate
@@ -264,7 +266,14 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 				pages = append(pages, pageTemplate(c, hctx, dt, s))
 			}
 		}
-		if len(own) == 0 {
+		var live []*compSchema
+		for _, cs := range comps {
+			if cs.live && cs.tree == dt {
+				live = append(live, cs)
+				pageTemplate(c, hctx, dt, cs.pageSchema)
+			}
+		}
+		if len(own) == 0 && len(live) == 0 {
 			continue
 		}
 		db, err := transpile.EmitHostLayouts(pages, layoutTemplates(c, dt), checked(c, overlay(t, dt)), hctx, islands)
@@ -288,6 +297,17 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 				return nil, err
 			}
 		}
+		for _, cs := range live {
+			ir, err := rawTree(db.Pages[cs.template])
+			if err != nil {
+				return nil, err
+			}
+			if compiled[cs.pageSchema], err = renameCalls(ir, rename); err != nil {
+				return nil, err
+			}
+			domChildren[cs] = db.LiveChildren[cs.template]
+			domSlots[cs] = db.LiveSlots[cs.template]
+		}
 		for _, comp := range db.Components {
 			if !mine[comp.Name] {
 				continue
@@ -310,6 +330,13 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 			tmpl = append(tmpl, raw)
 		}
 		for _, lname := range sortedKeys(dt.layouts) {
+			if cs := dt.layoutStruct[lname]; cs != nil {
+				if !domChildren[cs] {
+					return nil, fmt.Errorf("embed: %s/%s: the layout's struct %s places the page where its markup writes {children}, and %s has none", dt.name, cs.template, cs.typeName, cs.template)
+				}
+				domainLayouts = append(domainLayouts, map[string]any{"name": dt.name + treeSep + lname, "component": cs.name})
+				continue
+			}
 			ir, err := rawTree(db.Layouts["layouts/"+lname+ext])
 			if err != nil {
 				return nil, err
@@ -368,11 +395,15 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 			if hm := cs.htmlMethodNames(); len(hm) > 0 {
 				lc["html_methods"] = hm
 			}
-			if b.LiveChildren[cs.template] {
+			children, slots := b.LiveChildren[cs.template], b.LiveSlots[cs.template]
+			if cs.tree != nil {
+				children, slots = domChildren[cs], domSlots[cs]
+			}
+			if children {
 				lc["children"] = true
 			}
-			if sl := b.LiveSlots[cs.template]; len(sl) > 0 {
-				lc["slots"] = sl
+			if len(slots) > 0 {
+				lc["slots"] = slots
 			}
 			if rf := rowFormsOf(cs.pageSchema); len(rf) > 0 {
 				lc["row_forms"] = rf

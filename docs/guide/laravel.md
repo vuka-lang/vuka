@@ -970,6 +970,23 @@ fields you give. `AssertSee`, `AssertError(field, message)` and `AssertFailed`
 where POSTs reach it (a route pattern with no method). Layout, CSS and
 scripts are not run: use a browser test for those.
 
+### Over the wire
+
+`vukatest.Open(t, app, path)` is the same package's other way in: the app
+(`laravel.New` returns an `http.Handler`) is served on a real server, and the
+page is driven over its WebSocket as a browser does (viewtest's `Open`, with
+`Click`, `Fill`, `Submit` and the retrying `Expect`). `Browse` does it in
+headless Chrome and `Mount` drives a page's struct form. Use `Visit` for the
+app's middleware, session and policies request by request, and `Open` when
+the page's live behaviour is the test.
+
+```text
+app, _ := laravel.New(options)
+p := vukatest.Open(t, app, "/counter")
+p.Click("+1")
+p.Expect("p").Text("count 1")
+```
+
 ## One binary
 
 For production, embed the markup, the islands build and your `public/`
