@@ -20,6 +20,10 @@
         "posts"
       ],
       "as": "post",
+      "keyat": [
+        0,
+        8
+      ],
       "key": [
         "id"
       ],

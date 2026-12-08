@@ -429,7 +429,7 @@ type Admin struct {
   is the slot, or its content when the caller left it out;
   `<slot:children>…</slot:children>` does the same for the content, and
   `<slot:footer />` is `{Footer}`. A slot with no content, or white space
-  alone, counts as left out.
+  alone, counts as left out, in Go as in a host page.
 - **Has.** `ui.Has(Footer)` is true when the caller filled the slot.
 - **Required.** `` Header vuka.Node `vuka:"required"` `` makes every tag fill
   it; one that doesn't is E0158 (any prop takes the tag).
@@ -503,9 +503,21 @@ type Article struct {
 }
 ```
 
-It is a field of a page. A component's prop can't be one: a component can't
-know its caller trusts the value, so a component with a `vuka.HTML` field is an
-error at the build; take a `string` and write the `innerHTML` in the page.
+A page or a live component holds one as a field. A stateless component takes
+one as a prop, written the same way, and only its caller decides what is
+trusted: the tag's argument is a `vuka.HTML` field of the page (or one of the
+caller's own `vuka.HTML` props), read whole, or a string literal the template's
+author wrote. A plain string field, or an expression, is refused (`body={Name}`:
+"a prop of markup the caller trusts takes a state field of kind html"); a
+`string` prop beside it stays escaped.
+
+```html
+<components.Article title={Title} body={Body}/>
+```
+
+```html
+<article><h1>{Title}</h1><div class="prose" innerHTML={Body}></div></article>
+```
 
 ## Live components
 
@@ -1374,7 +1386,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | an action prop on a live component, the `any` prop given to `ui.On`, a `let` on the tag when the content is a func (`ui.ModalOf`), slot content that is a markup func or a func literal | named, scoped and repeated slots, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
+| Component content | an action prop on a live component, the `any` prop given to `ui.On`, a `let` on the tag when the content is a func (`ui.ModalOf`), slot content that is a markup func or a func literal | named, scoped and repeated slots, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components |
 | Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant, `AutoID` on a live component | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` on stateless components; markup reads an Optional's value only |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
@@ -1387,7 +1399,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |
-| Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
+| Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page, a live component and a stateless component's prop (a field, a literal or a trusted prop; not an expression) |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
 | Testing | `viewtest` | the Laravel package's `vukatest` |
 | Debug toolbar | yes | not wired |

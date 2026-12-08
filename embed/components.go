@@ -146,8 +146,6 @@ func checkComponent(s *pageSchema) error {
 		switch f.kind {
 		case kindURL:
 			return fmt.Errorf("embed: component %s.%s is a vuka.URL: the URL belongs to the page; pass its value as a prop", s.name, f.name)
-		case kindHTML:
-			return fmt.Errorf("embed: component %s.%s is a vuka.HTML: markup is written as is only where a page holds it, and a component's prop can't say its caller trusts it; take a plain string and let the page write innerHTML", s.name, f.name)
 		case kindBind, kindStream:
 			return fmt.Errorf("embed: component %s.%s: a component holds props and its own unexported state; Bind and Stream belong to pages", s.name, f.name)
 		}
@@ -191,6 +189,8 @@ func paramsOf(s *pageSchema) []transpile.HostParam {
 		switch f.kind {
 		case kindPlain:
 			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Class: f.class, Required: f.required})
+		case kindHTML:
+			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Required: f.required})
 		case kindAction:
 			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Required: f.required})
 		case kindSlot:

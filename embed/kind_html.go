@@ -23,7 +23,7 @@ var kindHTML = registerKind(&kindSpec{
 	match:   func(f reflect.StructField, _ *depSet) bool { return f.Type == htmlType },
 	build: func(fi *fieldInfo, f reflect.StructField) error {
 		fi.wire = "html"
-		fi.paramType = "string"
+		fi.paramType = "html"
 		return nil
 	},
 	manifest: func(s *pageSchema, fi *fieldInfo) map[string]any {

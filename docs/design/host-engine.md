@@ -494,6 +494,25 @@ doesn't fit the type is E0366, and a param the tag leaves out is passed the
 type's zero value (`false`, `""`, `0`) rather than `null`. The IR a build
 emits is the same: `params` carry a name and a kind.
 
+### Markup props
+
+A prop of full vuka's `ui.RawHTML` is a template param of kind `"html"` (a live
+component's state field of kind `html` with `"prop": true`). The template
+writes it as markup: a hole or `{"t":"v","esc":"html"}` reading it, as it
+does a page's field of kind `html`. The call's argument is the caller's trust,
+checked when the manifest is decoded: a state field of kind `html` read
+whole, one of the caller's own params of that kind, a string literal, or
+null; anything else (a plain string field, a loop's item, an expression) is an
+error naming the argument.
+
+### Keyed items
+
+A `for` node with a `key` may carry `"keyat": [i, off]`: where the item's key
+attribute goes among its root element's attributes, the `off`-th byte of the
+item tree's `i`-th static, as a Go page writes `data-vk-key` where `key=` is
+written (`<li class="row" key={o.ID} id={o.Ref}>` is `class`, `data-vk-key`,
+`id`). Without it the key follows the root tag's name.
+
 ### Slots
 
 A component's field that a caller fills with markup is a **slot**

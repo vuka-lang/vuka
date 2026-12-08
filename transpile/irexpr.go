@@ -370,10 +370,16 @@ func (w *irWriter) innerHTML(b *irBuilder, n *jsxHole) {
 	case w.comp:
 		if x, err := parser.ParseExpr(text); err == nil {
 			if p, why := irPath(ast.Unparen(x)); why == "" {
+				if d, ok := w.typed[p[0]]; ok && len(p) == 1 && d.Type == "html" && !slices.Contains(w.loops, p[0]) {
+					if w.read(n.expr.start, p, "") {
+						b.dyn(&hostir.Value{P: p, Esc: hostir.HTML, At: w.locate(n.expr.start)})
+					}
+					return
+				}
 				w.read(n.expr.start, p, "")
 			}
 		}
-		fail("a component's params carry no kind, and markup is written as is only from a state field of kind html", "pass the markup to the page's own markup: <div innerHTML={body}/> in the page")
+		fail("markup is written as is only from a state field of kind html, or a component's prop of that kind", "declare the prop a vuka.HTML on the component's struct and read it whole: <div innerHTML={Body}/>")
 		return
 	case w.layout:
 		fail("a layout reads the page's fields by name, and markup is written as is only in the page whose field it is", "write <div innerHTML={body}/> in the page")

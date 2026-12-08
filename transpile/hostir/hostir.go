@@ -88,6 +88,12 @@ type For struct {
 	As   string `json:"as"`
 	// Index names the item's position, 0 for the first: "" for none.
 	Index string `json:"index,omitempty"`
+	// KeyAt is where the item's key attribute stands among its root
+	// element's attributes, as a Go page writes data-vk-key where the key
+	// attribute is written: [i, off], the key goes at byte off of the
+	// item tree's i-th static. Without it the key follows the root tag's
+	// name.
+	KeyAt []int  `json:"keyat,omitempty"`
 	Key   Path   `json:"key"`
 	Tree  Tree   `json:"tree"`
 	At    string `json:"at,omitempty"`
