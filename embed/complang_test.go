@@ -112,6 +112,11 @@ type FtChip struct {
 
 func (*FtPage) Go() error { return nil }
 
+type FtCat struct {
+	Name string
+	Kids []FtCat
+}
+
 type FtPage struct {
 	Component
 	Email  string
@@ -122,6 +127,7 @@ type FtPage struct {
 	Items  []string
 	Note   HTML
 	Orders []FtOrder
+	Cats   []FtCat
 }
 
 type FtOrder struct {
@@ -189,7 +195,7 @@ func compLangApp(t *testing.T, c compLangCase) (*App, http.Handler, error) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { app.Close(context.Background()) })
-	h := app.Page(&FtPage{Email: "a@b.c", ID: "p1", Target: "x", Note: "<b>hi</b>", Orders: []FtOrder{{ID: 7, Ref: "A-1", Seq: 70, Tags: []string{"x", "y"}}, {ID: 9, Ref: "B-2", Seq: 90}}}, Route("/"))
+	h := app.Page(&FtPage{Email: "a@b.c", ID: "p1", Target: "x", Note: "<b>hi</b>", Orders: []FtOrder{{ID: 7, Ref: "A-1", Seq: 70, Tags: []string{"x", "y"}}, {ID: 9, Ref: "B-2", Seq: 90}}, Cats: []FtCat{{Name: "a", Kids: []FtCat{{Name: "b", Kids: []FtCat{{Name: "c"}}}, {Name: "d"}}}, {Name: "e"}}}, Route("/"))
 	mux := http.NewServeMux()
 	mux.Handle("/{$}", h)
 	return app, mux, app.Ready(context.Background())
@@ -200,7 +206,7 @@ var compLangTag = regexp.MustCompile(`components\.([A-Z]\w*)`)
 var compLangMain = regexp.MustCompile(`(?s)<main[^>]*>(.*)</main>`)
 
 func TestComponentLanguageFallthrough(t *testing.T) {
-	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json", "fallfield.json") {
+	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json", "fallfield.json", "recursion.json") {
 		if c.GoOnly {
 			continue // constants are read from the module's source: props_enum_test.go
 		}

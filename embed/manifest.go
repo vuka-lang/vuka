@@ -212,7 +212,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		}
 		mine := map[string]bool{}
 		for _, c := range dt.components {
-			mine[transpile.HostComponentName(c.Name)] = true
+			mine[c.ComponentName()] = true
 		}
 		rename := map[string]string{}
 		for n := range mine {

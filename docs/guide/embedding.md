@@ -1313,13 +1313,24 @@ and checked by nothing.
   func, called in a hole, `{card(person)}`, and set on a slot prop,
   `row={card}`. A func literal set on the prop takes markup too,
   `row={func(p Person) { <i>{p.Email}</i> }}`. A markup func sees the names
-  bound before it, and not itself: a recursive one (`var tree func…`) is a
-  known gap.
+  bound before it; a func that calls itself, or funcs that call each other, are
+  declared first, as in Go, `var tree func(c Category) ui.Node`, then assigned,
+  `tree = func(c Category) { … {tree(sub)} … }`. The engine renders them to a
+  depth of 64 calls; a func that never ends fails the render with an error.
 - **Generic components.** A struct with type parameters is registered with
-  its instantiation, `vuka.Components(&Grid[Task]{})`, pairs with the file of
-  its base name (`components/grid.vuka.html`), and its tags may write type
-  arguments or not. One instantiation per generic type: a second is refused at
-  build, since one markup file renders every tag.
+  its instantiation, `vuka.Components(&Grid[Task]{})`, and pairs with the file of
+  its base name (`components/grid.vuka.html`). With one instantiation its tags
+  may write type arguments or not. An app may register several,
+  `vuka.Components(&Grid[Task]{}, &Grid[Order]{})`: the file compiles once for
+  each, as the component `components.Grid_Task` and `components.Grid_Order`,
+  with its own props, and a tag picks one by the type arguments it writes,
+  `<components.Grid[Task] …/>` (the package qualifier is optional,
+  `Grid[tasks.Task]`). Go infers them from the tag's attributes' static types,
+  which a host build doesn't have for a template's expressions, so a tag of a
+  generic with several instantiations must write them: without them, or with
+  ones the app didn't register, it is E0181 naming the instantiations. Two
+  instantiations whose type arguments have one name (`a.Task`, `b.Task`) are
+  refused at build.
 - **Action props on live components** work as on stateless ones: the tag's
   binding is the caller's, kept by the instance across its own events and the
   parent's renders.
@@ -1426,7 +1437,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | the `any` prop given to `ui.On`, `let` on `ui.ModalOf` (it waits for browser state), a recursive markup func | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
+| Component content | the `any` prop given to `ui.On`, `let` on `ui.ModalOf` (it waits for browser state) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
 | Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` (on live components it is the instance's own id, the same for its life); markup reads an Optional's value only |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool | E0135 for a bool | no E0135 (a bool is left out when false) |

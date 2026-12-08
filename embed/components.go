@@ -2,8 +2,10 @@ package vuka
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -39,8 +41,10 @@ func Components(protos ...any) Option {
 // state for.
 type compSchema struct {
 	*pageSchema
-	template string // its file's path in the tree
+	template string // its template's key in the tree (HostTemplate.Key)
 	live     bool
+	// component is the name of the component its template declares
+	component string
 }
 
 // componentFile finds the file components/…/<name>.vuka.html of a struct
@@ -51,7 +55,7 @@ func (t *tree) componentFile(name string) (string, error) {
 	var found []string
 	for _, c := range t.components {
 		stem := strings.TrimSuffix(path.Base(c.Name), ext)
-		if transpile.HostPageKey(stem) == key {
+		if transpile.HostPageKey(stem) == key && !slices.Contains(found, c.Name) {
 			found = append(found, c.Name)
 		}
 	}
@@ -71,7 +75,10 @@ func (t *tree) componentFile(name string) (string, error) {
 func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*compSchema, error) {
 	var out []*compSchema
 	seen := map[reflect.Type]bool{}
-	byFile := map[string]reflect.Type{}
+	insts, err := t.instantiate(a.cfg.components)
+	if err != nil {
+		return nil, err
+	}
 	for _, proto := range a.cfg.components {
 		s, err := schemaOf(proto, deps)
 		if err != nil {
@@ -102,10 +109,7 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 				return nil, fmt.Errorf("embed: %s is registered as a page (%s) and as a component (%s): a struct is one or the other", s.name, p.file, file)
 			}
 		}
-		if prev, ok := byFile[file]; ok {
-			return nil, fmt.Errorf("embed: %s and %s pair with %s: a generic component is registered for one instantiation, and its markup renders each of its tags with that one", prev, s.typ, file)
-		}
-		byFile[file] = s.typ
+		inst := insts[s.typ]
 		if err := s.takePrivate(proto, deps); err != nil {
 			return nil, err
 		}
@@ -114,12 +118,16 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 		}
 		s.file = file
 		cs := &compSchema{pageSchema: s, template: file, live: liveReason(s) != ""}
+		if inst != "" {
+			cs.template = file + "#" + inst
+		}
+		cs.component = transpile.HostTemplate{Name: file, Inst: inst}.ComponentName()
 		if cs.live {
 			s.embedded = true
-			s.name = transpile.HostComponentName(file)
+			s.name = cs.component
 		}
 		for i := range t.components {
-			if t.components[i].Name == file {
+			if t.components[i].Name == file && t.components[i].Inst == inst {
 				ps, err := a.propsOf(s, cs.live)
 				if err != nil {
 					return nil, err
@@ -222,4 +230,59 @@ func paramType(t reflect.Type) string {
 		return w
 	}
 	return "any"
+}
+
+// instantiate expands the template of each generic component the app
+// registers for several instantiations into one per instantiation, and
+// names them: the instantiation of each registered type, "" for a type
+// that is its file's only one. Two instantiations of one name (Task of two
+// packages) are refused.
+func (t *tree) instantiate(protos []any) (map[reflect.Type]string, error) {
+	files := map[string][]reflect.Type{}
+	for _, p := range protos {
+		rt := reflect.TypeOf(p)
+		for rt != nil && rt.Kind() == reflect.Pointer {
+			rt = rt.Elem()
+		}
+		if rt == nil || !strings.Contains(rt.Name(), "[") {
+			continue
+		}
+		file, err := t.componentFile(baseTypeName(rt))
+		if err != nil || file == "" {
+			continue
+		}
+		if !slices.Contains(files[file], rt) {
+			files[file] = append(files[file], rt)
+		}
+	}
+	out := map[reflect.Type]string{}
+	for file, types := range files {
+		if len(types) < 2 {
+			continue
+		}
+		names := map[string]reflect.Type{}
+		for _, rt := range types {
+			n := rt.Name()
+			inst := transpile.InstText(n[strings.Index(n, "["):])
+			if prev, dup := names[inst]; dup {
+				return nil, fmt.Errorf("embed: %s and %s are both %s[%s] to a tag: register generic instantiations whose type arguments differ by name", prev, rt, baseTypeName(rt), inst)
+			}
+			names[inst] = rt
+			out[rt] = inst
+		}
+		var comps []transpile.HostTemplate
+		for _, c := range t.components {
+			if c.Name != file {
+				comps = append(comps, c)
+				continue
+			}
+			for _, inst := range slices.Sorted(maps.Keys(names)) {
+				cp := c
+				cp.Inst = inst
+				comps = append(comps, cp)
+			}
+		}
+		t.components = comps
+	}
+	return out, nil
 }

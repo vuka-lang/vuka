@@ -131,10 +131,11 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 		pkg = "components"
 	}
 	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, liveTpl: ht.Live, pkg: pkg, params: map[string]string{}},
-		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(name, comp)}
+		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(ht, comp)}
 	if len(ex) > 0 {
 		w.declared = ex[0].declared
 		w.actions = ex[0].actions
+		w.insts = ex[0].insts
 		w.setTyped(ex[0].params)
 	}
 	w.need, w.fwds = map[string]bool{}, map[string]*fwdInfo{}

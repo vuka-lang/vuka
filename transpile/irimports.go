@@ -41,9 +41,9 @@ func methodSet(names []string) map[string]bool {
 
 // selfOf is the component a template's computed methods belong to: a
 // component's own name; "" for a page, which the engine names.
-func selfOf(name string, comp bool) string {
+func selfOf(ht HostTemplate, comp bool) string {
 	if comp {
-		return HostComponentName(name)
+		return ht.ComponentName()
 	}
 	return ""
 }

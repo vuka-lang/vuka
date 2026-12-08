@@ -33,7 +33,14 @@ import (
 // declared browser-owned (irjs.go), which its markup reads in bindings and
 // writes in on… attributes.
 type HostTemplate struct {
-	Name    string
+	Name string
+	// Inst names the instantiation of a generic component this template is
+	// one of ("Task", "Task,Order": its type arguments as a tag writes them,
+	// without package qualifiers), when an app registers several of one
+	// generic: the same file compiles once per instantiation, each a
+	// component of its own, components.Grid_Task, which a tag picks by the
+	// type arguments it writes.
+	Inst    string
 	Src     []byte
 	Signals []string
 	// GoHome says where the page's Go is ("`Counter` in handlers/pages"),
@@ -104,6 +111,7 @@ type tplExtra struct {
 	declared map[string]bool
 	params   []HostParam
 	actions  actionSet
+	insts    instSet
 }
 
 // HostBuild is a host build's template IR: each page's tree by its file
@@ -126,6 +134,67 @@ type HostBuild struct {
 // components.OrderRow).
 func HostComponentName(name string) string {
 	return hostPackage(name) + "." + ShapeTypeName(name)
+}
+
+// ComponentName is the component the template declares: HostComponentName
+// of its file, and the instantiation's name when it is one of several.
+func (c HostTemplate) ComponentName() string {
+	n := HostComponentName(c.Name)
+	if c.Inst != "" {
+		n += "_" + InstIdent(c.Inst)
+	}
+	return n
+}
+
+// Key identifies the template among those of one file: the file's name,
+// with its instantiation's.
+func (c HostTemplate) Key() string {
+	if c.Inst == "" {
+		return c.Name
+	}
+	return c.Name + "#" + c.Inst
+}
+
+// InstIdent is an instantiation's text as a name's part: Task,Order is
+// Task_Order.
+func InstIdent(inst string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+			return r
+		}
+		return '_'
+	}, inst)
+}
+
+// InstText is the type arguments a tag or a registration writes, [pkg.A,
+// B], as the text instantiations are named by: the packages left off.
+func InstText(args string) string {
+	args = strings.TrimSpace(args)
+	args = strings.TrimSuffix(strings.TrimPrefix(args, "["), "]")
+	var out []string
+	depth, start := 0, 0
+	add := func(end int) {
+		a := strings.TrimSpace(args[start:end])
+		if i := strings.LastIndexAny(a, "./"); i >= 0 && !strings.Contains(a[:i], "[") {
+			a = a[i+1:]
+		}
+		out = append(out, a)
+	}
+	for i, r := range args {
+		switch r {
+		case '[':
+			depth++
+		case ']':
+			depth--
+		case ',':
+			if depth == 0 {
+				add(i)
+				start = i + 1
+			}
+		}
+	}
+	add(len(args))
+	return strings.Join(out, ",")
 }
 
 // hostPackage is a template's package: its directory's name.
@@ -157,15 +226,16 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	types := map[string]map[string]HostParam{}
 	declared := map[string]bool{}
 	for _, c := range components {
-		declared[HostComponentName(c.Name)] = true
+		declared[c.ComponentName()] = true
 	}
 	actions := hostActions(components)
+	insts := hostInsts(components)
 	var units []*irWriter
 	live := map[string]bool{}
 	for _, c := range components {
-		name := HostComponentName(c.Name)
+		name := c.ComponentName()
 		if c.Live {
-			w, t := emitTemplate(c.Name, c.Src, c, nil, false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params, actions: actions})
+			w, t := emitTemplate(c.Name, c.Src, c, nil, false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params, actions: actions, insts: insts})
 			if w == nil {
 				continue
 			}
@@ -185,26 +255,26 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 					if out.LiveSlots == nil {
 						out.LiveSlots = map[string][]string{}
 					}
-					out.LiveSlots[c.Name] = append(out.LiveSlots[c.Name], p.Name)
+					out.LiveSlots[c.Key()] = append(out.LiveSlots[c.Key()], p.Name)
 				}
 			}
 			if w.children {
 				if out.LiveChildren == nil {
 					out.LiveChildren = map[string]bool{}
 				}
-				out.LiveChildren[c.Name] = true
+				out.LiveChildren[c.Key()] = true
 			}
 			decls[name], live[name] = d, true
 			types[name] = map[string]HostParam{}
 			for _, p := range c.Params {
 				types[name][p.Name] = p
 			}
-			out.Pages[c.Name] = t
+			out.Pages[c.Key()] = t
 			w.decl = d
 			units = append(units, w)
 			continue
 		}
-		w, t := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params, actions})
+		w, t := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params, actions, insts})
 		if w == nil {
 			continue
 		}
@@ -223,7 +293,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, p, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, tplExtra{declared: declared, actions: actions})
+		w, t := emitTemplate(p.Name, p.Src, p, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, tplExtra{declared: declared, actions: actions, insts: insts})
 		if w == nil {
 			continue
 		}
@@ -234,7 +304,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		units = append(units, w)
 	}
 	for _, l := range layouts {
-		w, t := emitTemplate(l.Name, l.Src, l, nil, false, true, &errs, hc, isl, tplExtra{declared: declared, actions: actions})
+		w, t := emitTemplate(l.Name, l.Src, l, nil, false, true, &errs, hc, isl, tplExtra{declared: declared, actions: actions, insts: insts})
 		if w == nil {
 			continue
 		}
@@ -245,7 +315,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	byName := map[string]HostTemplate{}
 	for _, c := range components {
 		if !c.Live {
-			byName[HostComponentName(c.Name)] = c
+			byName[c.ComponentName()] = c
 		}
 	}
 	for _, w := range units {
@@ -274,7 +344,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 				w2s[name] = true
 				again = true
 				ht.fwdMode = true
-				w, t := emitTemplate(ht.Name, ht.Src, ht, nil, true, false, &errs, hc, isl, tplExtra{declared, ht.Params, actions})
+				w, t := emitTemplate(ht.Name, ht.Src, ht, nil, true, false, &errs, hc, isl, tplExtra{declared, ht.Params, actions, insts})
 				if w == nil {
 					continue
 				}
@@ -310,6 +380,7 @@ type irCalls struct {
 	decl      *hostir.Component // the component, once compiled
 	mfuncs    map[string]int    // the markup funcs the template binds, by name: their parameters (irmfunc.go)
 	actions   actionSet         // the components' action props (iract.go)
+	insts     instSet           // the generic components registered for several instantiations (irgeneric.go)
 	declared  map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
 	fwd       *fwdInfo          // a stateless component's forward element (irfwd.go)
 	classUsed bool              // a class attribute merges the Class prop tagged vuka:"class"
@@ -525,7 +596,11 @@ func (w *irWriter) slot(s span) bool {
 // call writes a component tag: a call of the component it names, which
 // resolve checks once every template is compiled.
 func (w *irWriter) call(b *irBuilder, el *jsxElem) {
-	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: el.tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0, slotSet: map[string]bool{}}
+	tag, found := w.pickInst(el)
+	if !found {
+		return
+	}
+	c := &irCall{el: el, node: &hostir.Call{Args: map[string]hostir.Operand{}}, tag: tag, off: el.start, attrs: map[string]*jsxAttr{}, guarded: w.guard > 0, slotSet: map[string]bool{}}
 	ok := true
 	for _, a := range el.attrs {
 		if a.name == "key" {
@@ -1075,17 +1150,18 @@ type HostComponentInfo struct {
 func HostComponents(components []HostTemplate) []HostComponentInfo {
 	declared := map[string]bool{}
 	for _, c := range components {
-		declared[HostComponentName(c.Name)] = true
+		declared[c.ComponentName()] = true
 	}
 	actions := hostActions(components)
+	insts := hostInsts(components)
 	var out []HostComponentInfo
 	for _, c := range components {
 		var errs ErrorList
-		w, _ := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, nil, nil, tplExtra{declared, c.Params, actions})
+		w, _ := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, nil, nil, tplExtra{declared, c.Params, actions, insts})
 		if w == nil {
 			continue
 		}
-		info := HostComponentInfo{Name: HostComponentName(c.Name), File: c.Name, Children: w.children, Typed: c.Params}
+		info := HostComponentInfo{Name: c.ComponentName(), File: c.Name, Children: w.children, Typed: c.Params}
 		for _, p := range w.paramList() {
 			if p.Name == hostir.ChildrenParam {
 				info.Children = true

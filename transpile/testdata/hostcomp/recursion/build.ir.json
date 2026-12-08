@@ -78,21 +78,111 @@
 "pages": {
 "pages/index.vuka.html": {
   "s": [
-    "<ul>",
-    "</ul>"
+    "<main>",
+    "",
+    "",
+    "</main>"
   ],
   "d": [
     {
-      "t": "call",
-      "component": "components.Tree",
-      "args": {
-        "node": {
-          "p": [
-            "root"
+      "t": "let",
+      "name": "tree",
+      "x": {
+        "lit": null
+      }
+    },
+    {
+      "t": "let",
+      "name": "tree",
+      "x": {
+        "slot": {
+          "tree": {
+            "s": [
+              "<li>",
+              "",
+              "</li>"
+            ],
+            "d": [
+              {
+                "t": "v",
+                "p": [
+                  "c",
+                  "Name"
+                ],
+                "esc": "text",
+                "at": "pages/index.vuka.html:4"
+              },
+              {
+                "t": "for",
+                "over": [
+                  "c",
+                  "Kids"
+                ],
+                "as": "k",
+                "key": null,
+                "tree": {
+                  "s": [
+                    "",
+                    ""
+                  ],
+                  "d": [
+                    {
+                      "t": "cslot",
+                      "p": [
+                        "tree"
+                      ],
+                      "args": [
+                        {
+                          "p": [
+                            "k"
+                          ]
+                        }
+                      ],
+                      "fallback": null
+                    }
+                  ]
+                },
+                "at": "pages/index.vuka.html:5"
+              }
+            ]
+          },
+          "let": [
+            "c"
           ]
         }
       },
-      "children": null
+      "set": true
+    },
+    {
+      "t": "for",
+      "over": [
+        "Cats"
+      ],
+      "as": "c",
+      "key": null,
+      "tree": {
+        "s": [
+          "",
+          ""
+        ],
+        "d": [
+          {
+            "t": "cslot",
+            "p": [
+              "tree"
+            ],
+            "args": [
+              {
+                "p": [
+                  "c"
+                ]
+              }
+            ],
+            "fallback": null
+          }
+        ]
+      },
+      "at": "pages/index.vuka.html:8"
     }
   ]
 }
