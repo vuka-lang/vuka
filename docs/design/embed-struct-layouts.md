@@ -107,9 +107,8 @@ fields" rule applies to stateless layouts only.
    layouts' ids that stay.
 3. vuka: manifest emission, `RegisterLayout`, the generator's layout role,
    `vuka:check` errors (E0715: a layout struct with no markup).
-4. Signals in a layout (sidebar open as browser state) wait for **W1's
-   "browser state landed"**; the server-state part (Mount, events, state) does
-   not.
+4. Signals in a layout (sidebar open as browser state): a `State` field of a
+   layout struct is its own browser state, as a page's. Landed with W1's.
 
 Each step is its own PR (ui, then web, then vuka at the merged commits), each
 with tests against full vuka's behaviour: a layout's `Mount` runs once across
