@@ -76,59 +76,102 @@ func shimRoutes(args []string, dir string) bool {
 			return false
 		}
 	}
-	if args[0] == "run" && strings.Contains(runPackage(args[1:]), "@") {
-		return false // a tool at a version (go run x@v1): not the app's code
+	modPath, ok := vukaAppModule(dir)
+	if !ok {
+		return false
 	}
-	return isVukaApp(dir)
+	// A package of another module (a tool run or built by path@version, a
+	// dependency's command) isn't the app: it is the real go's.
+	for _, p := range shimPackages(args) {
+		if !inModule(p, modPath) {
+			return false
+		}
+	}
+	return true
 }
 
-// goValueFlags are the go build flags whose value may be the next argument.
-var goValueFlags = map[string]bool{
-	"o": true, "p": true, "asmflags": true, "buildmode": true, "compiler": true,
-	"gccgoflags": true, "gcflags": true, "installsuffix": true, "ldflags": true,
-	"mod": true, "modfile": true, "overlay": true, "pgo": true, "pkgdir": true,
-	"tags": true, "toolexec": true, "exec": true, "covermode": true, "coverpkg": true,
+// shimValueFlags are the go build, run, test and vet flags that take their
+// value as the next argument.
+var shimValueFlags = map[string]bool{
+	"C": true, "o": true, "p": true, "asmflags": true, "buildmode": true, "buildvcs": true,
+	"compiler": true, "gccgoflags": true, "gcflags": true, "installsuffix": true, "ldflags": true,
+	"mod": true, "modfile": true, "overlay": true, "pgo": true, "pkgdir": true, "tags": true,
+	"toolexec": true, "exec": true, "covermode": true, "coverpkg": true, "run": true, "bench": true,
+	"benchtime": true, "count": true, "cpu": true, "fuzz": true, "fuzztime": true, "list": true,
+	"parallel": true, "skip": true, "timeout": true, "vet": true, "blockprofile": true,
+	"blockprofilerate": true, "coverprofile": true, "cpuprofile": true, "memprofile": true,
+	"memprofilerate": true, "mutexprofile": true, "mutexprofilefraction": true, "outputdir": true,
+	"trace": true, "vettool": true, "shuffle": true, "fuzzcachedir": true, "fuzzminimizetime": true,
+	"testsuite": true,
 }
 
-// runPackage is the package go run's args name: the first one that is
-// neither a flag nor a flag's value.
-func runPackage(args []string) string {
-	for i := 0; i < len(args); i++ {
+// shimPackages are the package arguments of go args: for run, the first
+// (or the .go files), the rest being the program's; for the others, every
+// argument that is no flag or flag value, up to -args.
+func shimPackages(args []string) []string {
+	run := args[0] == "run"
+	var pkgs []string
+	for i := 1; i < len(args); i++ {
 		a := args[i]
-		if a == "--" {
+		if a == "-args" || a == "--" {
 			break
 		}
-		if !strings.HasPrefix(a, "-") {
-			return a
+		if strings.HasPrefix(a, "-") && len(a) > 1 {
+			name, _, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
+			if !hasValue && shimValueFlags[name] {
+				i++
+			}
+			continue
 		}
-		name, _, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		if !hasValue && goValueFlags[name] {
-			i++
+		if run && len(pkgs) > 0 && !strings.HasSuffix(a, ".go") {
+			break
 		}
+		pkgs = append(pkgs, a)
 	}
-	return ""
+	return pkgs
+}
+
+// inModule reports whether the package argument p is the module modPath's
+// (or a directory, or a file): not another module's, as path@version and a
+// dependency's import path are.
+func inModule(p, modPath string) bool {
+	switch {
+	case strings.Contains(p, "@"):
+		return false
+	case p == "." || p == ".." || p == "all" || strings.HasPrefix(p, "./") || strings.HasPrefix(p, "../"),
+		strings.HasSuffix(p, ".go"), filepath.IsAbs(p):
+		return true
+	}
+	return p == modPath || strings.HasPrefix(p, modPath+"/")
 }
 
 // isVukaApp reports whether dir is in a module whose go.mod requires vuka.
 func isVukaApp(dir string) bool {
+	_, ok := vukaAppModule(dir)
+	return ok
+}
+
+// vukaAppModule is the path of the module dir is in, when its go.mod
+// requires vuka.
+func vukaAppModule(dir string) (string, bool) {
 	root, _, err := load.ModuleRoot(dir)
 	if err != nil {
-		return false
+		return "", false
 	}
 	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {
-		return false
+		return "", false
 	}
 	f, err := modfile.ParseLax("go.mod", data, nil)
-	if err != nil {
-		return false
+	if err != nil || f.Module == nil {
+		return "", false
 	}
 	for _, r := range f.Require {
 		if isVukaModule(r.Mod.Path) {
-			return true
+			return f.Module.Mod.Path, true
 		}
 	}
-	return false
+	return "", false
 }
 
 // isVukaModule reports whether path is vuka's module, at any major version.
