@@ -397,7 +397,7 @@ is an error.
 The engine runs the call in your program, when the page renders, through a
 registry of the packages' exported functions, constants and variables.
 `vuka generate imports` writes it, as `vuka_imports_gen.go`, in the Go
-package that calls `embed.New` (or `vukalaravel.New`):
+package that calls `vuka.New` (or `vukalaravel.New`):
 
 ```sh
 vuka generate imports          # write it
