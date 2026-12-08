@@ -51,6 +51,11 @@ type HostTemplate struct {
 	// here, where a Go host's template declares them in its script. A call
 	// compiles to a call expression named by the import path and the member.
 	Imports map[string]string
+	// Methods are the computed methods of the template's own struct (a page's
+	// or a component's): exported methods that return a value. Its markup
+	// calls them as it calls a function, {Crumbs()}, and the host runs them
+	// on the struct its state makes.
+	Methods []string
 	// Params are a component's declared props, the exported fields of the
 	// struct paired with its file: the template reads them by those names
 	// and a tag's attributes name them in any case. nil: the params are

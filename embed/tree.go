@@ -235,6 +235,11 @@ func renameCalls(raw json.RawMessage, rename map[string]string) (json.RawMessage
 					x["component"] = rename[c]
 				}
 			}
+			if x["self"] == true {
+				if c, ok := x["on"].(string); ok && rename[c] != "" {
+					x["on"] = rename[c]
+				}
+			}
 			for _, e := range x {
 				walk(e)
 			}

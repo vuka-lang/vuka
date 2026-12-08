@@ -1,0 +1,13 @@
+go 1.27.3
+
+use (
+	.
+	./cmd/vuka
+	./embed
+	./embed/laravel
+)
+
+replace (
+	github.com/vuka-lang/ui/v2 => ../vuka-imports-ui
+	github.com/vuka-lang/web/v2 => ../vuka-imports-web
+)

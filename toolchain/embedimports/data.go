@@ -70,6 +70,9 @@ func (a *Analysis) importRooted(x ast.Expr) bool {
 	for {
 		switch e := ast.Unparen(x).(type) {
 		case *ast.CallExpr:
+			if id, ok := ast.Unparen(e.Fun).(*ast.Ident); ok && a.Methods[id.Name] && !a.loops[id.Name] {
+				return true
+			}
 			x = e.Fun
 		case *ast.SelectorExpr:
 			if id, ok := e.X.(*ast.Ident); ok {

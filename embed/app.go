@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/vuka-lang/vuka/v2/transpile"
 	"github.com/vuka-lang/web/v2/engine"
 )
 
@@ -247,7 +248,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		dt.cfg = tc
 		trees = append(trees, dt)
 	}
-	br := &bridge{app: a, schemas: map[string]*pageSchema{}, aliases: map[string]*pageSchema{}, deps: deps, guards: map[string]*guardFn{}, users: map[string]*User{}}
+	br := &bridge{app: a, stateless: map[string]*pageSchema{}, schemas: map[string]*pageSchema{}, aliases: map[string]*pageSchema{}, deps: deps, guards: map[string]*guardFn{}, users: map[string]*User{}}
 	for name, fn := range a.cfg.guards {
 		g, err := guardOf(fn, deps)
 		if err != nil {
@@ -357,6 +358,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	}
 	for _, c := range comps {
 		if !c.live {
+			br.stateless[transpile.HostComponentName(c.template)] = c.pageSchema
 			continue
 		}
 		if _, ok := br.schemas[c.name]; ok {

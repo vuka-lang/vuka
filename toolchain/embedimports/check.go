@@ -49,6 +49,10 @@ type Analysis struct {
 	Diags []Diag
 	Set   *Set
 
+	// Methods are the page's computed methods markup calls by bare name.
+	Methods map[string]bool
+	loops   map[string]bool
+
 	base int // the offset of Text in the synthetic file
 }
 
@@ -89,10 +93,14 @@ func analyze(set *Set, text string, imports map[string]string, page *PageType, l
 		}
 	}
 	var members []string
+	a.loops = map[string]bool{}
+	for _, l := range loops {
+		a.loops[l.Key], a.loops[l.Value] = true, true
+	}
 	if page != nil {
 		if p := set.Pkgs[page.PkgPath]; p != nil {
 			fmt.Fprintf(&src, "\t__page %q\n", page.PkgPath)
-			members = pageMembers(p.Types, page.Name)
+			members, a.Methods = pageMembers(p.Types, page.Name)
 		}
 	}
 	src.WriteString(")\n\n")
@@ -231,10 +239,10 @@ func (i setImporter) Import(path string) (*types.Package, error) {
 
 // pageMembers are the names markup reads of the struct name of pkg: its
 // exported fields, promoted ones included, and its exported methods.
-func pageMembers(pkg *types.Package, name string) []string {
+func pageMembers(pkg *types.Package, name string) ([]string, map[string]bool) {
 	obj := pkg.Scope().Lookup(name)
 	if obj == nil {
-		return nil
+		return nil, nil
 	}
 	seen := map[string]bool{}
 	var out []string
@@ -269,9 +277,13 @@ func pageMembers(pkg *types.Package, name string) []string {
 	}
 	fields(obj.Type(), 0)
 	ms := types.NewMethodSet(ptr)
+	methods := map[string]bool{}
 	for i := 0; i < ms.Len(); i++ {
 		add(ms.At(i).Obj().Name())
+		if m := ms.At(i).Obj().Name(); ast.IsExported(m) {
+			methods[m] = true
+		}
 	}
 	sort.Strings(out)
-	return out
+	return out, methods
 }

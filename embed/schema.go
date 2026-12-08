@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -24,6 +25,7 @@ type pageSchema struct {
 	layouts                                []string
 	fields                                 []*fieldInfo
 	events                                 map[string]*methodInfo
+	computed                               map[string]reflect.Method // exported methods that return a value: markup calls them
 	mount, update, info, onChange, unmount *methodInfo
 	preset                                 map[string]any // the prototype's non-zero values (app.Page)
 	groups                                 map[string]*groupInfo
@@ -131,6 +133,13 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		m := pt.Method(i)
 		if pageMethods[m.Name] || m.Name == "Head" {
 			continue // Head is the host framework's, read through OnMount: never an event
+		}
+		if isComputed(m.Type) {
+			if s.computed == nil {
+				s.computed = map[string]reflect.Method{}
+			}
+			s.computed[m.Name] = m
+			continue
 		}
 		mi, err := methodOf(m, deps)
 		if err != nil {
@@ -294,6 +303,29 @@ func wireOf(t reflect.Type) string {
 		return "bool"
 	}
 	return "any"
+}
+
+// isComputed reports whether a method of type t returns a value, or a value
+// and an error: markup calls it ({Crumbs()}); a method returning an error
+// alone, or nothing, is an event.
+func isComputed(t reflect.Type) bool {
+	switch t.NumOut() {
+	case 1:
+		return !t.Out(0).Implements(errType)
+	case 2:
+		return t.Out(1).Implements(errType)
+	}
+	return false
+}
+
+// computedNames are the names of the computed methods markup calls, sorted.
+func (s *pageSchema) computedNames() []string {
+	out := make([]string, 0, len(s.computed))
+	for n := range s.computed {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func methodOf(m reflect.Method, deps *depSet) (*methodInfo, error) {

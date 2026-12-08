@@ -87,6 +87,41 @@ type embedField struct {
 type embedMethod struct {
 	name, sig, doc string
 	pos            token.Position
+	computed       bool // returns a value (or a value and an error): markup calls it
+}
+
+// computedResults reports whether a method's results make it computed: one
+// that isn't an error, or a value and an error.
+func computedResults(r *ast.FieldList) bool {
+	if r == nil {
+		return false
+	}
+	var types []ast.Expr
+	for _, f := range r.List {
+		for range max(len(f.Names), 1) {
+			types = append(types, f.Type)
+		}
+	}
+	isErr := func(e ast.Expr) bool { id, ok := e.(*ast.Ident); return ok && id.Name == "error" }
+	switch len(types) {
+	case 1:
+		return !isErr(types[0])
+	case 2:
+		return isErr(types[1])
+	}
+	return false
+}
+
+// computed are the names of the struct's computed methods, sorted.
+func (t *embedType) computed() []string {
+	var out []string
+	for _, m := range t.methods {
+		if m.computed {
+			out = append(out, m.name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // lifecycle methods are a page's calls, never events.
@@ -448,7 +483,7 @@ func parseEmbedFile(path string, info fs.FileInfo) *embedFile {
 			sig.Body, sig.Doc = nil, nil
 			var b bytes.Buffer
 			_ = printer.Fprint(&b, fset, &sig)
-			f.methods[recv] = append(f.methods[recv], embedMethod{name: d.Name.Name, sig: b.String(), doc: d.Doc.Text(), pos: fset.Position(d.Name.Pos())})
+			f.methods[recv] = append(f.methods[recv], embedMethod{name: d.Name.Name, sig: b.String(), doc: d.Doc.Text(), pos: fset.Position(d.Name.Pos()), computed: computedResults(d.Type.Results)})
 		case *ast.GenDecl:
 			if d.Tok == token.VAR {
 				for _, s := range d.Specs {
@@ -997,7 +1032,7 @@ func (t *embedType) live() (bool, string) {
 		switch {
 		case m.name == "Mount", m.name == "Update", m.name == "Info", m.name == "OnChange", m.name == "Unmount":
 			return true, m.name
-		case m.name != "Head":
+		case m.name != "Head" && !m.computed:
 			return true, "the event " + m.name
 		}
 	}
@@ -1032,10 +1067,14 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 			}
 		}
 		page := transpile.HostTemplate{Name: path, Src: src, GoHost: true, GoHome: pg.goHome(), Checker: pg.checker()}
+		if pg.typ != nil && pg.role == transpile.HostTreePage {
+			page.Methods = pg.typ.computed()
+		}
 		for i := range comps {
 			comps[i].Checker = &embedimports.Checker{Root: pg.mod.root}
 			if t := pg.mod.componentType(comps[i].Name); t != nil {
 				comps[i].Params = t.params()
+				comps[i].Methods = t.computed()
 				if live, _ := t.live(); live {
 					comps[i].Live = true
 					hctx.State[comps[i].Name] = t.liveState()

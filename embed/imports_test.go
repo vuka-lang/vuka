@@ -155,3 +155,44 @@ func TestImportsCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestComputedMethodsAreTypeChecked(t *testing.T) {
+	good := importsApp(t, "<script lang=\"go\">\nimport \"strings\"\n</script>\n<p>{Label(\"x-\")} {strings.ToUpper(Label(\"y\"))}</p>")
+	if err := good.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ expr, want string }{
+		{`Label(1)`, "cannot use 1 (untyped int constant) as string value in argument to Label"},
+		{`Label()`, "not enough arguments in call to Label"},
+		{`Feed()`, "a channel isn't data"},
+		{`Label("a").Nope`, "Nope undefined"},
+	} {
+		bad := importsApp(t, "<script lang=\"go\">\nimport \"strings\"\n</script>\n<p>{"+c.expr+"}{strings.ToUpper(\"\")}</p>")
+		err := bad.Check(context.Background())
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want %q, got %v", c.expr, c.want, err)
+		}
+	}
+}
+
+func TestComputedMethodsOfComponentsAreTypeChecked(t *testing.T) {
+	page := func(call string) *vuka.App {
+		app, err := vuka.New(vuka.Pages(fstest.MapFS{
+			"counter.vuka.html":          {Data: []byte(`<components.Badge text="hi"/>`)},
+			"components/badge.vuka.html": {Data: []byte("<b>{" + call + "}</b>")},
+		}), vuka.Components(&importstest.Badge{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.Page(&importstest.Counter{})
+		t.Cleanup(func() { app.Close(context.Background()) })
+		return app
+	}
+	if err := page(`Shout("!")`).Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	err := page(`Shout(1)`).Check(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "cannot use 1 (untyped int constant) as string value in argument to Shout") {
+		t.Fatalf("%v", err)
+	}
+}

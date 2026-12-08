@@ -68,6 +68,11 @@ the `github.com/vuka-lang/vuka` package your module requires.
   component that declared its own state in `vuka.State` fields as unexported
   fields. See [Embedding in a Go App](/guide/embedding#live-components).
 
+- **Computed methods.** An exported method that returns a value on a page or
+  component struct is callable from its markup, `{Crumbs()}`,
+  `if IsActive("/users")`; it runs on the struct its state makes, a props-only
+  component stays stateless, and the arguments and result are type-checked
+  and must be data, as calls of imported packages are.
 - **An embed page may call any Go package from markup.** A `<script lang="go">` of imports alone — no
   `package`, no declarations — and `{strings.ToUpper(Title)}`,
   `{money.New(Fee).Format("TZS")}`: functions, constants, variables, conversions and the

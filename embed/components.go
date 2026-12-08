@@ -117,6 +117,8 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 			if t.components[i].Name == file {
 				t.components[i].Params = paramsOf(s)
 				t.components[i].Live = cs.live
+				t.components[i].Methods = s.computedNames()
+				t.components[i].Checker = importChecker(&a.cfg, s)
 			}
 		}
 		out = append(out, cs)
