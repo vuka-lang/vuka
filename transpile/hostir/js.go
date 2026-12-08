@@ -301,6 +301,13 @@ type Link struct {
 // an ability is asked of.
 var ExprOps = map[string]int{CanOp: 1, "!": 1, "neg": 1, "len": 1, "&&": 2, "||": 2, "==": 2, "!=": 2, "<": 2, "<=": 2, ">": 2, ">=": 2, "+": 2, "-": 2}
 
+// ServerExprOps are the operations only the server evaluates, where it
+// renders: arithmetic, an index, and a list or an object built from its
+// operands. A signal's expression, which the browser evaluates, holds none.
+// A count of -1 is any number of operands; an object's are its keys, string
+// literals, each followed by its value.
+var ServerExprOps = map[string]int{"*": 2, "/": 2, "%": 2, "index": 2, "list": -1, "object": -1}
+
 func (x Expr) MarshalJSON() ([]byte, error) {
 	switch {
 	case x.Call != nil:
@@ -353,10 +360,18 @@ func (x *Expr) UnmarshalJSON(b []byte) error {
 		}
 		n, ok := ExprOps[x.Op]
 		if !ok {
-			return fmt.Errorf("hostir: an expression's op is one of the runtime's, not %q", x.Op)
+			if n, ok = ServerExprOps[x.Op]; !ok {
+				return fmt.Errorf("hostir: an expression's op is one of the runtime's, not %q", x.Op)
+			}
 		}
 		if err := json.Unmarshal(raw["args"], &x.Args); err != nil {
 			return err
+		}
+		if n < 0 {
+			if x.Op == "object" && len(x.Args)%2 != 0 {
+				return fmt.Errorf("hostir: object takes keys and values in pairs, not %d operands", len(x.Args))
+			}
+			return nil
 		}
 		if len(x.Args) != n && !(x.Op == CanOp && len(x.Args) == 2) {
 			return fmt.Errorf("hostir: %s takes %d operands, not %d", x.Op, n, len(x.Args))

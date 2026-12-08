@@ -1,0 +1,23 @@
+<section>
+  total := len(orders)
+  <p>{total}</p>
+  total = total + 1
+  total++
+  <p>{total}</p>
+  if total > 1 {
+    half := total / 2
+    total -= half
+    <i>{half}</i>
+  }
+  <p>{total}</p>
+  for i, o := range orders {
+    <li key={o.id}>{i + 1}. {o.ref}</li>
+  }
+  for i := range orders {
+    <u>{i}</u>
+  }
+  for _, o := range orders {
+    twice := o.n * 2
+    <b>{twice}</b>
+  }
+</section>

@@ -1,8 +1,8 @@
 <div>
-  {match kind {
-  case "a":
-    <p>a</p>
-  default:
+  {match result {
+  case Ok(v):
+    <p>{v}</p>
+  case Err(e):
     <p>b</p>
   }}
 </div>

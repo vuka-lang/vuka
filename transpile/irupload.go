@@ -36,7 +36,7 @@ func (w *irWriter) upload(b *irBuilder, el *jsxElem) {
 	case w.comp:
 		w.unsupported(at.off, "an upload control in a component's template,", "put the file input in the page: an upload field is the page's state")
 		return
-	case len(w.loops) > 0:
+	case len(w.loops) > w.lets:
 		w.unsupported(at.off, "an upload control inside a for,", "a field's control renders once: put it outside the loop")
 		return
 	case at.kind != 'e':

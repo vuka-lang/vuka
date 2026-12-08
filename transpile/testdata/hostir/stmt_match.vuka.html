@@ -1,0 +1,10 @@
+<div>
+  {match kind {
+  case "a", "b":
+    <p>ab</p>
+  case "c" if admin:
+    <p>c</p>
+  case _:
+    <p>other</p>
+  }}
+</div>
