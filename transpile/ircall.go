@@ -259,21 +259,21 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 // irCalls is what an irWriter keeps of a template's components: the calls
 // it writes, and, for a component's own template, its params.
 type irCalls struct {
-	comp     bool                 // a component's template
-	pkg      string               // its package: its directory's name
-	params   map[string]string    // a component's params, by name: their kinds
-	typed    map[string]HostParam // a component's declared params, by name; nil: inferred
-	children bool                 // a component's {children} is in its markup
-	calls    []*irCall
-	inCond   int               // inside an if's condition
-	guard    int               // the ifs, loops and call contents around what is written
-	decl     *hostir.Component // the component, once compiled
-	declared map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
-	fwd      *fwdInfo          // a stateless component's forward element (irfwd.go)
-	classUsed bool // a class attribute merges the Class prop tagged vuka:"class"
-	fwdMode  bool              // its forward element is written as a fwdel node
-	fwds     map[string]*fwdInfo
-	need     map[string]bool   // the components a call passes attributes on to, or gives a child
+	comp      bool                 // a component's template
+	pkg       string               // its package: its directory's name
+	params    map[string]string    // a component's params, by name: their kinds
+	typed     map[string]HostParam // a component's declared params, by name; nil: inferred
+	children  bool                 // a component's {children} is in its markup
+	calls     []*irCall
+	inCond    int               // inside an if's condition
+	guard     int               // the ifs, loops and call contents around what is written
+	decl      *hostir.Component // the component, once compiled
+	declared  map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
+	fwd       *fwdInfo          // a stateless component's forward element (irfwd.go)
+	classUsed bool              // a class attribute merges the Class prop tagged vuka:"class"
+	fwdMode   bool              // its forward element is written as a fwdel node
+	fwds      map[string]*fwdInfo
+	need      map[string]bool // the components a call passes attributes on to, or gives a child
 }
 
 // irCall is a component tag written as a call.
