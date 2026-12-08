@@ -63,6 +63,7 @@ type fieldInfo struct {
 	class     bool              // a prop tagged vuka:"class": the caller's class, merged where the markup uses it
 	validated bool              // kindForm: the app's FormValidator checks it
 	probe     map[string]string // its messages for an empty form, by field
+	sig       *sigInfo          // kindState, kindDerived
 }
 
 type methodInfo struct {
@@ -116,7 +117,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 			s.fields = append(s.fields, &fieldInfo{name: f.Name, idx: f.Index, kind: kindPageEmbed})
 			continue
 		}
-		if !f.IsExported() {
+		if !f.IsExported() && !isStateType(f.Type) {
 			s.private = append(s.private, f)
 			continue
 		}

@@ -455,6 +455,9 @@ func decodeNode(b json.RawMessage) (Node, error) {
 		if n, ok, err := decodeExprNode(tag.T, b); ok {
 			return n, err
 		}
+		if n, ok, err := decodeShowNode(tag.T, b); ok {
+			return n, err
+		}
 		return nil, fmt.Errorf("hostir: unknown dynamic %q", tag.T)
 	}
 	if err := json.Unmarshal(b, into); err != nil {

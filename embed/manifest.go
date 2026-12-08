@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"slices"
 	"sort"
 	"strings"
 
@@ -151,6 +152,20 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	hctx := &transpile.HostContext{State: map[string][]string{}}
 	for _, v := range c.vars {
 		hctx.Vars = append(hctx.Vars, hostir.ContextVar{Name: v.name, Fields: v.fields, Personal: true})
+	}
+	all := slices.Clone(schemas)
+	for _, cs := range comps {
+		if cs.live {
+			all = append(all, cs.pageSchema)
+		}
+	}
+	for _, s := range all {
+		if err := checkSignals(s); err != nil {
+			return nil, err
+		}
+	}
+	if err := checkKeptKeys(all); err != nil {
+		return nil, err
 	}
 	compiled := map[*pageSchema]json.RawMessage{}
 	// the root's pages and every component of the root, then each domain
@@ -382,7 +397,7 @@ func pageTemplate(c *config, hctx *transpile.HostContext, t *tree, s *pageSchema
 		fields = append(fields, f.name)
 	}
 	hctx.State[s.file] = fields
-	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s), Methods: s.computedNames()}
+	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s), Methods: s.computedNames(), Signals: signalNames(s)}
 }
 
 // stateOf is the manifest's state: what each field's kind declares.

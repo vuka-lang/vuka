@@ -154,6 +154,9 @@ func liveReason(s *pageSchema) string {
 		if f.kind == kindServer {
 			return "its own state " + f.name
 		}
+		if f.isSignal() {
+			return "its browser state " + f.name
+		}
 	}
 	for _, m := range []struct {
 		name string
