@@ -13,6 +13,10 @@ package hostir
 type SlotArg struct {
 	Tree Tree     `json:"tree"`
 	Let  []string `json:"let,omitempty"`
+	// Act: the tree is one event binding (a Send or a JS) a component's
+	// act node forwards to an element, as the attribute of the DOM event
+	// it names.
+	Act bool `json:"act,omitempty"`
 }
 
 // CSlot renders the slot the path P reads, with Args the values its let

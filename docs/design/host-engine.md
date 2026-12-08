@@ -539,6 +539,34 @@ props: the host's `mount`, `event` and `update` calls never carry them, and new
 slots alone don't call `update`. The param kind `"slot"` and the member
 `slots` are the Python SDK's to declare from its component's fields.
 
+### Actions
+
+A component prop that takes what an event does (full vuka's `ui.Action` and
+`ui.JSChain`) is a param of kind `slot`. A caller's value is the slot
+expression of an event binding with `"act": true`:
+
+```json
+{"slot": {"tree": {"s": ["", ""], "d": [{"t": "send", "event": "Pick", "args": [{"p": ["id"]}]}]}, "act": true}}
+```
+
+The tree is one `send` or `js` node (a server event, a chain of browser
+commands or signal statements), rendered in the caller's scope: its event ids,
+arguments and signals are the caller's. The component forwards the prop to an
+element with an `act` node between the start tag's attributes, naming the DOM
+event the element listens to:
+
+```json
+{"t": "act", "p": ["OnClick"], "on": "click"}
+```
+
+The engine renders the binding as the attribute of that event (`data-vk-on-click`
+or `data-vk-js-click`, whatever the binding's own `on` says). A prop the caller
+left out (`null`) writes nothing. A prop passes on to another component's
+action prop by its path. The compiler reads a tag's attribute as an action when
+the component declares the prop (HostParam type `"action"`), under the prop's
+name in any case (`func=`, `onClick=` for `OnClick`), and checks the value as an
+event as an element's own would be. A live component takes no action prop yet.
+
 ### Fallthrough and asChild
 
 What a tag writes that no param takes goes on to the component's **forward

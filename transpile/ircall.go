@@ -92,6 +92,7 @@ type HostParam struct {
 type tplExtra struct {
 	declared map[string]bool
 	params   []HostParam
+	actions  actionSet
 }
 
 // HostBuild is a host build's template IR: each page's tree by its file
@@ -147,12 +148,13 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 	for _, c := range components {
 		declared[HostComponentName(c.Name)] = true
 	}
+	actions := hostActions(components)
 	var units []*irWriter
 	live := map[string]bool{}
 	for _, c := range components {
 		name := HostComponentName(c.Name)
 		if c.Live {
-			w, t := emitTemplate(c.Name, c.Src, c, nil, false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params})
+			w, t := emitTemplate(c.Name, c.Src, c, nil, false, false, &errs, hc.forPage(ctx, c.Name), isl, tplExtra{declared: declared, params: c.Params, actions: actions})
 			if w == nil {
 				continue
 			}
@@ -191,7 +193,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 			units = append(units, w)
 			continue
 		}
-		w, t := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params})
+		w, t := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, hc, isl, tplExtra{declared, c.Params, actions})
 		if w == nil {
 			continue
 		}
@@ -210,7 +212,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		units = append(units, w)
 	}
 	for _, p := range pages {
-		w, t := emitTemplate(p.Name, p.Src, p, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, tplExtra{declared: declared})
+		w, t := emitTemplate(p.Name, p.Src, p, p.Signals, false, false, &errs, hc.forPage(ctx, p.Name), isl, tplExtra{declared: declared, actions: actions})
 		if w == nil {
 			continue
 		}
@@ -221,7 +223,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 		units = append(units, w)
 	}
 	for _, l := range layouts {
-		w, t := emitTemplate(l.Name, l.Src, l, nil, false, true, &errs, hc, isl, tplExtra{declared: declared})
+		w, t := emitTemplate(l.Name, l.Src, l, nil, false, true, &errs, hc, isl, tplExtra{declared: declared, actions: actions})
 		if w == nil {
 			continue
 		}
@@ -261,7 +263,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 				w2s[name] = true
 				again = true
 				ht.fwdMode = true
-				w, t := emitTemplate(ht.Name, ht.Src, ht, nil, true, false, &errs, hc, isl, tplExtra{declared, ht.Params})
+				w, t := emitTemplate(ht.Name, ht.Src, ht, nil, true, false, &errs, hc, isl, tplExtra{declared, ht.Params, actions})
 				if w == nil {
 					continue
 				}
@@ -295,6 +297,7 @@ type irCalls struct {
 	inCond    int               // inside an if's condition
 	guard     int               // the ifs, loops and call contents around what is written
 	decl      *hostir.Component // the component, once compiled
+	actions   actionSet         // the components' action props (iract.go)
 	declared  map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
 	fwd       *fwdInfo          // a stateless component's forward element (irfwd.go)
 	classUsed bool              // a class attribute merges the Class prop tagged vuka:"class"
@@ -351,7 +354,7 @@ func typeKind(t string) string {
 		return hostir.KindObject
 	case "attrs":
 		return hostir.KindAttrs
-	case "slot":
+	case "slot", "action":
 		return hostir.KindSlot
 	}
 	return hostir.KindAny
@@ -529,6 +532,12 @@ func (w *irWriter) call(b *irBuilder, el *jsxElem) {
 			continue
 		}
 		n := len(*w.errs)
+		if w.takeAction(c, a) {
+			if len(*w.errs) > n {
+				ok = false
+			}
+			continue
+		}
 		if w.passOn(c, el, a) {
 			if len(*w.errs) > n {
 				ok = false
@@ -1019,10 +1028,11 @@ func HostComponents(components []HostTemplate) []HostComponentInfo {
 	for _, c := range components {
 		declared[HostComponentName(c.Name)] = true
 	}
+	actions := hostActions(components)
 	var out []HostComponentInfo
 	for _, c := range components {
 		var errs ErrorList
-		w, _ := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, nil, nil, tplExtra{declared, c.Params})
+		w, _ := emitTemplate(c.Name, c.Src, c, nil, true, false, &errs, nil, nil, tplExtra{declared, c.Params, actions})
 		if w == nil {
 			continue
 		}

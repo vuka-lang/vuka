@@ -134,6 +134,7 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(name, comp)}
 	if len(ex) > 0 {
 		w.declared = ex[0].declared
+		w.actions = ex[0].actions
 		w.setTyped(ex[0].params)
 	}
 	w.need, w.fwds = map[string]bool{}, map[string]*fwdInfo{}
@@ -937,6 +938,12 @@ func (w *irWriter) event(b *irBuilder, a *jsxAttr, name string, isForm bool) {
 	}
 	switch x := x.(type) {
 	case *ast.Ident:
+		if p, ok := w.ownAction(x.Name); ok {
+			if w.read(a.expr.start, p, "") {
+				b.dyn(&hostir.Act{P: p, On: on})
+			}
+			return
+		}
 		if w.signals[x.Name] {
 			w.signalRead(a.expr.start, x.Name, a.name+"={…}", "write the signal in the attribute's statements: "+a.name+"={"+x.Name+" = !"+x.Name+"}")
 			return
