@@ -338,7 +338,14 @@ func (w *irWriter) islandAttr(el *jsxElem, is *HostIsland, n *hostir.Island, a *
 		op = hostir.Literal(a.val)
 	case 'e':
 		var ok bool
-		if op, ok = w.operand(a.expr, "an island's prop"); !ok {
+		if x, err := parser.ParseExpr(w.text(a.expr)); err == nil && w.readsSignal(x) {
+			// a signal is shared with the island, an expression of signals read by it
+			var bx hostir.Expr
+			if bx, ok = w.bindExpr(a.expr, x); !ok {
+				return false
+			}
+			op = hostir.Operand{X: &bx}
+		} else if op, ok = w.operand(a.expr, "an island's prop"); !ok {
 			return false
 		}
 	default:
@@ -346,7 +353,7 @@ func (w *irWriter) islandAttr(el *jsxElem, is *HostIsland, n *hostir.Island, a *
 			Help = "keep the text in the state and pass its path: " + a.name + "={label}"
 		return false
 	}
-	if prop != nil && op.P == nil {
+	if prop != nil && op.P == nil && op.X == nil {
 		if why := litFitsTS(op.Lit, prop.Type); why != "" {
 			w.errs.add("E0389", w.f.at(a.off), "%s on <%s> is %s, and %s's %s is %s", a.name, tag, why, is.Name, a.name, prop.Type.String()).
 				Help = "pass a value of its type, or one from the state: " + a.name + "={" + a.name + "}"

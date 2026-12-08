@@ -52,11 +52,15 @@ func TestHostIslands(t *testing.T) {
 						is.Comp = c
 					}
 					islands = append(islands, is)
-				case !strings.HasSuffix(rel, ".vuka.html"):
+				case !strings.HasSuffix(rel, ".vuka.html"): // a .signals file is its page's, read with it
 				case strings.Contains("/"+rel, "/components/"):
 					comps = append(comps, transpile.HostTemplate{Name: rel, Src: src})
 				default:
-					pages = append(pages, transpile.HostTemplate{Name: rel, Src: src})
+					pg := transpile.HostTemplate{Name: rel, Src: src}
+					if sig, err := os.ReadFile(strings.TrimSuffix(path, ".vuka.html") + ".signals"); err == nil {
+						pg.Signals = strings.Fields(string(sig))
+					}
+					pages = append(pages, pg)
 				}
 				return nil
 			})

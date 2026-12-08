@@ -1,0 +1,229 @@
+{
+  "s": [
+    "<form><input",
+    "><input",
+    "><input",
+    "><button",
+    ">toggle</button><button",
+    ">start</button><button",
+    ">like</button><button",
+    ">chain</button><input",
+    "><form",
+    ">x</form></form>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "input",
+      "ops": [
+        [
+          "debounce",
+          {
+            "ms": 300
+          }
+        ],
+        [
+          "push",
+          {
+            "event": "Search",
+            "args": [
+              {
+                "$read": {
+                  "value": true
+                }
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "keydown",
+      "ops": [
+        [
+          "key",
+          {
+            "keys": [
+              "ctrl+Enter"
+            ]
+          }
+        ],
+        [
+          "prevent",
+          {}
+        ],
+        [
+          "push",
+          {
+            "event": "Send",
+            "args": [
+              {
+                "p": [
+                  "q"
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "input",
+      "ops": [
+        [
+          "throttle",
+          {
+            "ms": 300
+          }
+        ],
+        [
+          "push",
+          {
+            "event": "Track",
+            "args": [
+              {
+                "$read": {
+                  "value": true
+                }
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "stop",
+          {}
+        ],
+        [
+          "state_toggle",
+          {
+            "sig": [
+              "open"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "once",
+          {}
+        ],
+        [
+          "push",
+          {
+            "event": "Start"
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "optimistic",
+          {}
+        ],
+        [
+          "state_toggle",
+          {
+            "sig": [
+              "liked"
+            ]
+          }
+        ],
+        [
+          "push",
+          {
+            "event": "Like",
+            "args": [
+              {
+                "p": [
+                  "id"
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "optimistic",
+          {}
+        ],
+        [
+          "push",
+          {
+            "event": "Like",
+            "args": [
+              {
+                "p": [
+                  "id"
+                ]
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "keydown",
+      "ops": [
+        [
+          "key",
+          {
+            "keys": [
+              "Enter",
+              "Escape"
+            ]
+          }
+        ],
+        [
+          "push",
+          {
+            "event": "Add",
+            "args": [
+              {
+                "$read": {
+                  "value": true
+                }
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "js",
+      "on": "submit",
+      "ops": [
+        [
+          "prevent",
+          {}
+        ],
+        [
+          "push",
+          {
+            "event": "Save"
+          }
+        ]
+      ]
+    }
+  ]
+}

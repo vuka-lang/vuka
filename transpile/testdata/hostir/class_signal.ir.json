@@ -1,0 +1,91 @@
+{
+  "s": [
+    "<div><button",
+    ">env</button><p",
+    ">x</p></div>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_set",
+          {
+            "sig": [
+              "tab"
+            ],
+            "v": {
+              "lit": "env"
+            }
+          }
+        ],
+        [
+          "state_set",
+          {
+            "sig": [
+              "open"
+            ],
+            "v": {
+              "lit": true
+            }
+          }
+        ]
+      ]
+    },
+    {
+      "t": "bclass",
+      "parts": [
+        {
+          "lit": "panel "
+        },
+        {
+          "lit": "warm",
+          "if": {
+            "p": [
+              "hot"
+            ]
+          }
+        }
+      ],
+      "on": {
+        "selected": {
+          "op": "==",
+          "args": [
+            {
+              "sig": [
+                "tab"
+              ]
+            },
+            {
+              "lit": "env"
+            }
+          ]
+        },
+        "shown": {
+          "op": "&&",
+          "args": [
+            {
+              "sig": [
+                "open"
+              ]
+            },
+            {
+              "op": ">",
+              "args": [
+                {
+                  "sig": [
+                    "size"
+                  ]
+                },
+                {
+                  "lit": 2
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

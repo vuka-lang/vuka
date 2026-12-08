@@ -1,0 +1,11 @@
+E0180 err_show.vuka.html:2:6: <p>'s transition animates its show, and it has none; show it while a signal holds: <p show={open} transition={…}>
+E0180 err_show.vuka.html:3:6: <p show> takes a bool or an expression of states: show={open}
+E0180 err_show.vuka.html:4:18: transition={ui.Fade(delay)} can't be compiled for a host build: a transition's durations are constants (150 * time.Millisecond) and its classes strings; write ui.Fade(150 * time.Millisecond), ui.Scale, ui.Slide(ui.Top, d) or ui.Animate(d, ui.Enter(during, from, to), ui.Leave(…)) with constant durations
+E0180 err_show.vuka.html:5:18: transition={ui.Wobble(time.Second)} can't be compiled for a host build: a transition's durations are constants (150 * time.Millisecond) and its classes strings; write ui.Fade(150 * time.Millisecond), ui.Scale, ui.Slide(ui.Top, d) or ui.Animate(d, ui.Enter(during, from, to), ui.Leave(…)) with constant durations
+E0106 err_show.vuka.html:6:3: <ui.Show> needs its when; <ui.Show when={open}>…</ui.Show>
+E0106 err_show.vuka.html:7:24: <ui.Show> has no attribute class; it takes when
+E0106 err_show.vuka.html:8:3: <ui.Lazy> needs its when; <ui.Lazy when={open}>…</ui.Lazy>
+E0106 err_show.vuka.html:9:16: <ui.Teleport to="nowhere">: body or #id
+E0106 err_show.vuka.html:10:3: <ui.Temporary> needs its of; <ui.Temporary of={Rows}>…</ui.Temporary>: the value whose change sends the content again
+E0106 err_show.vuka.html:11:3: <ui.ShowOnce> needs an id; <ui.ShowOnce id="token" key={token}>…</ui.ShowOnce>
+E0376 err_show.vuka.html:13:20: ui.JS.Optimistic(ui.Prop("x")) can't be compiled for a host build: Optimistic's effects are a Go component's: it has no host form; write Optimistic() alone: the signals the chain writes before a push are its predictions

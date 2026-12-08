@@ -135,7 +135,7 @@ func doctorHost(root string, stdout io.Writer) error {
 	}
 
 	if dir := filepath.Join(root, hostIslandsDir); dirExists(dir) {
-		pa, err := hostIslandAssets(root, dir, "")
+		pa, err := hostIslandAssets(root, dir, "", nil)
 		switch {
 		case err != nil:
 			row("islands", hostIslandsDir+"/", err.Error())

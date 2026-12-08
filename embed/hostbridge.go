@@ -92,6 +92,9 @@ func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]a
 	}
 	pg := pv.Interface().(pageEmbedded).hooks()
 	pg.cc = cc
+	if err := cc.startSignals(s, pv); err != nil {
+		return reflect.Value{}, nil, err
+	}
 	return pv, pg, nil
 }
 
@@ -99,17 +102,22 @@ func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]a
 // instance the page's last call left, when the engine says the state is the
 // one that call returned (the fields it wrote since read again), else a new one
 // read from the state. hit is the instance it found kept.
-func (b *bridge) begin(ctx context.Context, s *pageSchema, state map[string]any, session string, v *host.Visitor, rv host.Revision) (reflect.Value, *callState, *cachedInst, error) {
+func (b *bridge) begin(ctx context.Context, s *pageSchema, state map[string]any, session string, v *host.Visitor, rv host.Revision, sig map[string]any) (reflect.Value, *callState, *cachedInst, error) {
 	if rv.Rev != 0 {
 		if e := b.cache.take(session, s, rv.Rev); e != nil {
 			cc := &e.cs
 			cc.begin(session, v)
+			cc.sigIn = sig
 			if b.refresh(ctx, s, e, state, rv.Wrote, cc) == nil {
+				if err := cc.startSignals(s, e.pv); err != nil {
+					return reflect.Value{}, nil, nil, err
+				}
 				return e.pv, cc, e, nil
 			}
 		}
 	}
 	cc := callStateOf(session, v)
+	cc.sigIn = sig
 	pv, _, err := b.instance(ctx, s, state, cc)
 	return pv, cc, nil, err
 }
@@ -280,6 +288,9 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 		}
 		pg = pv.Interface().(pageEmbedded).hooks()
 		pg.cc = cc
+		if err := cc.startSignals(s, pv); err != nil {
+			return host.MountResult{}, err
+		}
 	} else {
 		pv, pg, err = b.instance(ctx, s, state, cc)
 		if err != nil {
@@ -334,7 +345,7 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 	if !ok {
 		return host.StateResult{}, &host.Error{Code: "unknown_event", Message: s.name + " has no event " + req.Event + didYouMean(req.Event, eventNames(s))}
 	}
-	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision)
+	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision, req.Signals)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -367,6 +378,7 @@ func (b *bridge) Load(ctx context.Context, req host.LoadRequest) (res host.State
 		return host.StateResult{}, &host.Error{Code: "unknown_group", Message: s.name + " defers no group " + req.Group}
 	}
 	cc := callStateOf(req.Session, nil)
+	cc.sigIn = req.Signals
 	if u, ok := ctx.Value(userCtxKey).(*User); ok {
 		cc.user = u
 	}
@@ -397,7 +409,7 @@ func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResu
 		}
 		return host.StateResult{State: req.State}, nil
 	}
-	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision)
+	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision, req.Signals)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -422,7 +434,7 @@ func (b *bridge) Update(ctx context.Context, req host.UpdateRequest) (host.State
 	if err != nil {
 		return host.StateResult{}, err
 	}
-	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision)
+	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision, req.Signals)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -445,6 +457,7 @@ func (b *bridge) Change(ctx context.Context, req host.ChangeRequest) (host.State
 		return host.StateResult{}, err
 	}
 	cc := callStateOf(req.Session, nil)
+	cc.sigIn = req.Signals
 	pv, _, err := b.instance(ctx, s, req.State, cc)
 	if err != nil {
 		return host.StateResult{}, err

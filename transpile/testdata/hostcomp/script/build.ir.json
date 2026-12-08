@@ -1,0 +1,84 @@
+{
+"components": [
+  {
+    "name": "components.Dialog",
+    "params": [
+      {
+        "name": "Show",
+        "kind": "signal"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<div",
+        " class=\"dialog\"",
+        ">",
+        "</div>"
+      ],
+      "d": [
+        {
+          "t": "scope",
+          "name": "components.dialog",
+          "states": [
+            "Show"
+          ]
+        },
+        {
+          "t": "show",
+          "x": {
+            "sig": [
+              "Show"
+            ]
+          }
+        },
+        {
+          "t": "children"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main><button",
+    ">Open</button>",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "js",
+      "on": "click",
+      "ops": [
+        [
+          "state_toggle",
+          {
+            "sig": [
+              "open"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "t": "call",
+      "component": "components.Dialog",
+      "args": {
+        "Show": {
+          "sig": [
+            "open"
+          ]
+        }
+      },
+      "children": {
+        "s": [
+          "<p>Hello</p>"
+        ],
+        "d": []
+      }
+    }
+  ]
+}
+}
+}

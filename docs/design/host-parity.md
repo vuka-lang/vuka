@@ -58,7 +58,9 @@ once.
 | Distribution (wheels / composer) | — | ✅ #4 | 🔧 vuka#606 | ✅ `go get` |
 | Editor: header IntelliSense, markup nav | ✅ 0.14.0 | ✅ | one lang entry | ✅ `vuka lsp` |
 | Element reads, bound fields (`Bind[T]`, `on_change`) | 🔧 vuka#639 | 🔧 vuka#639 | IR + manifest + one call | ✅ `vuka.Bind[T]`, `OnChange`; 🔧 W1 (element reads) |
-| Browser signals (`State[T]`) | 🔧 ui#146 | reserved | manifest kind | 🔧 W1 |
+| Browser signals (`State[T]`): browser-only writes, mixed handlers, server reads and writes (`signals` cap), `notify` with debounce and throttle, `keep`, `shared`, page scope, `Derived`, `optimistic` | ✅ | reserved | manifest kind, `signals` cap | ✅ `vuka.State[T]`, `vuka.Derived[T]` |
+| `show=`, `transition=`, `<ui.Show>`, `<ui.Lazy>`, `<ui.Teleport>`, `<ui.Temporary>`, `<ui.ShowOnce>`; `class:x` toggles reading signals | ✅ | — | IR (free) | ✅ |
+| Event modifiers (`.prevent .stop .once .optimistic .debounce .throttle`, keys) | ✅ | — | IR (free) | ✅ |
 | Embedded live components, `Prop[T]` | 🔧 ui#147 | — | manifest/IR | ✅ unexported fields (`vuka fix embed-state`) |
 | Engine-side declared validation | ✅ ui#165 (form fields: Go's rules and messages) | ✅ `vuka.field(validate=…)` | manifest | ✅ `validate:` tags of `vuka.Form[F]` |
 | Forms: a Go form's machinery (`<ui.Form for>`, widgets, merge rules, dirty, load/reset, choices, no-script POST, catalogue) | ✅ ui#165 (kind `form`, `choices` call, cap `forms`) | ✅ `vuka.Form[T]`, `vuka.field` | manifest + one call | 🔧 W3: `vuka.Form[F]` with `<ui.Form for>`, tags, choices, `Init`, load/reset/status, config ✅; `<form for>` element, own markup, `Clean`, formsets, dates, files 🔧 |
