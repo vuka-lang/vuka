@@ -174,6 +174,9 @@ type Config[U any] struct {
 	// Components are the structs behind the pages tree's components (see
 	// vuka.Components): props with Go types, and live components.
 	Components []any
+	// LayoutStructs are the structs behind layouts: live state, Mount and events
+	// on one instance wrapped around the page (see vuka.LayoutStructs).
+	LayoutStructs []any
 
 	// Options are extra embed options applied after the package's own.
 	Options []vuka.Option
@@ -400,6 +403,9 @@ func (p *Package[U]) options(dev bool) []vuka.Option {
 		opts = append(opts, vuka.IslandSources(p.abs(p.cfg.IslandSources)))
 	}
 	opts = append(opts, vuka.ExternalRoutes(p.external))
+	if len(p.cfg.LayoutStructs) > 0 {
+		opts = append(opts, vuka.LayoutStructs(p.cfg.LayoutStructs...))
+	}
 	if len(p.cfg.Components) > 0 {
 		opts = append(opts, vuka.Components(p.cfg.Components...))
 	}
