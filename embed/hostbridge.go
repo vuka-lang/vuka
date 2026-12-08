@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/vuka-lang/ui/v2/live/host"
+	"github.com/vuka-lang/web/v2/engine"
 )
 
 // bridge is the reflective host: the engine's calls answered by the
@@ -23,6 +24,7 @@ type bridge struct {
 	aliases   map[string]*pageSchema // a page's bare type name, where no other page has it: what a component was named before packages qualified them
 	deps      *depSet
 	guards    map[string]*guardFn
+	engine    *engine.Engine // set once built: reads the files of an event's uploads
 
 	cache *instCache // the instances of pages being used (instcache.go)
 
@@ -95,6 +97,9 @@ func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]a
 	if err := cc.startSignals(s, pv); err != nil {
 		return reflect.Value{}, nil, err
 	}
+	for _, h := range instanceHooks {
+		h(ctx, b, s, pv, cc)
+	}
 	return pv, pg, nil
 }
 
@@ -102,8 +107,8 @@ func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]a
 // instance the page's last call left, when the engine says the state is the
 // one that call returned (the fields it wrote since read again), else a new one
 // read from the state. hit is the instance it found kept.
-func (b *bridge) begin(ctx context.Context, s *pageSchema, state map[string]any, session string, v *host.Visitor, rv host.Revision, sig map[string]any) (reflect.Value, *callState, *cachedInst, error) {
-	if rv.Rev != 0 {
+func (b *bridge) begin(ctx context.Context, s *pageSchema, state map[string]any, session string, v *host.Visitor, rv host.Revision, sig map[string]any, up map[string][]host.UploadEntry) (reflect.Value, *callState, *cachedInst, error) {
+	if rv.Rev != 0 && len(up) == 0 { // files given to the call are read into a new instance
 		if e := b.cache.take(session, s, rv.Rev); e != nil {
 			cc := &e.cs
 			cc.begin(session, v)
@@ -118,6 +123,7 @@ func (b *bridge) begin(ctx context.Context, s *pageSchema, state map[string]any,
 	}
 	cc := callStateOf(session, v)
 	cc.sigIn = sig
+	cc.uploads = up
 	pv, _, err := b.instance(ctx, s, state, cc)
 	return pv, cc, nil, err
 }
@@ -345,7 +351,7 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 	if !ok {
 		return host.StateResult{}, &host.Error{Code: "unknown_event", Message: s.name + " has no event " + req.Event + didYouMean(req.Event, eventNames(s))}
 	}
-	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision, req.Signals)
+	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision, req.Signals, req.Uploads)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -409,7 +415,7 @@ func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResu
 		}
 		return host.StateResult{State: req.State}, nil
 	}
-	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision, req.Signals)
+	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision, req.Signals, nil)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -434,7 +440,7 @@ func (b *bridge) Update(ctx context.Context, req host.UpdateRequest) (host.State
 	if err != nil {
 		return host.StateResult{}, err
 	}
-	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision, req.Signals)
+	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision, req.Signals, nil)
 	if err != nil {
 		return host.StateResult{}, err
 	}

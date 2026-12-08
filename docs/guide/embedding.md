@@ -37,6 +37,10 @@ type Users struct{}
 
 func (u *Users) Exists(ctx context.Context, email string) bool { return false }
 
+type Files struct{}
+
+func (f *Files) Put(ctx context.Context, name, contentType string, r io.Reader) error { return nil }
+
 var app *vuka.App
 
 // stand-ins for a domain package's: modules/users' Index and Edit,
@@ -828,6 +832,69 @@ takes.) A plain `string` or number field must be filled, as for any form
 (declare an optional one as a pointer, as Laravel's own docs do), and what a
 form left empty says is the framework's own message.
 
+## Uploads
+
+A file a visitor chooses goes up on its own, over HTTP with a progress bar, as
+soon as it is chosen: the page, the form and the socket carry nothing of it.
+A field of the page takes it, a `vuka.Upload`:
+
+```go
+type Profile struct {
+    vuka.Component
+    Avatar vuka.Upload `accept:"image/*" max:"5MB" entries:"1"`
+    Saved  string
+}
+
+func (p *Profile) Save(ctx context.Context, files *Files) error {
+    for _, f := range p.Avatar.Entries() {
+        r, err := f.Open()
+        if err != nil {
+            return err
+        }
+        err = files.Put(ctx, f.Name, f.Type, r)
+        r.Close()
+        if err != nil {
+            return err
+        }
+        p.Saved = f.Name
+    }
+    return nil
+}
+```
+
+```html
+<input type="file" upload={Avatar}/>
+for _, e := range Avatar.entries {
+  <p>{e.name} <progress value={e.progress} max="100"/></p>
+}
+<button onClick={Save()}>Save</button>
+```
+
+- **Tags.** `accept` is the HTML attribute's list (`image/*`, `.pdf`,
+  `application/pdf`), matched against the file's name, its declared type and
+  the type its first bytes show; `max` the largest size (`5MB`, `500KB`,
+  bytes; 10MB when absent); `entries` how many files the field holds at once
+  (one by default: a new file replaces the one held). A file the field
+  refuses is never stored and the page never hears of it: the control shows
+  why.
+- **The control.** `<input type="file" upload={Avatar}/>` takes only `type`,
+  `upload` and a static `class`: the engine writes the control a full vuka
+  `ui.File` field writes, with its progress bar. The field's state is the
+  markup's: `Avatar.busy`, `Avatar.error` (the last refusal's rule), and
+  `Avatar.entries`, each with `name`, `size`, `type`, `progress` (0 to 100) and
+  `done`. Choosing another file while one goes up cancels the first.
+- **Reading.** In an event, `Entries()` lists the files that finished
+  (`Ref`, `Name`, `Size`, `Type`), `First()` the first, and `Open()` (or
+  `Avatar.Open(ref)`) reads one: in process, a handle on the file itself, no
+  copy. `Name` is what the visitor's device called it: show it back, never
+  use it as a path.
+- **Consumption.** A file is consumed once: an event that opened it and
+  succeeded removes it from the field, and one that fails keeps every file.
+  Files a page never consumed go with the page, and the store removes any left
+  behind after 24 hours.
+- **Where.** A page's field, or a live component's own (an unexported field:
+  `avatar vuka.Upload`); each instance's files are its own.
+
 ## Calling Go packages from markup
 
 A page's markup may call any Go package it imports. Put the imports in a
@@ -1423,7 +1490,6 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
-| Uploads with progress | yes | not available |
 | Presence | `Track`, presence fields and diffs | not available |
 | Cost of a click and of an idle page | one struct per session, tracked state | a click costs 7% more allocations (counter) and 16-56% more bytes; an idle page holds 1.4-1.6x the bytes of a Go page's (`HostComponent` and the page's state as a map); a page used once holds a copy of its struct beside the engine's state |
 | Shared broadcast renders | one render per group of viewers | one render per viewer |

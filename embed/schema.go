@@ -65,6 +65,7 @@ type fieldInfo struct {
 	probe     map[string]string // its messages for an empty form, by field
 	sig       *sigInfo          // kindState, kindDerived
 	codec     *codec            // the fast form of its value (fastcodec.go); nil: the JSON path
+	upload    *uploadSpec
 }
 
 type methodInfo struct {

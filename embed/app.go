@@ -408,7 +408,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	e, err := engine.New(ctx, engine.Config{
 		Manifest:        mb,
 		Host:            br,
-		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "forms", "kit", "signals"},
+		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "forms", "kit", "signals", "uploads"},
 		Dev:             a.cfg.dev,
 		SecureCookie:    a.cfg.secure,
 		Store:           a.cfg.store,
@@ -424,6 +424,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	if err != nil {
 		return nil, err
 	}
+	br.engine = e
 	return &build{e: e, handler: e.Handler(), schemas: byType, manifest: mb, br: br}, nil
 }
 

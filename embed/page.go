@@ -1,5 +1,7 @@
 package vuka
 
+import "github.com/vuka-lang/ui/v2/live/host"
+
 // Component is what a page's struct embeds, and a component's: the markup's
 // location decides which it is (a page file at the top of the pages tree, a
 // file under components/). Page is the name it had. Its methods act on the call
@@ -24,6 +26,7 @@ type callState struct {
 	pushState
 	trackState
 	signalState
+	uploadState
 }
 
 type flashMsg struct {
@@ -79,3 +82,8 @@ func (p *Component) SignOut() {
 func (p *Component) hooks() *Component { return p }
 
 type pageEmbedded interface{ hooks() *Component }
+
+// uploadState is the files an event was given, by upload field.
+type uploadState struct {
+	uploads map[string][]host.UploadEntry
+}

@@ -84,7 +84,7 @@ once.
 | APIs: token-only prefixes, CORS, bearer tokens and JWTs | 🔧 web#188 | 🔧 web#188 | manifest + three calls | — the host's |
 | Streamed responses (downloads, SSE) and raw prefixes (any method, streamed bodies both ways) | 🔧 web#192 (caps `stream`, `raw`) | 🔧 web#192 (`vuka.stream`, `vuka.sse`, `@vuka.raw`) | manifest + four calls | — the host's |
 | Flash, error pages | 🔧 web#168 | 🔧 web#168 | manifest + result field | ✅ `Component.Flash`, `errors/` |
-| Uploads | 🔧 web#169 | — | protocol | 🔧 W3 |
+| Uploads | ✅ web#169; in process: `Uploads.Open` (ui#211), `Engine.OpenUpload` | — | protocol | ✅ `vuka.Upload`: `accept`/`max`/`entries`, `Entries`, `Open`, consume-once, in pages and live components |
 | Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) | ✅ stateless components; 🔧 W2 (slots, content, props) |
 | ui kit (`<ui.Button>`, `<ui.Modal>`, `<ui.DataTable>`, …): the engine renders the Go components; props, slots and callbacks in the IR | ✅ vuka#636 (kit node, schema, E0382, E0383, E0393) | ✅ nothing kit-specific (cap `kit`, generic IR walk) | IR + cap (free) | 🔧 W2 (24 components of the kit) |
 | Vendored ui components (`vuka ui add` for hosts) | 🔧 vuka#636 part 2 | — | IR (free) | 🔧 W1, W2 |
