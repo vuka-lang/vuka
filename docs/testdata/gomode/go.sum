@@ -138,6 +138,8 @@ github.com/vuka-lang/ui/v2 v2.28.5-0.20261208003103-0a7b12ad0ce2 h1:YduPugdKB+ZC
 github.com/vuka-lang/ui/v2 v2.28.5-0.20261208003103-0a7b12ad0ce2/go.mod h1:SSCF4DWnTs5dsjZBcW4UxC11rMJ9a+GXApe30T0jN9U=
 github.com/vuka-lang/ui/v2 v2.28.5-0.20261208032632-fe1c8268c388 h1:HWl9OKmZm8IwlAWr5hgIrTxlyZOVrwcB5rRxFnUWdj4=
 github.com/vuka-lang/ui/v2 v2.28.5-0.20261208032632-fe1c8268c388/go.mod h1:SSCF4DWnTs5dsjZBcW4UxC11rMJ9a+GXApe30T0jN9U=
+github.com/vuka-lang/ui/v2 v2.28.5-0.20261208051226-f88cab07dd60 h1:JJ0E47MkL/SOzz29DkBtFWv/EUu9Px9ykvrt0mDR5oE=
+github.com/vuka-lang/ui/v2 v2.28.5-0.20261208051226-f88cab07dd60/go.mod h1:SSCF4DWnTs5dsjZBcW4UxC11rMJ9a+GXApe30T0jN9U=
 github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.0 h1:q1ZXI3GghxUUp8sRmA5doZPswFvW8Wqm0ge+11BJ3eE=
 github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.0/go.mod h1:35u7yjbsX/nIKqViBWx4MVVV93Z2mRraouVwx5ApqRw=
 github.com/vuka-lang/vuka/embed/laravel/v2 v2.28.2 h1:8DigWmaS9FpeLx4ypUoPs2TA79hi42tLEYpBCwsokwc=
