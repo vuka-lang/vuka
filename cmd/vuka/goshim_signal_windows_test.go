@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +14,9 @@ import (
 
 	"golang.org/x/sys/windows"
 )
+
+// fakeGoEnv names the file the fake go writes its process id to.
+const fakeGoEnv = "VUKA_TEST_FAKE_GO"
 
 func pollUntil(d time.Duration, cond func() bool) bool {
 	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
@@ -52,25 +54,32 @@ func TestReapChildren(t *testing.T) {
 func TestGoShimBreakDuringTheGoCommand(t *testing.T) {
 	app, _, _ := shimFixtures(t)
 	shimDir, entry := selfShim(t)
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
+	// the go the shim runs as the real one: a program that says it started
+	// and waits a minute (a copy of the test binary would be refused as
+	// vuka's)
+	src := filepath.Join(dir, "src")
+	writeFile(t, filepath.Join(src, "go.mod"), "module fakego\n\ngo 1.21\n")
+	writeFile(t, filepath.Join(src, "main.go"), `package main
+
+import (
+	"os"
+	"strconv"
+	"time"
+)
+
+func main() {
+	os.WriteFile(os.Getenv("`+fakeGoEnv+`"), []byte(strconv.Itoa(os.Getpid())), 0o644)
+	time.Sleep(time.Minute)
+}
+`)
+	_, gobin := realGoDir(t)
 	fake := filepath.Join(dir, "fakego.exe")
-	in, err := os.Open(self)
-	if err != nil {
-		t.Fatal(err)
+	build := exec.Command(gobin, "build", "-o", fake, ".")
+	build.Dir = src
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building the fake go: %v\n%s", err, out)
 	}
-	out, err := os.Create(fake)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		t.Fatal(err)
-	}
-	in.Close()
-	out.Close()
 	pidFile := filepath.Join(dir, "pid")
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

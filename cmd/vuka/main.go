@@ -205,10 +205,7 @@ func main() {
 	}
 	var err error
 	cmd := os.Args[1]
-	switch cmd {
-	case "build", "run", "test", "vet", "install":
-		// From the first go command on (the compiler's version is one), an
-		// interrupt ends them with vuka.
+	if interruptsEarly(cmd, os.Args[2:]) {
 		interruptible()
 	}
 	load.CompilerVersion = compilerVersion()
@@ -293,6 +290,24 @@ func main() {
 	if err != nil {
 		os.Exit(exitFor(err))
 	}
+}
+
+// interruptsEarly reports whether vuka's command ends with an interrupt from
+// its first go command on (the compiler's version is one): the commands that
+// handle their signals themselves, run -watch and build -islands, are left to.
+func interruptsEarly(cmd string, args []string) bool {
+	switch cmd {
+	case "build", "run", "test", "vet", "install":
+	default:
+		return false
+	}
+	if _, ok := cutIslands(cmd, args); ok {
+		return false
+	}
+	if _, watch := cutWatch(args); watch && cmd == "run" {
+		return false
+	}
+	return true
 }
 
 // exitFor is the status vuka ends with for the error of its command, which

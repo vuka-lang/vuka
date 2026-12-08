@@ -9,15 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
-
-// fakeGoEnv names the file the fake go writes its process id to.
-const fakeGoEnv = "VUKA_TEST_FAKE_GO"
 
 // TestMain points vuka vet at a vukavet built from this checkout, beside a
 // pretend vuka: the tests vet with the analyzers they are tested with,
@@ -32,13 +27,6 @@ func TestMain(m *testing.M) {
 		}
 		childShimmed = true
 		os.Exit(childCommand(os.Args[1:]))
-	}
-	// The go a test's shim runs as the real one, which does nothing for a
-	// minute but say it started (a copy of this binary, not named go).
-	if f := os.Getenv(fakeGoEnv); f != "" {
-		os.WriteFile(f, []byte(strconv.Itoa(os.Getpid())), 0o644)
-		time.Sleep(time.Minute)
-		os.Exit(0)
 	}
 	if dir := os.Getenv(childEnv); dir != "" {
 		vukaExecutable = func() (string, error) { return filepath.Join(dir, "vuka"), nil }
@@ -106,7 +94,9 @@ func childCommand(args []string) int {
 	var err error
 	switch cmd {
 	case "build", "run", "test", "vet", "install":
-		interruptible()
+		if interruptsEarly(cmd, args) {
+			interruptible()
+		}
 		err = runGoAs(cmd, args, stdout, stderr, childShimmed)
 	case "routes":
 		err = routesCmd(args, stdout, stderr)
