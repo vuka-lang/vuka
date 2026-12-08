@@ -35,9 +35,9 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rs/cors v1.11.1 // indirect
 	github.com/vuka-lang/orm/v2 v2.18.0 // indirect
-	github.com/vuka-lang/ui/v2 v2.28.5-0.20261208110129-0bb94d39dca0 // indirect
+	github.com/vuka-lang/ui/v2 v2.28.5-0.20261208124508-8462c5030ef9 // indirect
 	github.com/vuka-lang/vuka/v2 v2.28.5-0.20261208003049-a29d3f9cd406 // indirect
-	github.com/vuka-lang/web/v2 v2.28.5-0.20261208093517-2409216598ff // indirect
+	github.com/vuka-lang/web/v2 v2.28.5-0.20261208130430-df8de9ad9537 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect

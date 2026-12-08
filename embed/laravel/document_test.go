@@ -134,7 +134,7 @@ func TestPageRendersInTheConfiguredRootView(t *testing.T) {
 	client.Get("/legacy").AssertOK().
 		AssertTitle("Docs · Acme").
 		AssertSee(`<nav>top</nav><div id="vuka-page"><main`).
-		AssertSee(`<script src="/_vuka/live.js`)
+		AssertDontSee(`<script src="/_vuka/live.js`) // nothing live on it: a document
 }
 
 // Without RootView, Page serves the engine's own document, as before.

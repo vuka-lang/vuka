@@ -390,7 +390,7 @@ func (b *bridge) callMethod(ctx context.Context, req host.CallRequest) (host.Cal
 	if err != nil {
 		return host.CallResult{}, callErr(req.Name, err.Error())
 	}
-	v, err := invoke(s.name+"."+m.Name, pv.MethodByName(m.Name), req.Args)
+	v, err := invoke(s.name+"."+m.Name, withContext(ctx, pv.MethodByName(m.Name)), req.Args)
 	if err != nil {
 		return host.CallResult{}, err
 	}
@@ -404,4 +404,31 @@ func (b *bridge) callMethod(ctx context.Context, req host.CallRequest) (host.Cal
 		return host.CallResult{}, callErr(req.Name, err.Error())
 	}
 	return host.CallResult{Value: data}, nil
+}
+
+var contextType = reflect.TypeFor[context.Context]()
+
+// withContext is a method whose first parameter is the request's context, as
+// one markup calls without it: a part's method, func(ctx) (V, error), is
+// called by the engine with no arguments.
+func withContext(ctx context.Context, fn reflect.Value) reflect.Value {
+	t := fn.Type()
+	if t.NumIn() == 0 || t.In(0) != contextType {
+		return fn
+	}
+	in := make([]reflect.Type, 0, t.NumIn()-1)
+	for i := 1; i < t.NumIn(); i++ {
+		in = append(in, t.In(i))
+	}
+	out := make([]reflect.Type, t.NumOut())
+	for i := range out {
+		out[i] = t.Out(i)
+	}
+	return reflect.MakeFunc(reflect.FuncOf(in, out, t.IsVariadic()), func(args []reflect.Value) []reflect.Value {
+		all := append([]reflect.Value{reflect.ValueOf(ctx)}, args...)
+		if t.IsVariadic() {
+			return fn.CallSlice(all)
+		}
+		return fn.Call(all)
+	})
 }

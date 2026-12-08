@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/vuka-lang/vuka/embed/v2"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/console"
@@ -41,7 +42,7 @@ var vukaPage []byte
 // CLI: laravel vuka:check, vuka:islands, vuka:build and vuka:install.
 func (p *Package[U]) commands() []laravel.Command {
 	return []laravel.Command{
-		&checkCommand{ready: p.check},
+		&checkCommand{ready: p.check, note: p.sharedNote, pages: p.pageReport},
 		&islandsCommand{},
 		&routesCommand{routes: p.appRoutes},
 		&buildCommand{ready: p.check, routes: p.appRoutes},
@@ -51,13 +52,30 @@ func (p *Package[U]) commands() []laravel.Command {
 
 type checkCommand struct {
 	ready func(ctx context.Context) error
+	note  func() string
+	pages func() []vuka.PageReport
 }
 
 func (*checkCommand) Name() string        { return "vuka:check" }
 func (*checkCommand) Description() string { return "Compile the vuka pages and report their errors" }
 
 func (k *checkCommand) Run(ctx context.Context, c *console.Console) error {
-	return check(ctx, c, k.ready)
+	err := check(ctx, c, k.ready)
+	if err == nil && k.note != nil {
+		if why := k.note(); why != "" {
+			c.Warnf("ctx.shared stays untyped: %s. Set Config.SharedFields to type it.", why)
+		}
+	}
+	if err == nil && k.pages != nil {
+		for _, r := range k.pages() {
+			if r.Live {
+				c.Infof("live      %s  (%s)", r.Route, r.Why)
+			} else {
+				c.Infof("document  %s", r.Route)
+			}
+		}
+	}
+	return err
 }
 
 // check compiles the pages: each line of a compile error printed on its

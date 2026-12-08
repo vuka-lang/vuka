@@ -31,6 +31,8 @@ type pageSchema struct {
 	mount, update, info, onChange, unmount *methodInfo
 	preset                                 map[string]any // the prototype's non-zero values (app.Page)
 	groups                                 map[string]*groupInfo
+	assertDoc, forceLive                   bool                  // NotLive, Live
+	docWhy                                 string                // why the page is live; "" for a document
 	embedded                               bool                  // a live component: placed by a call, never routed
 	private                                []reflect.StructField // unexported fields: a component's own state and injected services; a page has none
 }
@@ -144,6 +146,11 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		m := pt.Method(i)
 		if pageMethods[m.Name] || m.Name == "Head" {
 			continue // Head is the host framework's, read through OnMount: never an event
+		}
+		if m.Name == "Title" || m.Name == "Crumbs" {
+			if err := checkPageMethod(m); err != nil {
+				return nil, fmt.Errorf("embed: %s.%s: %w", s.name, m.Name, err)
+			}
 		}
 		if isComputed(m.Type) {
 			if s.computed == nil {
@@ -587,4 +594,66 @@ func qualifyNames(schemas []*pageSchema) {
 			return
 		}
 	}
+}
+
+// Crumb is a link of a page's breadcrumbs: what its Crumbs method returns a
+// list of. Href "" is the page itself.
+type Crumb struct {
+	Label string
+	Href  string
+}
+
+// checkPageMethod holds a page's Title and Crumbs to their shapes: they are
+// read by the engine for the document and the layouts, so they take no
+// arguments (the page's state is what they read) and give a string, or a
+// list of Crumb (or a struct with Label and Href), with an optional error.
+func checkPageMethod(m reflect.Method) error {
+	t := m.Type
+	if t.NumIn() != 1 {
+		return fmt.Errorf("%s takes no arguments: it reads the page's state", m.Name)
+	}
+	if t.NumOut() == 0 || t.NumOut() > 2 || t.NumOut() == 2 && t.Out(1) != reflect.TypeFor[error]() {
+		return fmt.Errorf("%s returns its value, and an error if it can fail", m.Name)
+	}
+	out := t.Out(0)
+	switch m.Name {
+	case "Title":
+		if out.Kind() != reflect.String {
+			return fmt.Errorf("Title returns a string, not %s", out)
+		}
+	case "Crumbs":
+		if out.Kind() != reflect.Slice || out.Elem().Kind() != reflect.Struct {
+			return fmt.Errorf("Crumbs returns a list of crumbs ([]vuka.Crumb), not %s", out)
+		}
+		for _, f := range []string{"Label", "Href"} {
+			if _, ok := out.Elem().FieldByName(f); !ok {
+				return fmt.Errorf("a crumb has Label and Href, and %s has no %s", out.Elem(), f)
+			}
+		}
+	}
+	return nil
+}
+
+// liveWhy is why a page can't be a document: what in it needs a joined page
+// to reach it; "" when nothing does.
+func (s *pageSchema) liveWhy() string {
+	switch {
+	case s.update != nil:
+		return "its Update"
+	case s.info != nil:
+		return "its Info"
+	case s.onChange != nil:
+		return "its OnChange"
+	case len(s.groups) > 0:
+		return "its deferred fields"
+	}
+	for _, f := range s.fields {
+		switch f.kind {
+		case kindStream:
+			return "its stream " + f.name
+		case kindBind:
+			return "its bound field " + f.name
+		}
+	}
+	return ""
 }

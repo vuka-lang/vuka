@@ -65,13 +65,51 @@ func (t *tree) componentFile(name string) (string, error) {
 	return "", fmt.Errorf("embed: two files in %s answer to component %s: %s", t.describe(), name, strings.Join(found, ", "))
 }
 
+// compProto is a component struct and, for one found beside its markup,
+// the file it pairs with.
+type compProto struct {
+	proto any
+	file  string
+}
+
 // componentSchemas resolves the registered component structs and pairs
 // each with its file; the pages' structs are given so a struct that is both
 // is refused.
-func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*compSchema, error) {
+func (a *App) componentSchemas(deps *depSet, t *tree, trees []*tree, pages []*pageSchema) ([]*compSchema, error) {
+	protos := make([]compProto, 0, len(a.cfg.components))
+	for _, p := range a.cfg.components {
+		protos = append(protos, compProto{proto: p})
+	}
+	out, err := a.treeComponents(deps, t, protos, pages)
+	if err != nil {
+		return nil, err
+	}
+	for _, dt := range trees {
+		more, err := a.treeComponents(deps, dt, nil, pages)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, more...)
+	}
+	return out, nil
+}
+
+// treeComponents pairs the structs of tree t: those listed, and those found
+// beside its markup.
+func (a *App) treeComponents(deps *depSet, t *tree, protos []compProto, pages []*pageSchema) ([]*compSchema, error) {
 	var out []*compSchema
 	seen := map[reflect.Type]bool{}
-	for _, proto := range a.cfg.components {
+	fs, _, err := foundIn(t.stems())
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range fs {
+		if f.comp {
+			protos = append(protos, compProto{proto: f.proto, file: treeFileOf(t, f.file) + ext})
+		}
+	}
+	for _, cp := range protos {
+		proto := cp.proto
 		s, err := schemaOf(proto, deps)
 		if err != nil {
 			return nil, err
@@ -80,9 +118,11 @@ func (a *App) componentSchemas(deps *depSet, t *tree, pages []*pageSchema) ([]*c
 			continue
 		}
 		seen[s.typ] = true
-		file, err := t.componentFile(s.typeName)
-		if err != nil {
-			return nil, err
+		file := cp.file
+		if file == "" {
+			if file, err = t.componentFile(s.typeName); err != nil {
+				return nil, err
+			}
 		}
 		page, pageErr := t.fileFor(s.typeName)
 		switch {
@@ -220,4 +260,115 @@ func paramType(t reflect.Type) string {
 		return w
 	}
 	return "any"
+}
+
+// treeFileOf is a file of tree t as its templates are named: a domain's
+// carries its name.
+func treeFileOf(t *tree, file string) string {
+	if t.name == "" {
+		return file
+	}
+	return treeFile(t.name, file)
+}
+
+// layoutProto is a layout struct and, for one found beside its markup, the
+// layout it is the struct of.
+type layoutProto struct {
+	proto any
+	name  string
+}
+
+// layoutNameOf is the layout a file of a tree's layouts is: layouts/shell
+// is shell, (admin)/_layout is _layout/group_admin.
+func layoutNameOf(file string) string {
+	if file == "_layout" || strings.HasSuffix(file, "/_layout") {
+		return transpile.FolderLayoutName(file)
+	}
+	return strings.TrimPrefix(file, "layouts/")
+}
+
+// layoutKey is what a layout's struct is named by, as HostPageKey spells it:
+// Shell for layouts/shell, AdminLayout for (admin)/_layout, Layout for the
+// root's _layout.
+func layoutKey(lname string) string {
+	rest, folder := strings.CutPrefix(lname, "_layout")
+	if !folder {
+		return transpile.HostPageKey(lname)
+	}
+	rest = strings.NewReplacer("group_", "", "param_", "").Replace(strings.Trim(rest, "/"))
+	return transpile.HostPageKey(rest + "layout")
+}
+
+// layoutSchemas pairs the layout structs — the registered ones, by name, and
+// those found beside their markup — with the layouts of tree t: each becomes
+// a live component named layouts.<Name>, compiled from the layout's markup,
+// which the manifest's layout names.
+func (a *App) layoutSchemas(deps *depSet, t *tree) ([]*compSchema, error) {
+	var protos []layoutProto
+	for _, p := range a.cfg.layoutStructs {
+		protos = append(protos, layoutProto{proto: p})
+	}
+	fs, _, err := foundIn(t.stems())
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range fs {
+		if f.layout {
+			protos = append(protos, layoutProto{proto: f.proto, name: layoutNameOf(f.file)})
+		}
+	}
+	var out []*compSchema
+	seen := map[reflect.Type]bool{}
+	for _, lp := range protos {
+		s, err := schemaOf(lp.proto, deps)
+		if err != nil {
+			return nil, err
+		}
+		if seen[s.typ] {
+			continue
+		}
+		seen[s.typ] = true
+		lname := lp.name
+		if lname == "" {
+			key := transpile.HostPageKey(s.typeName)
+			for n := range t.layouts {
+				if layoutKey(n) == key {
+					lname = n
+				}
+			}
+		}
+		if _, ok := t.layouts[lname]; lname == "" || !ok {
+			return nil, fmt.Errorf("embed: no layout for %s: no layouts/%s%s in %s (layouts: %s)", s.name, strings.ToLower(s.typeName), ext, t.describe(), strings.Join(sortedKeys(t.layouts), ", "))
+		}
+		if err := s.takePrivate(lp.proto, deps); err != nil {
+			return nil, err
+		}
+		if err := checkComponent(s); err != nil {
+			return nil, err
+		}
+		if ps := paramsOf(s); len(ps) > 0 {
+			return nil, fmt.Errorf("embed: layout %s has the prop %s: the engine places a layout, so it takes none", s.name, ps[0].Name)
+		}
+		file := t.layoutFile(lname)
+		s.file, s.embedded, s.name = file, true, transpile.HostComponentName(file)
+		cs := &compSchema{pageSchema: s, template: file, live: true}
+		t.components = append(t.components, transpile.HostTemplate{Name: file, Src: t.layouts[lname], GoHost: true, Params: paramsOf(s), Live: true, Methods: s.computedNames(), Checker: importChecker(&a.cfg, s)})
+		if t.layoutStruct == nil {
+			t.layoutStruct = map[string]*compSchema{}
+		}
+		t.layoutStruct[lname] = cs
+		out = append(out, cs)
+	}
+	return out, nil
+}
+
+// layoutFile is the template name of layout lname: layouts/shell.vuka.html,
+// or the _layout file of a folder (a component's name is its file's package
+// and type, so a folder layout is named layouts.<Folder>Layout).
+func (t *tree) layoutFile(lname string) string {
+	if rest, ok := strings.CutPrefix(lname, "_layout"); ok {
+		rest = strings.Trim(strings.NewReplacer("group_", "", "param_", "").Replace(rest), "/")
+		return "layouts/" + strings.ReplaceAll(rest+"/layout", "/", "-") + ext
+	}
+	return "layouts/" + lname + ext
 }

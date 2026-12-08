@@ -174,6 +174,9 @@ type Config[U any] struct {
 	// Components are the structs behind the pages tree's components (see
 	// vuka.Components): props with Go types, and live components.
 	Components []any
+	// LayoutStructs are the structs behind layouts: live state, Mount and events
+	// on one instance wrapped around the page (see vuka.LayoutStructs).
+	LayoutStructs []any
 
 	// Options are extra embed options applied after the package's own.
 	Options []vuka.Option
@@ -203,6 +206,8 @@ type Package[U any] struct {
 	routes []pageRoute
 	root   *routing.Router
 	trees  []treeCall
+	note   string            // why ctx.shared stays untyped, as the last check found
+	report []vuka.PageReport // the pages, live or documents, as the last check found
 
 	// broadcasts is the pages' subscriptions to the app's channels, set
 	// as the package registers
@@ -400,6 +405,9 @@ func (p *Package[U]) options(dev bool) []vuka.Option {
 		opts = append(opts, vuka.IslandSources(p.abs(p.cfg.IslandSources)))
 	}
 	opts = append(opts, vuka.ExternalRoutes(p.external))
+	if len(p.cfg.LayoutStructs) > 0 {
+		opts = append(opts, vuka.LayoutStructs(p.cfg.LayoutStructs...))
+	}
 	if len(p.cfg.Components) > 0 {
 		opts = append(opts, vuka.Components(p.cfg.Components...))
 	}
@@ -488,7 +496,29 @@ func (p *Package[U]) check(ctx context.Context) error {
 	for _, pg := range pages {
 		app.Page(pg.proto, pg.opts...)
 	}
-	return app.Check(ctx)
+	if err := app.Check(ctx); err != nil {
+		return err
+	}
+	rep, _ := app.Report(ctx)
+	p.mu.Lock()
+	p.note = app.SharedNote()
+	p.report = rep
+	p.mu.Unlock()
+	return nil
+}
+
+// sharedNote is why ctx.shared stays untyped, after a check.
+func (p *Package[U]) sharedNote() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.note
+}
+
+// pageReport is which pages are live and which documents, after a check.
+func (p *Package[U]) pageReport() []vuka.PageReport {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.report)
 }
 
 // closeGrace bounds the engine's graceful close when the process is told to

@@ -56,6 +56,9 @@ func generateCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		return nil
 	}
+	if args[0] == "routes" {
+		return generateRoutes(args[1:], stdout, stderr)
+	}
 	if args[0] != "imports" {
 		fmt.Fprintf(stderr, "vuka generate: unknown generator %q\n\n%s", args[0], importsGenUsage)
 		return exitStatus(2)
@@ -80,6 +83,9 @@ func generateCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	if plan == nil {
 		return errors.New("vuka generate imports: " + root + " isn't an embed app: its go.mod requires neither the embed package nor embed/laravel")
+	}
+	if err := generateFound(root, *check, stdout); err != nil {
+		return err
 	}
 	src, err := plan.source()
 	if err != nil {
@@ -113,6 +119,54 @@ func generateCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	fmt.Fprintln(stdout, "wrote", relSlash(root, target))
+	return nil
+}
+
+// generateFound writes (or, with check, compares) the found registrations,
+// vuka_pages_gen.go of each package holding structs beside markup, and
+// removes the ones nothing needs.
+func generateFound(root string, check bool, stdout io.Writer) error {
+	plan, err := planFound(root)
+	if err != nil || plan == nil {
+		return err
+	}
+	files, err := plan.files()
+	if err != nil {
+		return err
+	}
+	if plan.hasShared && plan.shared.Why != "" {
+		fmt.Fprintln(stdout, "note: ctx.shared stays untyped:", plan.shared.Why)
+	}
+	var targets []string
+	for t := range files {
+		targets = append(targets, t)
+	}
+	sort.Strings(targets)
+	for _, t := range targets {
+		have, _ := os.ReadFile(t)
+		switch {
+		case bytes.Equal(have, files[t]):
+		case check:
+			return fmt.Errorf("%w: %s: run vuka generate imports", errImportsStale, relSlash(root, t))
+		default:
+			if err := os.MkdirAll(filepath.Dir(t), 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(t, files[t], 0o644); err != nil {
+				return err
+			}
+			fmt.Fprintln(stdout, "wrote", relSlash(root, t))
+		}
+	}
+	for _, t := range stalePagesGen(root, files) {
+		if check {
+			return fmt.Errorf("%w: %s: nothing registers there now", errImportsStale, relSlash(root, t))
+		}
+		if err := os.Remove(t); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "removed", relSlash(root, t))
+	}
 	return nil
 }
 

@@ -9,7 +9,7 @@ import (
 	"github.com/vuka-lang/ui/v2/live/host"
 )
 
-type Crumb struct {
+type testCrumb struct {
 	Href  string
 	Label string
 }
@@ -21,8 +21,8 @@ type CrumbPage struct {
 	Names []string
 }
 
-func (p *CrumbPage) Crumbs() []Crumb {
-	return []Crumb{{"/", "Home"}, {p.Path, strings.ToUpper(p.Path[1:])}}
+func (p *CrumbPage) Crumbs() []testCrumb {
+	return []testCrumb{{"/", "Home"}, {p.Path, strings.ToUpper(p.Path[1:])}}
 }
 func (p *CrumbPage) IsActive(path string) bool { return p.Path == path }
 func (p *CrumbPage) Count() (int, error)       { return len(p.Names), nil }
