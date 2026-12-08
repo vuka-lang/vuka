@@ -11,6 +11,7 @@ type FoundHome struct{ Component }
 type FoundList struct{ Component }
 type FoundEdit struct{ Component }
 type FoundAltEdit struct{ Component }
+type PartsRow struct{ Component }
 
 func resetFound(t *testing.T) {
 	t.Helper()
@@ -333,5 +334,55 @@ func TestFoundComponentOfADomainTree(t *testing.T) {
 	app2.Page(&DomHome{}, Route("/"), InTree("users"))
 	if err := app2.Ready(context.Background()); err == nil || !strings.Contains(err.Error(), "no param lable") {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestFolderGroupsAndPrivateFolders(t *testing.T) {
+	resetFound(t)
+	RegisterPage("res/pages", "(admin)/users/index", &FoundHome{})
+	RegisterPage("res/pages", "(admin)/users/[id]/edit", &FoundEdit{})
+	RegisterPage("res/pages", "_parts/row", &FoundList{})
+	fsys := fstest.MapFS{
+		"(admin)/users/index.vuka.html":     {Data: []byte("a")},
+		"(admin)/users/[id]/edit.vuka.html": {Data: []byte("b")},
+		"_parts/row.vuka.html":              {Data: []byte("c")},
+	}
+	pages, err := Folder(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range pages {
+		got = append(got, p.Route+"="+p.Name)
+	}
+	if want := "/users=users /users/{id}/edit=users.id.edit"; strings.Join(got, " ") != want {
+		t.Fatalf("a group adds no segment, a private folder no route:\n got %v\nwant %s", got, want)
+	}
+	if _, err := Folder(fsys, &PartsRow{}); err == nil || !strings.Contains(err.Error(), "private") {
+		t.Fatalf("a struct listed for a private file: %v", err)
+	}
+}
+
+func TestFolderLayoutsWrapTheirPagesOutsideIn(t *testing.T) {
+	resetFound(t)
+	fsys := fstest.MapFS{
+		"_layout.vuka.html":           {Data: []byte(`<div class="root">{children}</div>`)},
+		"(admin)/_layout.vuka.html":   {Data: []byte(`<div class="admin">{children}</div>`)},
+		"(admin)/foundhome.vuka.html": {Data: []byte("<p>page</p>")},
+		"foundlist.vuka.html":         {Data: []byte("<p>list</p>")},
+		"layouts/app.vuka.html":       {Data: []byte(`<div class="app">{children}</div>`)},
+	}
+	app, err := New(Pages(fsys))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	home := app.Page(&FoundHome{}, Route("/admin"), File("(admin)/foundhome"))
+	list := app.Page(&FoundList{}, Route("/list"))
+	if body := getBody(t, home, "/admin"); strings.Index(body, `class="root"`) < 0 || strings.Index(body, `class="root"`) > strings.Index(body, `class="admin"`) || strings.Contains(body, `class="app"`) {
+		t.Fatalf("a folder's layouts, outermost first, in place of app:\n%s", body)
+	}
+	if body := getBody(t, list, "/list"); !strings.Contains(body, `class="root"`) || strings.Contains(body, `class="admin"`) {
+		t.Fatalf("a page in the root folder takes the root's layout:\n%s", body)
 	}
 }

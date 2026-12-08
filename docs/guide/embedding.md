@@ -1671,6 +1671,19 @@ folder routes mix freely. Each `FolderPage` also carries `Name`, the route's
 default name as full vuka names folder routes (`users.id.edit` for
 `users/[id]/edit`, `users` for `users/index`).
 
+### Groups, private folders and folder layouts
+
+As in full vuka's folder routes: a folder in parentheses, `(admin)`, is a route
+group, which adds nothing to its pages' URLs or route names (`(admin)/users/index`
+is `/users`, named `users`). A folder or file whose name starts with `_` is private,
+a partial of its neighbours with no route; a struct listed for one is an error.
+
+A folder's `_layout.vuka.html` wraps the pages of its folder and below, outermost
+first (`_layout.vuka.html` at the root, then `(admin)/_layout.vuka.html`, …),
+in place of the tree's `app` layout. A route's `vuka.Layouts(...)` and a
+`//vuka:layout` directive still win over them. A folder layout is stateless
+like the layouts of `layouts/`.
+
 ## Upgrading
 
 Before v2.29.0 the package was named `embed`, which clashed with the standard
@@ -1734,6 +1747,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page; named by `vuka.Layouts` or `//vuka:layout` |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |
+| Groups, private folders, folder layouts | yes, with guards and typed URLs per folder | groups, `_private` and `_layout` folders; guards per folder and typed URL helpers are not yet there |
 | Structs beside markup | pages, components and layouts own their folder | pages and components found, in bracket folders too; a domain tree's components too; layouts take none yet |
 | Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |

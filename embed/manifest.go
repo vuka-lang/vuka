@@ -76,7 +76,11 @@ func readTree(fsys fs.FS, name string) (*tree, error) {
 		case transpile.HostTreeHead:
 			t.head = b
 		case transpile.HostTreeLayout:
-			t.layouts[strings.TrimPrefix(rel, "layouts/")] = b
+			if transpile.IsFolderLayout(p) {
+				t.layouts[transpile.FolderLayoutName(rel)] = b
+			} else {
+				t.layouts[strings.TrimPrefix(rel, "layouts/")] = b
+			}
 		case transpile.HostTreeComponent:
 			t.components = append(t.components, transpile.HostTemplate{Name: full, Src: b, GoHost: true})
 		case transpile.HostTreeError:
