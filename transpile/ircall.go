@@ -181,7 +181,7 @@ func emitHostLayouts(pages, layouts, components []HostTemplate, ctx *HostContext
 			sort.Slice(d.Params, func(i, j int) bool { return d.Params[i].Name < d.Params[j].Name })
 			d.Children = w.children
 			for _, p := range c.Params {
-				if p.Slot != nil && !strings.EqualFold(p.Name, "children") {
+				if (p.Slot != nil || p.Type == "action") && !strings.EqualFold(p.Name, "children") {
 					if out.LiveSlots == nil {
 						out.LiveSlots = map[string][]string{}
 					}
@@ -308,6 +308,7 @@ type irCalls struct {
 	inCond    int               // inside an if's condition
 	guard     int               // the ifs, loops and call contents around what is written
 	decl      *hostir.Component // the component, once compiled
+	mfuncs    map[string]int    // the markup funcs the template binds, by name: their parameters (irmfunc.go)
 	actions   actionSet         // the components' action props (iract.go)
 	declared  map[string]bool   // the build's components, by name: a <ui.X> of them is no kit tag (irkit.go)
 	fwd       *fwdInfo          // a stateless component's forward element (irfwd.go)
@@ -382,7 +383,7 @@ func (w *irWriter) paramList() []hostir.Param {
 		}
 	}
 	for n, p := range w.typed {
-		if p.Slot != nil && strings.EqualFold(n, "children") {
+		if p.Slot != nil && strings.EqualFold(n, "children") && p.Slot.Kind != slotFunc {
 			continue // the content between the tags: a children node
 		}
 		out = append(out, hostir.Param{Name: n, Kind: typeKind(p.Type)})
@@ -613,6 +614,17 @@ func (w *irWriter) keyOperand(c *irCall) bool {
 // a path read in the caller's scope.
 func (w *irWriter) arg(c *irCall, a *jsxAttr) bool {
 	name := a.name
+	if a.mfn {
+		s, ok := w.mfuncSlot(a.expr.start)
+		if !ok {
+			w.unsupported(a.off, "a func literal on "+name+" that isn't a markup func", "a prop of a func type takes markup: "+name+"={func(p Person) { <i>{p.Name}</i> }}")
+			return false
+		}
+		c.attrs[name] = a
+		c.node.Args[name] = hostir.Expression(hostir.Expr{Slot: s})
+		c.slotSet[name] = true
+		return true
+	}
 	switch {
 	case a.name == "children":
 		w.errs.add("E0367", w.f.at(a.off), "children={…} on <%s>: a component's content goes between its tags", c.tag).
@@ -887,6 +899,16 @@ func litFits(o hostir.Operand, kind string) string {
 		return "a string"
 	case bool:
 		return "a bool"
+	case []any:
+		if kind == hostir.KindList || kind == hostir.KindSlot {
+			return ""
+		}
+		return "a list"
+	case map[string]any:
+		if kind == hostir.KindObject || kind == hostir.KindSlot {
+			return ""
+		}
+		return "an object"
 	}
 	return "a number"
 }

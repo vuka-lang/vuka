@@ -1,0 +1,163 @@
+{
+"components": [
+  {
+    "name": "components.List",
+    "params": [
+      {
+        "name": "Items",
+        "kind": "list"
+      },
+      {
+        "name": "Row",
+        "kind": "slot"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<ul>",
+        "</ul>"
+      ],
+      "d": [
+        {
+          "t": "for",
+          "over": [
+            "Items"
+          ],
+          "as": "it",
+          "key": null,
+          "tree": {
+            "s": [
+              "<li>",
+              "</li>"
+            ],
+            "d": [
+              {
+                "t": "cslot",
+                "p": [
+                  "Row"
+                ],
+                "args": [
+                  {
+                    "p": [
+                      "it"
+                    ]
+                  }
+                ],
+                "fallback": null
+              }
+            ]
+          },
+          "at": "components/list.vuka.html:2"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "",
+    "",
+    "<p>",
+    "</p></main>"
+  ],
+  "d": [
+    {
+      "t": "let",
+      "name": "card",
+      "x": {
+        "slot": {
+          "tree": {
+            "s": [
+              "<b>",
+              "</b>"
+            ],
+            "d": [
+              {
+                "t": "v",
+                "p": [
+                  "p"
+                ],
+                "esc": "text",
+                "at": "pages/index.vuka.html:2"
+              }
+            ]
+          },
+          "let": [
+            "p"
+          ]
+        }
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.List",
+      "args": {
+        "Items": {
+          "p": [
+            "Names"
+          ]
+        },
+        "Row": {
+          "p": [
+            "card"
+          ]
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "call",
+      "component": "components.List",
+      "args": {
+        "Items": {
+          "p": [
+            "Names"
+          ]
+        },
+        "Row": {
+          "slot": {
+            "tree": {
+              "s": [
+                "<i>",
+                "</i>"
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "p"
+                  ],
+                  "esc": "text",
+                  "at": "pages/index.vuka.html:4"
+                }
+              ]
+            },
+            "let": [
+              "p"
+            ]
+          }
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "cslot",
+      "p": [
+        "card"
+      ],
+      "args": [
+        {
+          "p": [
+            "Title"
+          ]
+        }
+      ],
+      "fallback": null
+    }
+  ]
+}
+}
+}

@@ -75,7 +75,7 @@ func TestCompLangFallthroughGo(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command")
 	}
-	cases := loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json")
+	cases := loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json")
 	var ok []int
 	files := map[string]string{}
 	var main strings.Builder
@@ -131,7 +131,7 @@ func TestCompLangFallthroughErrors(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs the go command")
 	}
-	for i, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json") {
+	for i, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json") {
 		if c.Err == "" {
 			continue
 		}

@@ -1,0 +1,6 @@
+<main>
+card := func(p string) { <b>{p}</b> }
+<components.List items={Names} row={card}/>
+<components.List items={Names} row={func(p string) { <i>{p}</i> }}/>
+<p>{card(Title)}</p>
+</main>

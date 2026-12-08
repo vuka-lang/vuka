@@ -352,7 +352,7 @@ func (w *irWriter) slotUse(sl *jsxElem) *slotUse {
 func slotFields(ps map[string]HostParam) []string {
 	var out []string
 	for n, p := range ps {
-		if p.Slot != nil && !strings.EqualFold(n, "children") {
+		if p.Slot != nil && (!strings.EqualFold(n, "children") || p.Slot.Kind == slotFunc) {
 			out = append(out, n)
 		}
 	}
