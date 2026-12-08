@@ -53,3 +53,18 @@ func TestPageTitleMustTakeNoArguments(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestFirstDocumentTitleIsThePagesTitleMethod(t *testing.T) {
+	app, err := New(Pages(fstest.MapFS{"titledpage.vuka.html": {Data: []byte(`<h1>{Name}</h1>`)}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	h := app.Page(&TitledPage{}, Route("/orders"))
+	body := getBody(t, h, "/orders")
+	// Title runs before the mount, as a Go page's does: Name isn't set yet
+	if !strings.Contains(body, "<title>Orders of </title>") {
+		i := strings.Index(body, "<title")
+		t.Fatalf("the document's <title> is the page's Title method: %s", body[i:min(len(body), i+80)])
+	}
+}

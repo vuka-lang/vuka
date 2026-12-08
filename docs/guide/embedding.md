@@ -913,8 +913,10 @@ full vuka's: a layout reads them with `ui.PageTitle(ctx)` and
 return an error, and are never events. The engine calls them after the page
 mounts and after every call that changed its state, so a title follows what the
 page does (full vuka reads them from the URL's fields before mount; this is the
-superset). Known gap: the document's own first `<title>` still comes from the
-route or the app's name until the engine reads the instance's title.
+superset). The document's first `<title>` and a navigation's reply take
+`Title()` before the mount, with the URL's fields bound and the rest of the
+state empty, as a Go page's `Title()` runs: read the URL's fields there, and let
+the layouts' `ui.PageTitle(ctx)` show the one that follows the state.
 
 ### Layouts by directive
 
