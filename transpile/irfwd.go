@@ -29,7 +29,8 @@ func init() { onElement(forwardElementHook) }
 // forward plan of a Go build says of it.
 type fwdInfo struct {
 	el    *jsxElem
-	attrs bool // the component declares Attrs: it takes everything its tag passes on
+	attrs bool   // the component declares Attrs or Fallthrough: it takes everything its tag passes on
+	name  string // that param's name
 	fallInfo
 }
 
@@ -60,7 +61,7 @@ func (w *irWriter) forwardAnalysis(root *jsxElem) *fwdInfo {
 	fail := func(off int, msg, help string) {
 		w.errs.add("E0137", w.f.at(off), "%s", msg).Help = help
 	}
-	if _, ok := w.attrsParam(); ok {
+	if name, ok := w.attrsParam(); ok {
 		var marked *jsxElem
 		walkJSX(root, func(el *jsxElem) {
 			if marked == nil && forwardAttr(el) != nil {
@@ -68,9 +69,9 @@ func (w *irWriter) forwardAnalysis(root *jsxElem) *fwdInfo {
 			}
 		})
 		if marked != nil {
-			fail(marked.start, "forward marks <"+marked.tag+">, and "+typ+" declares Attrs, which takes the attributes its tag passes on, wherever its markup spreads them ({Attrs...})", "drop forward")
+			fail(marked.start, "forward marks <"+marked.tag+">, and "+typ+" declares "+name+", which takes the attributes its tag passes on, wherever its markup spreads them ({"+name+"...})", "drop forward")
 		}
-		return &fwdInfo{attrs: true, fallInfo: fallInfo{typ: typ, forward: "div"}}
+		return &fwdInfo{attrs: true, name: name, fallInfo: fallInfo{typ: typ, forward: "div"}}
 	}
 	var markers []*jsxElem
 	var loopMarker *jsxElem
@@ -519,7 +520,7 @@ func (w *irWriter) takeFwd(c *irCall, d *hostir.Component, params map[string]str
 	}
 	if fi != nil && fi.attrs {
 		c.node.Fwd = fwd
-		c.node.Args["Attrs"] = hostir.Literal(nil)
+		c.node.Args[fi.name] = hostir.Literal(nil)
 		return
 	}
 	if len(fwd) > 0 {
@@ -631,17 +632,31 @@ func (w *irWriter) classProp(b *irBuilder, el *jsxElem) bool {
 // attrsParam is the name of the component's param that takes the attributes
 // its tag passes on: Attrs, declared of that type.
 func (w *irWriter) attrsParam() (string, bool) {
-	p, ok := w.typed["Attrs"]
-	return "Attrs", ok && p.Type == "attrs"
+	for _, name := range []string{"Attrs", "Fallthrough"} {
+		if p, ok := w.typed[name]; ok && p.Type == "attrs" {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // spreadAttrs writes {Attrs...} on an element of a component that declares
 // Attrs.
 func (w *irWriter) spreadAttrs(b *irBuilder, el *jsxElem, a *jsxAttr) bool {
 	name, ok := w.attrsParam()
-	if !w.comp || !ok || strings.TrimSpace(w.text(a.expr)) != name {
+	if !w.comp || !ok {
 		return false
 	}
-	b.dyn(&hostir.Spread{P: hostir.Path{name}, Tag: el.tag})
+	mode := ""
+	switch strings.TrimSpace(w.text(a.expr)) {
+	case name:
+	case name + ".Attrs()":
+		mode = "attrs"
+	case name + ".All()":
+		mode = "all"
+	default:
+		return false
+	}
+	b.dyn(&hostir.Spread{P: hostir.Path{name}, Tag: el.tag, Mode: mode})
 	return true
 }

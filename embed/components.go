@@ -143,8 +143,8 @@ func checkComponent(s *pageSchema) error {
 		if f.group != "" {
 			return fmt.Errorf("embed: component %s.%s is deferred: defer:\"%s\" belongs to pages; a component loads in its Mount", s.name, f.name, f.group)
 		}
-		if f.name == "Fallthrough" {
-			return fmt.Errorf("embed: component %s declares a field Fallthrough: the engine builds a component's tag, so no Go code sets what the tag passes on; its forward element takes it (see Fallthrough in the guide), and a component that wants every attribute declares Attrs vuka.Attrs", s.name)
+		if f.name == "Fallthrough" && f.typ != reflect.TypeFor[Fallthrough]() {
+			return fmt.Errorf("embed: component %s.Fallthrough is a %s: the field that takes what a tag passes on is a vuka.Fallthrough", s.name, f.typ)
 		}
 		switch f.kind {
 		case kindURL:
@@ -209,7 +209,7 @@ func paramType(t reflect.Type) string {
 	if el := optionalElemOf(t); el != nil {
 		return paramType(el)
 	}
-	if t == reflect.TypeFor[Attrs]() {
+	if t == reflect.TypeFor[Attrs]() || t == reflect.TypeFor[Fallthrough]() {
 		return "attrs"
 	}
 	switch t.Kind() {

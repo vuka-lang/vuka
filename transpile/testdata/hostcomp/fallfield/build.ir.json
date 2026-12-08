@@ -1,0 +1,136 @@
+{
+"components": [
+  {
+    "name": "components.Box",
+    "params": [
+      {
+        "name": "Fallthrough",
+        "kind": "attrs"
+      },
+      {
+        "name": "Label",
+        "kind": "any"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<div",
+        " class=\"",
+        "\"><b",
+        ">",
+        "",
+        "</b></div>"
+      ],
+      "d": [
+        {
+          "t": "spread",
+          "p": [
+            "Fallthrough"
+          ],
+          "tag": "div",
+          "mode": "attrs"
+        },
+        {
+          "t": "expr",
+          "x": {
+            "op": "ftmerge",
+            "args": [
+              {
+                "p": [
+                  "Fallthrough"
+                ]
+              },
+              {
+                "lit": "card "
+              },
+              {
+                "p": [
+                  "Label"
+                ]
+              }
+            ]
+          },
+          "esc": "attr"
+        },
+        {
+          "t": "spread",
+          "p": [
+            "Fallthrough"
+          ],
+          "tag": "b",
+          "mode": "all"
+        },
+        {
+          "t": "expr",
+          "x": {
+            "op": "ftclass",
+            "args": [
+              {
+                "p": [
+                  "Fallthrough"
+                ]
+              }
+            ]
+          },
+          "esc": "text"
+        },
+        {
+          "t": "expr",
+          "x": {
+            "op": "fthas",
+            "args": [
+              {
+                "p": [
+                  "Fallthrough"
+                ]
+              },
+              {
+                "lit": "id"
+              }
+            ]
+          },
+          "esc": "text"
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Box",
+      "args": {
+        "Fallthrough": {
+          "lit": null
+        },
+        "Label": {
+          "lit": "x"
+        }
+      },
+      "children": null,
+      "fwd": [
+        {
+          "name": "class",
+          "x": {
+            "lit": "m"
+          }
+        },
+        {
+          "name": "id",
+          "x": {
+            "lit": "a"
+          }
+        }
+      ]
+    }
+  ]
+}
+}
+}
