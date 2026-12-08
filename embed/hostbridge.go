@@ -95,20 +95,23 @@ func (b *bridge) instance(ctx context.Context, s *pageSchema, state map[string]a
 	return pv, pg, nil
 }
 
-// checkout is the instance a call runs on: the one the page's last call left,
-// when the engine says the state is the one that call returned (the
-// fields it wrote since read again), else a new one read from the state.
-// The instance it found is hit.
-func (b *bridge) checkout(ctx context.Context, s *pageSchema, state map[string]any, cc *callState, rv host.Revision) (reflect.Value, *cachedInst, error) {
+// begin is the instance a call runs on, and the call's recordings: the
+// instance the page's last call left, when the engine says the state is the
+// one that call returned (the fields it wrote since read again), else a new one
+// read from the state. hit is the instance it found kept.
+func (b *bridge) begin(ctx context.Context, s *pageSchema, state map[string]any, session string, v *host.Visitor, rv host.Revision) (reflect.Value, *callState, *cachedInst, error) {
 	if rv.Rev != 0 {
-		if e := b.cache.take(cc.session, s, rv.Rev); e != nil {
+		if e := b.cache.take(session, s, rv.Rev); e != nil {
+			cc := &e.cs
+			cc.begin(session, v)
 			if b.refresh(ctx, s, e, state, rv.Wrote, cc) == nil {
-				return e.pv, e, nil
+				return e.pv, cc, e, nil
 			}
 		}
 	}
+	cc := callStateOf(session, v)
 	pv, _, err := b.instance(ctx, s, state, cc)
-	return pv, nil, err
+	return pv, cc, nil, err
 }
 
 // refresh brings a kept instance to the engine's state: the fields the
@@ -147,11 +150,17 @@ func (b *bridge) refresh(ctx context.Context, s *pageSchema, e *cachedInst, stat
 var errNoField = errors.New("embed: no such field")
 
 func callStateOf(session string, v *host.Visitor) *callState {
-	cc := &callState{session: session}
+	cc := &callState{}
+	cc.begin(session, v)
+	return cc
+}
+
+// begin makes cc the recordings of a call of the session.
+func (cc *callState) begin(session string, v *host.Visitor) {
+	*cc = callState{session: session}
 	if v != nil && v.User != nil {
 		cc.user = &User{ID: v.User.ID, Perms: v.User.Perms, Data: v.User.Record}
 	}
-	return cc
 }
 
 // invoke calls a lifecycle method or event with the instance, deps, and
@@ -324,8 +333,7 @@ func (b *bridge) Event(ctx context.Context, req host.EventRequest) (host.StateRe
 	if !ok {
 		return host.StateResult{}, &host.Error{Code: "unknown_event", Message: s.name + " has no event " + req.Event + didYouMean(req.Event, eventNames(s))}
 	}
-	cc := callStateOf(req.Session, req.Visitor)
-	pv, hit, err := b.checkout(ctx, s, req.State, cc, req.Revision)
+	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -388,8 +396,7 @@ func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResu
 		}
 		return host.StateResult{State: req.State}, nil
 	}
-	cc := callStateOf(req.Session, req.Visitor)
-	pv, hit, err := b.checkout(ctx, s, req.State, cc, req.Revision)
+	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -414,8 +421,7 @@ func (b *bridge) Update(ctx context.Context, req host.UpdateRequest) (host.State
 	if err != nil {
 		return host.StateResult{}, err
 	}
-	cc := callStateOf(req.Session, req.Visitor)
-	pv, hit, err := b.checkout(ctx, s, req.State, cc, req.Revision)
+	pv, cc, hit, err := b.begin(ctx, s, req.State, req.Session, req.Visitor, req.Revision)
 	if err != nil {
 		return host.StateResult{}, err
 	}
@@ -608,14 +614,19 @@ func (b *bridge) finish(ctx context.Context, s *pageSchema, pv reflect.Value, cc
 }
 
 // keep leaves the instance for the page's next call, and returns the
-// revision of the state it holds.
-func (b *bridge) keep(s *pageSchema, pv reflect.Value, cc *callState, fp []uint64) uint64 {
+// revision of the state it holds. hit, the entry the call took, is given back.
+func (b *bridge) keep(s *pageSchema, pv reflect.Value, cc *callState, fp []uint64, hit *cachedInst) uint64 {
 	if b.cache == nil || cc.session == "" {
 		return 0
 	}
 	pv.Interface().(pageEmbedded).hooks().cc = nil // the call's recordings are the call's
 	rev := revSeq.Add(1)
-	b.cache.put(&cachedInst{session: cc.session, s: s, pv: pv, fp: fp, rev: rev})
+	e := hit
+	if e == nil {
+		e = &cachedInst{session: cc.session, s: s, pv: pv}
+	}
+	e.fp, e.rev = fp, rev
+	b.cache.put(e)
 	return rev
 }
 
@@ -629,17 +640,25 @@ func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Valu
 		prev = hit.fp
 	}
 	state, streams, fp, changed := s.emitFast(ctx, pv, prev)
-	res := host.StateResult{State: state, Changed: changed, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, false), Owned: true}
+	res := new(host.StateResult)
+	if hit != nil {
+		res = &hit.res // the entry's own: nothing holds the last call's
+	}
+	*res = host.StateResult{State: state, Changed: changed, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, false), Owned: true}
 	if store {
-		res.Rev = b.keep(s, pv, cc, fp)
+		res.Rev = b.keep(s, pv, cc, fp, hit)
 	}
 	res.Session = mergeSession(nil, cc)
 	for _, h := range stateResultHooks {
-		if err := h(ctx, b, s, cc, &res); err != nil {
+		if err := h(ctx, b, s, cc, res); err != nil {
 			return host.StateResult{}, err
 		}
 	}
-	return res, nil
+	out := *res
+	if hit != nil {
+		*res = host.StateResult{} // the entry keeps none of what the call returned
+	}
+	return out, nil
 }
 
 // follow brings the session's subscriptions in line with what the call

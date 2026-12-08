@@ -5,6 +5,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/vuka-lang/ui/v2/live/host"
 )
 
 // The instance a call ran on is kept for the next call of its page, as a
@@ -36,6 +38,10 @@ type cachedInst struct {
 	fp      []uint64      // each state field's fingerprint after the call, by position in s.fields
 	rev     uint64
 	at      time.Time
+
+	// kept for the page's next call to reuse, as the call's recordings and result
+	cs  callState
+	res host.StateResult
 }
 
 type instCache struct {

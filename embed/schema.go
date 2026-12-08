@@ -478,8 +478,10 @@ func (s *pageSchema) emit(ctx context.Context, pv reflect.Value) (map[string]any
 // changed, and only those are encoded. changed is nil without prev.
 func (s *pageSchema) emitFast(ctx context.Context, pv reflect.Value, prev []uint64) (state map[string]any, streams map[string][]streamOp, fp []uint64, changed []string) {
 	state = map[string]any{}
-	fp = make([]uint64, len(s.fields))
-	if prev != nil {
+	fp = prev // updated in place, each field compared before it is written
+	if fp == nil {
+		fp = make([]uint64, len(s.fields))
+	} else {
 		changed = []string{}
 	}
 	for i, fi := range s.fields {
@@ -495,8 +497,10 @@ func (s *pageSchema) emitFast(ctx context.Context, pv reflect.Value, prev []uint
 				}
 				continue
 			}
-			fp[i] = fi.fingerprint(fv)
-			if prev != nil && prev[i] == fp[i] {
+			h := fi.fingerprint(fv)
+			same := prev != nil && prev[i] == h
+			fp[i] = h
+			if same {
 				continue
 			}
 			state[fi.name] = fi.get(fv)
