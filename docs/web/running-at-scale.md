@@ -23,9 +23,9 @@ An open live page holds, in the app's process:
 
 | Scenario (10,000 pages, KB a page: heap and stacks) | Before | Awake | Asleep, `LiveHibernateAfter(5s)` | Session asleep |
 |---|---:|---:|---:|---:|
-| `mem` | 83.8 | 71.9 (-14%) | - | - |
-| `admin-popular` | 93.6 | 74.4 (-20%) | 31.9 (-66%) | 746 bytes |
-| `admin-unique` | 62.0 | 48.8 (-21%) | 31.6 (-49%) | 502 bytes |
+| `mem` | 83.8 | 71.9 (-14%) | 31.9 (-62%) | 593 bytes |
+| `admin-popular` | 93.6 | 74.4 (-20%) | 33.2 (-65%) | 742 bytes |
+| `admin-unique` | 62.0 | 48.8 (-21%) | 35.1 (-43%) | 502 bytes |
 
 (Before and awake are the same app, before this work and as of 2.29.0, measured by the slope of memory against pages as the ramp joins them, the server's heap and stacks. A page of the admin mix, 20 to 25 component instances, holds about 75 KB awake; the cost grows with a page's instance count and the size of its state. "Asleep" is the same pages after `LiveHibernateAfter(5s)`: the ones that send events wake and sleep again.)
 
@@ -81,7 +81,7 @@ at a time.
 
 What a page asleep still holds is its socket, its two goroutines (8 KB of
 stacks), its connection's state, the request it joined with and the hub's
-entries for it: about 31 KB of the process's memory, against 75 KB awake and
+entries for it: about 32 to 35 KB of the process's memory, against 49 to 75 KB awake and
 tens of kilobytes more when its session holds more. The session itself is 500
 to 750 bytes. The first message after a sleep adds a render of the whole page
 to its reply: for ui's demo page, a board of keyed counters, about 0.3 ms next
@@ -169,8 +169,8 @@ use:
 
 | Scenario | RSS a page before | RSS awake | RSS asleep |
 |---|---:|---:|---:|
-| `admin-popular` | 113.2 KB | 97.0 KB (-14%) | 55.9 KB (-51%) |
-| `admin-unique` | 72.7 KB | 61.6 KB (-15%) | 54.5 KB (-25%) |
+| `admin-popular` | 113.2 KB | 97.0 KB (-14%) | 44.3 KB (-61%) |
+| `admin-unique` | 72.7 KB | 61.6 KB (-15%) | 47.5 KB (-35%) |
 
 Numbers vary from run to run by a kilobyte or two a page on a machine doing other
 work; the tables above are single runs, before and after back to back.

@@ -568,12 +568,12 @@ stacks per page by the ramp's slope, before this work and after (c) and (d)
 
 | Scenario (10,000 pages, KB a page: heap and stacks) | Before | Awake | Asleep, `LiveHibernateAfter(5s)` | Session asleep |
 |---|---:|---:|---:|---:|
-| `mem` | 83.8 | 71.9 (-14%) | - | - |
-| `admin-popular` | 93.6 | 74.4 (-20%) | 31.9 (-66%) | 746 bytes |
-| `admin-unique` | 62.0 | 48.8 (-21%) | 31.6 (-49%) | 502 bytes |
+| `mem` | 83.8 | 71.9 (-14%) | 31.9 (-62%) | 593 bytes |
+| `admin-popular` | 93.6 | 74.4 (-20%) | 33.2 (-65%) | 742 bytes |
+| `admin-unique` | 62.0 | 48.8 (-21%) | 35.1 (-43%) | 502 bytes |
 
-The session of a page asleep is 746 bytes (`admin-popular`) and 502 bytes
-(`admin-unique`), under the 2 KB the target asks; the page as a whole, 31 KB, is
+The session of a page asleep is 593 bytes (`mem`), 742 (`admin-popular`) and 502
+(`admin-unique`), under the 2 KB the target asks; the page as a whole, 32 to 35 KB, is
 its socket, its two goroutines, its connection and the hub's entries. Awake, the
 three scenarios fell 14 to 21% by the stacks, the buffers and three small
 allocations of an instance (a map of children for a leaf, a key set for a table,
@@ -586,7 +586,7 @@ of that load (medians 338 and 337 µs over six alternating runs each, ranges 176
 405 µs and 267 to 464 µs).
 
 Together (a) to (e) take an admin page of the harness's mix from 93.6 to
-74.4 KB awake and to 31.9 KB asleep, against the 12 to 25% shared
+74.4 KB awake and to 33.2 KB asleep, against the 12 to 25% shared
 storage gave alone.
 
 ### 4.3 Render reuse is a CPU question, not a memory one
