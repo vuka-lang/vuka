@@ -392,7 +392,7 @@ An exported method of a page or component struct that returns a value is
 callable from its markup, as a function of the page is:
 
 ```go
-type PageHeader struct {
+type Trail struct {
     vuka.Component
     Title string
     Path  string
@@ -400,11 +400,11 @@ type PageHeader struct {
 
 type Crumb struct{ Href, Label string }
 
-func (h *PageHeader) Crumbs() []Crumb {
+func (h *Trail) Crumbs() []Crumb {
     return []Crumb{{"/", "Home"}, {h.Path, h.Title}}
 }
 
-func (h *PageHeader) IsActive(path string) bool { return h.Path == path }
+func (h *Trail) IsActive(path string) bool { return h.Path == path }
 ```
 
 ```html
