@@ -185,6 +185,28 @@ func layoutsOf(t, root *tree, names []string) []string {
 	return out
 }
 
+// folderLayouts is the chain of the _layout.vuka.html files of the folders
+// above page file in tree t, outermost first: what wraps the page unless a
+// route or a directive names its layouts.
+func folderLayouts(t *tree, file string) []string {
+	if t == nil {
+		return nil
+	}
+	file = strings.TrimPrefix(file, t.name+treeSep)
+	var out []string
+	dir := ""
+	segs := strings.Split(file, "/")
+	for i := -1; i < len(segs)-1; i++ {
+		if i >= 0 {
+			dir += segs[i] + "/"
+		}
+		if _, ok := t.layouts[transpile.FolderLayoutName(dir+"_layout")]; ok {
+			out = append(out, transpile.FolderLayoutName(dir+"_layout"))
+		}
+	}
+	return out
+}
+
 // defaultLayouts is a page's layouts when it names none: app, from its
 // tree or the root's.
 func defaultLayouts(t, root *tree) []string {
@@ -351,6 +373,9 @@ func Folder(fsys fs.FS, protos ...any) ([]FolderPage, error) {
 		if err != nil {
 			return nil, err
 		}
+		if isPrivate(file) {
+			return nil, fmt.Errorf("embed: %s pairs with %s%s, a private file (a folder or file named _…): a partial is no route", s.name, file, ext)
+		}
 		if prev, dup := seen[file]; dup {
 			return nil, fmt.Errorf("embed: %s and %s both pair with %s%s", prev, s.name, file, ext)
 		}
@@ -365,7 +390,7 @@ func Folder(fsys fs.FS, protos ...any) ([]FolderPage, error) {
 		if f.comp {
 			continue
 		}
-		if _, taken := seen[f.file]; taken {
+		if _, taken := seen[f.file]; taken || isPrivate(f.file) {
 			continue
 		}
 		seen[f.file] = reflect.TypeOf(f.proto).Elem().Name()
@@ -383,6 +408,8 @@ func fileRouteName(file string) string {
 	parts := strings.Split(file, "/")
 	for i, seg := range parts {
 		switch {
+		case isGroup(seg):
+			continue
 		case seg == "index" && i == len(parts)-1 && len(parts) > 1:
 			continue
 		case strings.HasPrefix(seg, "[...") && strings.HasSuffix(seg, "]"):
@@ -395,11 +422,30 @@ func fileRouteName(file string) string {
 	return strings.Join(segs, ".")
 }
 
+// isGroup reports a route group's folder, (admin): it holds pages that share
+// what the folder declares, and adds nothing to their URLs or names.
+func isGroup(seg string) bool {
+	return len(seg) > 2 && seg[0] == '(' && seg[len(seg)-1] == ')'
+}
+
+// isPrivate reports a path with a private folder or file, _parts: a partial
+// of its neighbours, no route.
+func isPrivate(file string) bool {
+	for _, seg := range strings.Split(file, "/") {
+		if strings.HasPrefix(seg, "_") {
+			return true
+		}
+	}
+	return false
+}
+
 // fileRoute is the path a page file at file (no extension) serves.
 func fileRoute(file string) string {
 	var segs []string
 	for i, seg := range strings.Split(file, "/") {
 		switch {
+		case isGroup(seg):
+			continue
 		case seg == "index" && i == strings.Count(file, "/"):
 			continue
 		case strings.HasPrefix(seg, "[...") && strings.HasSuffix(seg, "]"):

@@ -22,13 +22,37 @@ const (
 	HostTreeError
 )
 
+// IsFolderLayout reports a folder's own layout, _layout.vuka.html: it wraps
+// the pages of its folder and below.
+func IsFolderLayout(rel string) bool {
+	return rel == "_layout.vuka.html" || strings.HasSuffix(rel, "/_layout.vuka.html")
+}
+
+// FolderLayoutName is the layout name of the folder layout at rel (without
+// .vuka.html): a layout's name has letters, digits, _, - and /, so a route
+// group's parentheses are group_: (admin)/_layout is _layout/group_admin.
+func FolderLayoutName(rel string) string {
+	dir := strings.TrimSuffix(strings.TrimSuffix(rel, "_layout"), "/")
+	if dir == "" {
+		return "_layout"
+	}
+	parts := strings.Split(dir, "/")
+	for i, p := range parts {
+		if len(p) > 2 && p[0] == '(' && p[len(p)-1] == ')' {
+			parts[i] = "group_" + p[1:len(p)-1]
+		}
+		parts[i] = strings.NewReplacer("[", "param_", "]", "", ".", "").Replace(parts[i])
+	}
+	return "_layout/" + strings.Join(parts, "/")
+}
+
 // HostTreeRoleOf is the role of the template at rel, its slash-separated
 // path in the pages tree.
 func HostTreeRoleOf(rel string) HostTreeRole {
 	switch {
 	case rel == "layouts/head.vuka.html":
 		return HostTreeHead
-	case strings.HasPrefix(rel, "layouts/"):
+	case strings.HasPrefix(rel, "layouts/"), IsFolderLayout(rel):
 		return HostTreeLayout
 	case strings.HasPrefix(rel, "components/"):
 		return HostTreeComponent

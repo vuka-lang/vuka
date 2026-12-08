@@ -334,6 +334,8 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 			s.layouts = layoutsOf(pt, t, fl.names)
 		} else if d.d.hasLayouts {
 			s.layouts = layoutsOf(pt, t, d.d.layouts)
+		} else if fl := folderLayouts(pageTree, strings.TrimSuffix(s.file, ext)); len(fl) > 0 {
+			s.layouts = layoutsOf(pt, t, fl)
 		} else {
 			s.layouts = defaultLayouts(pt, t)
 		}
