@@ -671,8 +671,9 @@ checked by the framework's validation as its `Clean`, once its tags' rules and
 its own `Clean` methods passed: the messages are Laravel's, they land at the
 fields the rules' `json` names give, and the handler runs only once they
 passed. (`vukalaravel.Validate(ctx, &f)` still checks a plain struct a handler
-takes.) A plain `string` or number field must be filled, as for any form;
-declare an optional one as a pointer, as Laravel's own docs do.
+takes.) A plain `string` or number field must be filled, as for any form
+(declare an optional one as a pointer, as Laravel's own docs do), and what a
+form left empty says is the framework's own message.
 
 ## Calling Go packages from markup
 

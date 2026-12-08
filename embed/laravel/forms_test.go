@@ -195,6 +195,9 @@ func TestFormValidatedByTheFramework(t *testing.T) {
 	if got := submit(3, map[string][]string{"email": {"ada@example.com"}, "message": {"this message is far too long"}}); !strings.Contains(got, "greater than 20") {
 		t.Fatalf("the framework's max rule: %s", got)
 	}
+	if got := submit(5, map[string][]string{"email": {"ada@example.com"}, "message": {""}}); !strings.Contains(got, "The message field is required.") || strings.Contains(got, "Enter message") {
+		t.Fatalf("the framework's required message, not the engine's: %s", got)
+	}
 	if got := submit(4, map[string][]string{"email": {"ada@example.com"}, "message": {"hello"}}); !strings.Contains(got, "sent:ada@example.com") {
 		t.Fatalf("a passing submit: %s", got)
 	}

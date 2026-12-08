@@ -59,9 +59,12 @@ type fieldInfo struct {
 	visible   bool
 	initial   any // kindServer: the default tag's value
 	depType   reflect.Type
-	form      *formSpec // kindForm
-	class     bool      // a prop tagged vuka:"class": the caller's class, merged where the markup uses it
-	validated bool      // kindForm: the app's FormValidator checks it
+	form      *formSpec         // kindForm
+	class     bool              // a prop tagged vuka:"class": the caller's class, merged where the markup uses it
+	validated bool              // kindForm: the app's FormValidator checks it
+	form      *formSpec         // kindForm
+	validated bool              // kindForm: the app's FormValidator checks it
+	probe     map[string]string // its messages for an empty form, by field
 }
 
 type methodInfo struct {

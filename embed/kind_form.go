@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/vuka-lang/ui/v2/live/host"
 )
@@ -28,7 +29,7 @@ var kindForm = registerKind(&kindSpec{
 		return nil
 	},
 	manifest: func(s *pageSchema, fi *fieldInfo) map[string]any {
-		return map[string]any{"kind": "form", "form": fi.form.declaration(fi.validated)}
+		return map[string]any{"kind": "form", "form": fi.form.declaration(fi.validated, fi.probe)}
 	},
 	hydrate: func(fv reflect.Value, fi *fieldInfo, raw any) error {
 		m, ok := raw.(map[string]any)
@@ -137,6 +138,22 @@ func (b *bridge) Choices(ctx context.Context, req host.ChoicesRequest) (host.Cho
 func markValidated(s *pageSchema, v FormValidator) {
 	for _, fi := range s.formFields() {
 		fi.validated = v.Handles(fi.form.typ)
+		if !fi.validated {
+			continue
+		}
+		// what the framework says of a form left empty is what an empty
+		// field says, in place of the engine's own required message
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		inv, err := v.Validate(ctx, reflect.New(fi.form.typ).Interface())
+		cancel()
+		if err == nil {
+			fi.probe = map[string]string{}
+			for name, msgs := range inv {
+				if name != "" && len(msgs) > 0 {
+					fi.probe[name] = msgs[0]
+				}
+			}
+		}
 	}
 }
 

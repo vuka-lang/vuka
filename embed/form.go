@@ -547,7 +547,7 @@ func (s *formSpec) set(v reflect.Value, vals map[string]any) error {
 }
 
 // declaration is the form's declaration in the manifest.
-func (s *formSpec) declaration(validated bool) map[string]any {
+func (s *formSpec) declaration(validated bool, probe map[string]string) map[string]any {
 	fields := make([]any, 0, len(s.fields))
 	for _, ff := range s.fields {
 		d := map[string]any{"name": ff.name, "kind": ff.kind}
@@ -565,8 +565,16 @@ func (s *formSpec) declaration(validated bool) map[string]any {
 		put("widget", ff.widget)
 		put("autocomplete", ff.autocomplete)
 		put("validate", ff.validate)
-		if len(ff.msg) > 0 {
-			d["msg"] = ff.msg
+		msg := ff.msg
+		if m, ok := probe[ff.name]; ok && !ff.optional && ff.kind != "bool" && ff.kind != "list" && ff.msg["required"] == "" {
+			msg = map[string]string{}
+			for k, v := range ff.msg {
+				msg[k] = v
+			}
+			msg["required"] = m
+		}
+		if len(msg) > 0 {
+			d["msg"] = msg
 		}
 		if ff.dynamic {
 			d["choices_call"] = true
