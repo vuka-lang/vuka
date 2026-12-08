@@ -389,7 +389,11 @@ A signal declares more than its initial value, as `ui.State` does
   A host writing a value the browser already holds still bumps the version.
 
 Without the cap the host sees none of them and its results' `signals` are
-dropped; the browser's writes still sync into the engine's replica.
+dropped; the browser's writes still sync into the engine's replica. A
+component with a broadcast `key` shares one `info` call among the viewers
+of a group, as it shares the state: the call carries the first viewer's
+signals, and a signal its result writes is every viewer's, so a keyed
+component's `info` neither reads nor writes signals.
 
 A signal's **reference** in a binding or state op is the runtime's own:
 `{"s": key, "i": value, "p"?: path, "sy"?: 1, "ver"?, "sw"?|"bn"?, "k"?, "sh"?,
