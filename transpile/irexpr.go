@@ -83,7 +83,7 @@ func (w *irWriter) isOperation(x ast.Expr) bool {
 		_, lit := irLiteral(x)
 		return !lit
 	case *ast.CallExpr:
-		return isLen(x) || isRouteCall(x) || isCtxCan(x) || w.callsUnimported(x)
+		return isLen(x) || isRouteCall(x) || isCtxCan(x) || isHasCall(x) || w.callsUnimported(x)
 	}
 	return false
 }
@@ -189,6 +189,9 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		}
 		if isRouteCall(e) {
 			return w.irLink(base, e, whole, where)
+		}
+		if isHasCall(e) {
+			return w.hasOperation(base, e, whole)
 		}
 		if isCtxCan(e) && !slices.Contains(w.loops, hostir.CtxName) {
 			if len(e.Args) < 1 || len(e.Args) > 2 || e.Ellipsis.IsValid() {

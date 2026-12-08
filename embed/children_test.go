@@ -9,7 +9,7 @@ import (
 
 func TestLiveComponentTakesChildren(t *testing.T) {
 	fsys := fstest.MapFS{
-		"comphome.vuka.html":      {Data: []byte(`<components.Toggle label="a"><p>{len(Rows)}</p></components.Toggle>`)},
+		"comphome.vuka.html":          {Data: []byte(`<components.Toggle label="a"><p>{len(Rows)}</p></components.Toggle>`)},
 		"components/toggle.vuka.html": {Data: []byte("<i>{Label}</i><div>{children}</div>\n<button onClick={Flip()}>f</button>")},
 	}
 	app, err := compApp(t, fsys, &Toggle{})
@@ -30,7 +30,7 @@ func TestLiveComponentTakesChildren(t *testing.T) {
 
 func TestLiveComponentContentNeedsChildren(t *testing.T) {
 	fsys := fstest.MapFS{
-		"comphome.vuka.html":      {Data: []byte(`<components.Toggle label="a"><p>x</p></components.Toggle>`)},
+		"comphome.vuka.html":          {Data: []byte(`<components.Toggle label="a"><p>x</p></components.Toggle>`)},
 		"components/toggle.vuka.html": {Data: []byte("<i>{Label}</i>\n<button onClick={Flip()}>f</button>")},
 	}
 	if _, err := compApp(t, fsys, &Toggle{}); err == nil || !strings.Contains(err.Error(), "has no {children}") {

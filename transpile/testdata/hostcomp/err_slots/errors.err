@@ -1,0 +1,4 @@
+E0158 pages/index.vuka.html:1:1: <components.Panel> leaves out the required field Body; set it on the tag: <components.Panel body=…>, or fill it with <slot:body>
+E0106 pages/index.vuka.html:2:3: <components.Panel> has no slot actoins; did you mean <slot:actions>?
+E0106 pages/index.vuka.html:3:18: <slot:row> passes 2 values; let names 3
+E0106 pages/index.vuka.html:5:38: <slot:actions> fills vuka.Node, which takes no values: let goes on a slot of a func type, such as Row func(T) vuka.Node

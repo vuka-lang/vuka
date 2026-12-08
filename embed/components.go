@@ -193,9 +193,11 @@ func paramsOf(s *pageSchema) []transpile.HostParam {
 	for _, f := range s.fields {
 		switch {
 		case f.kind == kindPlain:
-			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Class: f.class})
+			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Class: f.class, Required: f.required})
 		case f.kind == kindState && f.exported(s):
 			ps = append(ps, transpile.HostParam{Name: f.name, Type: "signal"})
+		case f.kind == kindSlot:
+			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.paramType, Slot: f.slot, Required: f.required})
 		}
 	}
 	return ps

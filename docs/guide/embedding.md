@@ -542,6 +542,69 @@ once and the engine renders it with no call into your Go. It is **live** when
 it has an unexported field of its own, an event method, `Mount`, `Update` or
 `Info`, or anything that needs your code to run, such as an injected service.
 
+### Slots
+
+A slot is markup the caller writes inside a component's tag, which the
+component renders where its markup says. A component struct declares one as a
+field of type `vuka.Node`; `Children` is the tag's own content, and
+`<slot:name>` directly inside the tag fills any other:
+
+```go
+type Admin struct {
+    vuka.Component
+    Title    string
+    Actions  vuka.Node
+    Children vuka.Node
+}
+```
+
+```html
+<div class="admin">
+  <header><h1>{Title}</h1>{Actions}</header>
+  <main>{Children}</main>
+</div>
+```
+
+```html
+<components.Admin title="Orders">
+  <slot:actions><button>New</button></slot:actions>
+  <p>{Count} orders</p>
+</components.Admin>
+```
+
+- **Scoped.** A func field returning a `vuka.Node` passes the caller values:
+  `Row func(Task, int) vuka.Node` is called in the markup as `{Row(item, i)}`,
+  and the caller names them with `let` in the order the func takes them:
+  `<slot:row let={t, i}>{i + 1}. {t.Title}</slot:row>`. `let` may name fewer
+  values, not more, and goes only on a slot of a func type.
+- **Repeated.** A slice of structs that hold slots is one `<slot:column>` per
+  element, its attributes the struct's fields (text sets a `vuka.Node`) and
+  its content the struct's func field, else its `Children`, else its one
+  `Node`; a `<slot:header>` inside fills another of its slots. The component
+  ranges over it, `for _, c := range Columns { {c.Header} … {c.Cell(r, i)} }`.
+- **Fallback.** In the component's markup, `<slot:actions>fallback</slot:actions>`
+  is the slot, or its content when the caller left it out;
+  `<slot:children>…</slot:children>` does the same for the content, and
+  `<slot:footer />` is `{Footer}`. A slot with no content, or white space
+  alone, counts as left out.
+- **Has.** `ui.Has(Footer)` is true when the caller filled the slot.
+- **Required.** `` Header vuka.Node `vuka:"required"` `` makes every tag fill
+  it; one that doesn't is E0158 (any prop takes the tag).
+- **Forwarding.** `actions={Actions}` and `<slot:actions>{Actions}</slot:actions>`
+  pass the slot on as it is.
+- **Scope.** Slot content belongs to the page or component that writes it: its
+  holes read the writer's fields, its handlers run the writer's events, and
+  it follows the writer's renders. A live component renders the slots its tag
+  gave with its own state, and keeps that state when the parent renders them
+  again.
+- A `<slot:x>` anywhere but directly inside a component's tag, a slot the
+  component doesn't have (E0106, naming the nearest), a slot filled twice and
+  a `let` on a plain slot are errors with `file:line`, as in a Go build.
+- A component with no struct takes its slots from the `<slot:x>` its markup
+  writes, with the tag's `<slot:x>` filling the field of that name.
+
+The ui kit's slots work as before, `<ui.Card title="Members"><slot:header>…`.
+
 ## The ui kit
 
 A `<ui.X>` tag renders the kit's own Go component, the code a full vuka page's
@@ -1507,7 +1570,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Browser state: `<script lang="ts">` of a component and its `watch` | yes | not available (`notify` calls the server) |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | named, scoped and repeated slots, events passed as props, type arguments | `{children}` in stateless and live components |
+| Component content | events passed as props, type arguments, a `let` on the tag when the content is a func (`ui.ModalOf`), slot content that is a markup func or a func literal | named, scoped and repeated slots, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
 | `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |

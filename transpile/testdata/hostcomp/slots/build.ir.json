@@ -1,0 +1,429 @@
+{
+"components": [
+  {
+    "name": "components.Panel",
+    "params": [
+      {
+        "name": "Actions",
+        "kind": "slot"
+      },
+      {
+        "name": "Columns",
+        "kind": "list"
+      },
+      {
+        "name": "Footer",
+        "kind": "slot"
+      },
+      {
+        "name": "Row",
+        "kind": "slot"
+      },
+      {
+        "name": "Rows",
+        "kind": "list"
+      },
+      {
+        "name": "Title",
+        "kind": "any"
+      },
+      {
+        "name": "__children",
+        "kind": "any"
+      }
+    ],
+    "children": true,
+    "ir": {
+      "s": [
+        "<section><h2>",
+        "</h2>",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "</section>"
+      ],
+      "d": [
+        {
+          "t": "v",
+          "p": [
+            "Title"
+          ],
+          "esc": "text",
+          "at": "components/panel.vuka.html:2"
+        },
+        {
+          "t": "if",
+          "c": [
+            "__children"
+          ],
+          "then": {
+            "s": [
+              "",
+              ""
+            ],
+            "d": [
+              {
+                "t": "children"
+              }
+            ]
+          },
+          "else": {
+            "s": [
+              "<p>nothing</p>"
+            ],
+            "d": []
+          }
+        },
+        {
+          "t": "cslot",
+          "p": [
+            "Actions"
+          ],
+          "fallback": null
+        },
+        {
+          "t": "if",
+          "c": {
+            "op": "has",
+            "args": [
+              {
+                "p": [
+                  "Footer"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "s": [
+              "<footer>",
+              "</footer>"
+            ],
+            "d": [
+              {
+                "t": "cslot",
+                "p": [
+                  "Footer"
+                ],
+                "fallback": null
+              }
+            ]
+          },
+          "else": null
+        },
+        {
+          "t": "cslot",
+          "p": [
+            "Footer"
+          ],
+          "fallback": null
+        },
+        {
+          "t": "for",
+          "over": [
+            "Rows"
+          ],
+          "as": "r",
+          "index": "i",
+          "key": null,
+          "tree": {
+            "s": [
+              "",
+              ""
+            ],
+            "d": [
+              {
+                "t": "cslot",
+                "p": [
+                  "Row"
+                ],
+                "args": [
+                  {
+                    "p": [
+                      "r"
+                    ]
+                  },
+                  {
+                    "p": [
+                      "i"
+                    ]
+                  }
+                ],
+                "fallback": null
+              }
+            ]
+          },
+          "at": "components/panel.vuka.html:9"
+        },
+        {
+          "t": "for",
+          "over": [
+            "Columns"
+          ],
+          "as": "c",
+          "key": null,
+          "tree": {
+            "s": [
+              "<th>",
+              "</th>",
+              ""
+            ],
+            "d": [
+              {
+                "t": "cslot",
+                "p": [
+                  "c",
+                  "Header"
+                ],
+                "fallback": null
+              },
+              {
+                "t": "cslot",
+                "p": [
+                  "c",
+                  "Cell"
+                ],
+                "args": [
+                  {
+                    "p": [
+                      "Title"
+                    ]
+                  },
+                  {
+                    "lit": 1
+                  }
+                ],
+                "fallback": null
+              }
+            ]
+          },
+          "at": "components/panel.vuka.html:12"
+        }
+      ]
+    }
+  },
+  {
+    "name": "components.Plain",
+    "params": [
+      {
+        "name": "note",
+        "kind": "slot"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<p>",
+        "</p>"
+      ],
+      "d": [
+        {
+          "t": "cslot",
+          "p": [
+            "note"
+          ],
+          "fallback": {
+            "s": [
+              "none"
+            ],
+            "d": []
+          }
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "",
+    "",
+    "",
+    ""
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Panel",
+      "args": {
+        "Actions": {
+          "slot": {
+            "tree": {
+              "s": [
+                "<b>",
+                "</b>"
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "n"
+                  ],
+                  "esc": "text",
+                  "at": "pages/index.vuka.html:3"
+                }
+              ]
+            }
+          }
+        },
+        "Columns": {
+          "op": "list",
+          "args": [
+            {
+              "op": "object",
+              "args": [
+                {
+                  "lit": "Header"
+                },
+                {
+                  "slot": {
+                    "tree": {
+                      "s": [
+                        "H"
+                      ],
+                      "d": []
+                    }
+                  }
+                },
+                {
+                  "lit": "Cell"
+                },
+                {
+                  "slot": {
+                    "tree": {
+                      "s": [
+                        "",
+                        "",
+                        ""
+                      ],
+                      "d": [
+                        {
+                          "t": "v",
+                          "p": [
+                            "a"
+                          ],
+                          "esc": "text",
+                          "at": "pages/index.vuka.html:5"
+                        },
+                        {
+                          "t": "v",
+                          "p": [
+                            "b"
+                          ],
+                          "esc": "text",
+                          "at": "pages/index.vuka.html:5"
+                        }
+                      ]
+                    },
+                    "let": [
+                      "a",
+                      "b"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "Footer": {
+          "slot": {
+            "tree": {
+              "s": [
+                "plain text"
+              ],
+              "d": []
+            }
+          }
+        },
+        "Row": {
+          "slot": {
+            "tree": {
+              "s": [
+                "",
+                "",
+                ""
+              ],
+              "d": [
+                {
+                  "t": "v",
+                  "p": [
+                    "x"
+                  ],
+                  "esc": "text",
+                  "at": "pages/index.vuka.html:4"
+                },
+                {
+                  "t": "v",
+                  "p": [
+                    "i"
+                  ],
+                  "esc": "text",
+                  "at": "pages/index.vuka.html:4"
+                }
+              ]
+            },
+            "let": [
+              "x",
+              "i"
+            ]
+          }
+        },
+        "Rows": {
+          "lit": null
+        },
+        "Title": {
+          "lit": "T"
+        },
+        "__children": {
+          "lit": true
+        }
+      },
+      "children": {
+        "s": [
+          "<p>",
+          "</p>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "n"
+            ],
+            "esc": "text",
+            "at": "pages/index.vuka.html:2"
+          }
+        ]
+      }
+    },
+    {
+      "t": "call",
+      "component": "components.Plain",
+      "args": {
+        "note": {
+          "slot": {
+            "tree": {
+              "s": [
+                "hi"
+              ],
+              "d": []
+            }
+          }
+        }
+      },
+      "children": null
+    },
+    {
+      "t": "call",
+      "component": "components.Plain",
+      "args": {
+        "note": {
+          "lit": null
+        }
+      },
+      "children": null
+    }
+  ]
+}
+}
+}
