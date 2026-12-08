@@ -1,0 +1,202 @@
+{
+"components": [
+  {
+    "name": "components.Chip",
+    "params": [
+      {
+        "name": "Label",
+        "kind": "any"
+      },
+      {
+        "name": "OnClick",
+        "kind": "slot"
+      },
+      {
+        "name": "OnKey",
+        "kind": "slot"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "<button",
+        "",
+        ">",
+        "</button>"
+      ],
+      "d": [
+        {
+          "t": "act",
+          "p": [
+            "OnClick"
+          ],
+          "on": "click"
+        },
+        {
+          "t": "act",
+          "p": [
+            "OnKey"
+          ],
+          "on": "keydown"
+        },
+        {
+          "t": "v",
+          "p": [
+            "Label"
+          ],
+          "esc": "text",
+          "at": "components/chip.vuka.html:1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "components.ChipWrap",
+    "params": [
+      {
+        "name": "Label",
+        "kind": "any"
+      },
+      {
+        "name": "OnClick",
+        "kind": "slot"
+      }
+    ],
+    "children": false,
+    "ir": {
+      "s": [
+        "",
+        ""
+      ],
+      "d": [
+        {
+          "t": "call",
+          "component": "components.Chip",
+          "args": {
+            "Label": {
+              "p": [
+                "Label"
+              ]
+            },
+            "OnClick": {
+              "p": [
+                "OnClick"
+              ]
+            },
+            "OnKey": {
+              "lit": null
+            }
+          },
+          "children": null,
+          "deps": [
+            "Label",
+            "OnClick"
+          ]
+        }
+      ]
+    }
+  }
+],
+"pages": {
+"pages/index.vuka.html": {
+  "s": [
+    "<main>",
+    "",
+    "</main>"
+  ],
+  "d": [
+    {
+      "t": "call",
+      "component": "components.Chip",
+      "args": {
+        "Label": {
+          "lit": "Pick"
+        },
+        "OnClick": {
+          "slot": {
+            "tree": {
+              "s": [
+                "",
+                ""
+              ],
+              "d": [
+                {
+                  "t": "send",
+                  "event": "Pick",
+                  "on": "click",
+                  "args": [
+                    {
+                      "p": [
+                        "id"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "act": true
+          }
+        },
+        "OnKey": {
+          "slot": {
+            "tree": {
+              "s": [
+                "",
+                ""
+              ],
+              "d": [
+                {
+                  "t": "send",
+                  "event": "Drop",
+                  "on": "click",
+                  "args": []
+                }
+              ]
+            },
+            "act": true
+          }
+        }
+      },
+      "children": null,
+      "deps": [
+        "id"
+      ]
+    },
+    {
+      "t": "call",
+      "component": "components.ChipWrap",
+      "args": {
+        "Label": {
+          "lit": "Wrapped"
+        },
+        "OnClick": {
+          "slot": {
+            "tree": {
+              "s": [
+                "",
+                ""
+              ],
+              "d": [
+                {
+                  "t": "send",
+                  "event": "Pick",
+                  "on": "click",
+                  "args": [
+                    {
+                      "lit": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            "act": true
+          }
+        }
+      },
+      "children": null,
+      "deps": []
+    }
+  ]
+}
+}
+}

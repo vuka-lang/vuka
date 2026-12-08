@@ -193,9 +193,9 @@ func (w *irWriter) slotHole(b *irBuilder, n *jsxHole) bool {
 // exprOperand is e as an operand.
 func exprOperand(e hostir.Expr) hostir.Operand {
 	switch {
-	case e.Op == "" && e.Call == nil && e.Link == nil && e.Slot == nil && e.Sig == nil && e.P == nil:
+	case e.Op == "" && e.Call == nil && e.Link == nil && e.Slot == nil && e.Sig == nil && e.SigVal == nil && e.P == nil:
 		return hostir.Operand{Lit: e.Lit}
-	case e.Op == "" && e.Call == nil && e.Link == nil && e.Slot == nil && e.Sig == nil:
+	case e.Op == "" && e.Call == nil && e.Link == nil && e.Slot == nil && e.Sig == nil && e.SigVal == nil:
 		return hostir.Operand{P: e.P}
 	}
 	return hostir.Expression(e)
@@ -352,7 +352,7 @@ func (w *irWriter) slotUse(sl *jsxElem) *slotUse {
 func slotFields(ps map[string]HostParam) []string {
 	var out []string
 	for n, p := range ps {
-		if p.Slot != nil && !strings.EqualFold(n, "children") {
+		if p.Slot != nil && (!strings.EqualFold(n, "children") || p.Slot.Kind == slotFunc) {
 			out = append(out, n)
 		}
 	}

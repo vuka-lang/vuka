@@ -67,6 +67,8 @@ type fieldInfo struct {
 	form      *formSpec           // kindForm
 	class     bool                // a prop tagged vuka:"class": the caller's class, merged where the markup uses it
 	required  bool                // a prop tagged vuka:"required": every tag sets it
+	typ       reflect.Type        // the field's type
+	field     reflect.StructField // the field, for its tags
 	slot      *transpile.HostSlot // kindSlot
 	validated bool                // kindForm: the app's FormValidator checks it
 	probe     map[string]string   // its messages for an empty form, by field
@@ -114,7 +116,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		return nil, fmt.Errorf("embed: a page is a non-nil pointer to a struct embedding vuka.Component, not %T", proto)
 	}
 	t := pv.Elem().Type()
-	s := &pageSchema{typ: t, typeName: t.Name(), events: map[string]*methodInfo{}}
+	s := &pageSchema{typ: t, typeName: baseTypeName(t), events: map[string]*methodInfo{}}
 	if s.typeName == "" {
 		return nil, fmt.Errorf("embed: a page struct needs a name (an anonymous struct has none)")
 	}
@@ -356,6 +358,19 @@ func isComputed(t reflect.Type) bool {
 }
 
 // computedNames are the names of the computed methods markup calls, sorted.
+// htmlMethodNames are the computed methods that return vuka.HTML: markup
+// the struct trusts, which a tag may give a prop of markup.
+func (s *pageSchema) htmlMethodNames() []string {
+	var out []string
+	for n, m := range s.computed {
+		if m.Type.NumOut() > 0 && m.Type.Out(0) == htmlType {
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (s *pageSchema) computedNames() []string {
 	out := make([]string, 0, len(s.computed))
 	for n := range s.computed {
@@ -608,6 +623,16 @@ func qualifyNames(schemas []*pageSchema) {
 			return
 		}
 	}
+}
+
+// baseTypeName is a type's name without the type arguments of an
+// instantiation: TfGrid[Task] pairs with the file of TfGrid.
+func baseTypeName(t reflect.Type) string {
+	n := t.Name()
+	if i := strings.IndexByte(n, '['); i >= 0 {
+		n = n[:i]
+	}
+	return n
 }
 
 // Crumb is a link of a page's breadcrumbs: what its Crumbs method returns a

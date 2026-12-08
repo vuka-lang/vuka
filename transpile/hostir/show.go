@@ -49,6 +49,9 @@ type Lazy struct {
 	Each    bool  `json:"each,omitempty"`
 	Seen    bool  `json:"seen,omitempty"`
 	Bare    bool  `json:"bare,omitempty"`
+	// Init is attributes the region's element carries besides its own,
+	// written last in its start tag: a tree of one binding.
+	Init *Tree `json:"init,omitempty"`
 }
 
 // BindClass is an element's class attribute with class:name toggles

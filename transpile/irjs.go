@@ -209,7 +209,13 @@ func (c *chainC) setValue(x ast.Expr) (hostir.Operand, bool) {
 // signal there is E0377.
 func (c *chainC) operandAt(x ast.Expr, where string) (hostir.Operand, bool) {
 	sp := span{c.at(x), c.base + int(x.End()) - 1}
-	op, ok := c.w.operand(sp, where)
+	var op hostir.Operand
+	var ok bool
+	if u, isU := ast.Unparen(x).(*ast.UnaryExpr); isU && u.Op == token.AND || isComposite(x) || hasPseudo(x) {
+		op, ok = c.w.exprOperand(sp, where) // a struct or a list, built where the chain renders
+	} else {
+		op, ok = c.w.operand(sp, where)
+	}
 	if !ok {
 		c.failed = true
 	}
@@ -575,6 +581,18 @@ func (b *chainB) step(k call) {
 		case 0:
 			b.add("reload")
 		case 1:
+			if _, lit := irLiteral(ast.Unparen(args[0])); !lit {
+				// a region named by an expression: "#" + the id of the tag
+				sp := span{b.c.at(args[0]), b.c.base + int(args[0].End()) - 1}
+				op, ok := b.c.w.exprOperand(sp, "a region's id")
+				if !ok {
+					b.c.failed = true
+					return
+				}
+				v, _ := op.MarshalJSON()
+				b.add("reload", "sel", json.RawMessage(v))
+				return
+			}
 			s := b.str(args[0])
 			if s == nil {
 				return
@@ -1625,4 +1643,9 @@ func (w *irWriter) signalAttr(b *irBuilder, name string, a *jsxAttr) bool {
 	}
 	b.dyn(&hostir.BindAttr{Name: name, X: x})
 	return true
+}
+
+func isComposite(x ast.Expr) bool {
+	_, ok := ast.Unparen(x).(*ast.CompositeLit)
+	return ok
 }

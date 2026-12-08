@@ -83,11 +83,24 @@ type If struct {
 // but present ([]), the item itself (key={it}, a list of scalars); nil
 // (null) pairs items by position. At is the loop's template position
 // ("file:line", optional), as a Value's.
+//
+// With Count, the loop is over a whole number, as Go's range over an
+// integer: Tree is rendered for 0 up to Count (a path, a literal or an
+// expression), As, when named, the number; Over is empty. A loop with no item
+// (As "_") over a path that holds a number counts too, where the compiler
+// can't tell an integer from a list.
 type For struct {
-	Over Path   `json:"over"`
-	As   string `json:"as"`
+	Over  Path     `json:"over,omitempty"`
+	Count *Operand `json:"count,omitempty"`
+	As    string   `json:"as"`
 	// Index names the item's position, 0 for the first: "" for none.
 	Index string `json:"index,omitempty"`
+	// KeyAt is where the item's key attribute stands among its root
+	// element's attributes, as a Go page writes data-vk-key where the key
+	// attribute is written: [i, off], the key goes at byte off of the
+	// item tree's i-th static. Without it the key follows the root tag's
+	// name.
+	KeyAt []int  `json:"keyat,omitempty"`
 	Key   Path   `json:"key"`
 	Tree  Tree   `json:"tree"`
 	At    string `json:"at,omitempty"`
@@ -426,6 +439,14 @@ func decodeNode(b json.RawMessage) (Node, error) {
 		return decodeLet(b)
 	case "children":
 		return &Children{}, nil
+	case "icon":
+		return decodeIcon(b)
+	case "act":
+		x := &Act{}
+		if err := json.Unmarshal(b, (*act)(x)); err != nil {
+			return nil, err
+		}
+		return x, nil
 	case "cslot":
 		x := &CSlot{}
 		if err := json.Unmarshal(b, (*cslot)(x)); err != nil {

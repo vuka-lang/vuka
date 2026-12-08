@@ -13,7 +13,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/vuka-lang/vuka/v2/transpile"
 	"github.com/vuka-lang/web/v2/engine"
 )
 
@@ -404,7 +403,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	comps = append(comps, lcomps...)
 	for _, c := range comps {
 		if !c.live {
-			br.stateless[transpile.HostComponentName(c.template)] = c.pageSchema
+			br.stateless[c.component] = c.pageSchema
 			continue
 		}
 		if _, ok := br.schemas[c.name]; ok {

@@ -83,7 +83,7 @@ func (w *irWriter) isOperation(x ast.Expr) bool {
 		_, lit := irLiteral(x)
 		return !lit
 	case *ast.CallExpr:
-		return isLen(x) || isRouteCall(x) || isCtxCan(x) || isHasCall(x) || w.callsUnimported(x)
+		return isLen(x) || isPseudoCall(x) || isRouteCall(x) || isCtxCan(x) || isHasCall(x) || w.callsUnimported(x) || w.suffixCall(x) != nil || w.fallCall(x) != ""
 	}
 	return false
 }
@@ -173,6 +173,9 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		}
 		return hostir.Operation(op, l, r), true
 	case *ast.UnaryExpr:
+		if lit, ok := ast.Unparen(e.X).(*ast.CompositeLit); ok && e.Op == token.AND {
+			return w.irComposite(base, lit, "", where) // a pointer is its value in JSON
+		}
 		op, ok := exprUnary[e.Op]
 		if !ok {
 			w.notOperator(at, whole, "unary "+e.Op.String())
@@ -184,6 +187,19 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		}
 		return hostir.Operation(op, a), true
 	case *ast.CallExpr:
+		if isPseudoCall(e) {
+			return w.irPseudo(base, e, whole, where)
+		}
+		if id := w.suffixCall(e); id != nil && len(e.Args) == 1 && !e.Ellipsis.IsValid() {
+			part, ok := w.irExpr(base, e.Args[0], where)
+			if !ok {
+				return hostir.Expr{}, false
+			}
+			if !w.read(at, hostir.Path{id.Name}, "") {
+				return hostir.Expr{}, false
+			}
+			return hostir.Operation("suffix", hostir.Expr{P: hostir.Path{id.Name}}, part), true
+		}
 		if isLen(e) && len(e.Args) == 1 && !e.Ellipsis.IsValid() {
 			a, ok := w.irExpr(base, e.Args[0], where)
 			if !ok {
@@ -196,6 +212,9 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		}
 		if isHasCall(e) {
 			return w.hasOperation(base, e, whole)
+		}
+		if m := w.fallCall(e); m != "" {
+			return w.fallOperation(base, e, m, where)
 		}
 		if isCtxCan(e) && !slices.Contains(w.loops, hostir.CtxName) {
 			if len(e.Args) < 1 || len(e.Args) > 2 || e.Ellipsis.IsValid() {
@@ -276,7 +295,8 @@ func (w *irWriter) attrExpr(b *irBuilder, a *jsxAttr, name string) {
 		return
 	}
 	if op.P != nil || op.X != nil {
-		b.dyn(&hostir.Attribute{Name: name, X: op.AsExpr(), Omit: a.omit})
+		omit := a.omit || len(op.P) == 1 && w.isAutoID(op.P[0]) || op.X != nil && op.X.Op == "suffix"
+		b.dyn(&hostir.Attribute{Name: name, X: op.AsExpr(), Omit: omit})
 		return
 	}
 	var v any
@@ -363,10 +383,16 @@ func (w *irWriter) innerHTML(b *irBuilder, n *jsxHole) {
 	case w.comp:
 		if x, err := parser.ParseExpr(text); err == nil {
 			if p, why := irPath(ast.Unparen(x)); why == "" {
+				if d, ok := w.typed[p[0]]; ok && len(p) == 1 && d.Type == "html" && !slices.Contains(w.loops, p[0]) {
+					if w.read(n.expr.start, p, "") {
+						b.dyn(&hostir.Value{P: p, Esc: hostir.HTML, At: w.locate(n.expr.start)})
+					}
+					return
+				}
 				w.read(n.expr.start, p, "")
 			}
 		}
-		fail("a component's params carry no kind, and markup is written as is only from a state field of kind html", "pass the markup to the page's own markup: <div innerHTML={body}/> in the page")
+		fail("markup is written as is only from a state field of kind html, or a component's prop of that kind", "declare the prop a vuka.HTML on the component's struct and read it whole: <div innerHTML={Body}/>")
 		return
 	case w.layout:
 		fail("a layout reads the page's fields by name, and markup is written as is only in the page whose field it is", "write <div innerHTML={body}/> in the page")

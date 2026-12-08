@@ -79,6 +79,7 @@ func classify(f reflect.StructField, deps *depSet) (*fieldInfo, error) {
 		fi.class = fi.class || strings.TrimSpace(o) == "class"
 	}
 	fi.required = requiredTag(f)
+	fi.typ, fi.field = f.Type, f
 	for _, k := range matchOrder {
 		if kindTable[k].match(f, deps) {
 			fi.kind = k

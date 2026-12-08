@@ -40,12 +40,94 @@ type FtField struct {
 	Attrs Attrs
 }
 
+type FtFallbox struct {
+	Component
+	Label       string
+	Fallthrough Fallthrough
+}
+
+type FtAnyprop struct {
+	Component
+	Label string
+	On    any
+}
+
+type FtTile struct {
+	Component
+	Label   string
+	OnClick Action
+	OnKey   Action
+}
+
+type FtNote struct {
+	Component
+	Text Optional[string]
+}
+
+type FtBtn struct {
+	Component
+	Type string `vuka:"default=button"`
+	Size int    `vuka:"default=2"`
+	On   bool   `vuka:"default=true"`
+}
+
+type FtDlg struct {
+	Component
+	ID    AutoID
+	Title string
+}
+
+type FtModal struct {
+	Component
+	Title string
+	Label string `vuka:"required"`
+}
+
+type FtCountreq struct {
+	Component
+	N int `vuka:"required,default=1"`
+}
+
+type FtCountbad struct {
+	Component
+	N int `vuka:"default=abc"`
+}
+
+type FtDialog struct {
+	Component
+	Title    string
+	Children func(string) Node
+}
+
+type FtDialog2 struct {
+	Component
+	Title    string
+	Children func(string, int) Node
+}
+
+type FtList struct {
+	Component
+	Items []string
+	Row   func(string) Node
+}
+
 type FtChip struct {
 	Component
 	On bool
 }
 
 func (*FtPage) Go() error { return nil }
+
+func (*FtPage) Total() int { return 2 }
+
+type FtCat struct {
+	Name string
+	Kids []FtCat
+}
+
+func (*FtPage) Lead() HTML { return "<em>lead</em>" }
+
+func (*FtPage) Plain() string { return "plain" }
 
 type FtPage struct {
 	Component
@@ -55,11 +137,42 @@ type FtPage struct {
 	Target string
 	Empty  string
 	Items  []string
+	Count  int
+	Note   HTML
+	Orders []FtOrder
+	Cats   []FtCat
+	Tasks  []FtTask
+	Groups [][]FtTask
+	Board  FtBoard
+}
+
+type FtBoard struct{ Todo []FtOrder }
+
+func (p *FtPage) Open() []FtTask { return p.Tasks[:2] }
+
+type FtTask struct{ Title string }
+
+type FtGrid[T any] struct {
+	Component
+	Rows []T
+}
+
+type FtOrder struct {
+	ID   int
+	Ref  string
+	Seq  int64
+	Tags []string
+}
+
+type FtArticle struct {
+	Component
+	Title string
+	Body  HTML
 }
 
 // compLangProtos are the structs of the golden cases' components, by the
 // name of their files.
-var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "pill": &FtPill{}, "field": &FtField{}}
+var compLangProtos = map[string]any{"card": &FtCard{}, "input": &FtInput{}, "button": &FtButton{}, "chip": &FtChip{}, "tile": &FtTile{}, "grid": []any{&FtGrid[FtTask]{}, &FtGrid[FtOrder]{}}, "fallbox": &FtFallbox{}, "anyprop": &FtAnyprop{}, "dialog": &FtDialog{}, "dialog2": &FtDialog2{}, "list": &FtList{}, "article": &FtArticle{}, "note": &FtNote{}, "btn": &FtBtn{}, "dlg": &FtDlg{}, "modal": &FtModal{}, "countreq": &FtCountreq{}, "countbad": &FtCountbad{}, "pill": &FtPill{}, "field": &FtField{}}
 
 type compLangCase struct {
 	Name       string `json:"name"`
@@ -73,17 +186,22 @@ type compLangCase struct {
 	Want    string `json:"want"`
 	Err     string `json:"err"`
 	ErrText string `json:"errText"`
+	GoOnly  bool   `json:"goOnly"`
 }
 
-func loadCompLang(t *testing.T, file string) []compLangCase {
+func loadCompLang(t *testing.T, files ...string) []compLangCase {
 	t.Helper()
-	raw, err := os.ReadFile("../transpile/testdata/complang/" + file)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var cases []compLangCase
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
+	for _, file := range files {
+		raw, err := os.ReadFile("../transpile/testdata/complang/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var more []compLangCase
+		if err := json.Unmarshal(raw, &more); err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases, more...)
 	}
 	return cases
 }
@@ -97,6 +215,10 @@ func compLangApp(t *testing.T, c compLangCase) (*App, http.Handler, error) {
 	var protos []any
 	for _, comp := range c.Components {
 		fsys["components/ft-"+comp.Name+".vuka.html"] = &fstest.MapFile{Data: []byte(strings.ReplaceAll(comp.Markup, "{{CHILDREN}}", "{children}"))}
+		if many, ok := compLangProtos[comp.Name].([]any); ok {
+			protos = append(protos, many...)
+			continue
+		}
 		protos = append(protos, compLangProtos[comp.Name])
 	}
 	app, err := New(Pages(fsys), Components(protos...))
@@ -104,7 +226,7 @@ func compLangApp(t *testing.T, c compLangCase) (*App, http.Handler, error) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { app.Close(context.Background()) })
-	h := app.Page(&FtPage{Email: "a@b.c", ID: "p1", Target: "x"}, Route("/"))
+	h := app.Page(&FtPage{Email: "a@b.c", ID: "p1", Target: "x", Count: 3, Note: "<b>hi</b>", Orders: []FtOrder{{ID: 7, Ref: "A-1", Seq: 70, Tags: []string{"x", "y"}}, {ID: 9, Ref: "B-2", Seq: 90}}, Tasks: []FtTask{{"a"}, {"b"}, {"c"}}, Groups: [][]FtTask{{{"g"}, {"h"}}}, Board: FtBoard{Todo: []FtOrder{{ID: 5, Ref: "T-1"}}}, Cats: []FtCat{{Name: "a", Kids: []FtCat{{Name: "b", Kids: []FtCat{{Name: "c"}}}, {Name: "d"}}}, {Name: "e"}}}, Route("/"))
 	mux := http.NewServeMux()
 	mux.Handle("/{$}", h)
 	return app, mux, app.Ready(context.Background())
@@ -115,7 +237,10 @@ var compLangTag = regexp.MustCompile(`components\.([A-Z]\w*)`)
 var compLangMain = regexp.MustCompile(`(?s)<main[^>]*>(.*)</main>`)
 
 func TestComponentLanguageFallthrough(t *testing.T) {
-	for _, c := range loadCompLang(t, "fallthrough.json") {
+	for _, c := range loadCompLang(t, "fallthrough.json", "actions.json", "props.json", "html.json", "keys.json", "tagfeatures.json", "fallfield.json", "recursion.json", "onany.json", "generics.json", "rangeint.json") {
+		if c.GoOnly {
+			continue // constants are read from the module's source: props_enum_test.go
+		}
 		t.Run(c.Name, func(t *testing.T) {
 			app, h, err := compLangApp(t, c)
 			if c.Err != "" {

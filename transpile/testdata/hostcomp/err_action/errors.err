@@ -1,0 +1,2 @@
+E0317 pages/index.vuka.html:2:33: an action prop without an event, onClick, can't be compiled for a host build: it is outside template IR v0; give it what it does: onClick={Save()} or onClick={open = !open}
+E0366 pages/index.vuka.html:3:52: <components.Chip> takes OnClick twice

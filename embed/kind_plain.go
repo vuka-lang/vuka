@@ -18,6 +18,9 @@ var kindPlain = registerKind(&kindSpec{
 		d := map[string]any{"kind": fi.wire}
 		if s.embedded {
 			d["prop"] = true
+			if fi.typ == autoIDType {
+				d["autoid"] = true
+			}
 		}
 		return d
 	},

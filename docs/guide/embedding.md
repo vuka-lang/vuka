@@ -631,7 +631,7 @@ type Admin struct {
   is the slot, or its content when the caller left it out;
   `<slot:children>…</slot:children>` does the same for the content, and
   `<slot:footer />` is `{Footer}`. A slot with no content, or white space
-  alone, counts as left out.
+  alone, counts as left out, in Go as in a host page.
 - **Has.** `ui.Has(Footer)` is true when the caller filled the slot.
 - **Required.** `` Header vuka.Node `vuka:"required"` `` makes every tag fill
   it; one that doesn't is E0158 (any prop takes the tag).
@@ -686,8 +686,9 @@ content, and its named markup is a `<slot:name>`: `ui.Button`, `ui.Badge`,
   a Go page's do (`c1:7:0`), so an id sent before the list changed reaches the
   same row or none. A key that is a whole number is an `int`, a string is a
   string.
-- `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary` and
-  `ui.ShowOnce` follow browser state; `ui.Choices`, `ui.Error`, `ui.Summary`,
+- `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary` and `ui.ShowOnce` are
+  written as the `show` and `lazy` attributes and their tags (see Browser
+  state); `ui.ModalOf` is a tag of its own (see Modals below); `ui.Choices`, `ui.Error`, `ui.Summary`,
   `ui.Fieldset` and `ui.FormFor` follow forms; `ui.ConfirmBox` and `ui.Notice`
   are values a `ui.JS.Call` opens. They are not available yet, and a tag
   naming one says so (see Known gaps).
@@ -705,9 +706,24 @@ type Article struct {
 }
 ```
 
-It is a field of a page. A component's prop can't be one: a component can't
-know its caller trusts the value, so a component with a `vuka.HTML` field is an
-error at the build; take a `string` and write the `innerHTML` in the page.
+A page or a live component holds one as a field. A stateless component takes
+one as a prop, written the same way, and only its caller decides what is
+trusted: the tag's argument is a `vuka.HTML` field of the page (or one of the
+caller's own `vuka.HTML` props), read whole, a string literal the template's
+author wrote, or an expression of those: a concatenation (`body={Lead() + Body + "<hr>"}`)
+and calls of the page's own methods that return `vuka.HTML`. A plain string field
+or a method returning a string is refused (`body={Name}`: "a prop of markup the
+caller trusts takes a state field of kind html"; an expression holding one:
+"holds something else"), as Go refuses a `string` where a `ui.RawHTML` goes
+(E0002); a `string` prop beside it stays escaped.
+
+```html
+<components.Article title={Title} body={Body}/>
+```
+
+```html
+<article><h1>{Title}</h1><div class="prose" innerHTML={Body}></div></article>
+```
 
 ## Live components
 
@@ -1881,6 +1897,196 @@ and embedded mode has no `vuka.query`-style engine-run reads. Multi-process
 hosts aren't supported. The full example lives at
 [`examples/embedded`](https://github.com/vuka-lang/vuka/tree/main/examples/embedded).
 
+### Type arguments
+
+A component tag may write type arguments, `<components.Table[Order]>`, as full
+vuka's generic components do; a host build has JSON values, so they are dropped
+and checked by nothing.
+
+### Component-tag features
+
+- **`let` on a tag.** A component whose `Children` is a func returning a
+  `vuka.Node` passes values to its content: `{Children(Title)}` in the
+  component, `<components.Dialog let={u}>…{u}…</components.Dialog>` in the
+  caller; `let` may name fewer values than the func passes.
+- **Markup funcs.** `card := func(p Person) { <b>{p.Name}</b> }` binds a markup
+  func, called in a hole, `{card(person)}`, and set on a slot prop,
+  `row={card}`. A func literal set on the prop takes markup too,
+  `row={func(p Person) { <i>{p.Email}</i> }}`. A markup func sees the names
+  bound before it; a func that calls itself, or funcs that call each other, are
+  declared first, as in Go, `var tree func(c Category) ui.Node`, then assigned,
+  `tree = func(c Category) { … {tree(sub)} … }`. The engine renders them to a
+  depth of 64 calls; a func that never ends fails the render with an error.
+- **Generic components.** A struct with type parameters is registered with
+  its instantiation, `vuka.Components(&Grid[Task]{})`, and pairs with the file of
+  its base name (`components/grid.vuka.html`). With one instantiation its tags
+  may write type arguments or not. An app may register several,
+  `vuka.Components(&Grid[Task]{}, &Grid[Order]{})`: the file compiles once for
+  each, as the component `components.Grid_Task` and `components.Grid_Order`,
+  with its own props, and a tag picks one by the type arguments it writes,
+  `<components.Grid[Task] …/>` (the package qualifier is optional,
+  `Grid[tasks.Task]`). A tag that writes no type arguments takes the
+  instantiation its attributes fit, as Go infers them from the attributes'
+  types: `<components.Grid rows={Tasks}/>` with `Tasks []Task` on the page is
+  `Grid[Task]`. The host compiler knows the Go type of a path of fields into the
+  page's or component's struct (a marker field is the value it holds), of a
+  literal (an untyped constant fits a prop of a number, string or bool kind) and,
+  through typed markup, of a loop's item or index, a statement's name, an element
+  of a list or map and a computed method's result: `for _, g := range Groups
+  { <components.Grid rows={g}/> }`, `rows={Open()}`, `rows={Board.Todo}`. It
+  keeps the registered instantiations whose props take every attribute of known
+  type. One left is the component; none is E0181 naming the attribute and its
+  type, and several (no attribute of a known type, or one several take) is E0181
+  naming the instantiations it fits, to write in the tag. It doesn't know the
+  type of an operation of several values (`rows={Tasks[1:]}`), which pins nothing:
+  write the type arguments there. Ones the app didn't register are E0181
+  with the nearest. Two instantiations whose type arguments have one name
+  (`a.Task`, `b.Task`) are refused at build.
+- **Action props on live components** work as on stateless ones: the tag's
+  binding is the caller's, kept by the instance across its own events and the
+  parent's renders.
+- **A `Fallthrough` field** (`vuka.Fallthrough`) declares that the component
+  writes what its tag passed on itself, where its markup puts it, as full
+  vuka's `Fallthrough ui.Fallthrough` field does for a component whose struct
+  declares it: the forward element takes nothing, and the markup uses
+  `{Fallthrough.Attrs()...}` (the caller's attributes but its class) and
+  `{Fallthrough.All()...}` (with it) on an element, `Fallthrough.Merge("card ", x)`
+  for the element's own class merged with the caller's, `Fallthrough.Class()`,
+  `Fallthrough.Has("id")` and `Fallthrough.Or("role", "note")`. `{Fallthrough...}`
+  spreads what was passed, as it was. It is byte-identical to Go's.
+  Where full vuka's Go code builds the component value and sets the field
+  (`Card{Fallthrough: ui.Fallthrough{…}}`), embed has no such site: the engine
+  builds every component from its tag, and a component's struct is its schema.
+  The field is filled from the tag; Go code never sets it. A field of another
+  type named `Fallthrough` is refused. A live component takes no tag attributes
+  (E0138), so the field is for stateless components.
+
+### Modals
+
+`<ui.ModalOf for={state} let={t}>` is a dialog driven by one browser state, as
+full vuka's: shown while a `vuka.State[*T]` holds a value, closed while it is
+nil, the value the content's, named by `let` (never nil there), in the tag and
+in `<slot:footer let={t}>`:
+
+```go
+type Repo struct {
+    ID   int
+    Name string
+}
+
+type Repos struct {
+    vuka.Component
+    Rows []Repo
+    sync vuka.State[*Repo]
+}
+```
+
+```html
+<tr onClick={sync = &Repo{ID: r.ID, Name: r.Name}}>…</tr>
+
+<ui.ModalOf for={sync} let={t} title={ui.Text("Sync")}>
+  <p>Sync {t.Name} now?</p>
+  <slot:footer let={t}><button onClick={RunSync(t.ID)}>Sync now</button></slot:footer>
+</ui.ModalOf>
+```
+
+Opening shows the modal at once and asks the server for the content, the
+state's new value riding the request, so the content is rendered for it; the
+close button, the backdrop and Escape write nil in the browser and give the
+focus back, and the server is told once the fade is over (`onClose`, when set,
+is called then). `title` is text, `ui.Text(…)` of text or of an expression
+(`title={ui.Text(Name)}`), or markup, `<slot:title>…</slot:title>`; `icon` is
+`icon={ui.Icon("plus")}` or markup, `<slot:icon>…</slot:icon>`; `subtitle`,
+`size`, `class`, `id`, `closed` and `onClose` are as Go's. The tag is written
+as ui's ModalOf renders it, the close button's icon through the same
+`ui.Icon`, so its markup is the Go page's but for the ids, which a host names
+itself, and the mark a host's state carries; a test keeps the two together
+(`transpile/testdata/complang/modalof.go.html`). A modal with no `id` takes one
+from its place and the component instance around it, as an `AutoID` does, so a
+component placed twice has two modals with two ids.
+
+### Event props
+
+A prop declared `any` takes the same forms: a tag that gives it an event, a chain
+of browser commands or statements (`on={ui.JS.Toggle(ui.Ref("panel"))}`,
+`on={Pick(3)}`; a bare name that is no state field of the page is an event), and
+the component forwards it to an element as `onClick={ui.On(On)}`. A value given to an
+`any` prop (a state field, a literal) stays a value, and forwarding one with `ui.On`
+writes nothing. In a full vuka component the same forwarding is a Go method
+returning a one-entry `[]ui.Attr` (name `onClick`, value `ui.On(h)`) spread on the element
+(`{Handler()...}`): a host component has no Go, so `ui.On(prop)` on an element's
+`on…` attribute is its spelling; the golden compares both as bytes.
+
+A prop of type `vuka.Action` (or `vuka.JSChain`) takes what an event does: a
+server event, a chain of browser commands or signal statements. The component
+forwards it to an element with `onClick={OnClick}`; a tag sets it under the
+prop's name in any case, as an `on…` attribute or as any name:
+
+```go
+type Chip struct {
+	vuka.Component
+	Label   string
+	OnClick vuka.Action
+}
+```
+
+```html
+<button class="chip" onClick={OnClick}>{Label}</button>
+```
+
+```html
+<components.Chip label="Pick" onClick={Pick(item.ID)}/>
+<components.Chip label="Toggle" onClick={ui.JS.Toggle(ui.Ref("panel"))}/>
+```
+
+The event is the caller's: its handler is the page's method, its arguments are
+read where the tag is written, and a tag that leaves the prop out writes
+nothing. A component forwards its own action prop to another component's with
+`onClick={OnClick}` on that tag. A stateless component takes action props; a
+live one doesn't yet (known gap).
+
+### Props: defaults, required, Optional, constants, AutoID
+
+A component struct's exported fields are props, with what full vuka's
+`components.md` gives them:
+
+```go
+type Tone string
+
+const ToneNeutral Tone = "neutral"
+
+type Button struct {
+	vuka.Component
+	Type  string          `vuka:"default=button"`   // a tag that leaves it out gets it
+	Tone  Tone            `vuka:"default=ToneNeutral"`
+	Label string          `vuka:"required"`         // every tag sets it
+	Note  vuka.Optional[string]                     // a plain value given is Some, left out None
+	ID    vuka.AutoID                               // an id a tag that leaves it out gets
+}
+```
+
+- **`vuka:"default=…"`** is read as the field's type: a string's text, a number,
+  `true` or `false`, or the name of one of the constants of a defined type
+  (`ToneNeutral`). A tag that sets the prop, even to its zero value, sets what
+  it says. A default beside `required`, one that isn't of the type, or one that
+  is none of its type's constants is an error at the build. `required` is an
+  E0158 at the tag, as in Go.
+- **`vuka.Optional[T]`** (full vuka's `Option[T]`: `vuka.Option` is the app's
+  option type here) is the `T` or null on the wire. A tag gives it a plain `T`;
+  markup shows None as nothing, `""` in a string prop and false in a condition.
+  `IsSome`, `Value` and `UnwrapOr` are Go methods; markup reads the value.
+- **A quoted value on a prop of a defined type** is one of the constants its
+  package declares (E0196 with the closest value), unless the type's doc
+  comment has a `//vuka:open` line. The constants are read from the module's
+  source, where the app checks its markup (`Dev`, `Check`, `vuka:check`);
+  without source (a deployed binary) a prop takes any value.
+- **`vuka.AutoID`** is an id a tag that leaves it out gets: unique on the page
+  and the same in every render, named by the tag's place, the component
+  instance and the loop items around it. `id="confirm"` on the tag sets it.
+  `ID.Suffix("title")` is the id of a part, and an empty id writes no
+  attribute. Ids differ from a Go page's byte for byte (Go names them by
+  program counter); their behaviour is the same.
+
 ## Known gaps (v2.29.0 in progress)
 
 An embedded page is meant to give a host app every benefit a full vuka app
@@ -1893,10 +2099,11 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Browser state: `<script lang="ts">` of a component and its `watch` | yes | not available (`notify` calls the server) |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
-| Component content | events passed as props, type arguments, a `let` on the tag when the content is a func (`ui.ModalOf`), slot content that is a markup func or a func literal | named, scoped and repeated slots, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
+| Component content | (nothing: every form of the component language is supported) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
+| Props | `Option[T]` methods in markup (`o.IsSome()`), constants checked in a deployed binary, `?=` leaving a prop at its default, a default naming an untyped constant | `vuka.Optional[T]`, defaults, required, constants (where the module's source is read) and `AutoID` (on live components it is the instance's own id, the same for its life); markup reads an Optional's value only |
 | Fallthrough on live components | passes on to the component's forward element | a live component takes its props alone (E0138), and no `asChild` |
-| `?=` on a bool, a `Fallthrough` field set from Go | E0135 for a bool; set like any field | no E0135 (a bool is left out when false); the field doesn't exist, the engine builds a component's tag |
-| ui kit | the whole kit and the registry components that take state | 26 components. Not yet: `ui.ModalOf`, `ui.Show`, `ui.Lazy`, `ui.Teleport`, `ui.Temporary`, `ui.ShowOnce` (browser state), the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
+| `?=` on a bool | E0135 for a bool | no E0135 (a bool is left out when false) |
+| ui kit | the whole kit and the registry components that take state | 26 components. Not yet: the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
 | Presence | `Track`, presence fields and diffs | not available |
 | Cost of a click and of an idle page | one struct per session, tracked state | a click costs 7% more allocations (counter) and 16-56% more bytes; an idle page holds 1.4-1.6x the bytes of a Go page's (`HostComponent` and the page's state as a map); a page used once holds a copy of its struct beside the engine's state |
@@ -1907,7 +2114,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Islands | state props, server rendering, in layouts | none of those |
 | Groups, private folders, folder layouts | yes, with guards and typed URLs per folder | groups, `_private` and `_layout` folders; typed URL functions (`vuka generate routes`); `vuka.FolderGuards` |
 | Structs beside markup | pages, components and layouts own their folder | pages and components found, in bracket folders too; a domain tree's components too; layouts take none yet |
-| Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
+| Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page, a live component and a stateless component's prop (a field, a literal, a trusted prop, a concatenation of those and a method returning `vuka.HTML`) |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
 | Typed markup | every name typed, in the compile and the editor | the compile types fields, loop items, statements' names and computed methods' results; a layout's reads of the page's fields are unchecked; the editor doesn't complete after a statement's name (`x.`); a call of an imported package is typed by `vuka:check` and the editor, not at `App.Ready` |
 | Testing | `viewtest` | `embed/vukatest`, the same API over any handler |

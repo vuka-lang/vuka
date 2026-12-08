@@ -1,0 +1,47 @@
+[
+ {
+  "name": "a Fallthrough field: Attrs, All, Class and Merge",
+  "components": [
+   {
+    "name": "fallbox",
+    "fields": "Label string\nFallthrough ui.Fallthrough",
+    "markup": "<div {Fallthrough.Attrs()...} class={Fallthrough.Merge(\"card p-2 \", Label)}><b {Fallthrough.All()...}>{Fallthrough.Class()}</b></div>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Fallbox label=\"x\" class=\"mt-4 p-4\" id=\"a\" title=\"t\"/>",
+  "want": "<div id=\"a\" title=\"t\" class=\"card x mt-4 p-4\"><b id=\"a\" title=\"t\" class=\"mt-4 p-4\">mt-4 p-4</b></div>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a Fallthrough field: Or keeps the element's own unless the caller sets it",
+  "components": [
+   {
+    "name": "fallbox",
+    "fields": "Label string\nFallthrough ui.Fallthrough",
+    "markup": "<i {Fallthrough.All()...} role={Fallthrough.Or(\"role\", \"note\")}>{Label}</i>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Fallbox label=\"x\"/><components.Fallbox label=\"y\" role=\"alert\"/>",
+  "want": "<i role=\"note\">x</i><i role=\"alert\">y</i>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a Fallthrough field left empty",
+  "components": [
+   {
+    "name": "fallbox",
+    "fields": "Label string\nFallthrough ui.Fallthrough",
+    "markup": "<div {Fallthrough.Attrs()...} class={Fallthrough.Merge(\"card p-2 \", Label)}><b {Fallthrough.All()...}>{Fallthrough.Class()}</b></div>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Fallbox label=\"z\"/>",
+  "want": "<div class=\"card p-2 z\"><b></b></div>",
+  "err": "",
+  "errText": ""
+ }
+]

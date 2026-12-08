@@ -1,0 +1,208 @@
+[
+ {
+  "name": "an Option prop given a plain value",
+  "components": [
+   {
+    "name": "note",
+    "fields": "Text vuka.Option[string]",
+    "markup": "<p>{Text}</p>",
+    "methods": "",
+    "imports": "\tvuka \"github.com/vuka-lang/vuka/v2\"\n"
+   }
+  ],
+  "page": "<components.Note text=\"plain\"/>",
+  "want": "<p>plain</p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "an Option prop left out",
+  "components": [
+   {
+    "name": "note",
+    "fields": "Text vuka.Option[string]",
+    "markup": "<p>{Text}</p>",
+    "methods": "",
+    "imports": "\tvuka \"github.com/vuka-lang/vuka/v2\"\n"
+   }
+  ],
+  "page": "<components.Note/>",
+  "want": "<p></p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "an Option prop given an expression",
+  "components": [
+   {
+    "name": "note",
+    "fields": "Text vuka.Option[string]",
+    "markup": "<p>{Text}</p>",
+    "methods": "",
+    "imports": "\tvuka \"github.com/vuka-lang/vuka/v2\"\n"
+   }
+  ],
+  "page": "<components.Note text={Email + \"!\"}/>",
+  "want": "<p>a@b.c!</p>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a tag that leaves defaulted props out",
+  "components": [
+   {
+    "name": "btn",
+    "fields": "Type string `vuka:\"default=button\"`\nSize int `vuka:\"default=2\"`\nOn bool `vuka:\"default=true\"`",
+    "markup": "<button type={Type} data-size={Size} data-on={On}>x</button>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Btn/>",
+  "want": "<button type=\"button\" data-size=\"2\" data-on>x</button>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a tag that sets a default to its zero value",
+  "components": [
+   {
+    "name": "btn",
+    "fields": "Type string `vuka:\"default=button\"`\nSize int `vuka:\"default=2\"`\nOn bool `vuka:\"default=true\"`",
+    "markup": "<button type={Type} data-size={Size} data-on={On}>x</button>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Btn type=\"\" size={0} on={false}/>",
+  "want": "<button type=\"\" data-size=\"0\">x</button>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "an AutoID set by its tag",
+  "components": [
+   {
+    "name": "dlg",
+    "fields": "ID ui.AutoID\nTitle string",
+    "markup": "<dialog id={ID} aria-labelledby={ID.Suffix(\"title\")}><h2 id={ID.Suffix(\"title\")}>{Title}</h2></dialog>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Dlg id=\"confirm\" title=\"C\"/>",
+  "want": "<dialog id=\"confirm\" aria-labelledby=\"confirm-title\"><h2 id=\"confirm-title\">C</h2></dialog>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a required prop a tag leaves out",
+  "components": [
+   {
+    "name": "modal",
+    "fields": "Title string\nLabel string `vuka:\"required\"`",
+    "markup": "<b>{Title}{Label}</b>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Modal title=\"x\"/>",
+  "want": "",
+  "err": "E0158",
+  "errText": "leaves out"
+ },
+ {
+  "name": "a default beside required",
+  "components": [
+   {
+    "name": "countreq",
+    "fields": "N int `vuka:\"required,default=1\"`",
+    "markup": "<b>{N}</b>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Countreq n={1}/>",
+  "want": "",
+  "err": "E0136",
+  "errText": "beside required"
+ },
+ {
+  "name": "a default that isn't an integer",
+  "components": [
+   {
+    "name": "countbad",
+    "fields": "N int `vuka:\"default=abc\"`",
+    "markup": "<b>{N}</b>",
+    "methods": ""
+   }
+  ],
+  "page": "<components.Countbad/>",
+  "want": "",
+  "err": "E0136",
+  "errText": "isn't an integer"
+ },
+ {
+  "name": "a quoted value that is a constant's",
+  "goOnly": true,
+  "components": [
+   {
+    "name": "pillok",
+    "fields": "Tone Tone",
+    "markup": "<i>{Tone}</i>",
+    "methods": "",
+    "extra": "type Tone string\n\nconst (\n\tToneNeutral Tone = \"neutral\"\n\tToneDanger  Tone = \"danger\"\n)"
+   }
+  ],
+  "page": "<components.Pillok tone=\"danger\"/>",
+  "want": "<i>danger</i>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a quoted value that is no constant's",
+  "goOnly": true,
+  "components": [
+   {
+    "name": "pillbad",
+    "fields": "Tone Tone",
+    "markup": "<i>{Tone}</i>",
+    "methods": "",
+    "extra": "type Tone string\n\nconst (\n\tToneNeutral Tone = \"neutral\"\n\tToneDanger  Tone = \"danger\"\n)"
+   }
+  ],
+  "page": "<components.Pillbad tone=\"dnager\"/>",
+  "want": "",
+  "err": "E0196",
+  "errText": ""
+ },
+ {
+  "name": "an open type takes any value",
+  "goOnly": true,
+  "components": [
+   {
+    "name": "pillopen",
+    "fields": "Accent Accent",
+    "markup": "<i>{Accent}</i>",
+    "methods": "",
+    "extra": "// Accent is a colour: a preset or any CSS colour.\n//\n//vuka:open\ntype Accent string\n\nconst AccentBrand Accent = \"brand\""
+   }
+  ],
+  "page": "<components.Pillopen accent=\"teal\"/>",
+  "want": "<i>teal</i>",
+  "err": "",
+  "errText": ""
+ },
+ {
+  "name": "a default naming a constant",
+  "goOnly": true,
+  "components": [
+   {
+    "name": "pilldef",
+    "fields": "Tone Tone `vuka:\"default=ToneDanger\"`",
+    "markup": "<i>{Tone}</i>",
+    "methods": "",
+    "extra": "type Tone string\n\nconst (\n\tToneNeutral Tone = \"neutral\"\n\tToneDanger  Tone = \"danger\"\n)"
+   }
+  ],
+  "page": "<components.Pilldef/>",
+  "want": "<i>danger</i>",
+  "err": "",
+  "errText": ""
+ }
+]

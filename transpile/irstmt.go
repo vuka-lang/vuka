@@ -23,6 +23,9 @@ import (
 func (w *irWriter) stmtBlock(b *irBuilder, n *jsxBlock) {
 	head := n.heads[0]
 	text := w.text(head)
+	if w.markupFuncLet(b, head, text) {
+		return
+	}
 	const prefix = "package p\nfunc _() {\n"
 	file, err := parser.ParseFile(token.NewFileSet(), "", prefix+text+"\n}\n", 0)
 	var st ast.Stmt

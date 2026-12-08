@@ -273,7 +273,7 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		}
 		mine := map[string]bool{}
 		for _, c := range dt.components {
-			mine[transpile.HostComponentName(c.Name)] = true
+			mine[c.ComponentName()] = true
 		}
 		rename := map[string]string{}
 		for n := range mine {
@@ -328,6 +328,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	var routes, components []any
 	for _, s := range schemas {
 		comp := map[string]any{"name": s.name, "ir": compiled[s], "state": stateOf(s), "events": eventNames(s)}
+		if hm := s.htmlMethodNames(); len(hm) > 0 {
+			comp["html_methods"] = hm
+		}
 		if s.docWhy == "" {
 			comp["live"] = false
 		}
@@ -362,6 +365,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	for _, cs := range comps {
 		if cs.live {
 			lc := map[string]any{"name": cs.name, "ir": compiled[cs.pageSchema], "state": stateOf(cs.pageSchema), "events": eventNames(cs.pageSchema), "embedded": true}
+			if hm := cs.htmlMethodNames(); len(hm) > 0 {
+				lc["html_methods"] = hm
+			}
 			if b.LiveChildren[cs.template] {
 				lc["children"] = true
 			}
@@ -475,7 +481,7 @@ func pageTemplate(c *config, hctx *transpile.HostContext, t *tree, s *pageSchema
 		fields = append(fields, f.name)
 	}
 	hctx.State[s.file] = fields
-	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s), Methods: s.computedNames(), Signals: signalNames(s), Type: s.hostType()}
+	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s), Methods: s.computedNames(), HTMLMethods: s.htmlMethodNames(), PathType: s.pathType(), Type: s.hostType(), Signals: signalNames(s)}
 }
 
 // stateOf is the manifest's state: what each field's kind declares.

@@ -273,7 +273,7 @@ func init() {
 	})
 	// Not yet analysed: rendered every time, as before.
 	for _, n := range []Node{
-		&Slot{}, &Upload{}, &Stream{}, &Rows{}, &Children{}, &CSlot{}, &Await{}, &Part{}, &BindValue{}, &Island{},
+		&Slot{}, &Upload{}, &Stream{}, &Rows{}, &Children{}, &CSlot{}, &Act{}, &Icon{}, &Await{}, &Part{}, &BindValue{}, &Island{},
 		&JS{}, &Bind{}, &BindAttr{}, &Kit{}, &FwdEl{}, &Spread{},
 	} {
 		RegisterDeps(n, opaque)

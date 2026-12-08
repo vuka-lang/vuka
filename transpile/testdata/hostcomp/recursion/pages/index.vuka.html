@@ -1,1 +1,9 @@
-<ul><components.Tree node={root}/></ul>
+<main>
+var tree func(c Cat) ui.Node
+tree = func(c Cat) {
+  <li>{c.Name}
+  for _, k := range c.Kids { {tree(k)} }
+  </li>
+}
+for _, c := range Cats { {tree(c)} }
+</main>

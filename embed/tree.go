@@ -225,11 +225,11 @@ func defaultLayouts(t, root *tree) []string {
 func overlay(root, t *tree) []transpile.HostTemplate {
 	own := map[string]bool{}
 	for _, c := range t.components {
-		own[transpile.HostComponentName(c.Name)] = true
+		own[c.ComponentName()] = true
 	}
 	var out []transpile.HostTemplate
 	for _, c := range root.components {
-		if !own[transpile.HostComponentName(c.Name)] {
+		if !own[c.ComponentName()] {
 			out = append(out, c)
 		}
 	}

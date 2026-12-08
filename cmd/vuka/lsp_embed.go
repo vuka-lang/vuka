@@ -1135,6 +1135,8 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 		page := transpile.HostTemplate{Name: path, Src: src, GoHost: true, GoHome: pg.goHome(), Checker: pg.checker()}
 		if pg.typ != nil && pg.role == transpile.HostTreePage {
 			page.Methods = pg.typ.computed()
+			page.Type = pg.mod.hostType(pg.typ)
+
 			page.Signals = pg.typ.signals()
 			page.Type = pg.mod.hostType(pg.typ)
 		}
@@ -1143,6 +1145,8 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 			if t := pg.mod.componentType(comps[i].Name); t != nil {
 				comps[i].Params = t.params()
 				comps[i].Methods = t.computed()
+				comps[i].Type = pg.mod.hostType(t)
+
 				comps[i].Signals = t.signals()
 				comps[i].Type = pg.mod.hostType(t)
 				if live, _ := t.live(); live {

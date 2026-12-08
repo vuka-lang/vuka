@@ -12,6 +12,10 @@
         "rooms"
       ],
       "as": "room",
+      "keyat": [
+        0,
+        8
+      ],
       "key": [
         "id"
       ],
@@ -39,6 +43,10 @@
               "cards"
             ],
             "as": "card",
+            "keyat": [
+              0,
+              8
+            ],
             "key": [
               "meta",
               "id"
@@ -152,6 +160,10 @@
         "counters"
       ],
       "as": "n",
+      "keyat": [
+        0,
+        3
+      ],
       "key": [
         "id"
       ],
