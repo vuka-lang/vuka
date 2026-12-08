@@ -35,6 +35,7 @@ type KitValue struct {
 	Tree            *Tree
 	Let             string
 	Items           []KitItem
+	Ops             []Op // a chain prop: the command list
 	Icon, IconClass string
 }
 
@@ -79,6 +80,10 @@ func (v KitValue) MarshalJSON() ([]byte, error) {
 			Event string    `json:"event"`
 			Args  []Operand `json:"args,omitempty"`
 		}{v.Event, v.Args})
+	case v.Ops != nil:
+		return encode(struct {
+			Ops []Op `json:"ops"`
+		}{v.Ops})
 	case v.Tree != nil:
 		return encode(struct {
 			Tree *Tree  `json:"tree"`
@@ -124,6 +129,14 @@ func (v *KitValue) UnmarshalJSON(b []byte) error {
 			return err
 		}
 		*v = KitValue{Event: x.Event, Args: x.Args}
+	case m["ops"] != nil:
+		var x struct {
+			Ops []Op `json:"ops"`
+		}
+		if err := json.Unmarshal(b, &x); err != nil {
+			return err
+		}
+		*v = KitValue{Ops: x.Ops}
 	case m["tree"] != nil:
 		var x struct {
 			Tree *Tree  `json:"tree"`
@@ -191,6 +204,7 @@ const (
 	KitEnum   = "enum"  // a string, one of Values: the Go type's constants
 	KitNode   = "node"  // text, or markup by a <slot:name>
 	KitEvent  = "event" // an event of the page's
+	KitChain  = "chain" // a ui.JS chain, as its command list
 	KitSlot   = "slot"  // markup by a <slot:name let={x}>, given a value
 	KitSlots  = "slots" // a repeated slot: one <slot:Slot> per element
 	KitAny    = "any"   // any JSON value

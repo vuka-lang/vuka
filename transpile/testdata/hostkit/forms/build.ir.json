@@ -32,6 +32,7 @@
   "s": [
     "<main>",
     "",
+    "",
     "<footer>",
     "</footer><label for=\"plain\">Not a form&#39;s</label><input id=\"plain\" name=\"q\"></main>"
   ],
@@ -322,6 +323,59 @@
             }
           }
         ]
+      }
+    },
+    {
+      "t": "kit",
+      "component": "ui.Form",
+      "props": {
+        "for": {
+          "p": [
+            "signup"
+          ]
+        },
+        "onError": {
+          "ops": [
+            [
+              "show",
+              {
+                "to": {
+                  "sel": "#help"
+                }
+              }
+            ]
+          ]
+        },
+        "onInvalid": {
+          "ops": [
+            [
+              "add_class",
+              {
+                "to": {
+                  "sel": "#f"
+                },
+                "names": [
+                  "bad"
+                ]
+              }
+            ]
+          ]
+        },
+        "onSubmit": {
+          "event": "save"
+        },
+        "onSuccess": {
+          "ops": [
+            [
+              "hide",
+              {
+                "to": {
+                  "sel": "#dialog"
+                }
+              }
+            ]
+          ]
+        }
       }
     },
     {

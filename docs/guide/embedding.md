@@ -1051,6 +1051,12 @@ for _, t := range List.Rows() {
 Failing rules and the handler's `Invalid` errors show on that row's form only;
 the row isn't rendered again. A row form has no `onChange`, and its bound
 arguments are strings, numbers or booleans.
+A form's outcomes are `ui.JS` chains the browser runs after a submit's reply,
+as for a Go page: `<ui.Form for={Signup} onSubmit={Save}
+onSuccess={ui.JS.Hide(ui.Sel("#dialog"))} onError={ui.JS.Show(ui.Sel("#help"))}
+onInvalid={ui.JS.AddClass(ui.Sel("#f"), "bad")}/>`. `onSuccess` runs when the
+submit passed, `onInvalid` when the form's checks refused it, `onError` when
+the handler failed.
 
 ## Calling Go packages from markup
 

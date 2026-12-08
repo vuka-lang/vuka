@@ -891,20 +891,17 @@
         {
           "name": "onSuccess",
           "field": "OnSuccess",
-          "kind": "go",
-          "type": "any"
+          "kind": "chain"
         },
         {
           "name": "onError",
           "field": "OnError",
-          "kind": "go",
-          "type": "any"
+          "kind": "chain"
         },
         {
           "name": "onInvalid",
           "field": "OnInvalid",
-          "kind": "go",
-          "type": "any"
+          "kind": "chain"
         },
         {
           "name": "onReset",
@@ -1087,17 +1084,17 @@
         {
           "name": "onSuccess",
           "field": "OnSuccess",
-          "kind": "event"
+          "kind": "chain"
         },
         {
           "name": "onError",
           "field": "OnError",
-          "kind": "event"
+          "kind": "chain"
         },
         {
           "name": "onInvalid",
           "field": "OnInvalid",
-          "kind": "event"
+          "kind": "chain"
         },
         {
           "name": "onReset",

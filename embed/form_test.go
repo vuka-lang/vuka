@@ -966,3 +966,19 @@ func TestFormInStreamRows(t *testing.T) {
 		t.Fatalf("a passing row form: %s", got)
 	}
 }
+
+var chainFS = fstest.MapFS{"join.vuka.html": {Data: []byte(`<main>
+  <ui.Form for={Signup} onSubmit={Save} onSuccess={ui.JS.Hide(ui.Sel("#dialog"))} onError={ui.JS.Show(ui.Sel("#help"))}/>
+</main>`)}}
+
+// A form's onSuccess, onError and onInvalid are ui.JS chains the browser runs
+// after a submit.
+func TestFormOutcomeChains(t *testing.T) {
+	srv, c := formPage(t, chainFS, "/join", &Join{})
+	page := get(t, c, srv.URL+"/join")
+	for _, want := range []string{`data-vk-js-vksuccess=`, `data-vk-js-vkerror=`, `#dialog`, `#help`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("the page lacks %q:\n%s", want, page)
+		}
+	}
+}
