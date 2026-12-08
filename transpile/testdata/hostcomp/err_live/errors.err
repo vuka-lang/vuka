@@ -1,6 +1,6 @@
 E0366 pages/index.vuka.html:2:33: start on <components.Counter> is a string, and components.Counter's Start is a number (int); pass a number: Start={3}, or a state path
 E0366 pages/index.vuka.html:3:23: <components.Counter> has no prop lable; did you mean Label?
-E0367 pages/index.vuka.html:4:3: <components.Counter> has content, and a live component takes none: its markup is its own; close the tag: <components.Counter/>, and pass what it shows as a prop
+E0367 pages/index.vuka.html:4:3: <components.Counter> has content, and components.Counter has no {children} to render it; write {children} in components.Counter's markup where the content goes, or close the tag: <components.Counter/>
 E0318 pages/index.vuka.html:5:28: {a + b} can't be compiled for a host build: a component's key is a state path (user.name) or a literal in template IR v0, and this is an operation (+); compute the value in the host and keep it in the state: the template reads it by its path
 E0366 pages/index.vuka.html:6:23: key on <components.Counter> needs a value: key="a" or key={item.id}
 E0366 pages/index.vuka.html:7:31: <components.Counter> has no prop nope; components.Counter's props are Label, Start
