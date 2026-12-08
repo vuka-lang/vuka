@@ -146,6 +146,7 @@ type jsxAttr struct {
 	omit      bool     // written name?={v}: left out when v is zero (omitzero.go)
 	pass      bool     // written attr:name: the attribute name, whatever the name means to the compiler (omitzero.go)
 	classList bool     // a class hole listing values, class={a, "b"}: merged (MergeClasses)
+	viaPath   string   // a host form field written relative to its <fieldset for>: the path in full (irform.go)
 }
 
 // attrPart is a piece of an attribute's text: text, or a hole's expression.

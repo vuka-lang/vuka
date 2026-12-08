@@ -796,6 +796,13 @@ func (p *Join) Save(ctx context.Context, f JoinForm, users *Users) error {
 - **Dates.** A `time.Time` field (or `*time.Time` for an optional one) is a
   date: its control is `input:"date"` by default, or `datetime-local`,
   `time`; the engine holds it as text (`2026-12-08`, `2026-12-08T14:30`).
+- **Groups.** A struct field of fields (`Address Delivery`) is a group: its
+  fields are the form's, named by the group and their own name
+  (`Address_Street`), the struct field's `label:` the group's label.
+  `<fieldset for={Form.Address}>` lays them out under a legend (alone, every
+  field; with content, yours, where `<ui.Field for={City}/>` and `<input
+  model={Street}/>` are relative to it, and an empty `<legend/>` is the
+  group's label).
 - **Formsets.** A slice of row structs is a formset, as a full vuka form's
   `ui.Rows`: `Lines []Line` with `min:"1" max:"20"` bounding the rows. Each
   row is a form of its own, with the row struct's tags, bound, checked and

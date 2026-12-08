@@ -234,6 +234,7 @@ type formFieldSpec struct {
 	clean                                                    bool      // Clean<Field> checks it
 	rows                                                     *formSpec // a rows field's row struct
 	min, max                                                 int
+	group, groupLabel                                        string // the struct field of fields this one is in
 }
 
 var formSpecs sync.Map // reflect.Type of F → *formSpec
@@ -260,15 +261,17 @@ func buildFormSpec(t reflect.Type) (*formSpec, error) {
 		if !f.IsExported() || f.Tag.Get("form") == "-" || f.Tag.Get("vuka") == "-" {
 			continue
 		}
-		ff, err := formFieldOf(f)
+		ffs, err := formFieldsOf(f)
 		if err != nil {
 			return nil, fmt.Errorf("%s.%s: %w", t.Name(), f.Name, err)
 		}
-		if other, dup := seen[strings.ToLower(ff.name)]; dup {
-			return nil, fmt.Errorf("%s.%s and %s are one name to a form (%s): rename one with a form:\"…\" tag", t.Name(), f.Name, other, ff.name)
+		for _, ff := range ffs {
+			if other, dup := seen[strings.ToLower(ff.name)]; dup {
+				return nil, fmt.Errorf("%s.%s and %s are one name to a form (%s): rename one with a form:\"…\" tag", t.Name(), f.Name, other, ff.name)
+			}
+			seen[strings.ToLower(ff.name)] = f.Name
+			spec.fields = append(spec.fields, ff)
 		}
-		seen[strings.ToLower(ff.name)] = f.Name
-		spec.fields = append(spec.fields, ff)
 	}
 	if len(spec.fields) == 0 {
 		return nil, fmt.Errorf("%s has no exported fields: a form's fields are the values the visitor edits", t.Name())
@@ -383,6 +386,73 @@ func checkLeadingCtx(t reflect.Type) error {
 		}
 	}
 	return nil
+}
+
+// formFieldsOf are the fields a struct field makes: one, or, for a struct
+// of fields (an address), a group's, each named by its group and its own
+// name, Address_Street.
+func formFieldsOf(f reflect.StructField) ([]*formFieldSpec, error) {
+	t := f.Type
+	if t.Kind() != reflect.Struct || t == timeType || t.Name() == "FormFile" {
+		ff, err := formFieldOf(f)
+		if err != nil {
+			return nil, err
+		}
+		return []*formFieldSpec{ff}, nil
+	}
+	group := f.Tag.Get("form")
+	if group == "" {
+		group, _, _ = strings.Cut(f.Tag.Get("json"), ",")
+	}
+	if group == "" || group == "-" {
+		group = f.Name
+	}
+	if !validFormName(group) {
+		return nil, fmt.Errorf("%q isn't a group's name: letters, digits and _, from a letter", group)
+	}
+	var out []*formFieldSpec
+	for i := 0; i < t.NumField(); i++ {
+		in := t.Field(i)
+		if !in.IsExported() || in.Tag.Get("form") == "-" || in.Tag.Get("vuka") == "-" {
+			continue
+		}
+		if in.Type.Kind() == reflect.Struct && in.Type != timeType && in.Type.Name() != "FormFile" {
+			return nil, fmt.Errorf("%s.%s: a group holds no group", t.Name(), in.Name)
+		}
+		ff, err := formFieldOf(in)
+		if err != nil {
+			return nil, fmt.Errorf("%s.%s: %w", t.Name(), in.Name, err)
+		}
+		if ff.rows != nil {
+			return nil, fmt.Errorf("%s.%s: a group holds no formset", t.Name(), in.Name)
+		}
+		if ff.label == "" {
+			ff.label = wordsOf(in.Name)
+		}
+		ff.name, ff.goName = group+"_"+ff.name, f.Name+in.Name
+		ff.idx = append(append([]int{}, f.Index...), in.Index...)
+		ff.offset += f.Offset
+		ff.group, ff.groupLabel = group, f.Tag.Get("label")
+		out = append(out, ff)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%s has no exported fields", t.Name())
+	}
+	return out, nil
+}
+
+// wordsOf is a Go name in words: FullName is "Full name".
+func wordsOf(name string) string {
+	var b strings.Builder
+	for i, r := range name {
+		if i > 0 && unicode.IsUpper(r) {
+			b.WriteByte(' ')
+			b.WriteRune(unicode.ToLower(r))
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func formFieldOf(f reflect.StructField) (*formFieldSpec, error) {
@@ -644,6 +714,10 @@ func (s *formSpec) fieldDecls(probe map[string]string) []any {
 		}
 		if ff.clean {
 			d["clean"] = true
+		}
+		if ff.group != "" {
+			d["group"] = ff.group
+			put("group_label", ff.groupLabel)
 		}
 		if ff.rows != nil {
 			d["rows"] = ff.rows.fieldDecls(nil)

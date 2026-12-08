@@ -836,3 +836,49 @@ func TestFormRows(t *testing.T) {
 		t.Fatalf("a good row: %d %q\n%s", status, loc, body)
 	}
 }
+
+type Delivery struct {
+	Street string `validate:"required"`
+	City   string `validate:"required"`
+}
+
+type ShipForm struct {
+	Name    string
+	Address Delivery `label:"Delivery address"`
+}
+
+type Ship struct {
+	Page
+	Form Form[ShipForm]
+}
+
+func (s *Ship) Save(ctx context.Context, f ShipForm) error {
+	s.PushNavigate("/shipped?" + f.Address.Street + "," + f.Address.City)
+	return nil
+}
+
+var shipFS = fstest.MapFS{"ship.vuka.html": {Data: []byte(`<form for={Form} onSubmit={Save}>
+  <ui.Field for={Form.Name}/>
+  <fieldset for={Form.Address}>
+    <legend/>
+    <label for={Street}/>
+    <input model={Street}/>
+    <ui.Field for={City}/>
+  </fieldset>
+</form>`)}}
+
+// A struct of fields is a group: its fields are the form's, named by the
+// group and their own name, and a fieldset for it lays them out.
+func TestFormGroup(t *testing.T) {
+	srv, c := formPage(t, shipFS, "/ship", &Ship{})
+	page := get(t, c, srv.URL+"/ship")
+	for _, want := range []string{`<legend>Delivery address</legend>`, `name="Address_Street"`, `name="Address_City"`, `>Street</label>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %q:\n%s", want, page)
+		}
+	}
+	status, loc, body := postForm(t, c, srv.URL+"/ship", page, url.Values{"Name": {"Ann"}, "Address_Street": {"Main St"}, "Address_City": {"Dar"}})
+	if status != 303 || loc != "/shipped?Main St,Dar" {
+		t.Fatalf("a group submit: %d %q\n%s", status, loc, body)
+	}
+}
