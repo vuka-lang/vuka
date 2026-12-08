@@ -80,7 +80,7 @@ func newAppWith(t *testing.T, presenter vukainertia.Presenter) *laraveltest.Clie
 		},
 		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
 			route.Get("/counter", pkg.Handler(&Counter{}, vuka.Route("/counter")))
-			pkg.Routes(route).Get("/routed", &Routed{})
+			pkg.Routes(route).Get("/routed", &Routed{}, vuka.Live())
 		}},
 	}, laraveltest.Env(map[string]string{"APP_NAME": "Acme"}))
 }
