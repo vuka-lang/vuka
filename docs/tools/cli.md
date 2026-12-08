@@ -511,6 +511,7 @@ editor's test runner or a script that calls `go test` work on `.vuka` files.
 |---|---|
 | `go test`, `go vet`, `go run` | `vuka test`, `vet`, `run`: the same output, errors and exit status |
 | `go build` | the overlay and the app's Tailwind stylesheet: the binary plain `go build` makes with the generated code on disk, your `-ldflags` and `-tags` as given; none of `vuka build`'s `-ldflags=-w`, `-tags=vuka_release`, `build/` module or frontend (vite) build |
+| `go run example.com/tool@v1`, a package of another module (a tool, a dependency's command) | the real go: it isn't your app |
 | `go build -h`, `-overlay=…`, `-modfile=…`; `go -C dir …` | the real go |
 | a flag only vuka has (`go run -watch`, `go build -islands`, `-debug`, `-fresh`, `-keep-cache`, `-no-clear`, `-embed`, `-diag`) | refused with one line naming the vuka command: `vuka run -watch …` |
 | any other go command | the real go |
@@ -541,6 +542,8 @@ upgrade of vuka, so run `vuka shim install` again after one.
 which real go it hands the rest to (the first `go` on PATH that isn't a
 shim, or `$VUKA_REAL_GO`); `vuka shim remove` deletes it.
 `VUKA_GO_SHIM=off` makes the shim pass everything to the real go.
+An interrupt or terminate stops the shim and what it started (the go list of
+a load, the program `go run` runs) at once, with the status a signal gives.
 
 The shim covers go's commands only: `vuka new`, `fmt`, `lsp` and the rest
 are still `vuka …`. It is on your machine alone: CI and teammates without

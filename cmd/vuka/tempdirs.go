@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -128,6 +129,31 @@ func sweepTemp(tmp string, now time.Time) (removed []string) {
 	return removed
 }
 
+// interruptGrace is how long what vuka started has to stop on an interrupt
+// before it is killed.
+const interruptGrace = 500 * time.Millisecond
+
+// interrupted is the status vuka ends with once a signal ended what it was
+// doing: a go command killed by it reports no status of its own.
+var interrupted atomic.Int32
+
+// exitOnSignal is the status of a process a signal ended: 128 and its number.
+func exitOnSignal(s os.Signal) int {
+	if n, ok := s.(syscall.Signal); ok {
+		return 128 + int(n)
+	}
+	return 130
+}
+
+// exitCodeOf is the status of a process that ended: its own, or 128 and the
+// signal's number when a signal ended it.
+func exitCodeOf(e *exec.ExitError) int {
+	if ws, ok := e.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 128 + int(ws.Signal())
+	}
+	return e.ExitCode()
+}
+
 // interruptible makes an interrupt or termination of vuka remove its
 // directories while no go command is running to forward it to; it returns
 // the function that stops that.
@@ -135,12 +161,16 @@ func interruptible() (stop func()) {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	go func() {
-		for range sig {
+		for s := range sig {
 			if signalsOwned.Load() {
 				continue
 			}
+			interrupted.Store(int32(exitOnSignal(s)))
+			// the go list or compile a slow load waits on would outlive
+			// vuka, holding what waits on it
+			reapChildren(interruptGrace)
 			removeTemps()
-			os.Exit(130)
+			os.Exit(exitOnSignal(s))
 		}
 	}()
 	return func() {

@@ -94,6 +94,7 @@ func childCommand(args []string) int {
 	var err error
 	switch cmd {
 	case "build", "run", "test", "vet", "install":
+		interruptible()
 		err = runGoAs(cmd, args, stdout, stderr, childShimmed)
 	case "routes":
 		err = routesCmd(args, stdout, stderr)
@@ -116,16 +117,7 @@ func childCommand(args []string) int {
 	if err == nil {
 		return 0
 	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return exit.ExitCode()
-	}
-	var st exitStatus
-	if errors.As(err, &st) {
-		return int(st)
-	}
-	printErr(os.Stderr, err)
-	return 1
+	return exitFor(err)
 }
 
 var (
