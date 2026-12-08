@@ -18,7 +18,10 @@
         ],
         "d": []
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "ready"
+      ]
     },
     {
       "t": "if",
@@ -109,13 +112,27 @@
                         "at": "branches.vuka.html:12"
                       }
                     ]
-                  }
+                  },
+                  "deps": [
+                    "count",
+                    "user"
+                  ]
                 }
               ]
-            }
+            },
+            "deps": [
+              "count",
+              "role",
+              "user"
+            ]
           }
         ]
-      }
+      },
+      "deps": [
+        "count",
+        "role",
+        "user"
+      ]
     },
     {
       "t": "if",
@@ -128,7 +145,10 @@
         ],
         "d": []
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "open"
+      ]
     },
     {
       "t": "if",
@@ -141,7 +161,10 @@
         ],
         "d": []
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "flag"
+      ]
     }
   ]
 }

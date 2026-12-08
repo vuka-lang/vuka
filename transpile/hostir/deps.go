@@ -1,8 +1,11 @@
 package hostir
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
+	"sort"
 	"sync"
 )
 
@@ -47,19 +50,246 @@ func Deps(n Node) DepSet {
 
 func opaque(Node) DepSet { return DepSet{Opaque: true} }
 
+// reads collects what a node reads, by the top segment of each path: a name a
+// loop inside the node binds is the loop's, not a field.
+type reads struct {
+	fields map[string]bool
+	bound  []string
+	opaque bool
+}
+
+func (r *reads) set() DepSet {
+	if r.opaque {
+		return DepSet{Opaque: true}
+	}
+	out := make([]string, 0, len(r.fields))
+	for f := range r.fields {
+		out = append(out, f)
+	}
+	sort.Strings(out)
+	return DepSet{Fields: out}
+}
+
+func (r *reads) path(p Path) {
+	if len(p) == 0 {
+		return
+	}
+	if slices.Contains(r.bound, p[0]) {
+		return
+	}
+	if r.fields == nil {
+		r.fields = map[string]bool{}
+	}
+	r.fields[p[0]] = true
+}
+
+func (r *reads) expr(e Expr) {
+	switch {
+	case e.Sig != nil, e.Call != nil, e.Op == CanOp:
+		r.opaque = true // a signal is the browser's, an ability the visitor's, and a function of the host's code may read what it likes
+	case e.Link != nil:
+		for _, a := range e.Link.Args {
+			r.expr(a)
+		}
+		for _, q := range e.Link.Query {
+			r.expr(q)
+		}
+	case e.P != nil:
+		r.path(e.P)
+	}
+	for _, a := range e.Args {
+		r.expr(a)
+	}
+}
+
+func (r *reads) operand(o Operand) {
+	switch {
+	case o.X != nil:
+		r.expr(*o.X)
+	case o.P != nil:
+		r.path(o.P)
+	}
+	if o.If != nil {
+		r.expr(*o.If)
+	}
+}
+
+func (r *reads) cond(c Cond) {
+	switch {
+	case c.X != nil:
+		r.expr(*c.X)
+	case c.Op == "":
+		r.path(c.P)
+	default:
+		if c.L != nil {
+			r.operand(*c.L)
+		}
+		if c.R != nil {
+			r.operand(*c.R)
+		}
+	}
+}
+
+func (r *reads) tree(t *Tree) {
+	if t == nil {
+		return
+	}
+	for _, n := range t.D {
+		d := Deps(n)
+		if d.Opaque {
+			r.opaque = true
+			continue
+		}
+		for _, f := range d.Fields {
+			r.path(Path{f})
+		}
+	}
+}
+
+// loopReads is a loop's reads: its list's, and its body's with the item's name
+// bound; body alone for the body's.
+func loopReads(n *For) (all, body DepSet) {
+	b := &reads{bound: []string{n.As}}
+	b.tree(&n.Tree)
+	body = b.set()
+	a := &reads{}
+	a.path(n.Over)
+	if body.Opaque {
+		a.opaque = true
+	}
+	for _, f := range body.Fields {
+		a.path(Path{f})
+	}
+	return a.set(), body
+}
+
+// BodyDeps are the fields a loop's body reads besides the item, which the
+// engine's frame for an item depends on: opaque when the body reads more
+// than state.
+func BodyDeps(n *For) DepSet {
+	_, body := loopReads(n)
+	return body
+}
+
 func init() {
 	RegisterDeps(&Value{}, func(n Node) DepSet {
-		if p := n.(*Value).P; len(p) > 0 {
-			return DepSet{Fields: []string{p[0]}}
+		r := &reads{}
+		r.path(n.(*Value).P)
+		return r.set()
+	})
+	RegisterDeps(&Cat{}, func(n Node) DepSet {
+		r := &reads{}
+		for _, o := range n.(*Cat).Parts {
+			r.operand(o)
 		}
-		return DepSet{Opaque: true}
+		return r.set()
+	})
+	RegisterDeps(&If{}, func(n Node) DepSet {
+		x := n.(*If)
+		r := &reads{}
+		r.cond(x.C)
+		r.tree(&x.Then)
+		r.tree(x.Else)
+		return r.set()
+	})
+	RegisterDeps(&For{}, func(n Node) DepSet {
+		all, _ := loopReads(n.(*For))
+		return all
+	})
+	RegisterDeps(&Send{}, func(n Node) DepSet {
+		r := &reads{}
+		for _, o := range n.(*Send).Args {
+			r.operand(o)
+		}
+		return r.set()
+	})
+	RegisterDeps(&Submit{}, func(Node) DepSet { return DepSet{Fields: []string{}} })
+	RegisterDeps(&ExprValue{}, func(n Node) DepSet {
+		r := &reads{}
+		r.expr(n.(*ExprValue).X)
+		return r.set()
+	})
+	RegisterDeps(&Attribute{}, func(n Node) DepSet {
+		r := &reads{}
+		r.expr(n.(*Attribute).X)
+		return r.set()
+	})
+	RegisterDeps(&Style{}, func(n Node) DepSet {
+		x := n.(*Style)
+		r := &reads{}
+		if x.Style != nil {
+			r.expr(*x.Style)
+		}
+		for _, p := range x.Props {
+			r.expr(p.X)
+		}
+		return r.set()
+	})
+	RegisterDeps(&Call{}, func(n Node) DepSet {
+		x := n.(*Call)
+		if x.Key != nil {
+			return DepSet{Opaque: true} // a live component's call: its own state
+		}
+		r := &reads{}
+		for _, o := range x.Args {
+			r.operand(o)
+		}
+		r.tree(x.Children)
+		return r.set()
 	})
 	// Not yet analysed: rendered every time, as before.
 	for _, n := range []Node{
-		&Cat{}, &If{}, &For{}, &Send{}, &Submit{}, &Slot{}, &Upload{}, &Stream{}, &Rows{},
-		&Call{}, &Children{}, &Await{}, &BindValue{}, &Island{}, &ExprValue{}, &Attribute{},
-		&Style{}, &JS{}, &Bind{}, &BindAttr{}, &Kit{}, &FwdEl{}, &Spread{},
+		&Slot{}, &Upload{}, &Stream{}, &Rows{}, &Children{}, &Await{}, &BindValue{}, &Island{},
+		&JS{}, &Bind{}, &BindAttr{}, &Kit{}, &FwdEl{}, &Spread{},
 	} {
 		RegisterDeps(n, opaque)
 	}
+}
+
+// markDeps is a node's JSON with the fields it reads, for the engine to keep
+// the node while they are unchanged: the nodes the engine guards (a branch, a
+// loop, a call) carry them, and a loop its body's.
+func markDeps(n Node, b []byte) []byte {
+	var tail []byte
+	switch x := n.(type) {
+	case *If, *Call:
+	case *For:
+		if bd := BodyDeps(x); !bd.Opaque {
+			j, _ := encode(bd.Fields)
+			tail = append(tail, `,"bdeps":`...)
+			tail = append(tail, j...)
+		}
+	default:
+		return b
+	}
+	d := Deps(n)
+	if d.Opaque || len(b) < 2 || b[len(b)-1] != '}' {
+		return b
+	}
+	j, _ := encode(d.Fields)
+	out := append(append([]byte{}, b[:len(b)-1]...), `,"deps":`...)
+	out = append(out, j...)
+	out = append(out, tail...)
+	return append(out, '}')
+}
+
+// MarshalJSON is the tree's JSON: its statics, and its dynamics, the nodes
+// the engine guards with the fields they read.
+func (t Tree) MarshalJSON() ([]byte, error) {
+	ds := make([]json.RawMessage, len(t.D))
+	for i, n := range t.D {
+		b, err := encode(n)
+		if err != nil {
+			return nil, err
+		}
+		ds[i] = markDeps(n, b)
+	}
+	s := t.S
+	if s == nil {
+		s = []string{}
+	}
+	return encode(struct {
+		S []string          `json:"s"`
+		D []json.RawMessage `json:"d"`
+	}{s, ds})
 }

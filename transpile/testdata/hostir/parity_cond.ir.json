@@ -125,13 +125,28 @@
                       "<p>other</p>"
                     ],
                     "d": []
-                  }
+                  },
+                  "deps": [
+                    "busy",
+                    "name"
+                  ]
                 }
               ]
-            }
+            },
+            "deps": [
+              "busy",
+              "n",
+              "name"
+            ]
           }
         ]
-      }
+      },
+      "deps": [
+        "busy",
+        "items",
+        "n",
+        "name"
+      ]
     },
     {
       "t": "for",
@@ -206,11 +221,18 @@
                   "at": "parity_cond.vuka.html:17"
                 }
               ]
-            }
+            },
+            "deps": [
+              "it"
+            ]
           }
         ]
       },
-      "at": "parity_cond.vuka.html:12"
+      "at": "parity_cond.vuka.html:12",
+      "deps": [
+        "items"
+      ],
+      "bdeps": []
     }
   ]
 }

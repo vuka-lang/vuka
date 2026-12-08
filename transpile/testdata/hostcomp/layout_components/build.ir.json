@@ -87,7 +87,10 @@
               ]
             }
           },
-          "children": null
+          "children": null,
+          "deps": [
+            "icon"
+          ]
         },
         {
           "t": "v",
@@ -142,7 +145,8 @@
           "lit": "Users"
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     },
     {
       "t": "call",
@@ -158,7 +162,8 @@
           "lit": "Home"
         }
       },
-      "children": null
+      "children": null,
+      "deps": []
     },
     {
       "t": "slot"

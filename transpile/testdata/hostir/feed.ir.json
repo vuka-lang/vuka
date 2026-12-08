@@ -57,7 +57,11 @@
           }
         ]
       },
-      "at": "feed.vuka.html:3"
+      "at": "feed.vuka.html:3",
+      "deps": [
+        "posts"
+      ],
+      "bdeps": []
     }
   ]
 }

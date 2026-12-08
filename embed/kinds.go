@@ -127,6 +127,11 @@ func (fi *fieldInfo) get(fv reflect.Value) any {
 	if e := fi.kind.spec().emit; e != nil {
 		return e(settable(fv), fi)
 	}
+	if fi.codec != nil {
+		if p := fi.fastPtr(fv); p != nil {
+			return fi.codec.enc(p)
+		}
+	}
 	return jsonValue(fi.valueOf(fv).Interface())
 }
 

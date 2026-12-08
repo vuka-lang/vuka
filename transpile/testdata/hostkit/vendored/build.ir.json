@@ -45,7 +45,10 @@
           ]
         }
       },
-      "children": null
+      "children": null,
+      "deps": [
+        "title"
+      ]
     },
     {
       "t": "kit",

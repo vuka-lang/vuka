@@ -1,6 +1,7 @@
 package hostir
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -74,7 +75,7 @@ func TestDepsOfValue(t *testing.T) {
 	if d.Opaque || !reflect.DeepEqual(d.Fields, []string{"rows"}) {
 		t.Fatalf("%+v", d)
 	}
-	if !Deps(&Call{}).Opaque {
+	if !Deps(&Kit{}).Opaque {
 		t.Fatal("a node not yet analysed is opaque")
 	}
 }
@@ -91,3 +92,44 @@ func TestDepsPanicsWithoutADeclaration(t *testing.T) {
 type undeclared struct{}
 
 func (undeclared) irNode() {}
+
+func TestDepsOfBranchesAndLoops(t *testing.T) {
+	body := Tree{S: []string{"<i>", "", "</i>"}, D: []Node{
+		&Value{P: Path{"r", "id"}, Esc: Text},
+		&Send{Event: "Bump", On: "click", Args: []Operand{PathOf("r", "id"), PathOf("step")}},
+	}}
+	f := &For{Over: Path{"rows"}, As: "r", Tree: body}
+	if d := Deps(f); d.Opaque || !reflect.DeepEqual(d.Fields, []string{"rows", "step"}) {
+		t.Fatalf("for: %+v", d)
+	}
+	if d := BodyDeps(f); d.Opaque || !reflect.DeepEqual(d.Fields, []string{"step"}) {
+		t.Fatalf("body: %+v", d)
+	}
+	i := &If{C: Cond{P: Path{"open"}}, Then: Tree{S: []string{"", ""}, D: []Node{&Value{P: Path{"title"}, Esc: Text}}}}
+	if d := Deps(i); d.Opaque || !reflect.DeepEqual(d.Fields, []string{"open", "title"}) {
+		t.Fatalf("if: %+v", d)
+	}
+	sig := &If{C: Cond{X: &Expr{Sig: Path{"s"}}}, Then: Tree{S: []string{""}}}
+	if !Deps(sig).Opaque {
+		t.Fatal("a signal read is the browser's")
+	}
+	call := &ExprValue{X: Expr{Call: &FuncCall{Name: "app/money.Format"}}, Esc: Text}
+	if !Deps(call).Opaque {
+		t.Fatal("a function of the host's code is opaque")
+	}
+}
+
+func TestMarshalWritesDeps(t *testing.T) {
+	tr := Tree{S: []string{"", ""}, D: []Node{&If{C: Cond{P: Path{"open"}}, Then: Tree{S: []string{"x"}}}}}
+	b, err := Marshal(&tr, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `"deps":["open"]`; !strings.Contains(string(b), want) {
+		t.Fatalf("%s lacks %s", b, want)
+	}
+	var back Tree
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+}

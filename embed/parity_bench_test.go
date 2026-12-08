@@ -2,6 +2,7 @@ package vuka
 
 import (
 	"context"
+	"encoding/json"
 	"runtime"
 	"strconv"
 	"testing"
@@ -51,14 +52,23 @@ type fullTable struct {
 	ui.Live
 	N         int
 	Unguarded bool
+	Sub       bool // subscribed to "tick" (the broadcast benchmark)
 	title     uigen.Assign[int]
 	cells     uigen.Assign[[]int]
 }
 
 func (t *fullTable) mount(ctx context.Context) error {
 	t.cells.Set(make([]int, t.N))
+	if t.Sub {
+		t.Subscribe("tick")
+	}
 	return nil
 }
+
+// ParityTick is the broadcast the feeds take: one cell to add to.
+type ParityTick struct{ I int }
+
+func (t *fullTable) Update(m ParityTick) { t.Bump(m.I) }
 
 func (t *fullTable) Title() { t.title.Set(t.title.Get() + 1) }
 
@@ -120,8 +130,41 @@ func (t *ParityTable) Retitle(ctx context.Context) error { t.Title++; return nil
 
 func (t *ParityTable) Bump(ctx context.Context, i int) error { t.Cells[i].V++; return nil }
 
+// ParityFeed is the table with 100 rows, subscribed to "tick".
+type ParityFeed struct {
+	Component
+	Title int
+	Cells []ParityCell
+}
+
+func (t *ParityFeed) Mount(ctx context.Context) error {
+	t.Cells = make([]ParityCell, 100)
+	for i := range t.Cells {
+		t.Cells[i].I = i
+	}
+	t.Subscribe("tick")
+	return nil
+}
+
+func (t *ParityFeed) Info(ctx context.Context, m Message) error {
+	var tk ParityTick
+	if err := json.Unmarshal(m.Data, &tk); err != nil {
+		return err
+	}
+	t.Cells[tk.I].V++
+	return nil
+}
+
 var parityFS = fstest.MapFS{
 	"paritycounter.vuka.html": {Data: []byte(`<main><p>{Count}</p><button onClick={Inc()}>+</button></main>`)},
+	"parityfeed.vuka.html": {Data: []byte(`<div><h1>Table {Title}</h1><table>
+for _, c := range Cells {
+<tr key={c.I}>
+  <td>row {c.I}</td>
+  <td class="n">{c.V}</td>
+</tr>
+}
+</table></div>`)},
 	"paritytable.vuka.html": {Data: []byte(`<div><h1 onClick={Retitle()}>Table {Title}</h1><table>
 for _, c := range Cells {
 <tr key={c.I}>
@@ -149,6 +192,7 @@ func newEmbedded(tb testing.TB) *embedded {
 	tb.Cleanup(func() { app.Close(context.Background()) })
 	app.Page(&ParityCounter{}, Route("/counter"))
 	app.Page(&ParityTable{}, Route("/table"))
+	app.Page(&ParityFeed{}, Route("/feed"))
 	b, err := app.ready(context.Background())
 	if err != nil {
 		tb.Fatal(err)
@@ -397,5 +441,47 @@ func TestParityPatchBytes(t *testing.T) {
 		if f != e {
 			t.Errorf("%s: a full vuka click patches %d bytes, an embedded one %d", c.name, f, e)
 		}
+	}
+}
+
+// One broadcast delivered to 100 joined sessions of a 100-row page, each
+// changing one cell: what a socket server's connections do between them for
+// one message (InfoBatch and the patch's JSON, run one after another), so
+// ns/op is the CPU a delivery costs the process. Embed without a broadcast
+// key renders once per session, as full vuka does without one.
+func BenchmarkParityBroadcast(b *testing.B) {
+	e := newEmbedded(b)
+	const k = 100
+	mk := map[string]func(tb testing.TB) *live.Session{
+		"full": func(tb testing.TB) *live.Session {
+			return fullPage(func(context.Context) ui.Node {
+				return ui.Component("b#1", nil, &fullTable{N: 100, Sub: true})
+			}, nil, nil).join(tb)
+		},
+		"embed": func(tb testing.TB) *live.Session { return e.page("/feed", nil, nil).join(tb) },
+	}
+	for _, impl := range []string{"full", "embed"} {
+		b.Run(impl, func(b *testing.B) {
+			noVerify(b)
+			ss := make([]*live.Session, k)
+			for i := range ss {
+				ss[i] = mk[impl](b)
+				b.Cleanup(ss[i].Close)
+			}
+			b.ReportAllocs()
+			bytes, i := 0, 0
+			for b.Loop() {
+				msg := ParityTick{I: i * 37 % 100}
+				for _, s := range ss {
+					p, err := s.InfoBatch([]live.Delivery{{Topic: "tick", Msg: msg}})
+					if err != nil {
+						b.Fatal(err)
+					}
+					bytes += len(live.Marshal(live.PatchMessage(0, p)))
+				}
+				i++
+			}
+			b.ReportMetric(float64(bytes)/float64(i*k), "B/patch")
+		})
 	}
 }

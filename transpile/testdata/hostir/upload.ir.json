@@ -45,7 +45,10 @@
           }
         ]
       },
-      "else": null
+      "else": null,
+      "deps": [
+        "avatar"
+      ]
     },
     {
       "t": "for",
@@ -82,7 +85,11 @@
           }
         ]
       },
-      "at": "upload.vuka.html:8"
+      "at": "upload.vuka.html:8",
+      "deps": [
+        "avatar"
+      ],
+      "bdeps": []
     }
   ]
 }

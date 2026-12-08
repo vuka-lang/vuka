@@ -94,7 +94,11 @@
           }
         ]
       },
-      "at": "el_reads.vuka.html:6"
+      "at": "el_reads.vuka.html:6",
+      "deps": [
+        "orders"
+      ],
+      "bdeps": []
     }
   ]
 }

@@ -53,7 +53,10 @@
               }
             ]
           },
-          "else": null
+          "else": null,
+          "deps": [
+            "ctx"
+          ]
         }
       ]
     }
@@ -98,7 +101,10 @@
           "<a href=\"/login\">Sign in</a>"
         ],
         "d": []
-      }
+      },
+      "deps": [
+        "ctx"
+      ]
     },
     {
       "t": "if",
@@ -180,7 +186,8 @@
       "t": "call",
       "component": "components.Badge",
       "args": {},
-      "children": null
+      "children": null,
+      "deps": []
     }
   ]
 }
