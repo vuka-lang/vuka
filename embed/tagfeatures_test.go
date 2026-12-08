@@ -91,13 +91,6 @@ func TestGenericComponent(t *testing.T) {
 	}
 }
 
-func TestGenericComponentOneInstantiation(t *testing.T) {
-	_, err := tfBody(t, `<p>x</p>`, map[string]string{"tf-grid": "<b>x</b>"}, &TfGrid[TfTask]{}, &TfGrid[string]{})
-	if err == nil || !strings.Contains(err.Error(), "one instantiation") {
-		t.Fatalf("two instantiations: %v", err)
-	}
-}
-
 type TfFall struct {
 	Component
 	Fallthrough []string

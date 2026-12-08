@@ -32,7 +32,7 @@ func hostActions(components []HostTemplate) actionSet {
 			if out == nil {
 				out = actionSet{}
 			}
-			name := HostComponentName(c.Name)
+			name := c.ComponentName()
 			if out[name] == nil {
 				out[name] = map[string]string{}
 			}
