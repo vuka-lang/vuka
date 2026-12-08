@@ -165,3 +165,40 @@ func TestHostTemplateImports(t *testing.T) {
 		}
 	}
 }
+
+func TestComputedMethodsCompileToSelfCalls(t *testing.T) {
+	pages := []HostTemplate{{Name: "pages/counter.vuka.html", GoHost: true, Methods: []string{"Crumbs", "IsActive", "Total"},
+		Src: []byte("<p>{Crumbs()}</p>\nif IsActive(\"/users\") {\n  <b>{Total().Cents}</b>\n}\n<ul>\nfor _, c := range crumbs {\n  <li>{IsActive(c.path)}</li>\n}\n</ul>\n")}}
+	comps := []HostTemplate{{Name: "components/header.vuka.html", GoHost: true, Methods: []string{"Crumbs"}, Src: []byte("<nav>{Crumbs()}</nav>")}}
+	b, err := EmitHost(pages, comps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := hostir.Marshal(b.Pages["pages/counter.vuka.html"], "")
+	for _, want := range []string{
+		`{"call":"Crumbs","self":true,"args":[]}`,
+		`{"call":"IsActive","self":true,"args":[{"lit":"/users"}]}`,
+		`{"call":"Total","self":true,"args":[],"then":[{"field":"Cents"}]}`,
+		`{"call":"IsActive","self":true,"args":[{"p":["c","path"]}]}`,
+	} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("missing %s\n%s", want, page)
+		}
+	}
+	comp, _ := hostir.MarshalComponent(b.Components[0], "")
+	if !strings.Contains(string(comp), `{"call":"Crumbs","self":true,"on":"components.Header","args":[]}`) {
+		t.Errorf("%s", comp)
+	}
+}
+
+func TestComputedMethodsYieldToLoopsAndNeedAGoHost(t *testing.T) {
+	src := "<ul>\nfor _, Crumbs := range crumbs {\n  <li>{Crumbs()}</li>\n}\n</ul>"
+	_, err := EmitHost([]HostTemplate{{Name: "pages/counter.vuka.html", GoHost: true, Methods: []string{"Crumbs"}, Src: []byte(src)}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "this is a call") {
+		t.Fatalf("a loop's item shadows the method: %v", err)
+	}
+	_, err = EmitHost([]HostTemplate{{Name: "pages/counter.vuka.html", Src: []byte("<p>{Crumbs()}</p>")}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "this is a call") {
+		t.Fatalf("no methods, no calls: %v", err)
+	}
+}

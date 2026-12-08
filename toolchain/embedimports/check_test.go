@@ -65,6 +65,7 @@ type Counter struct {
 
 func (c *Counter) Add(n int) error { return nil }
 func (c *Counter) Total() int64   { return c.Fee }
+func (c *Counter) Feed() chan int { return nil }
 `,
 	}
 	for rel, src := range files {
@@ -205,5 +206,34 @@ func TestLoadUnknownPackage(t *testing.T) {
 	}
 	if set.Errors["example.com/app/nope"] == "" || set.Pkgs["strings"] == nil {
 		t.Fatalf("%v", set.Errors)
+	}
+}
+
+func TestAnalyzeComputedMethods(t *testing.T) {
+	_, set := app(t)
+	for expr, want := range map[string]string{
+		`Total() + 1`:              "",
+		`money.New(Total()).Cents`: "",
+		`Add(1)`:                   "", // an event: no value, but no data error either
+	} {
+		a := Analyze(set, expr, imps, counter, nil)
+		if want == "" && expr != "Add(1)" && len(a.Diags) > 0 {
+			t.Errorf("%s: %s", expr, msgs(a))
+		}
+	}
+	a := Analyze(set, `Total("x")`, imps, counter, nil)
+	if len(a.Diags) == 0 || !strings.Contains(msgs(a), "too many arguments") {
+		t.Errorf("%s", msgs(a))
+	}
+	if !a.Methods["Total"] {
+		t.Errorf("%v", a.Methods)
+	}
+}
+
+func TestAnalyzeComputedMethodDataRules(t *testing.T) {
+	_, set := app(t)
+	a := Analyze(set, `Feed()`, imps, counter, nil)
+	if len(a.Diags) != 1 || a.Diags[0].Code != CodeData || !strings.Contains(a.Diags[0].Msg, "a channel isn't data") {
+		t.Errorf("%s", msgs(a))
 	}
 }

@@ -79,6 +79,9 @@ func (b *bridge) Call(ctx context.Context, req host.CallRequest) (res host.CallR
 			err = &host.Error{Code: "call_failed", Message: fmt.Sprintf("%s panicked: %v", req.Name, r)}
 		}
 	}()
+	if req.Self {
+		return b.callMethod(ctx, req)
+	}
 	imports.RLock()
 	m, ok := imports.m[req.Name]
 	imports.RUnlock()
@@ -311,7 +314,7 @@ func moduleRoot(c *config) string {
 	return ""
 }
 
-var callName = regexp.MustCompile(`"call":"([^"]+)"`)
+var callName = regexp.MustCompile(`"call":"([^"]+)"(,"self":true)?`)
 
 // CalledImports are the names of the registered-package members a manifest
 // calls.
@@ -319,7 +322,7 @@ func calledImports(manifest []byte) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range callName.FindAllSubmatch(manifest, -1) {
-		if n := string(m[1]); !seen[n] {
+		if n := string(m[1]); len(m[2]) == 0 && !seen[n] {
 			seen[n] = true
 			out = append(out, n)
 		}
@@ -364,4 +367,39 @@ func (a *App) Check(ctx context.Context) error {
 func (b *bridge) callByName(name string, args []any) (any, error) {
 	r, err := b.Call(context.Background(), host.CallRequest{Name: name, Args: args})
 	return r.Value, err
+}
+
+// callMethod runs a computed method: the struct of the component the
+// markup is of is built from its state (a props-only component's: its
+// props), and the method called on it.
+func (b *bridge) callMethod(ctx context.Context, req host.CallRequest) (host.CallResult, error) {
+	s := b.stateless[req.Component]
+	if s == nil {
+		s = b.schemas[req.Component]
+	}
+	if s == nil {
+		return host.CallResult{}, &host.Error{Code: "unknown_component", Message: "no component " + req.Component}
+	}
+	m, ok := s.computed[req.Name]
+	if !ok {
+		return host.CallResult{}, &host.Error{Code: "unknown_function", Message: fmt.Sprintf("%s has no method %s that returns a value", s.name, req.Name)}
+	}
+	pv, err := s.hydrate(req.State, func(t reflect.Type) (reflect.Value, error) { return b.dep(ctx, t) })
+	if err != nil {
+		return host.CallResult{}, callErr(req.Name, err.Error())
+	}
+	v, err := invoke(s.name+"."+m.Name, pv.MethodByName(m.Name), req.Args)
+	if err != nil {
+		return host.CallResult{}, err
+	}
+	for _, st := range req.Then {
+		if v, err = step(v, st); err != nil {
+			return host.CallResult{}, err
+		}
+	}
+	data, err := toData(v)
+	if err != nil {
+		return host.CallResult{}, callErr(req.Name, err.Error())
+	}
+	return host.CallResult{Value: data}, nil
 }

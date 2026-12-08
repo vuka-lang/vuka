@@ -386,6 +386,45 @@ func tallyApp() (*vuka.App, error) {
   injected service, as an exported one is. A page's unexported fields are its
   own Go and are never touched.
 
+## Computed methods
+
+An exported method of a page or component struct that returns a value is
+callable from its markup, as a function of the page is:
+
+```go
+type PageHeader struct {
+    vuka.Component
+    Title string
+    Path  string
+}
+
+type Crumb struct{ Href, Label string }
+
+func (h *PageHeader) Crumbs() []Crumb {
+    return []Crumb{{"/", "Home"}, {h.Path, h.Title}}
+}
+
+func (h *PageHeader) IsActive(path string) bool { return h.Path == path }
+```
+
+```html
+<nav>
+  <p>{Crumbs()}</p>
+  if IsActive("/users") {
+    <b>Users</b>
+  }
+</nav>
+```
+
+The method runs in your program when the page renders, on a struct built
+from the page's or component's current state (a props-only component's:
+its props), so it sees the fields as the markup does. A method returning a
+value, or a value and an error, is computed; one returning an error alone, or
+nothing, is an event, as always. Arguments and the result are data, as for
+[calls of imported packages](#calling-go-packages-from-markup) and checked as
+Go checks them. A computed method does not make a props-only component
+live; a live component's reads its `vuka.State`.
+
 ## Calling Go packages from markup
 
 A page's markup may call any Go package it imports. Put the imports in a

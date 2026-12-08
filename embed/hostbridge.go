@@ -17,11 +17,12 @@ import (
 // bridge is the reflective host: the engine's calls answered by the
 // registered page structs.
 type bridge struct {
-	app     *App
-	schemas map[string]*pageSchema
-	aliases map[string]*pageSchema // a page's bare type name, where no other page has it: what a component was named before packages qualified them
-	deps    *depSet
-	guards  map[string]*guardFn
+	app       *App
+	schemas   map[string]*pageSchema
+	stateless map[string]*pageSchema // the props-only components, by their markup's component name (computed methods)
+	aliases   map[string]*pageSchema // a page's bare type name, where no other page has it: what a component was named before packages qualified them
+	deps      *depSet
+	guards    map[string]*guardFn
 
 	mu    sync.Mutex
 	subs  map[string]map[string]bool // each page session's subscribed topics, when the app has a Subscriber

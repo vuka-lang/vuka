@@ -36,6 +36,12 @@ func (c *Counter) Add(ctx context.Context, n int) error {
 }
 
 func (c *Counter) Mount(ctx context.Context) error { return nil }
+
+// Crumbs is the page's trail.
+func (c *Counter) Crumbs() []string { return []string{c.Title} }
+
+// IsActive tells whether a path is the page's.
+func (c *Counter) IsActive(path string) bool { return path == "/counter" }
 `,
 	"money/money.go": `// Package money formats amounts.
 package money

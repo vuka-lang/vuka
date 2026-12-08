@@ -23,3 +23,9 @@ func (c *Counter) Mount(ctx context.Context) error {
 	c.When = time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
 	return nil
 }
+
+// Label is a computed method: markup calls it.
+func (c *Counter) Label(prefix string) string { return prefix + c.Title }
+
+// Feed returns a channel: not data.
+func (c *Counter) Feed() chan int { return nil }

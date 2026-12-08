@@ -155,3 +155,22 @@ func TestImportsCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestComputedMethodsAreTypeChecked(t *testing.T) {
+	good := importsApp(t, "<script lang=\"go\">\nimport \"strings\"\n</script>\n<p>{Label(\"x-\")} {strings.ToUpper(Label(\"y\"))}</p>")
+	if err := good.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ expr, want string }{
+		{`Label(1)`, "cannot use 1 (untyped int constant) as string value in argument to Label"},
+		{`Label()`, "not enough arguments in call to Label"},
+		{`Feed()`, "a channel isn't data"},
+		{`Label("a").Nope`, "Nope undefined"},
+	} {
+		bad := importsApp(t, "<script lang=\"go\">\nimport \"strings\"\n</script>\n<p>{"+c.expr+"}{strings.ToUpper(\"\")}</p>")
+		err := bad.Check(context.Background())
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want %q, got %v", c.expr, c.want, err)
+		}
+	}
+}

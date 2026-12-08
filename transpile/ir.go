@@ -131,7 +131,7 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 		pkg = "components"
 	}
 	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: pkg, params: map[string]string{}},
-		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil}
+		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(name, comp)}
 	if len(ex) > 0 {
 		w.declared = ex[0].declared
 		w.setTyped(ex[0].params)
@@ -383,6 +383,8 @@ type irWriter struct {
 	imports map[string]string        // the names the template's script imports, by import path (hostimports.go)
 	loopSrc []HostLoop               // the loops being written, for the checker of the calls (hostimports.go)
 	checker HostChecker              // type-checks the calls of imported packages; nil: unchecked
+	methods map[string]bool          // the computed methods of the template's struct (irimports.go)
+	selfOn  string                   // the component they belong to; "" for the page
 	goHost  bool                     // a Go host's template: E0400 for an unimported package
 	used    map[string]bool          // the imports the markup names
 	errLets []string                 // the error names of the await error slots being written (irawait.go)

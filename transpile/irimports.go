@@ -27,15 +27,48 @@ func (w *irWriter) importName(id *ast.Ident) string {
 	return ""
 }
 
-// importRoot reports whether x holds a reference to an imported package.
+// methodSet is the names a template's struct's computed methods go by.
+func methodSet(names []string) map[string]bool {
+	if len(names) == 0 {
+		return nil
+	}
+	m := map[string]bool{}
+	for _, n := range names {
+		m[n] = true
+	}
+	return m
+}
+
+// selfOf is the component a template's computed methods belong to: a
+// component's own name; "" for a page, which the engine names.
+func selfOf(name string, comp bool) string {
+	if comp {
+		return HostComponentName(name)
+	}
+	return ""
+}
+
+// selfMethod reports whether id names a computed method of the template's
+// struct that no loop's item shadows.
+func (w *irWriter) selfMethod(id *ast.Ident) bool {
+	return w.methods[id.Name] && !slices.Contains(w.loops, id.Name)
+}
+
+// importRoot reports whether x holds a call of an imported package, or of
+// a computed method of the template's struct.
 func (w *irWriter) importRoot(x ast.Expr) bool {
-	if w.imports == nil {
+	if w.imports == nil && w.methods == nil {
 		return false
 	}
 	found := false
 	ast.Inspect(x, func(n ast.Node) bool {
-		if sel, ok := n.(*ast.SelectorExpr); ok {
-			if id, ok := sel.X.(*ast.Ident); ok && w.importName(id) != "" {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := n.X.(*ast.Ident); ok && w.importName(id) != "" {
+				found = true
+			}
+		case *ast.CallExpr:
+			if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok && w.selfMethod(id) {
 				found = true
 			}
 		}
@@ -44,33 +77,36 @@ func (w *irWriter) importRoot(x ast.Expr) bool {
 	return found
 }
 
-// peelImport splits x, a chain over an imported package's member, into the
-// member's call and the steps over its result; false when x's chain doesn't
-// start with an import.
-func (w *irWriter) peelImport(x ast.Expr) (name string, args []ast.Expr, steps []importStep, ok bool) {
+// peelImport splits x, a chain over an imported package's member or a
+// computed method, into the member's call and the steps over its result;
+// false when x's chain doesn't start with one.
+func (w *irWriter) peelImport(x ast.Expr) (name string, args []ast.Expr, steps []importStep, self, ok bool) {
 	switch e := ast.Unparen(x).(type) {
 	case *ast.CallExpr:
+		if id, isID := ast.Unparen(e.Fun).(*ast.Ident); isID && w.selfMethod(id) {
+			return id.Name, e.Args, nil, true, true
+		}
 		sel, isSel := ast.Unparen(e.Fun).(*ast.SelectorExpr)
 		if !isSel {
 			return
 		}
 		if id, isID := sel.X.(*ast.Ident); isID {
 			if n := w.importName(id); n != "" {
-				return w.imports[n] + "." + sel.Sel.Name, e.Args, nil, true
+				return w.imports[n] + "." + sel.Sel.Name, e.Args, nil, false, true
 			}
 		}
-		name, args, steps, ok = w.peelImport(sel.X)
+		name, args, steps, self, ok = w.peelImport(sel.X)
 		if ok {
 			steps = append(steps, importStep{name: sel.Sel.Name, args: e.Args, call: e})
 		}
 	case *ast.SelectorExpr:
 		if id, isID := e.X.(*ast.Ident); isID {
 			if n := w.importName(id); n != "" {
-				return w.imports[n] + "." + e.Sel.Name, nil, nil, true
+				return w.imports[n] + "." + e.Sel.Name, nil, nil, false, true
 			}
 			return
 		}
-		name, args, steps, ok = w.peelImport(e.X)
+		name, args, steps, self, ok = w.peelImport(e.X)
 		if ok {
 			steps = append(steps, importStep{name: e.Sel.Name, field: true})
 		}
@@ -88,7 +124,7 @@ type importStep struct {
 // irImportCall is x, when it starts with an imported package, as a call
 // expression; handled is false when it doesn't.
 func (w *irWriter) irImportCall(base span, x ast.Expr, whole, where string) (e hostir.Expr, ok, handled bool) {
-	name, args, steps, handled := w.peelImport(x)
+	name, args, steps, self, handled := w.peelImport(x)
 	if !handled {
 		return hostir.Expr{}, false, false
 	}
@@ -109,6 +145,9 @@ func (w *irWriter) irImportCall(base span, x ast.Expr, whole, where string) (e h
 		return out, true
 	}
 	call := &hostir.FuncCall{Name: name}
+	if self {
+		call.Self, call.On = true, w.selfOn
+	}
 	var ok2 bool
 	if call.Args, ok2 = list(args); !ok2 {
 		return hostir.Expr{}, false, true

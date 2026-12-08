@@ -379,7 +379,7 @@ func pageTemplate(c *config, hctx *transpile.HostContext, t *tree, s *pageSchema
 		fields = append(fields, f.name)
 	}
 	hctx.State[s.file] = fields
-	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s)}
+	return transpile.HostTemplate{Name: s.file, Src: t.src[s.file], GoHost: true, GoHome: goHome(s), Checker: importChecker(c, s), Methods: s.computedNames()}
 }
 
 // stateOf is the manifest's state: what each field's kind declares.

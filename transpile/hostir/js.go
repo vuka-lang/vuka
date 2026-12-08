@@ -212,6 +212,11 @@ type Expr struct {
 //
 //	{"call": "app/money.New", "args": [{"p": ["fee"]}], "then": [{"method": "Format", "args": [{"lit": "TZS"}]}]}
 type FuncCall struct {
+	// Self is a method of the template's own component (a computed
+	// method), On the component declaring it: "" for the page whose
+	// template it is, else a stateless component's name.
+	Self bool
+	On   string
 	Name string
 	Args []Expr
 	Then []FuncStep
@@ -233,9 +238,11 @@ func (c FuncCall) MarshalJSON() ([]byte, error) {
 	}
 	v := struct {
 		Call string `json:"call"`
+		Self bool   `json:"self,omitempty"`
+		On   string `json:"on,omitempty"`
 		Args []Expr `json:"args"`
 		Then []step `json:"then,omitempty"`
-	}{Call: c.Name, Args: c.Args}
+	}{Call: c.Name, Self: c.Self, On: c.On, Args: c.Args}
 	if v.Args == nil {
 		v.Args = []Expr{}
 	}
@@ -254,6 +261,8 @@ func (c FuncCall) MarshalJSON() ([]byte, error) {
 func (c *FuncCall) UnmarshalJSON(b []byte) error {
 	var v struct {
 		Call string `json:"call"`
+		Self bool   `json:"self"`
+		On   string `json:"on"`
 		Args []Expr `json:"args"`
 		Then []struct {
 			Method string `json:"method"`
@@ -264,7 +273,7 @@ func (c *FuncCall) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
-	*c = FuncCall{Name: v.Call, Args: v.Args}
+	*c = FuncCall{Name: v.Call, Self: v.Self, On: v.On, Args: v.Args}
 	for _, s := range v.Then {
 		if (s.Method == "") == (s.Field == "") {
 			return fmt.Errorf("hostir: a call's step has a method or a field")
