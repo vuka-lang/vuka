@@ -64,7 +64,8 @@ A **dynamic** is one of:
 | attr | `{"t":"attr", "name":"disabled", "x":<expr>, "omit":true}` | an attribute whose value decides whether it is written, between a start tag's attributes |
 | style | `{"t":"style", "style":<expr-or-null>, "props":[{"name":"--w", "x":<expr>}]}` | an element's style attribute with `style:prop={v}` properties set over it |
 | if | `{"t":"if", "c":<cond>, "then":<tree>, "else":<tree-or-null>}` | branch, each arm a tree |
-| for | `{"t":"for", "over":["items"], "as":"it", "key":["id"], "tree":<tree>}` | list; renders the engine's tree-list with per-item keys (`key` null → index keys) |
+| for | `{"t":"for", "over":["items"], "as":"it", "index":"i", "key":["id"], "tree":<tree>}` | list; renders the engine's tree-list with per-item keys (`key` null → index keys); `index` (optional) names the item's position, 0 first, which paths starting with it read; `as` is `"_"` for `for i := range items` |
+| let | `{"t":"let", "name":"n", "x":<expr>, "set":true}` | a statement binding a name where it stands (`n := x`), for the rest of its tree and the trees inside it; with `set` it changes the nearest `n` already bound (`n = x`, `n++`), in whichever tree binds it; renders nothing. A tree's lets end with it, as a block's names do. The value is computed where the node stands |
 | send | `{"t":"send", "event":"Add", "on":"click", "args":[<value-or-literal>…]}` | an event binding: the engine renders its native call attribute for this session/instance; `on` names the DOM event (default `click`; the compiler derives it from the attribute, `onInput` → `input`); args are resolved at render time |
 | submit | `{"t":"submit", "event":"Save", "on":"submit"}` | a form-submit binding: the engine collects the form's fields and delivers them as the event's single object argument |
 | slot | `{"t":"slot"}` | a layout's alone: where the page it wraps (or the next layout of the route's chain) renders — see the layouts clarification below |
@@ -331,8 +332,10 @@ the browser's value back, so the browser's value wins.
 (vuka-lang/vuka#632): `{"lit":<json>}`, `{"p":[…]}` (a state path),
 `{"sig":[…]}` (a signal, where signals are allowed) or `{"op":…,
 "args":[<expr>…]}` with the runtime's operations `!`, `neg`, `len`, `&&`,
-`||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-` — and, server-side only,
-`can` (`ctx.can("perm")`, see Context processors). The compiler writes a
+`||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-` — and, server-side only
+(a signal's expression, which the browser evaluates, takes none), `can`
+(`ctx.can("perm")`, see Context processors), `*`, `/`, `%`, `index`, `list`
+and `object`. The compiler writes a
 plain path as it always has (a `v` node, a path cond, a path operand) and
 anything computed as an expr; the engine evaluates it where it renders:
 
@@ -343,6 +346,21 @@ anything computed as an expr; the engine evaluates it where it renders:
 - `+` adds two numbers, or joins strings and numbers as text; `-` and `neg`
   take numbers; ordering compares two numbers or two strings. Any other mix
   fails the render with an error naming the operation.
+- `*`, `/` and `%` take numbers. JSON has one number type, so two whole
+  numbers divide as Go ints do (truncating toward zero, `-7 / 2` is `-3`,
+  `%` takes the dividend's sign) and anything with a fraction divides as
+  floats; a float field holding a whole number therefore divides as an int.
+  A zero divisor, where Go panics, and `%` of a fraction fail the render.
+- `index` is `a[i]`: a list's item or a string's byte (a number) at a whole
+  number in range, `index out of range [5] with length 3` otherwise (Go's
+  panic, as a render error); an object's member by a string (a number is its
+  text), `null` when absent, as a map's zero value; `null[k]` with a string
+  is `null`. A member read of an index, `rows[1].name`, is `index` of the
+  member's name.
+- `list` and `object` build a value from their operands (an object's are a
+  string key and its value in turn): `[]string{"a", n}`, `map[string]int{"a": 1}`
+  and `Row{Name: "x"}` (a struct literal's keys are its field names as
+  written). A literal of constants is one `{"lit": …}`.
 
 Where expressions stand:
 
@@ -372,9 +390,21 @@ Where expressions stand:
   else is E0385. A plain `{field}` hole on such a field writes it raw too,
   as Go writes a `ui.RawHTML`.
 
-An operator outside the list (`*`, `/`, `%`, bitwise operators, shifts,
-unary `+` and `^`) is E0384; a call other than `len`, an index or a
-composite literal stays E0318. Engines render attributes and styles
+An operator outside the list (bitwise operators, shifts, unary `+` and `^`)
+is E0384; a call other than `len` stays E0318.
+
+**Statements** (docs/ui/templates.md, "Go Statements in Markup"): `n := x`
+and `n = x` (also `+=`, `-=`, `*=`, `/=`, `%=`, `++`, `--`, on a name a
+statement or a loop bound) compile to `let` nodes; a `switch` compiles to
+nested `if` nodes, each case's condition the tag `==` each of its values
+joined by `||` (a tagless switch's, the case itself), `default` the last
+`else` wherever it is written; a `match` whose patterns are literals or `_`
+(with `if` guards) compiles the same way. A name a `let` binds is read as a
+loop's item is, and a binding is computed where its statement stands, not
+where it is first read: a host build takes no lazy bindings, so a call
+bound and read in no branch still runs. A statement writing the state
+(`n = x` for no bound `n`), several names (`a, b := …`), a switch with an
+init statement and a binding of a markup func stay E0317. Engines render attributes and styles
 through the Go renderer's own code (`ui.AttrHTML`), so the bytes match a
 Go page's.
 

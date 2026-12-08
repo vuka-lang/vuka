@@ -1,0 +1,280 @@
+{
+  "s": [
+    "<section>",
+    "<p>",
+    "</p>",
+    "",
+    "<p>",
+    "</p>",
+    "<p>",
+    "</p>",
+    "",
+    "",
+    "</section>"
+  ],
+  "d": [
+    {
+      "t": "let",
+      "name": "total",
+      "x": {
+        "op": "len",
+        "args": [
+          {
+            "p": [
+              "orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "t": "v",
+      "p": [
+        "total"
+      ],
+      "esc": "text",
+      "at": "stmt_let.vuka.html:3"
+    },
+    {
+      "t": "let",
+      "name": "total",
+      "x": {
+        "op": "+",
+        "args": [
+          {
+            "p": [
+              "total"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      },
+      "set": true
+    },
+    {
+      "t": "let",
+      "name": "total",
+      "x": {
+        "op": "+",
+        "args": [
+          {
+            "p": [
+              "total"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      },
+      "set": true
+    },
+    {
+      "t": "v",
+      "p": [
+        "total"
+      ],
+      "esc": "text",
+      "at": "stmt_let.vuka.html:6"
+    },
+    {
+      "t": "if",
+      "c": {
+        "op": ">",
+        "args": [
+          {
+            "p": [
+              "total"
+            ]
+          },
+          {
+            "lit": 1
+          }
+        ]
+      },
+      "then": {
+        "s": [
+          "",
+          "",
+          "<i>",
+          "</i>"
+        ],
+        "d": [
+          {
+            "t": "let",
+            "name": "half",
+            "x": {
+              "op": "/",
+              "args": [
+                {
+                  "p": [
+                    "total"
+                  ]
+                },
+                {
+                  "lit": 2
+                }
+              ]
+            }
+          },
+          {
+            "t": "let",
+            "name": "total",
+            "x": {
+              "op": "-",
+              "args": [
+                {
+                  "p": [
+                    "total"
+                  ]
+                },
+                {
+                  "p": [
+                    "half"
+                  ]
+                }
+              ]
+            },
+            "set": true
+          },
+          {
+            "t": "v",
+            "p": [
+              "half"
+            ],
+            "esc": "text",
+            "at": "stmt_let.vuka.html:10"
+          }
+        ]
+      },
+      "else": null
+    },
+    {
+      "t": "v",
+      "p": [
+        "total"
+      ],
+      "esc": "text",
+      "at": "stmt_let.vuka.html:12"
+    },
+    {
+      "t": "for",
+      "over": [
+        "orders"
+      ],
+      "as": "o",
+      "index": "i",
+      "key": [
+        "id"
+      ],
+      "tree": {
+        "s": [
+          "<li>",
+          ". ",
+          "</li>"
+        ],
+        "d": [
+          {
+            "t": "expr",
+            "x": {
+              "op": "+",
+              "args": [
+                {
+                  "p": [
+                    "i"
+                  ]
+                },
+                {
+                  "lit": 1
+                }
+              ]
+            },
+            "esc": "text"
+          },
+          {
+            "t": "v",
+            "p": [
+              "o",
+              "ref"
+            ],
+            "esc": "text",
+            "at": "stmt_let.vuka.html:14"
+          }
+        ]
+      },
+      "at": "stmt_let.vuka.html:13"
+    },
+    {
+      "t": "for",
+      "over": [
+        "orders"
+      ],
+      "as": "_",
+      "index": "i",
+      "key": null,
+      "tree": {
+        "s": [
+          "<u>",
+          "</u>"
+        ],
+        "d": [
+          {
+            "t": "v",
+            "p": [
+              "i"
+            ],
+            "esc": "text",
+            "at": "stmt_let.vuka.html:17"
+          }
+        ]
+      },
+      "at": "stmt_let.vuka.html:16"
+    },
+    {
+      "t": "for",
+      "over": [
+        "orders"
+      ],
+      "as": "o",
+      "key": null,
+      "tree": {
+        "s": [
+          "",
+          "<b>",
+          "</b>"
+        ],
+        "d": [
+          {
+            "t": "let",
+            "name": "twice",
+            "x": {
+              "op": "*",
+              "args": [
+                {
+                  "p": [
+                    "o",
+                    "n"
+                  ]
+                },
+                {
+                  "lit": 2
+                }
+              ]
+            }
+          },
+          {
+            "t": "v",
+            "p": [
+              "twice"
+            ],
+            "esc": "text",
+            "at": "stmt_let.vuka.html:21"
+          }
+        ]
+      },
+      "at": "stmt_let.vuka.html:19"
+    }
+  ]
+}

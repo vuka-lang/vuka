@@ -960,7 +960,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | `show=`, `transition=`, `<ui.Show>`, `<ui.Lazy>`, `<ui.Teleport>`, `<ui.Temporary>`, `<ui.ShowOnce>` | yes | not available |
 | Event modifiers (`.prevent`, `.stop`, `.once`, `.debounce`, `.throttle`, keys) | yes | not available |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
-| Template expressions | any Go expression, indexing, `*` `/` `%`, loop index, local declarations, `switch` | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `len` |
+| Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
 | Component content | named, scoped and repeated slots, `{children}` in a live component, events and attribute sets passed to a component, fallthrough attrs, type arguments | `{children}` in a stateless component only |
 | ui kit | the whole kit and the registry components that take state | 24 components; `ui.Tabs` takes no content, keyed ids in loops |
 | Forms | `<form for>`, `vuka.Form`, widgets, choices, formsets, no-JS POST | a plain `<form onSubmit>` taking a struct, `vuka.Invalid` |

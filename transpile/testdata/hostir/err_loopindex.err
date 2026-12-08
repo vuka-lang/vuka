@@ -1,1 +1,0 @@
-E0318 err_loopindex.vuka.html:2:3: for i, it := range items can't be compiled for a host build: a loop is for _, it := range items, its index blank: template IR v0 has no index; range over a state path with the item named: for _, it := range items { … }

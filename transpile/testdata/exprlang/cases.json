@@ -1,0 +1,67 @@
+[
+ {
+  "name": "arithmetic",
+  "src": "<p>{N * 2} {N / 2} {N % 4} {F * 2} {(N + 1) * 2 - 3}</p>",
+  "want": "<p>14 3 3 5 13</p>"
+ },
+ {
+  "name": "index",
+  "src": "<p>{Names[1]} {Rows[1].Name} {M[\"k\"]} {Names[N-6]}</p>",
+  "want": "<p>b y v b</p>"
+ },
+ {
+  "name": "literals",
+  "src": "<p>{[]string{\"p\", \"q\"}[1]} {map[string]int{\"a\": 5}[\"a\"]} {[]int{N, 2}[0]}</p>",
+  "want": "<p>q 5 7</p>"
+ },
+ {
+  "name": "loop index",
+  "src": "<ul>\nfor i, n := range Names {\n<li>{i + 1}.{n}</li>\n}\n</ul>",
+  "want": "<ul><li>1.a</li><li>2.b</li><li>3.c</li></ul>"
+ },
+ {
+  "name": "index only",
+  "src": "<ul>\nfor i := range Names {\n<li>{i}</li>\n}\n</ul>",
+  "want": "<ul><li>0</li><li>1</li><li>2</li></ul>"
+ },
+ {
+  "name": "let",
+  "src": "total := len(Names)\n<p>{total}</p>\ntotal = total * 2\ntotal++\n<p>{total}</p>",
+  "want": "<p>3</p><p>7</p>"
+ },
+ {
+  "name": "let scope",
+  "src": "x := 1\nif Ok {\nx = 5\ny := 9\n<i>{y}</i>\n}\n<p>{x}</p>",
+  "want": "<i>9</i><p>5</p>"
+ },
+ {
+  "name": "let in a loop",
+  "src": "for _, r := range Rows {\nd := r.N * 10\n<b>{d}</b>\n}",
+  "want": "<b>10</b><b>20</b>"
+ },
+ {
+  "name": "switch",
+  "src": "switch Kind {\ncase \"a\":\n<i>a</i>\ncase \"b\", \"c\":\n<i>bc</i>\ndefault:\n<i>d</i>\n}",
+  "want": "<i>bc</i>"
+ },
+ {
+  "name": "switch default",
+  "src": "switch N {\ncase 1:\n<i>one</i>\ndefault:\n<i>other</i>\n}",
+  "want": "<i>other</i>"
+ },
+ {
+  "name": "tagless switch",
+  "src": "switch {\ncase N > 9:\n<i>big</i>\ncase N > 5 && Ok:\n<i>mid</i>\n}",
+  "want": "<i>mid</i>"
+ },
+ {
+  "name": "doc: if, for and switch",
+  "src": "<section>\n  if len(Orders) == 0 {\n    <p>No orders yet.</p>\n  } else {\n    <ul>\n      for _, order := range Orders {\n        <li>{order.Ref}</li>\n      }\n    </ul>\n  }\n  n := len(Orders)\n  switch n {\n  case 1:\n    <p>one order</p>\n  default:\n    <p>{n} orders</p>\n  }\n</section>",
+  "want": "<section><ul><li>A-1</li><li>B-2</li></ul><p>2 orders</p></section>"
+ },
+ {
+  "name": "doc: statements run in order",
+  "src": "<section>\n  x := 1\n  <p>{x}</p>\n  x = 2\n  <p>{x}</p>\n</section>",
+  "want": "<section><p>1</p><p>2</p></section>"
+ }
+]

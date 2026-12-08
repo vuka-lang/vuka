@@ -363,7 +363,8 @@ func (b *irBuilder) tree() hostir.Tree {
 type irWriter struct {
 	f     *fileState
 	errs  *ErrorList
-	loops []string          // the as names of the loops being written, innermost last
+	loops []string          // the as names of the loops being written, innermost last, and the names statements bound (lets)
+	lets  int               // how many of loops are statements' names (irstmt.go)
 	keys  map[*jsxAttr]bool // the key attributes loops took
 
 	irCalls // the component tags it wrote, and a component's params (ircall.go)
@@ -417,6 +418,9 @@ func (w *irWriter) locate(off int) string {
 
 // nodes writes children; raw is inside script or style.
 func (w *irWriter) nodes(b *irBuilder, ns []jsxNode, raw bool) {
+	// the names its statements bind end with it
+	bound := len(w.loops)
+	defer func() { w.lets -= len(w.loops) - bound; w.loops = w.loops[:bound] }()
 	for _, n := range ns {
 		switch n := n.(type) {
 		case *jsxText:
@@ -485,7 +489,7 @@ func (w *irWriter) hole(b *irBuilder, n *jsxHole) {
 // page it wraps renders exactly once whatever the state.
 func (w *irWriter) layoutSlot(b *irBuilder, at int) {
 	switch {
-	case len(w.loops) > 0 || w.arms > 0:
+	case len(w.loops) > w.lets || w.arms > 0:
 		w.errs.add("E0319", w.f.at(at), "{children} inside an if or a for can't be compiled for a host build: a host layout renders the page it wraps once, whatever the state").
 			Help = "move {children} out of the if or for, branching around it: if wide { <aside>…</aside> } <main>{children}</main>"
 	case w.slots > 0:
@@ -1122,13 +1126,13 @@ func exprOp(x ast.Expr) string {
 func (w *irWriter) block(b *irBuilder, n *jsxBlock) {
 	switch {
 	case n.stmt:
-		w.unsupported(n.heads[0].start, "a template statement, "+strings.TrimSpace(w.text(n.heads[0]))+",", "compute the value in the host and read it from the state")
+		w.stmtBlock(b, n)
 		return
 	case n.m != nil:
-		w.unsupported(n.m.start, "a match", "write it as if and else: if kind == \"a\" { … } else { … }")
+		w.matchBlock(b, n)
 		return
 	case n.sw:
-		w.unsupported(n.heads[0].start, "a switch", "write it as if and else: if kind == \"a\" { … } else { … }")
+		w.switchBlock(b, n)
 		return
 	}
 	head := strings.TrimSpace(w.text(n.heads[0]))
@@ -1251,33 +1255,44 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 	}
 	key, _ := rs.Key.(*ast.Ident)
 	val, _ := rs.Value.(*ast.Ident)
+	if rs.Value == nil && key != nil && key.Name != "_" {
+		val = &ast.Ident{Name: "_"}
+	}
 	switch {
 	case key == nil || val == nil || rs.Tok != token.DEFINE:
-		bad("its index blank and its item named")
+		bad("its index named or blank and its item named")
 		return
-	case key.Name != "_":
-		bad("its index blank: template IR v0 has no index")
+	case val.Name == "_" && key.Name == "_":
+		bad("its item or its index named")
 		return
-	case val.Name == "_":
-		bad("its item named")
-		return
+	}
+	index := ""
+	if key.Name != "_" {
+		index = key.Name
+		if !w.bindable(head.start, index) {
+			return
+		}
 	}
 	over, why := irPath(rs.X)
 	if why != "" {
 		bad("over a state path, and this ranges over " + why)
 		return
 	}
-	if !w.serverPath(head.start, over, "a loop") || !w.read(head.start, over, hostir.KindList) || !w.bindable(head.start, val.Name) {
+	if !w.serverPath(head.start, over, "a loop") || !w.read(head.start, over, hostir.KindList) || (val.Name != "_" && !w.bindable(head.start, val.Name)) {
 		return
 	}
-	node := &hostir.For{Over: over, As: val.Name, At: w.locate(head.start)}
-	w.loops = append(w.loops, val.Name)
-	w.loopSrc = append(w.loopSrc, HostLoop{Value: val.Name, Range: strings.Join(over, ".")})
+	node := &hostir.For{Over: over, As: val.Name, Index: index, At: w.locate(head.start)}
+	names := []string{val.Name}
+	if index != "" {
+		names = append(names, index)
+	}
+	w.loops = append(w.loops, names...)
+	w.loopSrc = append(w.loopSrc, HostLoop{Key: index, Value: val.Name, Range: strings.Join(over, ".")})
 	w.guard++
 	defer func() {
-		w.loops, w.guard, w.loopSrc = w.loops[:len(w.loops)-1], w.guard-1, w.loopSrc[:len(w.loopSrc)-1]
+		w.loops, w.guard, w.loopSrc = w.loops[:len(w.loops)-len(names)], w.guard-1, w.loopSrc[:len(w.loopSrc)-1]
 	}()
-	if k := w.itemKey(n.bodies[0], val.Name); k != nil {
+	if k := w.itemKey(n.bodies[0], val.Name); k != nil && val.Name != "_" {
 		node.Key = k
 	}
 	body2 := &irBuilder{}

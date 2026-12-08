@@ -1,0 +1,3 @@
+E0317 err_stmt_state.vuka.html:3:3: a template statement, y = 2, can't be compiled for a host build: it is outside template IR v0; y is no name bound by a statement or a loop: a host build's markup writes none of the state
+E0317 err_stmt_state.vuka.html:4:3: a template statement, a, b := 1, 2, can't be compiled for a host build: it is outside template IR v0; bind one name at a time: x := expr
+E0317 err_stmt_state.vuka.html:5:3: a switch with an init statement, switch n := f(); n {, can't be compiled for a host build: it is outside template IR v0; switch on one value: switch kind {

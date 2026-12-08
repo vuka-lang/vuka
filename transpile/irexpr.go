@@ -36,13 +36,13 @@ var (
 	exprBinary = map[token.Token]string{
 		token.LAND: "&&", token.LOR: "||",
 		token.EQL: "==", token.NEQ: "!=", token.LSS: "<", token.LEQ: "<=", token.GTR: ">", token.GEQ: ">=",
-		token.ADD: "+", token.SUB: "-",
+		token.ADD: "+", token.SUB: "-", token.MUL: "*", token.QUO: "/", token.REM: "%",
 	}
 	exprUnary = map[token.Token]string{token.NOT: "!", token.SUB: "neg"}
 )
 
 // exprSet is the operations an expression may use, as a message lists them.
-const exprSet = "!, unary -, &&, ||, ==, !=, <, <=, >, >=, +, - and len(…)"
+const exprSet = "!, unary -, &&, ||, ==, !=, <, <=, >, >=, +, -, *, /, %, a[i], literals of lists, maps and structs, and len(…)"
 
 // exprOperand is the expression at s as a path, a literal or an operation of
 // them, its paths read; or reports why it can't be one.
@@ -61,6 +61,9 @@ func (w *irWriter) exprOperand(s span, where string) (hostir.Operand, bool) {
 	if !ok {
 		return hostir.Operand{}, false
 	}
+	if e.Op == "" && e.P == nil && e.Sig == nil && e.Call == nil && e.Link == nil {
+		return hostir.Operand{Lit: e.Lit}, true
+	}
 	return hostir.Expression(e), true
 }
 
@@ -72,8 +75,10 @@ func (w *irWriter) isOperation(x ast.Expr) bool {
 		return true
 	}
 	switch x := ast.Unparen(x).(type) {
-	case *ast.BinaryExpr:
+	case *ast.BinaryExpr, *ast.IndexExpr, *ast.CompositeLit:
 		return true
+	case *ast.SelectorExpr:
+		return indexRooted(x)
 	case *ast.UnaryExpr:
 		_, lit := irLiteral(x)
 		return !lit
@@ -140,6 +145,14 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		}
 	}
 	switch e := x.(type) {
+	case *ast.IndexExpr:
+		return w.irIndex(base, e.X, e.Index, where)
+	case *ast.SelectorExpr:
+		if indexRooted(e) {
+			return w.irIndex(base, e.X, &ast.BasicLit{Kind: token.STRING, Value: strconv.Quote(e.Sel.Name)}, where)
+		}
+	case *ast.CompositeLit:
+		return w.irComposite(base, e, "", where)
 	case *ast.BinaryExpr:
 		op, ok := exprBinary[e.Op]
 		if !ok {
@@ -527,4 +540,167 @@ func (w *irWriter) irLink(base span, c *ast.CallExpr, whole, where string) (host
 		l.Args = append(l.Args, x)
 	}
 	return hostir.Expr{Link: l}, true
+}
+
+// indexRooted reports whether x is a member path whose root is an index or
+// a composite literal: items[0].name.
+func indexRooted(x ast.Expr) bool {
+	for {
+		switch e := ast.Unparen(x).(type) {
+		case *ast.SelectorExpr:
+			x = e.X
+		case *ast.IndexExpr, *ast.CompositeLit:
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// irIndex is x[i] as the IR's index operation, a member read as the key.
+func (w *irWriter) irIndex(base span, x, i ast.Expr, where string) (hostir.Expr, bool) {
+	a, ok := w.irExpr(base, x, where)
+	if !ok {
+		return hostir.Expr{}, false
+	}
+	if lit, isLit := i.(*ast.BasicLit); isLit && lit.Pos() == token.NoPos {
+		s, _ := strconv.Unquote(lit.Value)
+		return hostir.Operation("index", a, hostir.Expr{Lit: hostir.Literal(s).Lit}), true
+	}
+	k, ok := w.irExpr(base, i, where)
+	if !ok {
+		return hostir.Expr{}, false
+	}
+	return hostir.Operation("index", a, k), true
+}
+
+// compositeKind is what a composite literal of type t builds: "list", "map"
+// or "struct"; "" for a type of no JSON shape.
+func compositeKind(t ast.Expr) string {
+	switch t := t.(type) {
+	case *ast.ArrayType:
+		return "list"
+	case *ast.MapType:
+		return "map"
+	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr:
+		return "struct"
+	case *ast.ParenExpr:
+		return compositeKind(t.X)
+	}
+	return ""
+}
+
+// elemType is the type of the elements of a list or map type t, nil for
+// another.
+func elemType(t ast.Expr) ast.Expr {
+	switch t := t.(type) {
+	case *ast.ArrayType:
+		return t.Elt
+	case *ast.MapType:
+		return t.Value
+	}
+	return nil
+}
+
+// irComposite is a composite literal as a JSON value: a slice or array a
+// list, a map or a struct an object (a struct's keys its field names as
+// written). A literal of constants is a literal of the IR, any other a list
+// or an object operation. kind is the shape an element literal without a
+// type takes from its parent's.
+func (w *irWriter) irComposite(base span, c *ast.CompositeLit, kind, where string) (hostir.Expr, bool) {
+	at := base.start + int(c.Pos()) - 1
+	whole := "{" + strings.TrimSpace(w.text(base)) + "}"
+	typ := c.Type
+	if typ != nil {
+		kind = compositeKind(typ)
+	}
+	fail := func(why string) (hostir.Expr, bool) {
+		w.unfit(at, "E0318", "%s can't be compiled for a host build: %s", whole, why).
+			Help = "a literal of a list, a map with string keys or a struct with named fields; compute anything else in the host"
+		return hostir.Expr{}, false
+	}
+	if kind == "" {
+		return fail("a composite literal of a type with no JSON shape")
+	}
+	var inner ast.Expr
+	if typ != nil {
+		inner = elemType(typ)
+	}
+	innerKind := ""
+	if inner != nil {
+		innerKind = compositeKind(inner)
+	}
+	var args []hostir.Expr
+	value := func(v ast.Expr) bool {
+		var e hostir.Expr
+		var ok bool
+		if lit, isComp := ast.Unparen(v).(*ast.CompositeLit); isComp {
+			e, ok = w.irComposite(base, lit, innerKind, where)
+		} else {
+			e, ok = w.irExpr(base, v, where)
+		}
+		args = append(args, e)
+		return ok
+	}
+	isObject := kind != "list"
+	for _, el := range c.Elts {
+		kv, keyed := el.(*ast.KeyValueExpr)
+		switch {
+		case !isObject && keyed:
+			return fail("a list literal with keys")
+		case isObject && !keyed:
+			return fail("a " + kind + " literal's elements are key: value pairs")
+		case !isObject:
+			if !value(el) {
+				return hostir.Expr{}, false
+			}
+			continue
+		}
+		var key string
+		switch k := kv.Key.(type) {
+		case *ast.BasicLit:
+			if kind != "map" || k.Kind != token.STRING {
+				return fail("a map's keys are string literals")
+			}
+			key, _ = strconv.Unquote(k.Value)
+		case *ast.Ident:
+			if kind != "struct" {
+				return fail("a map's keys are string literals")
+			}
+			key = k.Name
+		default:
+			return fail("a " + kind + " literal's keys are " + map[string]string{"map": "string literals", "struct": "field names"}[kind])
+		}
+		args = append(args, hostir.Expr{Lit: hostir.Literal(key).Lit})
+		if !value(kv.Value) {
+			return hostir.Expr{}, false
+		}
+	}
+	op := "list"
+	if isObject {
+		op = "object"
+	}
+	for _, a := range args {
+		if a.Op != "" || a.P != nil || a.Sig != nil || a.Call != nil || a.Link != nil {
+			return hostir.Operation(op, args...), true
+		}
+	}
+	var b strings.Builder
+	open, closer := byte('['), byte(']')
+	if isObject {
+		open, closer = '{', '}'
+	}
+	b.WriteByte(open)
+	for i, a := range args {
+		if i > 0 {
+			sep := byte(',')
+			if isObject && i%2 == 1 {
+				sep = ':'
+			}
+			b.WriteByte(sep)
+		}
+		b.Write(a.Lit)
+	}
+	b.WriteByte(closer)
+	return hostir.Expr{Lit: json.RawMessage(b.String())}, true
 }

@@ -1,1 +1,1 @@
-E0317 err_match.vuka.html:2:4: a match can't be compiled for a host build: it is outside template IR v0; write it as if and else: if kind == "a" { … } else { … }
+E0317 err_match.vuka.html:3:8: the pattern Ok(v) of a match, which takes a Result or an enum apart, can't be compiled for a host build: it is outside template IR v0; match literals, or write an if chain: if kind == "a" { … } else { … }

@@ -27,7 +27,7 @@ type Tree struct {
 
 // Node is a dynamic: *Value, *Cat, *If, *For, *Send, *Submit, *JS,
 // *Bind, *BindAttr, *Call, *Children, *Upload, *Stream, *Rows, *Island,
-// *Kit, *ExprValue, *Attribute, *Style, *Await or, in a layout's tree,
+// *Kit, *ExprValue, *Attribute, *Style, *Let, *Await or, in a layout's tree,
 // *Slot.
 type Node interface{ irNode() }
 
@@ -78,16 +78,19 @@ type If struct {
 }
 
 // For is a list: Tree rendered for each item of Over, which paths starting
-// with As read. Key is the path, relative to the item, its key is; empty
+// with As read, and, when Index names one, paths starting with it read the
+// item's position (for i, it := range). Key is the path, relative to the item, its key is; empty
 // but present ([]), the item itself (key={it}, a list of scalars); nil
 // (null) pairs items by position. At is the loop's template position
 // ("file:line", optional), as a Value's.
 type For struct {
 	Over Path   `json:"over"`
 	As   string `json:"as"`
-	Key  Path   `json:"key"`
-	Tree Tree   `json:"tree"`
-	At   string `json:"at,omitempty"`
+	// Index names the item's position, 0 for the first: "" for none.
+	Index string `json:"index,omitempty"`
+	Key   Path   `json:"key"`
+	Tree  Tree   `json:"tree"`
+	At    string `json:"at,omitempty"`
 }
 
 // Send is an event binding: the engine renders its whole call attribute
@@ -416,6 +419,8 @@ func decodeNode(b json.RawMessage) (Node, error) {
 		return decodeCall(b)
 	case "island":
 		return decodeIsland(b)
+	case "let":
+		return decodeLet(b)
 	case "children":
 		return &Children{}, nil
 	case "kit":

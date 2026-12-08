@@ -81,7 +81,7 @@ func (w *irWriter) streamElement(b *irBuilder, el *jsxElem, loop *jsxBlock, name
 		w.unfit(head.start, "E0318", "%s.Rows() can't be compiled for a host build: a stream is a field of the page's state, read by its bare name", name).
 			Help = "range over the field's Rows(): for _, m := range messages.Rows() { … }"
 		return
-	case len(w.loops) > 0:
+	case len(w.loops) > w.lets:
 		w.errs.add("E0353", w.f.at(head.start), "the loop over %s.Rows() is inside another loop", name).
 			Help = "render the stream's container once, outside any loop: the browser keeps one container's rows"
 		return
