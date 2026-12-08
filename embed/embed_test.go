@@ -113,19 +113,8 @@ func TestPageServesAndSocketJoins(t *testing.T) {
 	}
 	// an event over the socket: the add button's push handler runs and
 	// the reply's render moves the count (step=2, so it shows 2)
-	ops := attrOf(t, page, `class="add"`, "data-vk-js-click")
-	var chain []json.RawMessage
-	if err := json.Unmarshal([]byte(html.UnescapeString(ops)), &chain); err != nil {
-		t.Fatalf("the add button's chain: %v\n%s", err, ops)
-	}
-	var push struct {
-		H    string            `json:"h"`
-		Args []json.RawMessage `json:"args"`
-	}
-	var op [2]json.RawMessage
-	json.Unmarshal(chain[0], &op)
-	json.Unmarshal(op[1], &push)
-	send(t, ctx, ws, map[string]any{"type": "event", "ref": 2, "target": push.H, "event": "click", "args": push.Args})
+	target := html.UnescapeString(attrOf(t, page, `class="add"`, "data-vk-on-click"))
+	send(t, ctx, ws, map[string]any{"type": "event", "ref": 2, "target": target, "event": "click"})
 	saw := false
 	for i := 0; i < 6 && !saw; i++ {
 		b, _ := json.Marshal(read(t, ctx, ws))

@@ -1,0 +1,501 @@
+package vuka
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/vuka-lang/ui/v2/live/host"
+)
+
+type JoinForm struct {
+	Name     string  `label:"Full name" validate:"required,max=80"`
+	Email    string  `validate:"required,email" help:"We'll send a link"`
+	Plan     string  `input:"radio" validate:"required"`
+	Nickname *string `help:"What we call you"`
+	Agree    bool    `label:"I accept the terms" validate:"required" msg:"required=Accept the terms to continue"`
+}
+
+func (f *JoinForm) PlanChoices(ctx context.Context) ([]Choice, error) {
+	return []Choice{{Value: "free", Label: "Free"}, {Value: "pro", Label: "Pro"}}, nil
+}
+
+func (f *JoinForm) Init(ctx context.Context) error {
+	f.Plan = "free"
+	return nil
+}
+
+type Join struct {
+	Page
+	Signup Form[JoinForm]
+	Saved  string
+}
+
+func (j *Join) Save(ctx context.Context, f JoinForm) error {
+	if f.Email == "taken@example.com" {
+		return Invalid{}.Field("Email", "That address is registered")
+	}
+	j.Saved = f.Name + "/" + f.Plan
+	j.PushNavigate("/welcome")
+	return nil
+}
+
+var joinFS = fstest.MapFS{
+	"join.vuka.html": {Data: []byte(`<main>
+  <p class="saved">{Saved}</p>
+  <ui.Form for={Signup} onSubmit={Save} submitLabel="Create account"/>
+</main>`)},
+}
+
+// formPage serves pages over an app and returns a client holding its cookies.
+func formPage(t *testing.T, fs fstest.MapFS, path string, page any, opts ...Option) (*httptest.Server, *http.Client) {
+	t.Helper()
+	app, err := New(append([]Option{Pages(fs)}, opts...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		app.Close(ctx)
+	})
+	mux := http.NewServeMux()
+	mux.Handle(path, app.Page(page))
+	mux.Handle("/_vuka/", app.Runtime())
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	jar, _ := cookiejar.New(nil)
+	return srv, &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func get(t *testing.T, c *http.Client, u string) string {
+	t.Helper()
+	res, err := c.Get(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 {
+		t.Fatalf("GET %s: %d\n%s", u, res.StatusCode, b)
+	}
+	return string(b)
+}
+
+var hiddenRE = regexp.MustCompile(`<input type="hidden" name="(_vk_[a-z]+)" value="([^"]*)">`)
+
+// postForm posts what a browser without script would: the page's hidden
+// fields (the form's id, idempotency key, csrf token) and the values.
+func postForm(t *testing.T, c *http.Client, u, page string, vals url.Values) (int, string, string) {
+	t.Helper()
+	body := url.Values{}
+	for _, m := range hiddenRE.FindAllStringSubmatch(page, -1) {
+		body.Set(m[1], html.UnescapeString(m[2]))
+	}
+	for k, v := range vals {
+		body[k] = v
+	}
+	res, err := c.PostForm(u, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, res.Header.Get("Location"), string(b)
+}
+
+func TestFormRendersFromTheStruct(t *testing.T) {
+	srv, c := formPage(t, joinFS, "/join", &Join{})
+	page := get(t, c, srv.URL+"/join")
+	for _, want := range []string{
+		`<label class="vk-field__label" for="join-form-name">Full name</label>`,
+		`type="email"`,
+		"We&#39;ll send a link",
+		`type="radio" checked`, // Init chose free; the choices came from PlanChoices
+		`>Pro</label>`,
+		"(optional)", // the pointer field
+		`aria-required="true"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form lacks %q:\n%s", want, page)
+		}
+	}
+}
+
+func TestFormSubmitChecksThenRunsTheHandler(t *testing.T) {
+	srv, c := formPage(t, joinFS, "/join", &Join{})
+	page := get(t, c, srv.URL+"/join")
+
+	status, _, body := postForm(t, c, srv.URL+"/join", page, url.Values{"Email": {"bad"}, "Plan": {"pro"}})
+	if status != 422 {
+		t.Fatalf("a failing form posted: %d\n%s", status, body)
+	}
+	for _, want := range []string{"Enter an email address in the correct format", "Enter full name", "Accept the terms to continue", "There is a problem"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the refused form doesn't show %q:\n%s", want, body)
+		}
+	}
+
+	status, _, body = postForm(t, c, srv.URL+"/join", page, url.Values{"Name": {"Ann"}, "Email": {"taken@example.com"}, "Plan": {"pro"}, "Agree": {"true"}})
+	if status != 422 || !strings.Contains(body, "That address is registered") {
+		t.Fatalf("a handler's field error: %d\n%s", status, body)
+	}
+
+	status, loc, body := postForm(t, c, srv.URL+"/join", page, url.Values{"Name": {"Ann"}, "Email": {"ann@example.com"}, "Plan": {"pro"}, "Agree": {"true"}})
+	if status != 303 || loc != "/welcome" {
+		t.Fatalf("a passing form: %d to %q\n%s", status, loc, body)
+	}
+}
+
+// Edit is a page editing a record: the form loads it, the handler resets.
+type Record struct {
+	Name  string
+	Email string
+	Age   *int
+	Admin bool // the form doesn't declare it
+}
+
+type EditForm struct {
+	Name  string `validate:"required"`
+	Email string `validate:"required,email"`
+	Age   *int   `validate:"min=18"`
+}
+
+type Edit struct {
+	Page
+	Form   Form[EditForm]
+	Record Record `vuka:"-"`
+}
+
+func (p *Edit) Mount(ctx context.Context) error {
+	p.Form.LoadFrom(Record{Name: "Ann", Email: "ann@example.com", Age: ptr(30), Admin: true})
+	return nil
+}
+
+func (p *Edit) Discard(ctx context.Context) error { p.Form.Reset(); return nil }
+
+func (p *Edit) Rename(ctx context.Context, name string) error {
+	v := p.Form.Values()
+	v.Name = name
+	p.Form.Load(v)
+	return nil
+}
+
+func (p *Edit) Save(ctx context.Context, f EditForm) error {
+	var rec Record
+	rec.Admin = true
+	if got := Apply(f, &rec); strings.Join(got, ",") != "Name,Email,Age" {
+		return Invalid{}.Field("", "applied "+strings.Join(got, ","))
+	}
+	p.Flash("success", rec.Name+"/"+rec.Email+"/"+fmtPtr(rec.Age)+"/"+fmt.Sprint(rec.Admin))
+	return nil
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func fmtPtr(p *int) string {
+	if p == nil {
+		return "nil"
+	}
+	return fmt.Sprint(*p)
+}
+
+var editFS = fstest.MapFS{"edit.vuka.html": {Data: []byte(`<main>
+  <p class="dirty">{Form.dirty}</p>
+  <ui.Form for={Form} onSubmit={Save}/>
+  <button class="discard" onClick={Discard()}>discard</button>
+</main>`)}}
+
+func builtBridge(t *testing.T, fs fstest.MapFS, pages ...any) *bridge {
+	t.Helper()
+	app, err := New(Pages(fs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pages {
+		app.Page(p)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		app.Close(ctx)
+	})
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return app.built.Load().br
+}
+
+func valuesOf(t *testing.T, state map[string]any, form string) map[string]any {
+	t.Helper()
+	f, ok := state[form].(map[string]any)
+	if !ok {
+		t.Fatalf("no form %s in %v", form, state)
+	}
+	v, _ := f["values"].(map[string]any)
+	return v
+}
+
+// LoadFrom copies a record's fields of the form's names and kinds; Load
+// and Reset travel as ops beside the values.
+func TestFormLoadResetAndRecords(t *testing.T) {
+	b := builtBridge(t, editFS, &Edit{})
+	ctx := context.Background()
+	m, err := b.Mount(ctx, host.MountRequest{Component: "embed.Edit", Session: "s1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vals := valuesOf(t, m.State, "Form")
+	if vals["Name"] != "Ann" || vals["Email"] != "ann@example.com" || vals["Age"] != float64(30) {
+		t.Fatalf("LoadFrom: %v", vals)
+	}
+	if _, ok := vals["Admin"]; ok {
+		t.Fatalf("the form carries a field it doesn't declare: %v", vals)
+	}
+	if op := m.State["Form"].(map[string]any)["op"]; op != "load" {
+		t.Fatalf("a form loaded in Mount is loaded: op %v", op)
+	}
+
+	// an event that leaves the form alone sends its values back unchanged
+	st := map[string]any{"Form": map[string]any{"values": vals, "dirty": true, "changed": []any{"Name"}, "touched": []any{}, "errors": map[string]any{}, "valid": true}}
+	r, err := b.Event(ctx, host.EventRequest{Component: "embed.Edit", Session: "s1", Event: "Rename", Args: []any{"Bea"}, State: st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := r.State["Form"].(map[string]any)
+	if valuesOf(t, r.State, "Form")["Name"] != "Bea" || f["op"] != "load" {
+		t.Fatalf("Load in an event: %v", f)
+	}
+	r, err = b.Event(ctx, host.EventRequest{Component: "embed.Edit", Session: "s1", Event: "Discard", State: st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f = r.State["Form"].(map[string]any)
+	if _, ok := f["values"]; ok || f["op"] != "reset" {
+		t.Fatalf("Reset sends the op and no values: %v", f)
+	}
+	r, err = b.Event(ctx, host.EventRequest{Component: "embed.Edit", Session: "s1", Event: "Save", Args: []any{map[string]any{"Name": "Bea", "Email": "bea@example.com", "Age": nil}}, State: st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Flash) != 1 || r.Flash[0].Text != "Bea/bea@example.com/nil/true" {
+		t.Fatalf("Apply: %+v", r.Flash)
+	}
+}
+
+type CityForm struct {
+	Country string `validate:"required"`
+	City    string `validate:"required" depends:"Country"`
+}
+
+func (f *CityForm) CountryChoices(ctx context.Context) ([]Choice, error) {
+	return []Choice{{Value: "tz", Label: "Tanzania"}, {Value: "ke", Label: "Kenya"}}, nil
+}
+
+type Geo struct{}
+
+func (f *CityForm) CityChoices(ctx context.Context, g *Geo) ([]Choice, error) {
+	if f.Country == "tz" {
+		return []Choice{{Value: "dar", Label: "Dar es Salaam", Group: "Coast"}}, nil
+	}
+	return nil, nil
+}
+
+type Place struct {
+	Page
+	Where Form[CityForm]
+}
+
+var placeFS = fstest.MapFS{"place.vuka.html": {Data: []byte(`<ui.Form for={Where}/>`)}}
+
+// A field's choices follow the form's values: the receiver is a form
+// holding what the engine sent, and the method's dependencies are injected.
+func TestFormChoicesFollowTheValues(t *testing.T) {
+	app, err := New(Pages(placeFS), Provide(&Geo{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Page(&Place{})
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	b := app.built.Load().br
+	res, err := b.Choices(context.Background(), host.ChoicesRequest{Component: "embed.Place", Form: "Where", Field: "City", Values: map[string]any{"Country": "tz"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Choices) != 1 || res.Choices[0].Value != "dar" || res.Choices[0].Group != "Coast" {
+		t.Fatalf("choices for tz: %+v", res.Choices)
+	}
+	res, _ = b.Choices(context.Background(), host.ChoicesRequest{Component: "embed.Place", Form: "Where", Field: "City", Values: map[string]any{"Country": "ke"}})
+	if len(res.Choices) != 0 {
+		t.Fatalf("choices for ke: %+v", res.Choices)
+	}
+	if _, err := b.Choices(context.Background(), host.ChoicesRequest{Component: "embed.Place", Form: "Where", Field: "Nope"}); err == nil {
+		t.Fatal("choices of a field with none")
+	}
+}
+
+func TestFormMsgTag(t *testing.T) {
+	for in, want := range map[string]map[string]string{
+		"required=Enter your name":                               {"required": "Enter your name"},
+		`required=Enter your name, as on your ID,max=Shorten it`: {"required": "Enter your name, as on your ID", "max": "Shorten it"},
+		`required=A\, B,max=C\\D`:                                {"required": "A, B", "max": `C\D`},
+		"email=Use a work address, please":                       {"email": "Use a work address, please"},
+	} {
+		got := parseMsg(in)
+		if len(got) != len(want) {
+			t.Errorf("%q: %v, want %v", in, got, want)
+			continue
+		}
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%q: %s = %q, want %q", in, k, got[k], v)
+			}
+		}
+	}
+}
+
+func TestFormFieldNamedByPointer(t *testing.T) {
+	var f Form[JoinForm]
+	if got := f.Name(&f.V.Email); got != "Email" {
+		t.Fatalf("Name(&V.Email) = %q", got)
+	}
+	if got := f.Name("Plan"); got != "Plan" {
+		t.Fatalf("Name(string) = %q", got)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a pointer to no field named a field")
+		}
+	}()
+	var other string
+	f.Name(&other)
+}
+
+type BadForm struct {
+	When time.Time
+}
+
+type BadPage struct {
+	Page
+	Form Form[BadForm]
+}
+
+type NamedTwice struct {
+	A string `form:"x"`
+	B string `json:"x"`
+}
+
+type TwicePage struct {
+	Page
+	Form Form[NamedTwice]
+}
+
+type StrayChoices struct {
+	Name string
+}
+
+func (f *StrayChoices) NmeChoices(ctx context.Context) ([]Choice, error) { return nil, nil }
+
+type StrayPage struct {
+	Page
+	Form Form[StrayChoices]
+}
+
+func TestFormDeclarationErrors(t *testing.T) {
+	for _, tc := range []struct {
+		page any
+		want string
+	}{
+		{&BadPage{}, "a time.Time field isn't one a form takes"},
+		{&TwicePage{}, "are one name to a form"},
+		{&StrayPage{}, "gives the choices of a field StrayChoices hasn't"},
+	} {
+		app, err := New(Pages(fstest.MapFS{strings.ToLower(reflect.TypeOf(tc.page).Elem().Name()) + ".vuka.html": {Data: []byte(`<main/>`)}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.Page(tc.page)
+		err = app.Ready(context.Background())
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%T: %v, want %q", tc.page, err, tc.want)
+		}
+	}
+}
+
+func TestFormsConfigIsTheManifests(t *testing.T) {
+	app, err := New(Pages(joinFS), Forms(FormsConfig{MarkRequired: true, Messages: map[string]map[string]string{"sw": {"validate.required": "Weka {label}"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Page(&Join{})
+	if err := app.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Forms struct {
+			MarkRequired bool                         `json:"mark_required"`
+			Messages     map[string]map[string]string `json:"messages"`
+		} `json:"forms"`
+	}
+	json.Unmarshal(app.built.Load().manifest, &m)
+	if !m.Forms.MarkRequired || m.Forms.Messages["sw"]["validate.required"] != "Weka {label}" {
+		t.Fatalf("manifest forms: %+v", m.Forms)
+	}
+	if _, err := New(Forms(FormsConfig{Messages: map[string]map[string]string{"": {"a": "b"}}})); err == nil {
+		t.Fatal("a catalogue without a language")
+	}
+}
+
+// Over the socket the visitor's typing is checked as it goes and a submit
+// runs the handler once every rule passes.
+func TestFormLive(t *testing.T) {
+	srv, c := formPage(t, joinFS, "/join", &Join{})
+	page := get(t, c, srv.URL+"/join")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, strings.Replace(srv.URL, "http://", "ws://", 1)+"/_vuka/live?t="+joinInfo(t, page), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	send(t, ctx, ws, map[string]any{"type": "join", "ref": 1, "v": 2})
+	if m := read(t, ctx, ws); m["type"] == "error" {
+		t.Fatalf("join: %v", m)
+	}
+	target := attrOf(t, page, `data-vk-on-submit`, "data-vk-on-submit")
+	submit := func(ref int, vals map[string][]string) string {
+		send(t, ctx, ws, map[string]any{"type": "event", "ref": ref, "event": "submit", "target": target, "form": vals})
+		var out strings.Builder
+		for i := 0; i < 4; i++ {
+			b, _ := json.Marshal(read(t, ctx, ws))
+			out.Write(b)
+			if strings.Contains(out.String(), `"ref":`+fmt.Sprint(ref)) {
+				break
+			}
+		}
+		return out.String()
+	}
+	got := submit(2, map[string][]string{"Name": {""}, "Email": {"bad"}, "Plan": {"pro"}})
+	if !strings.Contains(got, "Enter full name") || !strings.Contains(got, "Enter an email address in the correct format") {
+		t.Fatalf("a failing submit over the socket: %s", got)
+	}
+	got = submit(3, map[string][]string{"Name": {"Ann"}, "Email": {"ann@example.com"}, "Plan": {"pro"}, "Agree": {"true"}})
+	if !strings.Contains(got, "Ann/pro") || !strings.Contains(got, "/welcome") {
+		t.Fatalf("a passing submit over the socket: %s", got)
+	}
+}

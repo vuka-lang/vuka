@@ -392,7 +392,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	e, err := engine.New(ctx, engine.Config{
 		Manifest:        mb,
 		Host:            br,
-		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "kit"},
+		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "forms", "kit"},
 		Dev:             a.cfg.dev,
 		SecureCookie:    a.cfg.secure,
 		Store:           a.cfg.store,

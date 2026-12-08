@@ -59,6 +59,7 @@ type fieldInfo struct {
 	visible   bool
 	initial   any // kindServer: the default tag's value
 	depType   reflect.Type
+	form      *formSpec // kindForm
 }
 
 type methodInfo struct {
