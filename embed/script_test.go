@@ -76,3 +76,41 @@ func TestStateScriptWatch(t *testing.T) {
 		t.Fatalf("the script's watch sent %s frames", n)
 	}
 }
+
+type SigChipPanel struct {
+	Page
+	manage State[bool]
+}
+
+type ScriptChip struct {
+	Component
+	Label   string
+	OnClick Action
+}
+
+var chipFS = fstest.MapFS{
+	"sigchippanel.vuka.html": {Data: []byte(`<section>
+  <components.ScriptChip label="Manage" onClick={manage = !manage}/>
+  <ui.Show when={manage}><p class="managing">Managing</p></ui.Show>
+</section>`)},
+	"components/script-chip.vuka.html": {Data: []byte(`<button class="chip" onClick={OnClick}>{Label}</button>`)},
+}
+
+// docs/ui/state.md "Handing a Click to a Child": a page decides what its
+// child's button does; the statements run in the browser, in the page's
+// scope, with no round trip.
+func TestStateClickHandedToAChild(t *testing.T) {
+	srv := sigServer(t, chipFS, &SigChipPanel{}, "/sigchippanel", Components(&ScriptChip{}))
+	tb := sigTab(t, srv.URL+"/sigchippanel")
+	hidden := `(!document.querySelector(".managing") || !!document.querySelector(".managing").closest("[hidden]"))`
+	if tb.str(hidden) != "true" {
+		t.Fatal("managing shows before the click")
+	}
+	tb.eval(`document.querySelector(".chip").click()`)
+	tb.wait(`!` + hidden)
+	tb.eval(`document.querySelector(".chip").click()`)
+	tb.wait(hidden)
+	if n := tb.str(`window.__frames`); n != "0" {
+		t.Fatalf("the chain sent %s frames", n)
+	}
+}
