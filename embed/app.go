@@ -251,17 +251,6 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		dt.cfg = tc
 		trees = append(trees, dt)
 	}
-	for _, dt := range trees {
-		fs, _, err := foundIn(dt.stems())
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range fs {
-			if f.comp {
-				return nil, fmt.Errorf("embed: %s: a struct found beside %s: components of a domain tree take no struct yet (v2.29.0 known gap)", dt.describe(), f.file+ext)
-			}
-		}
-	}
 	br := &bridge{app: a, stateless: map[string]*pageSchema{}, schemas: map[string]*pageSchema{}, aliases: map[string]*pageSchema{}, deps: deps, guards: map[string]*guardFn{}, users: map[string]*User{}}
 	keep := a.cfg.keep
 	if keep == 0 {
@@ -390,7 +379,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		}
 		routeNames[s.routeName] = s
 	}
-	comps, err := a.componentSchemas(deps, t, schemas)
+	comps, err := a.componentSchemas(deps, t, trees, schemas)
 	if err != nil {
 		return nil, err
 	}

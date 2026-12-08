@@ -1496,7 +1496,7 @@ beside it and none listed is still a markup-only page, routed by hand
 `file:line` of the struct: two structs pairing one file, a struct of a file's
 name that doesn't embed `vuka.Component`, and a struct that embeds it beside
 markup and is named for none of it. The language server reads the same pairing
-for hover and completion. A domain tree's components still take no struct.
+for hover and completion.
 
 ### Layouts by directive
 
@@ -1720,7 +1720,7 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page; named by `vuka.Layouts` or `//vuka:layout` |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |
 | Islands | state props, server rendering, in layouts | none of those |
-| Structs beside markup | pages, components and layouts own their folder | pages and components found, in bracket folders too; layouts and a domain tree's components take none yet |
+| Structs beside markup | pages, components and layouts own their folder | pages and components found, in bracket folders too; a domain tree's components too; layouts take none yet |
 | Raw HTML | `ui.RawHTML`, in a page and in a component's prop | `vuka.HTML` in a page; not as a component's prop |
 | Change tracking and guarded blocks, stateless component memo | components and blocks skipped when nothing they read changed | every render renders again; the whole state crosses the bridge as JSON on every call |
 | Typed markup | every name typed, in the compile and the editor | the compile types fields, loop items, statements' names and computed methods' results; a layout's reads of the page's fields are unchecked; the editor doesn't complete after a statement's name (`x.`); a call of an imported package is typed by `vuka:check` and the editor, not at `App.Ready` |
