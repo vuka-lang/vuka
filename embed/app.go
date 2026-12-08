@@ -356,6 +356,14 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	if err != nil {
 		return nil, err
 	}
+	if v := a.cfg.formValidator; v != nil {
+		for _, s := range schemas {
+			markValidated(s, v)
+		}
+		for _, c := range comps {
+			markValidated(c.pageSchema, v)
+		}
+	}
 	for _, c := range comps {
 		if !c.live {
 			br.stateless[transpile.HostComponentName(c.template)] = c.pageSchema

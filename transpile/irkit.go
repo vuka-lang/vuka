@@ -167,7 +167,7 @@ func (w *irWriter) kitAttrs(el *jsxElem, comp string, props []*hostir.KitProp, f
 		}
 		p := kitProp(props, a.name)
 		if p == nil {
-			if forwardsAttrs && forwards(a.name) {
+			if forwardsAttrs && (forwards(a.name) || formForwards(comp, a.name)) {
 				op, good := w.kitOperand(a, nil)
 				if !good {
 					ok = false

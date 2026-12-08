@@ -626,6 +626,31 @@ func (p *Join) Save(ctx context.Context, f JoinForm, users *Users) error {
   `p.Signup.Fail(msg)` is a message for the summary. `PushNavigate` is the
   submit's redirect. On success the form empties, unless the handler
   called `Load` or the markup says `keep`.
+- **Clean methods.** `Clean<Field>(ctx, deps…) error` checks one field once
+  its rules passed, and `Clean(ctx, deps…) error` checks the form as a
+  whole, after every field. Return `vuka.Errorf("…")` for a message the
+  visitor reads (at the field `Clean<Field>` checks, or in the summary for
+  `Clean`), or `vuka.Invalid{}.Field("Password", "…")` to put one at any
+  field; any other error means the check failed to run. An error from
+  `Clean<Field>` stays until that field changes, one from `Clean` until any
+  does. `vuka.FormLive(ctx)` is true while the visitor is still typing: a
+  check that is slow or reaches outside returns nil early, and its error
+  shows on submit.
+- **Dates.** A `time.Time` field (or `*time.Time` for an optional one) is a
+  date: its control is `input:"date"` by default, or `datetime-local`,
+  `time`; the engine holds it as text (`2026-12-08`, `2026-12-08T14:30`).
+- **The form's own markup.** `<ui.Form for={Signup}>` renders every field.
+  `<form for={Signup} onSubmit={Save} class="stack">` is the page's own
+  element (its `class`, `autocomplete`, `aria-*` and `data-*` stay) with its
+  content yours: `<label for={Signup.Email}/>` is the field's label (an empty
+  one; with text, the text), `<input model={Signup.Email} class="input"/>`,
+  `<textarea model>` and `<select model/>` (its options the field's choices)
+  its control, with the name, id, value, type, `autocomplete` and ARIA links
+  the tags give, `model.lazy` sending the value when it changes, `model.raw`
+  keeping its spaces, `model.number` taking only a number; `<ui.Field
+  for={Signup.Email}/>` is label, hint, error and control in one,
+  `<ui.Error for>` the message, `<ui.Choices for>` a choice field's radios
+  or checkboxes, `<ui.Summary/>` the error summary where you want it. `<fieldset for={Signup.Plan}>` with an empty `<legend/>` groups a choice field's controls under its label, and `<button form={Signup}>` is a control outside the form that belongs to it.
 - **State.** `p.Signup.Dirty()`, `Valid()`, `Submitted()`, `Saved()`,
   `Changed(&p.Signup.V.Email)`, `Touched(…)` and `ErrorOf(…)` read how the
   form stands, and the markup reads them as members of the field:
@@ -641,9 +666,14 @@ func (p *Join) Save(ctx context.Context, f JoinForm, users *Users) error {
 
 A form works without script (it posts to its page and the page answers 422
 with the errors, or redirects) and over the socket from the same code. With
-a Laravel app, return `vukalaravel.Validate(ctx, &f)` from the handler to
-check with the framework's rules: the errors land at the fields named by
-the `json` tags.
+a Laravel app, a form struct with a `Rules() validation.Rules` method is
+checked by the framework's validation as its `Clean`, once its tags' rules and
+its own `Clean` methods passed: the messages are Laravel's, they land at the
+fields the rules' `json` names give, and the handler runs only once they
+passed. (`vukalaravel.Validate(ctx, &f)` still checks a plain struct a handler
+takes.) A plain `string` or number field must be filled, as for any form
+(declare an optional one as a pointer, as Laravel's own docs do), and what a
+form left empty says is the framework's own message.
 
 ## Calling Go packages from markup
 

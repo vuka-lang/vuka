@@ -2,9 +2,11 @@ package vuka
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/vuka-lang/ui/v2/live/host"
 )
@@ -27,7 +29,7 @@ var kindForm = registerKind(&kindSpec{
 		return nil
 	},
 	manifest: func(s *pageSchema, fi *fieldInfo) map[string]any {
-		return map[string]any{"kind": "form", "form": fi.form.declaration()}
+		return map[string]any{"kind": "form", "form": fi.form.declaration(fi.validated, fi.probe)}
 	},
 	hydrate: func(fv reflect.Value, fi *fieldInfo, raw any) error {
 		m, ok := raw.(map[string]any)
@@ -130,4 +132,89 @@ func (b *bridge) Choices(ctx context.Context, req host.ChoicesRequest) (host.Cho
 		res.Choices = append(res.Choices, host.FormChoice{Value: c.Value, Label: c.Label, Group: c.Group})
 	}
 	return res, nil
+}
+
+// markValidated notes the forms of s the app's validator checks.
+func markValidated(s *pageSchema, v FormValidator) {
+	for _, fi := range s.formFields() {
+		fi.validated = v.Handles(fi.form.typ)
+		if !fi.validated {
+			continue
+		}
+		// what the framework says of a form left empty is what an empty
+		// field says, in place of the engine's own required message
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		inv, err := v.Validate(ctx, reflect.New(fi.form.typ).Interface())
+		cancel()
+		if err == nil {
+			fi.probe = map[string]string{}
+			for name, msgs := range inv {
+				if name != "" && len(msgs) > 0 {
+					fi.probe[name] = msgs[0]
+				}
+			}
+		}
+	}
+}
+
+// Clean answers the engine's clean call: the form's Clean<Field> (Field
+// set) or Clean (Field ""), each on a form holding the values the engine
+// sent, and the app's FormValidator after the form's own.
+func (b *bridge) Clean(ctx context.Context, req host.CleanRequest) (host.CleanResult, error) {
+	s, err := b.schema(req.Component)
+	if err != nil {
+		return host.CleanResult{}, err
+	}
+	var fi *fieldInfo
+	for _, f := range s.formFields() {
+		if f.name == req.Form {
+			fi = f
+		}
+	}
+	if fi == nil {
+		return host.CleanResult{}, &host.Error{Code: "unknown_form", Message: s.name + " has no form " + req.Form}
+	}
+	recv := reflect.New(fi.form.typ)
+	if err := fi.form.set(recv.Elem(), req.Values); err != nil {
+		return host.CleanResult{}, &host.Error{Code: "bad_params", Message: err.Error()}
+	}
+	ctx = context.WithValue(ctx, formLiveKey{}, req.Live)
+	var found Invalid
+	add := func(inv Invalid) {
+		for k, msgs := range inv {
+			if found == nil {
+				found = Invalid{}
+			}
+			found[k] = append(found[k], msgs...)
+		}
+	}
+	m := fi.form.clean
+	if req.Field != "" {
+		fm, ok := fi.form.cleans[req.Field]
+		if !ok {
+			return host.CleanResult{}, &host.Error{Code: "unknown_field", Message: "form " + req.Form + " has no Clean for " + req.Field}
+		}
+		m = &fm
+	}
+	if m != nil {
+		out, err := b.callFormMethod(ctx, *m, recv)
+		if err != nil {
+			return host.CleanResult{}, err
+		}
+		if e := out[0]; !e.IsNil() {
+			var inv Invalid
+			if !errors.As(e.Interface().(error), &inv) {
+				return host.CleanResult{}, hostError(e.Interface().(error))
+			}
+			add(inv)
+		}
+	}
+	if req.Field == "" && fi.validated && len(found) == 0 {
+		inv, err := b.app.cfg.formValidator.Validate(ctx, recv.Interface())
+		if err != nil {
+			return host.CleanResult{}, hostError(err)
+		}
+		add(inv)
+	}
+	return host.CleanResult{Errors: found}, nil
 }
