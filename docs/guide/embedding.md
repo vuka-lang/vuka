@@ -1034,6 +1034,8 @@ has no method, so it does; a pattern naming `GET` only sends events to
 runtime says so once in the console). The event runs with the request's
 context, so its session, sign-in and request-scoped services are the
 event's, and the reply and later pushes come down the stream, in order.
+[Browser state](#browser-state) the visitor wrote rides these requests as it
+rides socket frames, and what a method writes comes down the stream.
 
 What your middleware answers shows in the page: a 401, 403, 419 or 429
 reaches the page as an error (`vk:error`) and a `vk:http-error` event
