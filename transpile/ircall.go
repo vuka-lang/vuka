@@ -56,6 +56,9 @@ type HostTemplate struct {
 	// calls them as it calls a function, {Crumbs()}, and the host runs them
 	// on the struct its state makes.
 	Methods []string
+	// Type is the Go type of the template's struct, which types its reads
+	// (hosttypes.go); nil: untyped, the state's names as written.
+	Type *HostType
 	// Params are a component's declared props, the exported fields of the
 	// struct paired with its file: the template reads them by those names
 	// and a tag's attributes name them in any case. nil: the params are
@@ -358,6 +361,9 @@ func (w *irWriter) read(off int, p hostir.Path, kind string) bool {
 	}
 	if done, ok := w.contextRead(off, p); done {
 		return ok
+	}
+	if !w.typeRead(off, p) {
+		return false
 	}
 	if !w.comp || slices.Contains(w.loops, p[0]) {
 		return true

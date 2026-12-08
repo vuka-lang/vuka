@@ -145,8 +145,14 @@ func (w *irWriter) irImportCall(base span, x ast.Expr, whole, where string) (e h
 		return out, true
 	}
 	call := &hostir.FuncCall{Name: name}
+	var rt *HostType
 	if self {
 		call.Self, call.On = true, w.selfOn
+		if w.root.checked() {
+			if m := w.root.method(name); m != nil {
+				rt = m.Result
+			}
+		}
 	}
 	var ok2 bool
 	if call.Args, ok2 = list(args); !ok2 {
@@ -156,6 +162,11 @@ func (w *irWriter) irImportCall(base span, x ast.Expr, whole, where string) (e h
 		if s.call != nil && s.call.Ellipsis.IsValid() {
 			w.unfit(at, "E0318", "%s can't be compiled for a host build: a call of %s spreads its arguments (…)", whole, s.name)
 			return hostir.Expr{}, false, true
+		}
+		if rt != nil {
+			if rt, ok2 = w.typeStep(at, rt, s.name, s.field); !ok2 {
+				return hostir.Expr{}, false, true
+			}
 		}
 		st := hostir.FuncStep{Name: s.name, Field: s.field}
 		if st.Args, ok2 = list(s.args); !ok2 {

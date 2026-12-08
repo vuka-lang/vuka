@@ -149,7 +149,11 @@ func (w *irWriter) irExpr(base span, x ast.Expr, where string) (hostir.Expr, boo
 		return w.irIndex(base, e.X, e.Index, where)
 	case *ast.SelectorExpr:
 		if indexRooted(e) {
-			return w.irIndex(base, e.X, &ast.BasicLit{Kind: token.STRING, Value: strconv.Quote(e.Sel.Name)}, where)
+			name, ok := w.typeMember(base.start+int(e.Sel.Pos())-1, e.X, e.Sel.Name)
+			if !ok {
+				return hostir.Expr{}, false
+			}
+			return w.irIndex(base, e.X, &ast.BasicLit{Kind: token.STRING, Value: strconv.Quote(name)}, where)
 		}
 	case *ast.CompositeLit:
 		return w.irComposite(base, e, "", where)

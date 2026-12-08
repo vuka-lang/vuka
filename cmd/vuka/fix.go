@@ -68,6 +68,7 @@ var fixers = []fixer{
 	{"config-schema", "name vuka.toml's JSON schema on its first line (#:schema …), as vuka new writes it, for the editor's completion and checks", fixConfigSchema},
 	{"embed-package", "write the embedding package (github.com/vuka-lang/vuka/embed/v2) as vuka: embed.Page → vuka.Component, embed.Url → vuka.URL, and the import without the alias that repeated the old name", fixEmbedPackage},
 	{"embed-state", "write a live component of the first embed release as full vuka does: its own state is an unexported field (Count vuka.State[int] → count int) with the reads and writes in Go and in its markup, and vuka.State is browser state", fixEmbedState},
+	{"embed-names", "write the paths of embed pages' markup by the Go names of the fields they read (t.label → t.Label), as the compile checks them", fixEmbedNames},
 	{"queries", "write queries made for orm.Query as the Manager's: vuka.Or of fields → orm.Or, fn.Lower → orm.Lower, fn.In → InQuery, an Option First → orm.Optional(…First(ctx)), Objects.Manager() → Objects", fixQueries},
 }
 

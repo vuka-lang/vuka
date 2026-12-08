@@ -131,7 +131,7 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 		pkg = "components"
 	}
 	w := &irWriter{f: f, errs: errs, keys: map[*jsxAttr]bool{}, layout: layout, isl: isl, irCalls: irCalls{comp: comp, pkg: pkg, params: map[string]string{}},
-		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(name, comp)}
+		signals: setOf(strings.Join(signals, " ")), refs: map[string]bool{}, hctx: hc, imports: imports, checker: ht.Checker, used: map[string]bool{}, goHost: goHost || imports != nil, methods: methodSet(ht.Methods), selfOn: selfOf(name, comp), root: ht.Type}
 	if len(ex) > 0 {
 		w.declared = ex[0].declared
 		w.setTyped(ex[0].params)
@@ -153,11 +153,21 @@ func emitTemplate(name string, src []byte, ht HostTemplate, signals []string, co
 		e.Help = "merge it into the class of the element it styles: class={\"base \" + Class}; or drop the tag, and the caller's class falls through to the forward element"
 	}
 	if len(*errs) == n0 {
+		tags := map[string]bool{}
+		walkJSX(root, func(el *jsxElem) {
+			if pkg, _, ok := strings.Cut(el.tag, "."); ok {
+				tags[pkg] = true
+			}
+		})
 		for _, im := range unused {
 			if !w.used[im.Name] {
 				e := errs.add("E0398", im.Pos, "%q imported and not used", im.Path)
 				e.Len = im.End - im.Off
 				e.Help = "remove the import, or call the package from the markup"
+				if tags[im.Name] {
+					e.Msg = fmt.Sprintf("%q is imported for its components, and components are placed as tags, no import needed", im.Path)
+					e.Help = "remove the import: <" + im.Name + ".…> names the component by its directory"
+				}
 			}
 		}
 	}
@@ -399,6 +409,9 @@ type irWriter struct {
 	goHost  bool                     // a Go host's template: E0400 for an unimported package
 	used    map[string]bool          // the imports the markup names
 	errLets []string                 // the error names of the await error slots being written (irawait.go)
+	root    *HostType                // the template's struct's type; nil: untyped (hosttypes.go)
+	ltypes  map[int]localType        // the types of loops' and statements' names, by their index in loops
+	typedAt map[*string]bool         // the paths whose members are the state's names already
 }
 
 // slotName is what a layout's markup writes where the page it wraps
@@ -1308,6 +1321,19 @@ func (w *irWriter) loop(b *irBuilder, n *jsxBlock) {
 		names = append(names, index)
 	}
 	w.loops = append(w.loops, names...)
+	if ot := w.pathType(over); ot.checked() && (ot.Kind == TypeList || ot.Kind == TypeMap) {
+		w.bindType(val.Name, ot.Elem)
+		if index != "" {
+			it := HostTypeInt
+			if ot.Kind == TypeMap {
+				it = &HostType{Name: "string", Kind: TypeBasic}
+			}
+			w.bindType(index, it)
+		}
+	} else {
+		w.bindType(val.Name, nil)
+		w.bindType(index, nil)
+	}
 	w.loopSrc = append(w.loopSrc, HostLoop{Key: index, Value: val.Name, Range: strings.Join(over, ".")})
 	w.guard++
 	defer func() {
@@ -1358,6 +1384,9 @@ func (w *irWriter) itemKey(body []jsxNode, as string) hostir.Path {
 	if why != "" {
 		w.unfit(found.expr.start, "E0318", "key={%s} can't be compiled for a host build: a loop item's key is the item %s or a path in it, and this is %s", w.text(found.expr), as, why).
 			Help = "key={" + as + ".id} — or key={" + as + "} when the items are strings or numbers"
+		return nil
+	}
+	if !w.typeRead(found.expr.start, p) {
 		return nil
 	}
 	// key={it} is the empty path: the item itself keys it (a list of
