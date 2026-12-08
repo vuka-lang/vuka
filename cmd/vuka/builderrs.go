@@ -1338,6 +1338,11 @@ func (b *blockWriter) report(w io.Writer, err error, in buildInput, o reportOpti
 			return
 		}
 	}
+	b.dump(w)
+}
+
+// dump writes the blocks as they were written.
+func (b *blockWriter) dump(w io.Writer) {
 	for _, blk := range b.blocks {
 		for _, l := range blk.lines {
 			io.WriteString(w, l)

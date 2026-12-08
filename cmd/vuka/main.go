@@ -572,10 +572,12 @@ func runGoAs(cmd string, args []string, stdout, stderr io.Writer, plain bool) er
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sig)
 	defer buildlock.Hold(root)()
+	var signaled atomic.Bool
 	if err = c.Start(); err == nil {
 		signalsOwned.Store(true)
 		go func() {
 			for s := range sig {
+				signaled.Store(true)
 				if cmd == "run" {
 					stopTailwind()
 				}
@@ -587,7 +589,12 @@ func runGoAs(cmd string, args []string, stdout, stderr io.Writer, plain bool) er
 		}()
 		err = c.Wait()
 	}
-	if blocks != nil {
+	if blocks != nil && signaled.Load() {
+		// Stopped by a signal: what it wrote is the program's, not a
+		// build's errors, and the command ends now.
+		blocks.flush()
+		blocks.dump(stderr)
+	} else if blocks != nil {
 		blocks.flush()
 		blocks.report(stderr, err, buildInput{root: root, modPath: modPath, overlay: overlay, gens: gens, imports: pkgImports(pkgs)}, ro)
 	}
