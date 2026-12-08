@@ -501,7 +501,7 @@ struct is — a file at the top of the tree makes it a page, one under
 `components/` a component — and one that pairs with both is an error naming
 both files. `vuka.Components` is `vukalaravel.Config.Components` in the
 framework package. It takes the components of the root pages tree; a
-domain tree's components keep the props their markup reads.
+domain tree's components take the structs found beside their markup.
 
 ### Passing attributes on to a component
 
