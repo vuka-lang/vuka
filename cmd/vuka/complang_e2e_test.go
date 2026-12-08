@@ -95,7 +95,7 @@ func TestCompLangFallthroughGo(t *testing.T) {
 	}
 	main.WriteString(")\n\nfunc render(n ui.Node) {\n\tvar b strings.Builder\n\tif _, err := ui.RenderPage(context.Background(), n, &b); err != nil {\n\t\tpanic(err)\n\t}\n\tfmt.Printf(\"%q\\n\", b.String())\n}\n\nfunc main() {\n")
 	for _, i := range ok {
-		fmt.Fprintf(&main, "\trender(v%d.Page{Email: \"a@b.c\", ID: \"p1\", Target: \"x\", Count: 3, Note: ui.RawHTML(\"<b>hi</b>\"), Orders: []v%d.Order{{ID: 7, Ref: \"A-1\", Seq: 70, Tags: []string{\"x\", \"y\"}}, {ID: 9, Ref: \"B-2\", Seq: 90}}, Tasks: []v%d.Task{{\"a\"}, {\"b\"}, {\"c\"}}, Groups: [][]v%d.Task{{{\"g\"}, {\"h\"}}}, Board: v%d.Board{Todo: []v%d.Order{{ID: 5, Ref: \"T-1\"}}}, Cats: []v%d.Cat{{Name: \"a\", Kids: []v%d.Cat{{Name: \"b\", Kids: []v%d.Cat{{Name: \"c\"}}}, {Name: \"d\"}}}, {Name: \"e\"}}})\n", i, i, i, i, i, i)
+		fmt.Fprintf(&main, "\trender(v%d.Page{Email: \"a@b.c\", ID: \"p1\", Target: \"x\", Count: 3, Note: ui.RawHTML(\"<b>hi</b>\"), Orders: []v%d.Order{{ID: 7, Ref: \"A-1\", Seq: 70, Tags: []string{\"x\", \"y\"}}, {ID: 9, Ref: \"B-2\", Seq: 90}}, Tasks: []v%d.Task{{\"a\"}, {\"b\"}, {\"c\"}}, Groups: [][]v%d.Task{{{\"g\"}, {\"h\"}}}, Board: v%d.Board{Todo: []v%d.Order{{ID: 5, Ref: \"T-1\"}}}, Cats: []v%d.Cat{{Name: \"a\", Kids: []v%d.Cat{{Name: \"b\", Kids: []v%d.Cat{{Name: \"c\"}}}, {Name: \"d\"}}}, {Name: \"e\"}}})\n", i, i, i, i, i, i, i, i, i)
 	}
 	main.WriteString("}\n")
 	files["main.go"] = main.String()
