@@ -83,9 +83,16 @@ type If struct {
 // but present ([]), the item itself (key={it}, a list of scalars); nil
 // (null) pairs items by position. At is the loop's template position
 // ("file:line", optional), as a Value's.
+//
+// With Count, the loop is over a whole number, as Go's range over an
+// integer: Tree is rendered for 0 up to Count (a path, a literal or an
+// expression), As, when named, the number; Over is empty. A loop with no item
+// (As "_") over a path that holds a number counts too, where the compiler
+// can't tell an integer from a list.
 type For struct {
-	Over Path   `json:"over"`
-	As   string `json:"as"`
+	Over  Path     `json:"over,omitempty"`
+	Count *Operand `json:"count,omitempty"`
+	As    string   `json:"as"`
 	// Index names the item's position, 0 for the first: "" for none.
 	Index string `json:"index,omitempty"`
 	// KeyAt is where the item's key attribute stands among its root
