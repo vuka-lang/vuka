@@ -284,6 +284,12 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		if s.onChange != nil {
 			comp["on_change"] = true
 		}
+		if _, ok := s.computed["Title"]; ok {
+			comp["title_call"] = true
+		}
+		if _, ok := s.computed["Crumbs"]; ok {
+			comp["crumbs_call"] = true
+		}
 		if len(s.groups) > 0 {
 			comp["deferred"] = deferredOf(s)
 		}
