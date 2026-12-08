@@ -53,18 +53,20 @@ the `github.com/vuka-lang/vuka` package your module requires.
   one that pairs with a page file and a component file is an error naming
   both.
 
-- **Live components.** A component struct with a `vuka.State[T]` field, an
-  event method, `Mount` — or an injected service — is
-  live: each placement is an instance, identified by its tag's `key` (else
-  its place), with its own state on the server. Its events run on that
-  instance and patch only its part of the page, as requests through the
-  page's route and its middleware; the page rendering again with the same
-  props leaves its state, changed props run `Update`; it subscribes to
-  broadcasts as a page does.
-  `vuka.State[T]` now means a live component's own state, so a page that
-  declared it (the browser signal) is refused at build; a page keeps its
-  state in plain fields. See [Embedding in a Go
-  App](/guide/embedding#live-components).
+- **Live components.** A component struct with an unexported field of its own,
+  an event method, `Mount` — or an injected service — is live: each placement
+  is an instance, identified by its tag's `key` (else its place), with its own
+  state on the server. As in full vuka, exported fields are the component's
+  props and unexported fields are its own state (`count int`, read as
+  `{count}` in the markup, started from `default:"3"` or the zero value). Its
+  events run on that instance and patch only its part of the page, as
+  requests through the page's route and its middleware; the page rendering
+  again with the same props leaves its state, changed props run `Update`; it
+  subscribes to broadcasts as a page does. `vuka.State[T]` is browser state,
+  as in full vuka and the Python SDK, and a struct that declares one is
+  refused at build until browser state lands; `vuka fix embed-state` writes a
+  component that declared its own state in `vuka.State` fields as unexported
+  fields. See [Embedding in a Go App](/guide/embedding#live-components).
 
 - **An embed page may call any Go package from markup.** A `<script lang="go">` of imports alone — no
   `package`, no declarations — and `{strings.ToUpper(Title)}`,

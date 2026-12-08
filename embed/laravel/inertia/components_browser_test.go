@@ -13,10 +13,10 @@ import (
 type BrowserTally struct {
 	vuka.Component
 	Name  string
-	Total vuka.State[int]
+	total int
 }
 
-func (c *BrowserTally) Inc(ctx context.Context) error { c.Total.Set(c.Total.Get() + 1); return nil }
+func (c *BrowserTally) Inc(ctx context.Context) error { c.total++; return nil }
 
 type BrowserBoard struct {
 	vuka.Component
@@ -37,7 +37,7 @@ func TestLiveComponentsInABrowser(t *testing.T) {
   <components.BrowserTally key="b" name="b"/>
 </main>`)},
 		"components/browser-tally.vuka.html": {Data: []byte(`<section id={Name}>
-  <b class="n">{Total}</b>
+  <b class="n">{total}</b>
   <button class="inc" onClick={Inc()}>+</button>
 </section>`)},
 	}

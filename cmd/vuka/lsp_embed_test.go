@@ -235,8 +235,9 @@ type RoomsView struct{ embed.Page }
 
 type Lobby struct {
 	embed.Page
-	Topic embed.State[string]
+	Topic embed.Bind[string]
 	Log   Logger
+	cache map[string]int
 	Skip  int ` + "`vuka:\"-\"`" + `
 }
 

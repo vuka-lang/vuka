@@ -1,0 +1,29 @@
+package vuka
+
+import (
+	"context"
+
+	"github.com/vuka-lang/ui/v2/live/host"
+)
+
+// A call's result is built from the instance's state and the base
+// recordings (flash, session), then handed to the hooks, which add what
+// their own feature recorded on the call: pushes, tracking, signal
+// writes. A feature registers its hooks from an init in its own file, so
+// none edits the bridge. Hooks run in registration order, which is file
+// order; one that needs another's output belongs in the same file.
+
+// stateResultHook adds to the result of an event, Info, Update, Change,
+// Load or any other call that returns state.
+type stateResultHook func(ctx context.Context, b *bridge, s *pageSchema, cc *callState, res *host.StateResult) error
+
+// mountResultHook adds to the result of a mount.
+type mountResultHook func(ctx context.Context, b *bridge, s *pageSchema, cc *callState, res *host.MountResult) error
+
+var (
+	stateResultHooks []stateResultHook
+	mountResultHooks []mountResultHook
+)
+
+func onStateResult(h stateResultHook) { stateResultHooks = append(stateResultHooks, h) }
+func onMountResult(h mountResultHook) { mountResultHooks = append(mountResultHooks, h) }

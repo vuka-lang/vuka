@@ -506,6 +506,9 @@ func (w *irWriter) litText(at span, op hostir.Operand, where string) (string, bo
 
 // element writes an element, its attributes and its children.
 func (w *irWriter) element(b *irBuilder, el *jsxElem) {
+	if w.hookedElement(b, el) {
+		return
+	}
 	switch {
 	case el.frag:
 		w.nodes(b, el.kids, false)
@@ -611,6 +614,9 @@ func (w *irWriter) attrs(b *irBuilder, el *jsxElem) {
 	isForm := el.tag == "form"
 	for _, a := range el.attrs {
 		name := htmlName(a.name)
+		if w.hookedAttr(b, el, a) {
+			continue
+		}
 		switch {
 		case a.name == "is:inline":
 			continue

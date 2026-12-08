@@ -266,11 +266,6 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, f := range s.fields {
-			if f.kind == kindState {
-				return nil, fmt.Errorf("embed: page %s.%s is a vuka.State: a page keeps its state in plain fields; State is a live component's own", s.name, f.name)
-			}
-		}
 		byType[d.typ] = s
 		schemas = append(schemas, s)
 		declOf = append(declOf, d)

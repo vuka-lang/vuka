@@ -103,6 +103,13 @@ jobs:
         env:
           GOFLAGS: -mod=mod
         run: go vet ./... && go test -race -timeout 15m ./...
+      # The parity harness (embed/parity_bench_test.go) against full vuka's
+      # compiled shape, once each: it must keep running, not keep its numbers.
+      - name: Parity benchmarks (smoke)
+        working-directory: vuka/embed
+        env:
+          GOFLAGS: -mod=mod
+        run: go test -run '^$' -bench Parity -benchtime=1x .
       # The framework package's browser tests: Vite with Vue and Inertia,
       # and Chrome.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

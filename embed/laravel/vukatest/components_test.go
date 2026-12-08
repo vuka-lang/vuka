@@ -18,37 +18,37 @@ import (
 	"go.laravel.com/routing"
 )
 
-// Tally is a live component: Name and Start are props, Total its own state.
+// Tally is a live component: Name and Start are props, total its own state.
 type Tally struct {
 	vuka.Component
 	Name    string
 	Start   int
 	Step    int
-	Total   vuka.State[int]
-	Updates vuka.State[int]
-	Heard   vuka.State[string]
+	total   int
+	updates int
+	heard   string
 }
 
 func (c *Tally) Mount(ctx context.Context) error {
-	c.Total.Set(c.Start)
+	c.total = c.Start
 	c.Subscribe("room-" + c.Name)
 	return nil
 }
 
 func (c *Tally) Update(ctx context.Context) error {
-	c.Updates.Set(c.Updates.Get() + 1)
+	c.updates++
 	return nil
 }
 
 func (c *Tally) Inc(ctx context.Context) error {
-	c.Total.Set(c.Total.Get() + 1)
+	c.total++
 	return nil
 }
 
 func (c *Tally) Info(ctx context.Context, m vuka.Message) error {
 	var s string
 	m.Decode(&s)
-	c.Heard.Set(s)
+	c.heard = s
 	return nil
 }
 
@@ -83,9 +83,9 @@ var tallyFS = fstest.MapFS{
   }
 </main>`)},
 	"components/tally.vuka.html": {Data: []byte(`<section class="tally">
-  <p class="t">{Name}:{Total}</p>
-  <p class="u">updates {Updates} step {Step}</p>
-  <p class="h">heard {Heard}</p>
+  <p class="t">{Name}:{total}</p>
+  <p class="u">updates {updates} step {Step}</p>
+  <p class="h">heard {heard}</p>
   <button onClick={Inc()}>inc {Name}</button>
 </section>`)},
 }

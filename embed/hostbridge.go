@@ -197,24 +197,21 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 		pv = reflect.New(s.typ)
 		pv.Elem().Set(rp.value.Elem())
 		for _, fi := range s.fields {
-			if fi.kind == kindDep {
+			if fi.kind.spec().inject {
 				dv, err := b.dep(ctx, fi.depType)
 				if err != nil {
 					return host.MountResult{}, err
 				}
-				pv.Elem().FieldByIndex(fi.idx).Set(dv)
+				settable(pv.Elem().FieldByIndex(fi.idx)).Set(dv)
 			}
 		}
-		for _, fi := range s.fields {
+		for _, fi := range s.fieldsOf(isRequest) {
 			raw, ok := req.State[fi.name]
 			if !ok {
 				continue
 			}
-			switch fi.kind {
-			case kindPlain, kindURL, kindBind:
-				if err := setJSON(pv.Elem().FieldByIndex(fi.idx), fi, raw); err != nil {
-					return host.MountResult{}, fmt.Errorf("%s.%s: %w", s.name, fi.name, err)
-				}
+			if err := fi.set(pv.Elem().FieldByIndex(fi.idx), raw); err != nil {
+				return host.MountResult{}, fmt.Errorf("%s.%s: %w", s.name, fi.name, err)
 			}
 		}
 		pg = pv.Interface().(pageEmbedded).hooks()
@@ -251,13 +248,12 @@ func (b *bridge) Mount(ctx context.Context, req host.MountRequest) (host.MountRe
 	if fn := b.app.cfg.feedback; fn != nil && !s.embedded {
 		res.Errors, res.Old = fn(ctx)
 	}
-	if cc.hasSubs {
-		res.Subscribe = cc.subscribe
-		if res.Subscribe == nil {
-			res.Subscribe = []string{}
+	res.Session = mergeSession(sw, cc)
+	for _, h := range mountResultHooks {
+		if err := h(ctx, b, s, cc, &res); err != nil {
+			return host.MountResult{}, err
 		}
 	}
-	res.Session = mergeSession(sw, cc)
 	_ = pg
 	return res, nil
 }
@@ -550,22 +546,12 @@ func (b *bridge) stateResult(ctx context.Context, s *pageSchema, pv reflect.Valu
 		return host.StateResult{}, err
 	}
 	res := host.StateResult{State: state, Streams: hostStreams(streams), Flash: b.flashFor(ctx, cc, false)}
-	if cc.hasSubs {
-		res.Subscribe = cc.subscribe
-		if res.Subscribe == nil {
-			res.Subscribe = []string{}
+	res.Session = mergeSession(nil, cc)
+	for _, h := range stateResultHooks {
+		if err := h(ctx, b, s, cc, &res); err != nil {
+			return host.StateResult{}, err
 		}
 	}
-	if cc.navigate != "" {
-		res.Navigate = &host.Move{URL: cc.navigate}
-	}
-	if cc.patch != "" {
-		res.Patch = &host.Move{URL: cc.patch}
-	}
-	for _, e := range cc.events {
-		res.Events = append(res.Events, host.PushedEvent{Name: e.Name, Detail: e.Detail})
-	}
-	res.Session = mergeSession(nil, cc)
 	return res, nil
 }
 

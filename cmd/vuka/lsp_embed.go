@@ -77,8 +77,9 @@ type embedType struct {
 type embedField struct {
 	name, typ, doc string
 	pos            token.Position
-	state          bool   // read in markup: plain, URL, Bind, Stream or State; not a dependency
+	state          bool   // read in markup: plain, URL, Bind or Stream, or a component's own; not a dependency
 	marker         string // the embed marker the type is: URL, State, Bind or Stream
+	private        bool   // unexported: a live component's own state (or its service); a page's own Go, never read in markup
 	ptype          string // the type a component's prop is declared as (transpile.HostParam)
 	dep            bool   // injected, never state
 }
@@ -676,7 +677,9 @@ func paramTypeOf(e ast.Expr) string {
 // embedStruct is the struct ts when it embeds vuka.Component (by value), its
 // fields classified as the engine's schema classifies them (embed's
 // fieldOf): a pointer or a non-empty interface is a dependency, the
-// markers URL, Bind, Stream and State are state.
+// markers URL, Bind and Stream are state; State is browser state, which
+// the engine doesn't have yet. An unexported field is a live component's
+// own state (a pointer or interface: an injected service).
 func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embedName string, isSel func(ast.Expr, string, string) bool) *embedType {
 	t := &embedType{name: ts.Name.Name, pos: fset.Position(ts.Name.Pos())}
 	page := false
@@ -712,11 +715,12 @@ func embedStruct(fset *token.FileSet, ts *ast.TypeSpec, st *ast.StructType, embe
 			names = []*ast.Ident{{Name: typeNameOf(fl.Type), NamePos: fl.Type.Pos()}}
 		}
 		for _, n := range names {
-			if n.Name == "" || !ast.IsExported(n.Name) {
+			if n.Name == "" || n.Name == "_" {
 				continue
 			}
 			fd := fd
 			fd.name, fd.pos = n.Name, fset.Position(n.Pos())
+			fd.private = !ast.IsExported(n.Name)
 			t.fields = append(t.fields, fd)
 		}
 	}
@@ -937,9 +941,21 @@ func (pg *embedPage) components() []transpile.HostTemplate {
 	return append(out, own...)
 }
 
-// state is the names the markup of the struct's file reads: its state
-// fields.
+// state is the names the markup of a page's file reads: its state fields,
+// the exported ones.
 func (t *embedType) state() []string {
+	var fields []string
+	for _, f := range t.fields {
+		if f.state && !f.private {
+			fields = append(fields, f.name)
+		}
+	}
+	return fields
+}
+
+// liveState is the names a live component's markup reads: its props and
+// its own state.
+func (t *embedType) liveState() []string {
 	var fields []string
 	for _, f := range t.fields {
 		if f.state {
@@ -949,25 +965,30 @@ func (t *embedType) state() []string {
 	return fields
 }
 
-// params are the props of a component struct: its plain fields, typed.
+// isProp reports whether the field is a component's prop: an exported
+// plain field.
+func (f *embedField) isProp() bool { return f.state && f.marker == "" && !f.private }
+
+// params are the props of a component struct: its exported plain fields,
+// typed.
 func (t *embedType) params() []transpile.HostParam {
 	ps := []transpile.HostParam{}
 	for _, f := range t.fields {
-		if f.state && f.marker == "" {
+		if f.isProp() {
 			ps = append(ps, transpile.HostParam{Name: f.name, Type: f.ptype})
 		}
 	}
 	return ps
 }
 
-// live reports whether a component of this struct is live — it declares a
-// State field, an event method, Mount or an injected
+// live reports whether a component of this struct is live — it keeps
+// unexported state, an event method, Mount or an injected
 // dependency — and why.
 func (t *embedType) live() (bool, string) {
 	for _, f := range t.fields {
 		switch {
-		case f.marker == "State":
-			return true, "the State field " + f.name
+		case f.private && f.state:
+			return true, "its own state " + f.name
 		case f.dep:
 			return true, "the injected " + f.name
 		}
@@ -1017,7 +1038,7 @@ func (pg *embedPage) check(path string, src []byte) transpile.ErrorList {
 				comps[i].Params = t.params()
 				if live, _ := t.live(); live {
 					comps[i].Live = true
-					hctx.State[comps[i].Name] = t.state()
+					hctx.State[comps[i].Name] = t.liveState()
 				}
 			}
 		}
@@ -1248,7 +1269,7 @@ func (p *proxy) embedComplete(pg *embedPage, path string, src []byte, off int) a
 				}
 			}
 			for _, f := range pg.typ.fields {
-				if f.state && !event {
+				if f.state && !event && (!f.private || pg.role == transpile.HostTreeComponent) {
 					item(f.name, 5, f.typ, f.doc, f.name, false)
 				}
 			}
@@ -1372,7 +1393,7 @@ var embedKindText = map[string]string{"any": "a value", "object": "an object (it
 // prop is the struct's prop named like name in any case, as a tag names one.
 func (t *embedType) prop(name string) *embedField {
 	for i := range t.fields {
-		if f := &t.fields[i]; f.state && f.marker == "" && strings.EqualFold(f.name, name) {
+		if f := &t.fields[i]; f.isProp() && strings.EqualFold(f.name, name) {
 			return f
 		}
 	}
@@ -1405,14 +1426,14 @@ func (r embedComponentUse) typedHover() string {
 	var b strings.Builder
 	b.WriteString("```html\n<" + c.Name)
 	for _, f := range t.fields {
-		if f.state && f.marker == "" {
+		if f.isProp() {
 			b.WriteString(" " + f.name + "={…}")
 		}
 	}
 	b.WriteString(" />\n```\n\n" + kind + ": " + where + ".")
 	var props []string
 	for _, f := range t.fields {
-		if f.state && f.marker == "" {
+		if f.isProp() {
 			props = append(props, "\n- `"+f.name+" "+f.typ+"`")
 		}
 	}
@@ -1476,7 +1497,7 @@ func (pg *embedPage) propItems(src []byte, spot jsxSpot, off int) any {
 	if t := pg.mod.componentType(c.File); t != nil {
 		i := 0
 		for _, f := range t.fields {
-			if !f.state || f.marker != "" || given[strings.ToLower(f.name)] {
+			if !f.isProp() || given[strings.ToLower(f.name)] {
 				continue
 			}
 			doc := ""
@@ -1590,14 +1611,18 @@ func (pg *embedPage) thing() string {
 func (pg *embedPage) fieldRole(f *embedField) string {
 	thing := pg.thing()
 	switch {
+	case f.dep && f.private && pg.role != transpile.HostTreeComponent:
+		return "an unexported field: a page's own Go, never injected"
 	case f.dep:
 		return "a dependency of the " + thing + ", injected, never state"
 	case f.marker == "URL":
 		return "bound from the URL, the path parameter of its name else the query's, for the " + thing
-	case f.marker == "State" && pg.role == transpile.HostTreeComponent:
-		return "the instance's own state, kept on the server per placement of the " + thing
 	case f.marker == "State":
-		return "a State field, which only a live component has (a page keeps its state in plain fields), of the " + thing
+		return "browser state, which this build doesn't have yet (a live component's own state is an unexported field), of the " + thing
+	case f.private && f.state && pg.role == transpile.HostTreeComponent:
+		return "the instance's own state, kept on the server per placement of the " + thing
+	case f.private:
+		return "an unexported field: a page's own Go, never state"
 	case f.marker == "Bind":
 		return "written by the bind:value inputs of the " + thing
 	case f.marker == "Stream":
