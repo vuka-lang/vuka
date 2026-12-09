@@ -477,7 +477,9 @@ func (w *irWriter) classList(b *irBuilder, off int, base []hostir.Operand, toggl
 		parts = append(parts, part)
 	}
 	if len(on) > 0 {
-		b.dyn(&hostir.BindClass{Parts: joinLits(parts), On: on})
+		// an element whose classes are all toggles has no parts: an empty
+		// list, never null, which the engine refuses as missing
+		b.dyn(&hostir.BindClass{Parts: append([]hostir.Operand{}, joinLits(parts)...), On: on})
 		return
 	}
 	b.static(` class="`)

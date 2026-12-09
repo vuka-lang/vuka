@@ -1,0 +1,35 @@
+<script lang="go">
+package twin
+
+import "github.com/vuka-lang/ui/v2"
+
+type Toggles struct {
+	ui.Live
+	open  ui.State[bool]
+	tab   ui.State[string]
+	count ui.State[int]
+	Saved string
+}
+
+func (p *Toggles) Save() {
+	p.Saved = p.tab + "/" + map[bool]string{true: "open", false: "closed"}[p.open]
+	p.count = len(p.Saved)
+}
+
+func (p *Toggles) Reset() {
+	p.tab = "all"
+	p.open = true
+}
+</script>
+
+<section>
+  <button class="toggle" onClick={open = !open}>Toggle</button>
+  <button class="details" onClick={tab = "details"; open = true}>Details</button>
+  <button class="inc" onClick={count++}>Count: {count}</button>
+  <div class="panel" hidden={!open} class:selected={tab == "details"}>Details</div>
+  <button class="save" onClick={Save()}>Save</button>
+  <button class="close-save" onClick={open = false; Save()}>Close and save</button>
+  <button class="reset" onClick={Reset()}>Reset</button>
+  <p class="saved">{Saved}</p>
+  <p class="tab">{tab}</p>
+</section>

@@ -1,0 +1,52 @@
+<script lang="go">
+package twin
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/vuka-lang/ui/v2"
+)
+
+type Row struct {
+	ID   int
+	Name string
+}
+
+// Rows is a list whose rows follow a browser state: the selected row is
+// marked in the browser, and Take reads which one it is.
+type Rows struct {
+	ui.Live
+	sel    ui.State[int]
+	open   ui.State[bool]
+	Items  []Row
+	Picked string
+}
+
+@ui.Mount
+func (p *Rows) load(ctx context.Context) error {
+	p.Items = make([]Row, 200)
+	for i := range p.Items {
+		p.Items[i] = Row{ID: i + 1, Name: "row " + strconv.Itoa(i+1)}
+	}
+	return nil
+}
+
+func (p *Rows) Take(id int) {
+	p.Picked = strconv.Itoa(id) + "/" + strconv.Itoa(p.sel)
+}
+</script>
+
+<section>
+  <button class="toggle" onClick={open = !open}>Details</button>
+  <aside class="details" show={open}>Selected {sel}</aside>
+  <ul>
+    for _, r := range Items {
+      <li key={r.ID} data-id={r.ID} class:active={sel == r.ID} aria-selected={sel == r.ID}>
+        <button class="pick" onClick={sel = r.ID}>{r.Name}</button>
+        <button class="take" onClick={Take(r.ID)}>Take</button>
+      </li>
+    }
+  </ul>
+  <p class="picked">{Picked}</p>
+</section>

@@ -1,0 +1,20 @@
+<script lang="go">
+package twin
+
+import "github.com/vuka-lang/ui/v2"
+
+type Cond struct {
+	ui.Live
+	open ui.State[bool]
+	more ui.State[bool]
+}
+</script>
+
+<section>
+  <button class="open" onClick={open = !open}>Open</button>
+  <button class="more" onClick={more = !more}>More</button>
+  <p class="a" show={open}>A</p>
+  <ui.Show when={open && more}><p class="b">B</p></ui.Show>
+  <p class="c" hidden={open}>C</p>
+  <span class="d" class:on={open || more}>D</span>
+</section>

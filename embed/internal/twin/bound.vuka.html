@@ -1,0 +1,25 @@
+<script lang="go">
+package twin
+
+import "github.com/vuka-lang/ui/v2"
+
+type Bound struct {
+	ui.Live
+	q     ui.State[string]
+	Found string
+}
+
+func (p *Bound) Find() { p.Found = "found:" + p.q }
+
+func (p *Bound) Clear() { p.q = "" }
+</script>
+
+<section>
+  <input class="q" value={q}/>
+  <button class="tea" onClick={q = "tea"}>Tea</button>
+  <button class="cake" onClick={q = "cake"}>Cake</button>
+  <p class="echo">{q}</p>
+  <button class="find" onClick={Find()}>Find</button>
+  <button class="clear" onClick={Clear()}>Clear</button>
+  <p class="found">{Found}</p>
+</section>
