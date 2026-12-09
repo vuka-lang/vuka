@@ -194,6 +194,11 @@ func (a *App) treeComponents(deps *depSet, t *tree, protos []compProto, pages []
 // when it keeps unexported state, an event method or Mount (liveReason),
 // otherwise it is stateless.
 func checkComponent(s *pageSchema) error {
+	if s.shared {
+		if err := checkShared(s); err != nil {
+			return err
+		}
+	}
 	for _, f := range s.fields {
 		if f.group != "" {
 			return fmt.Errorf("embed: component %s.%s is deferred: defer:\"%s\" belongs to pages; a component loads in its Mount", s.name, f.name, f.group)
@@ -223,6 +228,9 @@ func checkComponent(s *pageSchema) error {
 // an event method, Mount, Update or Info, or an injected service — or ""
 // when it is stateless.
 func liveReason(s *pageSchema) string {
+	if s.shared {
+		return "it is shared"
+	}
 	for _, f := range s.fields {
 		if f.kind == kindServer {
 			return "its own state " + f.name

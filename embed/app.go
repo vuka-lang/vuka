@@ -49,6 +49,7 @@ type build struct {
 	manifest []byte
 	br       *bridge
 	reports  []PageReport
+	shared   map[reflect.Type]string // the shared components' names, by type (shared.go)
 }
 
 // New collects the app's options. The engine builds on the first request
@@ -66,6 +67,11 @@ func New(opts ...Option) (*App, error) {
 	}
 	if a.cfg.islands != "" && a.cfg.islandsFS != nil {
 		return nil, fmt.Errorf("embed: both Islands and IslandsFS: pass one")
+	}
+	for _, p := range a.cfg.components {
+		if t := reflect.TypeOf(p); t.Kind() == reflect.Pointer && t.Elem().Kind() == reflect.Struct && embedsShared(t.Elem()) {
+			sharedApps.add(t.Elem(), a) // Broadcast reaches it before its first build
+		}
 	}
 	return a, nil
 }
@@ -190,6 +196,7 @@ func (a *App) Close(ctx context.Context) error {
 	a.closed = true
 	b := a.built.Load()
 	a.mu.Unlock()
+	sharedApps.drop(a)
 	if b == nil || b.e == nil {
 		return nil
 	}
@@ -444,7 +451,7 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 	e, err := engine.New(ctx, engine.Config{
 		Manifest:        mb,
 		Host:            br,
-		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "forms", "kit", "signals", "uploads"},
+		Caps:            []string{"layouts", "errors", "flash", "push", "session", "streams", "resubscribe", "form_errors", "forms", "kit", "signals", "uploads", "shared"},
 		Dev:             a.cfg.dev,
 		SecureCookie:    a.cfg.secure,
 		Store:           a.cfg.store,
@@ -461,7 +468,14 @@ func (a *App) buildLocked(ctx context.Context) (*build, error) {
 		return nil, err
 	}
 	br.engine = e
-	return &build{e: e, handler: e.Handler(), schemas: byType, manifest: mb, br: br}, nil
+	shared := map[reflect.Type]string{}
+	for _, c := range comps {
+		if c.shared {
+			shared[c.typ] = c.name
+			sharedApps.add(c.typ, a)
+		}
+	}
+	return &build{e: e, handler: e.Handler(), schemas: byType, manifest: mb, br: br, shared: shared}, nil
 }
 
 // sessionsOf is s as the engine's interface; a nil stays nil. The sign-in
