@@ -770,6 +770,14 @@ props: the host's `mount`, `event` and `update` calls never carry them, and new
 slots alone don't call `update`. The param kind `"slot"` and the member
 `slots` are the Python SDK's to declare from its component's fields.
 
+A host whose code isn't Go declares a live component's slots to the compiler
+in its `vuka ir -live` entry: a param `{"name": "Actions", "type": "slot"}`
+is a slot of markup, `"args": 2` makes it scoped (the number of values its
+markup func passes). The entry's `"signals"` are the component's own browser
+state, as a page's `-signals`. A computed method returning markup the page
+trusts is written `-methods lead:html`; the build's template lists it in
+`html_methods`.
+
 ### Props
 
 A component's declared param (HostParam) may carry more than a type:

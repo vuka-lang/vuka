@@ -58,10 +58,10 @@ once.
 | Distribution (wheels / composer) | — | ✅ #4 | 🔧 vuka#606 | ✅ `go get` |
 | Editor: header IntelliSense, markup nav | ✅ 0.14.0 | ✅ | one lang entry | ✅ `vuka lsp` |
 | Element reads, bound fields (`Bind[T]`, `on_change`) | 🔧 vuka#639 | 🔧 vuka#639 | IR + manifest + one call | ✅ `vuka.Bind[T]`, `OnChange`; 🔧 W1 (element reads) |
-| Browser signals (`State[T]`): browser-only writes, mixed handlers, server reads and writes (`signals` cap), `notify` with debounce and throttle, `keep`, `shared`, page scope, `Derived`, `optimistic` | ✅ | reserved | manifest kind, `signals` cap | ✅ `vuka.State[T]`, `vuka.Derived[T]` |
+| Browser signals (`State[T]`): browser-only writes, mixed handlers, server reads and writes (`signals` cap), `notify` with debounce and throttle, `keep`, `shared`, page scope, `Derived`, `optimistic` | ✅ | ✅ `vuka.State(sync=True, keep=, shared=, scope=, notify=)` (no derived yet) | manifest kind, `signals` cap | ✅ `vuka.State[T]`, `vuka.Derived[T]` |
 | `show=`, `transition=`, `<ui.Show>`, `<ui.Lazy>`, `<ui.Teleport>`, `<ui.Temporary>`, `<ui.ShowOnce>`; `class:x` toggles reading signals | ✅ | — | IR (free) | ✅ |
 | Event modifiers (`.prevent .stop .once .optimistic .debounce .throttle`, keys) | ✅ | — | IR (free) | ✅ |
-| Embedded live components, `Prop[T]` | 🔧 ui#147 | — | manifest/IR | ✅ unexported fields (`vuka fix embed-state`) |
+| Embedded live components, `Prop[T]` | 🔧 ui#147 | ✅ `@vuka.component`, signals of their own | manifest/IR | ✅ unexported fields (`vuka fix embed-state`) |
 | Engine-side declared validation | ✅ ui#165 (form fields: Go's rules and messages) | ✅ `vuka.field(validate=…)` | manifest | ✅ `validate:` tags of `vuka.Form[F]` |
 | Forms: a Go form's machinery (`<ui.Form for>`, widgets, merge rules, dirty, load/reset, choices, no-script POST, catalogue) | ✅ ui#165 (kind `form`, `choices` call, cap `forms`) | ✅ `vuka.Form[T]`, `vuka.field` | manifest + one call | 🔧 W3: `vuka.Form[F]` with `<ui.Form for>`, tags, choices, `Init`, load/reset/status, config ✅; `<form for>` element, own markup, `Clean`, formsets, dates, files 🔧 |
 | Field errors from handlers | 🔧 ui#164 (`form_errors`) | 🔧 `vuka.Invalid` | cap | ✅ `vuka.Invalid` |
@@ -85,7 +85,7 @@ once.
 | Streamed responses (downloads, SSE) and raw prefixes (any method, streamed bodies both ways) | 🔧 web#192 (caps `stream`, `raw`) | 🔧 web#192 (`vuka.stream`, `vuka.sse`, `@vuka.raw`) | manifest + four calls | — the host's |
 | Flash, error pages | 🔧 web#168 | 🔧 web#168 | manifest + result field | ✅ `Component.Flash`, `errors/` |
 | Uploads | ✅ web#169; in process: `Uploads.Open` (ui#211), `Engine.OpenUpload` | — | protocol | ✅ `vuka.Upload`: `accept`/`max`/`entries`, `Entries`, `Open`, consume-once, in pages and live components |
-| Stateless components, slots | 🔧 vuka#616 | 🔧 vuka#616 | IR (free) | ✅ stateless components; 🔧 W2 (slots, content, props) |
+| Stateless components, slots | 🔧 vuka#616 | ✅ slots on live components (`vuka.Slot`, `vuka.Slot[T, …]`), `{children}` | IR (free) | ✅ stateless components; 🔧 W2 (slots, content, props) |
 | ui kit (`<ui.Button>`, `<ui.Modal>`, `<ui.DataTable>`, …): the engine renders the Go components; props, slots and callbacks in the IR | ✅ vuka#636 (kit node, schema, E0382, E0383, E0393) | ✅ nothing kit-specific (cap `kit`, generic IR walk) | IR + cap (free) | 🔧 W2 (24 components of the kit) |
 | Vendored ui components (`vuka ui add` for hosts) | 🔧 vuka#636 part 2 | — | IR (free) | 🔧 W1, W2 |
 | JS command chains | 🔧 vuka#617 | — | IR (free) | ✅ most chains; 🔧 W1 (steps needing a Go value) |

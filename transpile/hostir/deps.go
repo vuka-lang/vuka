@@ -77,6 +77,10 @@ func (r *reads) path(p Path) {
 	if slices.Contains(r.bound, p[0]) {
 		return
 	}
+	if p[0] == PageRoot {
+		r.opaque = true // the page's title and crumbs are the engine's, named by no field
+		return
+	}
 	if r.fields == nil {
 		r.fields = map[string]bool{}
 	}
