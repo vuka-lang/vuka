@@ -288,3 +288,112 @@ func TestIRCmdMethods(t *testing.T) {
 		}
 	}
 }
+
+// TestIRCmdLiveSlots: a -live param of type "slot" is filled with markup: the
+// tag's <slot:name> is the call's argument, a slot expression, and the
+// component's own markup renders it with a cslot; "args" makes it scoped.
+func TestIRCmdLiveSlots(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "components"), 0o755)
+	comp := filepath.Join(dir, "components", "panel.vuka.html")
+	os.WriteFile(comp, []byte("<div><h1>{Title}</h1>{Actions}<ul>\n  for i, r := range Rows {\n    <li>{Row(r, i)}</li>\n  }\n</ul></div>\n"), 0o644)
+	page := filepath.Join(dir, "index.vuka.html")
+	os.WriteFile(page, []byte("<main><components.Panel title=\"T\" rows={items}>\n<slot:actions><button onClick={Add}>add</button></slot:actions>\n<slot:row let={r, i}><b>{i}</b>{r.name}</slot:row>\n</components.Panel></main>\n"), 0o644)
+	live := `[{"name":"components.Panel","params":[{"name":"Title","type":"string"},{"name":"Rows","type":"list"},{"name":"Actions","type":"slot"},{"name":"Row","type":"slot","args":2}]}]`
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", "-live", live, "-components", filepath.Join(dir, "components"), comp}, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"t":"cslot","p":["Actions"]`, `"t":"cslot","p":["Row"],"args":[{"p":["r"]},{"p":["i"]}]`} {
+		if !strings.Contains(stripAt(out.String()), want) {
+			t.Errorf("component: missing %s in %s", want, out.String())
+		}
+	}
+	out.Reset()
+	if err := irCmd([]string{"-compact", "-live", live, "-components", filepath.Join(dir, "components"), page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"Actions":{"slot":{"tree":`, `"event":"Add"`, `"let":["r","i"]`} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("page: missing %s in %s", want, out.String())
+		}
+	}
+	for _, c := range []struct{ live, want string }{
+		{`[{"name":"components.Panel","params":[{"name":"Row","type":"slot","args":-1}]}]`, "0 or more"},
+		{`[{"name":"components.Panel","params":[{"name":"Title","type":"string","args":1}]}]`, `args is a slot's`},
+	} {
+		if err := irCmd([]string{"-live", c.live, "-components", filepath.Join(dir, "components"), comp}, &out); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.live, err, c.want)
+		}
+	}
+}
+
+// TestIRCmdLiveSlotText: a quoted attribute sets a live component's slot to
+// its text, under the name in any case, as a template component's does.
+func TestIRCmdLiveSlotText(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "components"), 0o755)
+	comp := filepath.Join(dir, "components", "admin.vuka.html")
+	os.WriteFile(comp, []byte("<div><h1>{Title}</h1>{Actions}</div>\n"), 0o644)
+	page := filepath.Join(dir, "index.vuka.html")
+	os.WriteFile(page, []byte("<main><components.Admin title=\"T\" actions=\"Save &amp; close\"/></main>\n"), 0o644)
+	live := `[{"name":"components.Admin","params":[{"name":"Title","type":"string"},{"name":"Actions","type":"slot"}]}]`
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", "-live", live, "-components", filepath.Join(dir, "components"), page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := `"Actions":{"slot":{"tree":{"s":["Save &amp; close"],"d":[]}}}`; !strings.Contains(out.String(), want) {
+		t.Errorf("missing %s in %s", want, out.String())
+	}
+}
+
+// TestIRCmdHTMLMethods: a method written name:html returns markup the page
+// trusts, which a component's markup prop takes; the tree's component lists it.
+func TestIRCmdHTMLMethods(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "components"), 0o755)
+	os.WriteFile(filepath.Join(dir, "components", "article.vuka.html"), []byte("<article innerHTML={Body} />\n"), 0o644)
+	page := filepath.Join(dir, "index.vuka.html")
+	live := `[{"name":"components.Article","params":[{"name":"Body","type":"html"}]}]`
+	var out strings.Builder
+	os.WriteFile(page, []byte("<main><components.Article body={Lead()}/></main>\n"), 0o644)
+	if err := irCmd([]string{"-compact", "-live", live, "-methods", "Lead:html,Plain", "-components", filepath.Join(dir, "components"), page}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := `"Body":{"call":"Lead","self":true,"args":[]}`; !strings.Contains(out.String(), want) {
+		t.Errorf("missing %s in %s", want, out.String())
+	}
+	os.WriteFile(page, []byte("<main><components.Article body={Plain()}/></main>\n"), 0o644)
+	if err := irCmd([]string{"-compact", "-live", live, "-methods", "Lead:html,Plain", "-components", filepath.Join(dir, "components"), page}, &out); err == nil || !strings.Contains(err.Error(), "isn't markup it trusts") {
+		t.Errorf("a method returning a string: %v", err)
+	}
+	if err := irCmd([]string{"-methods", "Lead:text", page}, &out); err == nil || !strings.Contains(err.Error(), "marked :html") {
+		t.Errorf("a bad mark: %v", err)
+	}
+}
+
+// TestIRCmdLiveSignals: a live component's -live entry names its signals,
+// its own browser state as a page's are, wherever the component compiles.
+func TestIRCmdLiveSignals(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "components"), 0o755)
+	comp := filepath.Join(dir, "components", "toggle.vuka.html")
+	os.WriteFile(comp, []byte("<div><button onClick={open = !open}>t</button><p hidden={!open}>{label}</p></div>\n"), 0o644)
+	page := filepath.Join(dir, "index.vuka.html")
+	os.WriteFile(page, []byte("<main><components.Toggle label=\"a\"/></main>\n"), 0o644)
+	live := `[{"name":"components.Toggle","params":[{"name":"label","type":"string"}],"signals":["open"]}]`
+	var out strings.Builder
+	if err := irCmd([]string{"-compact", "-live", live, "-components", filepath.Join(dir, "components"), comp}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := `"sig":["open"]`; !strings.Contains(out.String(), want) {
+		t.Errorf("missing %s in %s", want, out.String())
+	}
+	out.Reset()
+	if err := irCmd([]string{"-compact", "-live", live, "-components", filepath.Join(dir, "components"), page}, &out); err != nil {
+		t.Fatalf("a page placing it: %v", err)
+	}
+	if err := irCmd([]string{"-live", `[{"name":"components.Toggle","params":[{"name":"label","type":"string"}]}]`, "-components", filepath.Join(dir, "components"), comp}, &out); err == nil || !strings.Contains(err.Error(), "isn't a signal") {
+		t.Errorf("a live component without its signals: %v", err)
+	}
+}

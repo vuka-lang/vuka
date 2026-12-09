@@ -35,8 +35,8 @@ func irCmd(args []string, stdout io.Writer) error {
 	stateFlag := fs.String("state", "", "the page's state fields, comma-separated (\"\" for none): with -context, a name that is neither is an error")
 	sigList := fs.String("signals", "", "the page's signals, comma-separated: `fields` the host keeps in the browser")
 	importList := fs.String("imports", "", "the modules the page's markup may call, comma-separated `name=path` (a bare path is named by its last element): a host whose code isn't Go declares them here")
-	liveList := fs.String("live", "", "the build's live components, as JSON `[{\"name\", \"params\":[{\"name\", \"type\"}]}]` (or @file): a tag places one by a call, and its file prints its tree")
-	methodList := fs.String("methods", "", "the page's computed methods, comma-separated `names`: markup may call them, {crumbs()}")
+	liveList := fs.String("live", "", "the build's live components, as JSON `[{\"name\", \"params\":[{\"name\", \"type\", \"args\"?}], \"signals\"?}]` (or @file): a tag places one by a call, and its file prints its tree; a param of type \"slot\" is filled with markup (<slot:name>), args the values a scoped slot passes; signals are the component's own")
+	methodList := fs.String("methods", "", "the page's computed methods, comma-separated `names`: markup may call them, {crumbs()}; name:html is one returning markup the page trusts, which a component's markup prop takes")
 	kit := fs.Bool("kit", false, "print the ui kit's schema: the components <ui.…> tags render and their props")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -78,7 +78,7 @@ func irCmd(args []string, stdout io.Writer) error {
 	if len(imports) > 0 && (*layout || fs.NArg() == 0) {
 		return errors.New("vuka ir: -imports names a page's imports: a layout or a component has none")
 	}
-	methods, err := methodNames(*methodList)
+	methods, htmlMethods, err := methodNames(*methodList)
 	if err != nil {
 		return err
 	}
@@ -131,11 +131,11 @@ func irCmd(args []string, stdout io.Writer) error {
 			if err != nil {
 				return err
 			}
-			pages = append(pages, transpile.HostTemplate{Name: file, Src: src, Signals: signals, Imports: imports, Methods: methods})
+			pages = append(pages, transpile.HostTemplate{Name: file, Src: src, Signals: signals, Imports: imports, Methods: methods, HTMLMethods: htmlMethods})
 		}
 	}
 	if inComps && len(signals) > 0 {
-		return errors.New("vuka ir: -signals names a page's signals: a layout or a component has none")
+		return errors.New("vuka ir: -signals names a page's signals: a layout or a component has none (a live component's are its -live entry's \"signals\")")
 	}
 	islands, err := irIslands(*islandsDir, file)
 	if err != nil {
@@ -348,7 +348,13 @@ func liveNames(arg string, comps []transpile.HostTemplate) (map[string]bool, err
 		Params []struct {
 			Name string `json:"name"`
 			Type string `json:"type"`
+			// Args is a "slot" param's: absent, a slot of markup (a
+			// vuka.Node field); a number, a scoped slot passing that many
+			// values (a func returning one), the caller's let names.
+			Args *int `json:"args"`
 		} `json:"params"`
+		// Signals are the component's own browser state, as a page's -signals.
+		Signals []string `json:"signals"`
 	}
 	d := json.NewDecoder(bytes.NewReader(src))
 	d.DisallowUnknownFields()
@@ -364,9 +370,21 @@ func liveNames(arg string, comps []transpile.HostTemplate) (map[string]bool, err
 			}
 			found = true
 			comps[i].Live = true
+			comps[i].Signals = l.Signals
 			comps[i].Params = []transpile.HostParam{}
 			for _, p := range l.Params {
-				comps[i].Params = append(comps[i].Params, transpile.HostParam{Name: p.Name, Type: p.Type})
+				hp := transpile.HostParam{Name: p.Name, Type: p.Type}
+				switch {
+				case p.Type == "slot" && p.Args == nil:
+					hp.Slot = &transpile.HostSlot{Kind: 'n'}
+				case p.Type == "slot" && *p.Args >= 0:
+					hp.Slot = &transpile.HostSlot{Kind: 'f', Args: *p.Args}
+				case p.Type == "slot":
+					return nil, fmt.Errorf("vuka ir: -live: %s.%s: a slot's args is the number of values it passes, 0 or more", l.Name, p.Name)
+				case p.Args != nil:
+					return nil, fmt.Errorf("vuka ir: -live: %s.%s: args is a slot's (type \"slot\"), not a %s param's", l.Name, p.Name, p.Type)
+				}
+				comps[i].Params = append(comps[i].Params, hp)
 			}
 		}
 		if !found {
@@ -377,23 +395,30 @@ func liveNames(arg string, comps []transpile.HostTemplate) (map[string]bool, err
 	return out, nil
 }
 
-// methodNames is -methods' names: comma-separated identifiers, each once.
-func methodNames(list string) ([]string, error) {
+// methodNames is -methods' names: comma-separated identifiers, each once,
+// and the ones written name:html, whose result is markup the page trusts.
+func methodNames(list string) (names, html []string, err error) {
 	if strings.TrimSpace(list) == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
-	var out []string
 	seen := map[string]bool{}
 	for _, n := range strings.Split(list, ",") {
 		n = strings.TrimSpace(n)
+		n, kind, typed := strings.Cut(n, ":")
 		if !token.IsIdentifier(n) {
-			return nil, fmt.Errorf("vuka ir: -methods: %q isn't a method's name", n)
+			return nil, nil, fmt.Errorf("vuka ir: -methods: %q isn't a method's name", n)
+		}
+		if typed && kind != "html" {
+			return nil, nil, fmt.Errorf("vuka ir: -methods: %s:%s: a method's result is marked :html (markup the page trusts) or not at all", n, kind)
 		}
 		if seen[n] {
-			return nil, fmt.Errorf("vuka ir: -methods: %s twice", n)
+			return nil, nil, fmt.Errorf("vuka ir: -methods: %s twice", n)
 		}
 		seen[n] = true
-		out = append(out, n)
+		names = append(names, n)
+		if typed {
+			html = append(html, n)
+		}
 	}
-	return out, nil
+	return names, html, nil
 }

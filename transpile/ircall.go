@@ -934,7 +934,6 @@ func (w *irWriter) resolve(c *irCall, decls map[string]*hostir.Component, types 
 // ones it leaves out stay unset, and it takes no content.
 func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]HostParam) {
 	w.fillSlots(c, typed, nil)
-	w.slotText(c, typed)
 	defer w.requiredFields(c)
 	names := make([]string, 0, len(typed))
 	for n := range typed {
@@ -960,6 +959,8 @@ func (w *irWriter) resolveLive(c *irCall, d *hostir.Component, typed map[string]
 			delete(c.node.Args, n)
 		}
 	}
+	// a quoted attribute setting a slot is its text, once named as declared (actions= for Actions)
+	w.slotText(c, typed)
 	argNames := make([]string, 0, len(c.attrs))
 	for n := range c.attrs {
 		argNames = append(argNames, n)

@@ -171,3 +171,16 @@ func TestDepsOfASlotValue(t *testing.T) {
 		t.Fatal("a signal read in a slot is the browser's")
 	}
 }
+
+// The page's title and crumbs ($page) are the engine's, named by no field of
+// the state: a node reading them renders every time (a layout's crumbs loop).
+func TestDepsOfThePagesTitleAndCrumbs(t *testing.T) {
+	f := &For{Over: Path{PageRoot, "crumbs"}, As: "c", Tree: Tree{S: []string{"", ""}, D: []Node{&Value{P: Path{"c", "Label"}, Esc: Text}}}}
+	if !Deps(f).Opaque {
+		t.Fatalf("a loop over the page's crumbs: %+v", Deps(f))
+	}
+	i := &If{C: Cond{P: Path{PageRoot, "title"}}, Then: Tree{S: []string{"x"}}}
+	if !Deps(i).Opaque {
+		t.Fatalf("a branch on the page's title: %+v", Deps(i))
+	}
+}
