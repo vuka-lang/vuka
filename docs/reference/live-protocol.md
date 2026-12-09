@@ -363,9 +363,8 @@ dynamics.
 
 ### Shared Fragments {#shared-fragments}
 
-*Experimental, and deprecated:* `ui.SharedLive` and `ui.Broadcast` give way
-to a live component subscribing to a topic and `web.Broadcast`; the wire
-below stays while they do. A component that embeds `ui.SharedLive` renders once for every
+A component that embeds `ui.SharedLive` (or a host's shared component, see
+the host protocol's Shared components) renders once for every
 page that shows it. On the wire it is an ordinary set of instances, with two differences a
 client never has to know about:
 
