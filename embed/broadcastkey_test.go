@@ -109,7 +109,7 @@ func TestBroadcastKeyOneInfoPerGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i := range k {
-			e, f := frame(t, es[i]), frame(t, fs[i])
+			e, f := readFrame(t, es[i]), readFrame(t, fs[i])
 			if !strings.Contains(e, strconv.Itoa(n)) || shape([]byte(e)) != shape([]byte(f)) {
 				t.Fatalf("broadcast %d session %d:\nembed %s\nfull  %s", n, i, e, f)
 			}
@@ -144,7 +144,7 @@ func TestBroadcastKeyByField(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, c := range ws {
-		if f := frame(t, c); !strings.Contains(f, "4") {
+		if f := readFrame(t, c); !strings.Contains(f, "4") {
 			t.Fatalf("session %d: %s", i, f)
 		}
 	}

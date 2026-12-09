@@ -106,7 +106,7 @@ func joinV2(t *testing.T, srv *httptest.Server, path string) (string, *websocket
 	return string(b), ws
 }
 
-func frame(t *testing.T, ws *websocket.Conn) string {
+func readFrame(t *testing.T, ws *websocket.Conn) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -160,7 +160,7 @@ func TestSharedComponentRendersOnceForEveryPage(t *testing.T) {
 		}
 		var first string
 		for i := range k {
-			e, f := frame(t, es[i]), frame(t, fs[i])
+			e, f := readFrame(t, es[i]), readFrame(t, fs[i])
 			if i == 0 {
 				first = e
 				if !strings.Contains(e, `"seq `) && !strings.Contains(e, `"`+strconv.Itoa(n)+`"`) {
