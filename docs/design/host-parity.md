@@ -46,8 +46,9 @@ once.
 | Live pages, events, state, patches | ✅ | ✅ | via protocol | ✅ |
 | URL state, typed bindings | ✅ | ✅ | via manifest | ✅ |
 | Broadcasts, subscribe templates | ✅ | ✅ | via manifest | ✅ |
-| Shared broadcast renders (`key`) | ✅ | ✅ `key=""` | via manifest | 🔧 W4 |
-| One info per broadcast group | ✅ ui#150/web#163 | ✅ (engine-side) | free | 🔧 W4 |
+| Shared broadcast renders (`key`) | ✅ | ✅ `key=""` | via manifest | ✅ `` `key:""` ``, `` `key:"Field"` `` on the embed |
+| One info per broadcast group | ✅ ui#150/web#163 | ✅ (engine-side) | free | ✅ (engine-side) |
+| Shared components (`ui.SharedLive`: one instance per engine, one render and one frame per broadcast) | ✅ ui#226/web#288 (manifest `shared`, cap `shared`, `publish` with `shared`) | via WP | manifest + cap | ✅ `vuka.SharedLive`, `vuka.Broadcast[*T]` |
 | `update` on URL patches, resubscribe | ✅ | ✅ | caps | ✅ |
 | Resume, reconnect | ✅ | ✅ (engine-side) | free | ✅ |
 | Dev loop (watch, swap, old build serves) | — | ✅ #10 | SDK mirror | ✅ |

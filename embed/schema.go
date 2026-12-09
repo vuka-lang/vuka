@@ -35,6 +35,8 @@ type pageSchema struct {
 	docWhy                                 string                // why the page is live; "" for a document
 	keepAtMount                            bool                  // Mount's instance is kept: it holds more than its scalars, which are read again as cheaply as kept
 	embedded                               bool                  // a live component: placed by a call, never routed
+	shared                                 bool                  // it embeds SharedLive: rendered once for every page (shared.go)
+	key                                    *keySpec              // its embed's key tag: sessions sharing a broadcast's render (broadcastkey.go)
 	private                                []reflect.StructField // unexported fields: a component's own state and injected services; a page has none
 }
 
@@ -124,8 +126,14 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 	embedded := false
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
-		if f.Anonymous && f.Type == pageType {
+		if f.Anonymous && (f.Type == pageType || f.Type == sharedType) {
 			embedded = true
+			s.shared = f.Type == sharedType
+			k, err := keyOf(s, f)
+			if err != nil {
+				return nil, err
+			}
+			s.key = k
 			s.fields = append(s.fields, &fieldInfo{name: f.Name, idx: f.Index, kind: kindPageEmbed})
 			continue
 		}
@@ -181,6 +189,9 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 		default:
 			s.events[m.Name] = mi
 		}
+	}
+	if err := s.checkKey(); err != nil {
+		return nil, err
 	}
 	if s.info != nil && !s.info.msg {
 		return nil, fmt.Errorf("embed: %s.Info takes a trailing vuka.Message", s.name)

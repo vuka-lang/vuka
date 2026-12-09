@@ -800,6 +800,92 @@ func tallyApp() (*vuka.App, error) {
   injected service, as an exported one is. A page's unexported fields are its
   own Go and are never touched.
 
+### Shared components
+
+A component whose output is the same for every viewer — a price board, a
+status banner — embeds `vuka.SharedLive` in place of `vuka.Component`, as
+full vuka's embeds `ui.SharedLive`. It is one instance per engine, rendered
+once for every page that shows it; a change reaches it as a broadcast to its
+type, and its frame goes to every page as one slice:
+
+```go
+type Price struct {
+    Code string
+    Rate int
+}
+
+type PriceBoard struct {
+    vuka.SharedLive
+    rates map[string]int
+}
+
+func (b *PriceBoard) Mount(ctx context.Context) error {
+    b.rates = map[string]int{}
+    return nil
+}
+
+func (b *PriceBoard) Info(ctx context.Context, msg vuka.Message) error {
+    var p Price
+    if err := msg.Decode(&p); err != nil {
+        return err
+    }
+    b.rates[p.Code] = p.Rate
+    return nil
+}
+
+// anywhere in the program: a request, an event, a job
+func priceChanged(ctx context.Context, p Price) error {
+    return vuka.Broadcast[*PriceBoard](ctx, p)
+}
+```
+
+```html
+<!-- components/price-board.vuka.html -->
+<ul>for code, rate := range rates { <li>{code}: {rate}</li> }</ul>
+```
+
+```html
+<components.PriceBoard/>
+```
+
+- **One instance.** It mounts when the first page shows it or the first
+  broadcast reaches it, with no visitor, and a page joining later gets its
+  current state. A broadcast is one `Info` call and one render, however many
+  pages show it; across replicas it goes through the relay
+  (`vuka.Relay`), and each engine makes its own call.
+- **Nothing of a viewer.** Its tag takes no props, content or key, so it has
+  no exported fields, no events, no `Update` or `OnChange` and no browser
+  state (each an error at the build), and its markup reads no `ctx`.
+  Per-viewer interaction belongs to a per-page component that wraps it.
+- **`vuka.Broadcast[*T](ctx, msg)`** reaches every app that registers `T`
+  (`vuka.Components`), from anywhere in the program; `T` is a pointer to a
+  struct embedding `vuka.SharedLive`, which the compiler checks.
+
+### One render per group of viewers
+
+When a broadcast reaches many sessions showing the same thing, a page or live
+component says so with a key on its embed, as full vuka's `ui.Live{Key: …}`,
+and the group renders once, with one `Info` call:
+
+```go
+type Feed struct {
+    vuka.Component `key:"Room"`
+    Room  vuka.URL[string] `url:"room"`
+    items []string
+}
+```
+
+| Embed | Renders shared by |
+|---|---|
+| `vuka.Component` | none: each session renders its own |
+| `` vuka.Component `key:""` `` | every session on the same URL |
+| `` vuka.Component `key:"Room"` `` | the sessions on the same URL whose `Room` is the same |
+
+The key names an exported string or integer field. As in full vuka it adds to
+what the engine groups by (the component, its place, the URL), and an
+instance whose render is its visitor's own (a form, uploads, a read of
+`ctx.user`) keeps its own render.
+
 ## Computed methods
 
 An exported method of a page or component struct that returns a value is
@@ -2111,7 +2197,8 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
 | Presence | `Track`, presence fields and diffs | not available |
 | Cost of a click and of an idle page | one struct per session, tracked state | a click costs 7% more allocations (counter) and 16-56% more bytes; an idle page holds 1.4-1.6x the bytes of a Go page's (`HostComponent` and the page's state as a map); a page used once holds a copy of its struct beside the engine's state |
-| Shared broadcast renders | one render per group of viewers | one render per viewer |
+| Broadcast keys | `ui.Live{Key: Room + ":" + Lang}`, or `BroadcastKey()` written by hand | `key:""` or one field (`key:"Room"`); a key computed from several isn't available (the engine's keys are a constant or one path) |
+| Shared components (`SharedLive`) | one render and one frame per broadcast | the same, and frames byte for byte the same; a broadcast costs 1.6-1.7x the CPU of a Go one (the `Info` call's JSON round trip over the bridge) |
 | Deferred parts | a live page loads them after its socket joins, as an embedded page does; a non-live page streams them into its first response, and defers methods | deferred fields on live pages (parity); non-live pages with parts and deferred methods: not available |
 | Layouts | kept across navigation; state, `Load`, events and islands in layouts; per-folder layouts | stateless, re-rendered with each page; named by `vuka.Layouts` or `//vuka:layout` |
 | Page titles, crumbs, head | `ui.Title`, crumbs | `layouts/head` and a framework adapter's `Head` |

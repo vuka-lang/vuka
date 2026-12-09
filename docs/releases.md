@@ -79,6 +79,15 @@ the `github.com/vuka-lang/vuka` package your module requires.
   component that declared its own state in `vuka.State` fields as unexported
   fields. See [Embedding in a Go App](/guide/embedding#live-components).
 
+- **Shared components.** A component embedding `vuka.SharedLive` is rendered
+  once for every page that shows it, as full vuka's `ui.SharedLive`: one
+  instance per engine, one `Info` call and one frame per broadcast, sent with
+  `vuka.Broadcast[*T](ctx, msg)` from anywhere in the program. See
+  [Shared components](/guide/embedding#shared-components).
+- **Broadcast keys.** `` vuka.Component `key:""` `` (or `` `key:"Room"` ``)
+  shares a broadcast's render and its `Info` call among the sessions on the
+  same URL (and the same `Room`), as `ui.Live{Key: …}` does. See
+  [One render per group of viewers](/guide/embedding#one-render-per-group-of-viewers).
 - **Computed methods.** An exported method that returns a value on a page or
   component struct is callable from its markup, `{Crumbs()}`,
   `if IsActive("/users")`; it runs on the struct its state makes, a props-only

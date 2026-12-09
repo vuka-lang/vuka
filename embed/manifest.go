@@ -355,6 +355,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 	var routes, components []any
 	for _, s := range schemas {
 		comp := map[string]any{"name": s.name, "ir": compiled[s], "state": stateOf(s), "events": eventNames(s)}
+		if k := manifestKey(s); k != nil {
+			comp["key"] = k
+		}
 		if hm := s.htmlMethodNames(); len(hm) > 0 {
 			comp["html_methods"] = hm
 		}
@@ -394,6 +397,12 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 			lc := map[string]any{"name": cs.name, "ir": compiled[cs.pageSchema], "state": stateOf(cs.pageSchema), "events": eventNames(cs.pageSchema), "embedded": true}
 			if hm := cs.htmlMethodNames(); len(hm) > 0 {
 				lc["html_methods"] = hm
+			}
+			if cs.shared {
+				lc["shared"] = true
+			}
+			if k := manifestKey(cs.pageSchema); k != nil {
+				lc["key"] = k
 			}
 			children, slots := b.LiveChildren[cs.template], b.LiveSlots[cs.template]
 			if cs.tree != nil {
