@@ -48,7 +48,14 @@
               }
             ]
           },
-          "at": "components/list.vuka.html:2"
+          "at": "components/list.vuka.html:2",
+          "deps": [
+            "Items",
+            "Row"
+          ],
+          "bdeps": [
+            "Row"
+          ]
         }
       ]
     }

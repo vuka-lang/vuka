@@ -110,7 +110,10 @@
               }
             ]
           },
-          "else": null
+          "else": null,
+          "deps": [
+            "Footer"
+          ]
         },
         {
           "t": "cslot",
@@ -154,7 +157,14 @@
               }
             ]
           },
-          "at": "components/panel.vuka.html:9"
+          "at": "components/panel.vuka.html:9",
+          "deps": [
+            "Row",
+            "Rows"
+          ],
+          "bdeps": [
+            "Row"
+          ]
         },
         {
           "t": "for",
@@ -198,7 +208,14 @@
               }
             ]
           },
-          "at": "components/panel.vuka.html:12"
+          "at": "components/panel.vuka.html:12",
+          "deps": [
+            "Columns",
+            "Title"
+          ],
+          "bdeps": [
+            "Title"
+          ]
         }
       ]
     }

@@ -196,7 +196,9 @@
         }
       ],
       "fwdtag": "div",
-      "deps": []
+      "deps": [
+        "title"
+      ]
     },
     {
       "t": "call",

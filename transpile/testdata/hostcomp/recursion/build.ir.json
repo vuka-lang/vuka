@@ -152,7 +152,14 @@
                     }
                   ]
                 },
-                "at": "pages/index.vuka.html:5"
+                "at": "pages/index.vuka.html:5",
+                "deps": [
+                  "c",
+                  "tree"
+                ],
+                "bdeps": [
+                  "tree"
+                ]
               }
             ]
           },
@@ -192,7 +199,14 @@
           }
         ]
       },
-      "at": "pages/index.vuka.html:8"
+      "at": "pages/index.vuka.html:8",
+      "deps": [
+        "Cats",
+        "tree"
+      ],
+      "bdeps": [
+        "tree"
+      ]
     }
   ]
 }

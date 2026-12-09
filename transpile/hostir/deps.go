@@ -89,8 +89,10 @@ func (r *reads) path(p Path) {
 
 func (r *reads) expr(e Expr) {
 	switch {
-	case e.Sig != nil, e.Call != nil, e.Op == CanOp:
-		r.opaque = true // a signal is the browser's, an ability the visitor's, and a function of the host's code may read what it likes
+	case e.Sig != nil, e.SigVal != nil, e.Call != nil, e.Op == CanOp:
+		r.opaque = true // a signal is the browser's (its server replica too), an ability the visitor's, and a function of the host's code may read what it likes
+	case e.Op == "autoid":
+		r.opaque = true // an id the render counts out by its place: a kept node would leave the next one's count behind
 	case e.Link != nil:
 		for _, a := range e.Link.Args {
 			r.expr(a)
@@ -127,6 +129,17 @@ func (r *reads) operand(o Operand) {
 	if o.If != nil {
 		r.expr(*o.If)
 	}
+}
+
+// fwd reads a passed-on attribute: its value, its text's holes or its tree.
+func (r *reads) fwd(a FwdAttr) {
+	if a.X != nil {
+		r.operand(*a.X)
+	}
+	for _, o := range a.Parts {
+		r.operand(o)
+	}
+	r.tree(a.Tree)
 }
 
 func (r *reads) cond(c Cond) {
@@ -183,6 +196,9 @@ func loopReads(n *For) (all, body DepSet) {
 	body = b.set()
 	a := &reads{}
 	a.path(n.Over)
+	if n.Count != nil {
+		a.operand(*n.Count) // a loop over a whole number reads its count as one over a list reads the list
+	}
 	if body.Opaque {
 		a.opaque = true
 	}
@@ -264,8 +280,42 @@ func init() {
 			r.operand(o)
 		}
 		r.tree(x.Children)
+		for _, a := range x.Fwd {
+			r.fwd(a)
+		}
+		if x.AsChild != nil {
+			for _, a := range x.AsChild.Attrs {
+				r.fwd(a)
+			}
+			r.tree(x.AsChild.Kids)
+		}
 		return r.set()
 	})
+	// An action prop forwarded to an element, a slot rendered and a spread
+	// of passed-on attributes read the param that holds them; what the
+	// caller wrote in them is the caller's, read by its call. A slot's
+	// arguments and fallback are the component's own.
+	RegisterDeps(&Act{}, func(n Node) DepSet {
+		r := &reads{}
+		r.path(n.(*Act).P)
+		return r.set()
+	})
+	RegisterDeps(&CSlot{}, func(n Node) DepSet {
+		x := n.(*CSlot)
+		r := &reads{}
+		r.path(x.P)
+		for _, o := range x.Args {
+			r.operand(o)
+		}
+		r.tree(x.Fallback)
+		return r.set()
+	})
+	RegisterDeps(&Spread{}, func(n Node) DepSet {
+		r := &reads{}
+		r.path(n.(*Spread).P)
+		return r.set()
+	})
+	RegisterDeps(&Icon{}, func(Node) DepSet { return DepSet{Fields: []string{}} })
 	RegisterDeps(&Let{}, func(n Node) DepSet {
 		x := n.(*Let)
 		if x.Set {
@@ -275,10 +325,11 @@ func init() {
 		r.expr(x.X)
 		return r.set()
 	})
-	// Not yet analysed: rendered every time, as before.
+	// Not yet analysed, or reading what no path names (the caller's content,
+	// the attributes its tag passed on): rendered every time.
 	for _, n := range []Node{
-		&Slot{}, &Upload{}, &Stream{}, &Rows{}, &Children{}, &CSlot{}, &Act{}, &Icon{}, &Await{}, &Part{}, &BindValue{}, &Island{},
-		&JS{}, &Bind{}, &BindAttr{}, &Kit{}, &FwdEl{}, &Spread{},
+		&Slot{}, &Upload{}, &Stream{}, &Rows{}, &Children{}, &Await{}, &Part{}, &BindValue{}, &Island{},
+		&JS{}, &Bind{}, &BindAttr{}, &Kit{}, &FwdEl{},
 	} {
 		RegisterDeps(n, opaque)
 	}
