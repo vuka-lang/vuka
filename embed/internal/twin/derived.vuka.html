@@ -1,0 +1,21 @@
+<script lang="go">
+package twin
+
+import "github.com/vuka-lang/ui/v2"
+
+type Derived struct {
+	ui.Live
+	qty   ui.State[int]
+	price ui.State[int]
+	total ui.Derived[int]  @ui.From(qty * price)
+	over  ui.Derived[bool] @ui.From(total > 100)
+}
+</script>
+
+<section>
+  <button class="more" onClick={qty++}>More</button>
+  <button class="less" onClick={qty--}>Less</button>
+  <button class="dear" onClick={price = 30}>Dearer</button>
+  <p class="total" class:over={over}>{total}</p>
+  <p class="warn" show={over}>Over the limit</p>
+</section>

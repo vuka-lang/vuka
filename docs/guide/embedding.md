@@ -2099,6 +2099,8 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | Area | Full vuka | Embedded today |
 |---|---|---|
 | Browser state: `<script lang="ts">` of a component and its `watch` | yes | not available (`notify` calls the server) |
+| Browser state no method reads | stays in the browser: its writes ride no event | synced like every state: its writes ride the next event, and a render after it carries the browser's value |
+| A `Derived` rendered again after an event | from the states' initial values (the browser keeps the current one) | from the values the browser sent |
 | JS chain steps that need a Go value (`Into`, `Options`, `Optimistic`), push results, `PushJS`, `PushNavigate` with replace | yes | not available |
 | Template expressions | any Go expression and statement | paths, literals, comparison, `&&`, `\|\|`, `+`, `-`, `*`, `/`, `%`, `len`, indexing, list, map and struct literals, `for i, v := range`, `x := …` / `x = …`, `switch`; not bitwise operators, slicing or lazy bindings (a binding is computed where it is written). A whole-numbered float divides as an int |
 | Component content | (nothing: every form of the component language is supported) | named, scoped and repeated slots, `let` on a tag, markup funcs and func literals as slot props, generic components (one instantiation), action props, `{children}`, `ui.Has`, fallback, required and forwarded slots, in stateless and live components; a slot holding white space alone shows the fallback, as the docs say, where a current Go build renders it empty |
