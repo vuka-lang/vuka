@@ -59,7 +59,9 @@
         ]
       },
       "at": "range_count.vuka.html:5",
-      "deps": [],
+      "deps": [
+        "items"
+      ],
       "bdeps": []
     },
     {
@@ -96,7 +98,9 @@
         ]
       },
       "at": "range_count.vuka.html:8",
-      "deps": [],
+      "deps": [
+        "n"
+      ],
       "bdeps": []
     },
     {
