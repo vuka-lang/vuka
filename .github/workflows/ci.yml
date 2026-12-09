@@ -98,11 +98,20 @@ jobs:
       - name: Point the set at the checkouts
         working-directory: vuka/embed
         run: go mod edit -replace github.com/vuka-lang/vuka/v2=../ -replace github.com/vuka-lang/ui/v2=../../vuka-ui -replace github.com/vuka-lang/web/v2=../../vuka-web
+      # vukatest's Browse runs Chrome in this step too.
+      - id: chrome
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          chrome-version: stable
       - name: Vet and test
         working-directory: vuka/embed
         env:
           GOFLAGS: -mod=mod
-        run: go vet ./... && go test -race -timeout 15m ./...
+          VUKA_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          # Ubuntu 24.04 keeps unprivileged user namespaces from Chrome's sandbox.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          go vet ./... && go test -race -timeout 15m ./...
       # The parity harness (embed/parity_bench_test.go) against full vuka's
       # compiled shape, once each: it must keep running, not keep its numbers.
       - name: Parity benchmarks (smoke)
@@ -115,10 +124,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - id: chrome
-        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
-        with:
-          chrome-version: stable
       - id: node-modules
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
