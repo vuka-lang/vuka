@@ -111,3 +111,28 @@ func TestShowErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestStateThisWrite: a state set to the element's own read in a shape
+// file, q = this.value, is E0150 at the read, naming the handler to write;
+// before, the attribute was left unlowered and the file's Go didn't parse,
+// with no error.
+func TestStateThisWrite(t *testing.T) {
+	head := "package main\n\nimport ui \"vukatest.local/stateui\"\n\ntype Search struct {\n\tui.Live\n\tq ui.State[string]\n\tn ui.State[int]\n}\n"
+	for _, c := range []struct{ attr, want string }{
+		{`onInput={q = this.value}`, "E0150 search.vuka.html:10:21: this.value reads the element as the event fires"},
+		{`onInput.debounce.300ms={n = this.value}`, "E0150 search.vuka.html:10:36: this.value reads the element"},
+		{`onInput={q = "a"; q = this.dataId}`, "E0150 search.vuka.html:10:30: this.dataId reads the element"},
+	} {
+		src := head + "<input " + c.attr + "/><p>{q}{n}</p>\n"
+		_, err := transpile.Package([]transpile.File{{Name: "search.vuka.html", Src: []byte(src)}, {Name: "main.go", Src: []byte("package main\n\nfunc main() {}\n")}},
+			transpile.Options{Bare: true, Importer: load.NewImporter("testdata/golden", "")})
+		list, _ := err.(transpile.ErrorList)
+		var got []string
+		for _, e := range list {
+			got = append(got, string(e.Code)+" "+e.Error())
+		}
+		if !strings.Contains(strings.Join(got, "\n"), c.want) {
+			t.Errorf("%s: errors:\n%s\nwant %s", c.attr, strings.Join(got, "\n"), c.want)
+		}
+	}
+}

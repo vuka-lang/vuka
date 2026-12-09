@@ -767,6 +767,12 @@ func compile(files []File, opts Options, h *compileHints) (*Result, *compileHint
 		for _, a := range f.attrs {
 			res.Attrs = append(res.Attrs, *a)
 		}
+		if !opts.IncompleteCalls {
+			if off, msg, bad := unparsed(src, m); bad {
+				d := errs.add("E0001", f.at(off), "vuka produced Go that doesn't parse here: %s", msg)
+				d.help("this is a bug in vuka: please report it with this file at https://github.com/vuka-lang/vuka/issues")
+			}
+		}
 	}
 	if err := errs.err(); err != nil {
 		return nil, nil, err

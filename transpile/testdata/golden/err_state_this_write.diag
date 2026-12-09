@@ -1,0 +1,25 @@
+error[E0150]: this.value reads the element as the event fires: a state is set to a value the markup renders, not to one the browser reads (s.q = this.value)
+  --> err_state_this_write.vuka:14:25
+   |
+14 |         <input onInput={s.q = this.value}/>
+   |                               ^^^^^^^^^^
+   |
+   = help: pass it to a handler and set the state there: onInput={SetQ(this.value)}, a method of the component writing q
+
+error[E0150]: this.checked reads the element as the event fires: a state is set to a value the markup renders, not to one the browser reads (s.on = this.checked)
+  --> err_state_this_write.vuka:15:43
+   |
+15 |         <input type="checkbox" onChange={s.on = this.checked}/>
+   |                                                 ^^^^^^^^^^^^
+   |
+   = help: pass it to a handler and set the state there: onChange={SetOn(this.checked)}, a method of the component writing on
+
+error[E0150]: this.dataId reads the element as the event fires: a state is set to a value the markup renders, not to one the browser reads (s.pick = this.dataId)
+  --> err_state_this_write.vuka:16:55
+   |
+16 |         <button data-id="a" onClick={s.pick = "x"; s.pick = this.dataId}>Pick</button>
+   |                                                             ^^^^^^^^^^^
+   |
+   = help: pass it to a handler and set the state there: onClick={SetPick(this.dataId)}, a method of the component writing pick
+
+For more information about this error, try `vuka explain E0150`.
