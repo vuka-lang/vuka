@@ -37,6 +37,15 @@ type SharedComponent interface{ sharedLive() }
 
 var sharedType = reflect.TypeOf(SharedLive{})
 
+func embedsShared(t reflect.Type) bool {
+	for i := range t.NumField() {
+		if f := t.Field(i); f.Anonymous && f.Type == sharedType {
+			return true
+		}
+	}
+	return false
+}
+
 // Broadcast delivers msg to the shared component T in every app that
 // registers it: its one instance's Info, then one render and one frame for
 // every page showing it. It works from anywhere: a request, an event, a

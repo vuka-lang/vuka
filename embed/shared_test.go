@@ -185,14 +185,22 @@ var staticsID = regexp.MustCompile(`"t":\d+`)
 
 func statics(f string) string { return staticsID.ReplaceAllString(f, `"t":0`) }
 
-// A broadcast before any page shows the component mounts it, so the first
-// page shows the state the broadcasts left.
+// A broadcast before any page shows the component (before the app is even
+// built) mounts it, so the first page shows the state the broadcasts left.
+// Under development, as here, a shared component reads nothing of a viewer.
 func TestSharedComponentBroadcastBeforeAnyPage(t *testing.T) {
-	_, h := boardApp(t)
+	app, err := New(Pages(sharedBoardFS), Components(&PriceBoard{}), Dev())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close(context.Background()) })
+	mux := http.NewServeMux()
+	mux.Handle("/_vuka/", app.Runtime())
+	mux.Handle("/board", app.Page(&BoardHome{}, Route("/board")))
 	if err := Broadcast[*PriceBoard](context.Background(), BoardTick{7}); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(h)
+	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	if page, _ := joinV2(t, srv, "/board"); !strings.Contains(page, `<li>seq 7</li>`) {
 		t.Fatalf("%s", page)

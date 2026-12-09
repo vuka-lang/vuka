@@ -68,6 +68,11 @@ func New(opts ...Option) (*App, error) {
 	if a.cfg.islands != "" && a.cfg.islandsFS != nil {
 		return nil, fmt.Errorf("embed: both Islands and IslandsFS: pass one")
 	}
+	for _, p := range a.cfg.components {
+		if t := reflect.TypeOf(p); t.Kind() == reflect.Pointer && t.Elem().Kind() == reflect.Struct && embedsShared(t.Elem()) {
+			sharedApps.add(t.Elem(), a) // Broadcast reaches it before its first build
+		}
+	}
 	return a, nil
 }
 
