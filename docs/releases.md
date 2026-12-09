@@ -96,6 +96,16 @@ the `github.com/vuka-lang/vuka` package your module requires.
   stale one. The editor completes, hovers, jumps, helps with signatures, organizes imports and
   fixes. See [Calling Go packages from markup](/guide/embedding#calling-go-packages-from-markup).
 
+### Live
+
+- **`ui.SharedLive` and `ui.Broadcast` are kept**, no longer experimental or
+  deprecated: a component whose output is the same for every viewer renders
+  once and its frame goes to every page as one slice. Hosts get the same: a
+  manifest component with `"shared": true` (cap `shared`) is one instance per
+  engine, and `publish` with `"shared"` sends it a broadcast, one `info` call
+  however many pages show it (docs/design/host-engine.md, "Shared
+  components").
+
 ## v2.28.4 — 2026-12-06
 
 A patch release of the whole set. An app using `embed/laravel` moves to it
