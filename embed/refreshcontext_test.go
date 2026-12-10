@@ -90,7 +90,7 @@ func (p *MeCard) Quiet(ctx context.Context) error {
 }
 
 var meFS = fstest.MapFS{
-	"mecard.vuka.html":          {Data: []byte(`<main><h1>{me.name}</h1><components.Badge/><button onClick={Rename()}>rename</button><button onClick={Quiet()}>quiet</button></main>`)},
+	"mecard.vuka.html":           {Data: []byte(`<main><h1>{me.name}</h1><components.Badge/><button onClick={Rename()}>rename</button><button onClick={Quiet()}>quiet</button></main>`)},
 	"components/badge.vuka.html": {Data: []byte(`<b>{me.name}</b>`)},
 }
 

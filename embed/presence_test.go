@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strings"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -38,8 +38,8 @@ type fullRoster struct {
 	topic   string // what it publishes its changes on
 	mu      sync.Mutex
 	publish func(ctx context.Context, topic string, msg any) error
-	byKey  map[string][]rosterMember
-	nextID atomic.Int64
+	byKey   map[string][]rosterMember
+	nextID  atomic.Int64
 }
 
 type rosterDiff struct{ Joins, Leaves []string }
