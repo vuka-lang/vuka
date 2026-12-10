@@ -18,8 +18,11 @@ func (s *pageSchema) hostType() *transpile.HostType {
 	v := reflect.New(s.typ).Elem()
 	for _, fi := range s.fieldsOf(isManifest) {
 		ft := &transpile.HostType{Name: fi.kind.spec().name, Kind: transpile.TypeAny}
-		if valueKinds[fi.kind.spec().name] {
-			ft = b.of(fi.valueOf(v.FieldByIndex(fi.idx)).Type())
+		switch fv := fi.valueOf(v.FieldByIndex(fi.idx)); {
+		case valueKinds[fi.kind.spec().name]:
+			ft = b.of(fv.Type())
+		case fi.kind == kindPresence:
+			ft = b.of(fv.Interface().(presenceList).listType())
 		}
 		root.Fields = append(root.Fields, transpile.HostField{Name: fi.name, Wire: fi.name, Type: ft})
 	}

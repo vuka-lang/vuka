@@ -77,6 +77,7 @@ type fieldInfo struct {
 	sig       *sigInfo            // kindState, kindDerived
 	codec     *codec              // the fast form of its value (fastcodec.go); nil: the JSON path
 	upload    *uploadSpec
+	topic     *presenceTopic // kindPresence
 }
 
 type methodInfo struct {
@@ -137,7 +138,7 @@ func schemaOf(proto any, deps *depSet) (*pageSchema, error) {
 			s.fields = append(s.fields, &fieldInfo{name: f.Name, idx: f.Index, kind: kindPageEmbed})
 			continue
 		}
-		if !f.IsExported() && !isStateType(f.Type) {
+		if !f.IsExported() && !isStateType(f.Type) && !isPresence(f.Type) {
 			s.private = append(s.private, f)
 			continue
 		}
@@ -703,6 +704,8 @@ func (s *pageSchema) liveWhy() string {
 			return "its stream " + f.name
 		case kindBind:
 			return "its bound field " + f.name
+		case kindPresence:
+			return "its presence list " + f.name
 		}
 	}
 	return ""

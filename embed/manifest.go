@@ -185,6 +185,9 @@ func buildManifest(c *config, t *tree, trees []*tree, schemas []*pageSchema, com
 		if err := checkSignals(s); err != nil {
 			return nil, err
 		}
+		if err := checkPresence(s); err != nil {
+			return nil, err
+		}
 	}
 	if err := checkKeptKeys(all); err != nil {
 		return nil, err

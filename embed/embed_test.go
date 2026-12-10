@@ -143,7 +143,7 @@ func attrOf(t *testing.T, page, marker, attr string) string {
 }
 
 // joinInfo digs the page's live-join token out of its HTML.
-func joinInfo(t *testing.T, page string) string {
+func joinInfo(t testing.TB, page string) string {
 	t.Helper()
 	for _, attr := range []string{`data-vk-join="`, `data-vk-token="`} {
 		if i := strings.Index(page, attr); i >= 0 {

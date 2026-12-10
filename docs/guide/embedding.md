@@ -246,8 +246,8 @@ page's `<head>`), components (`components/`), error pages
 26 components of the ui kit it carries, guards and broadcast/subscribe. It
 does not yet give an embedded page everything a full vuka page has, and the
 list of what is missing is [Known gaps](#known-gaps-v2-29-0-in-progress):
-browser state and signals, `show`, event modifiers, slots, forms, uploads,
-presence and more are on it, each marked until it lands.
+browser state and signals, `show`, event modifiers, slots, forms, uploads
+and more are on it, each marked until it lands.
 
 ## Browser state
 
@@ -886,6 +886,83 @@ what the engine groups by (the component, its place, the URL), and an
 instance whose render is its visitor's own (a form, uploads, a read of
 `ctx.user`) keeps its own render.
 
+## Presence
+
+Presence answers "who is here right now": the people viewing a document, the
+members online in a room. A page or a live component joins a topic's
+members with `Track(topic, key, meta)` and leaves with `Untrack(topic)`, or
+by going away (its page closed, its tag gone). A `vuka.Presence[M]` field
+lists a topic's members, filled in by the engine as the page renders; `M`
+is the type of a member's meta:
+
+```go
+type Member struct{ Name string }
+
+type Chat struct {
+    vuka.Component
+    Room   vuka.URL[string]       `url:"room"`
+    User   vuka.URL[string]       `url:"user"`
+    Online vuka.Presence[Member]  `topic:"{Room}"`
+    Joined []string
+}
+
+func (p *Chat) Mount(ctx context.Context) error {
+    p.Subscribe(p.Room.Get()) // optional: Info is told who came and went
+    p.Track(p.Room.Get(), p.User.Get(), Member{Name: p.User.Get()})
+    return nil
+}
+
+func (p *Chat) Info(ctx context.Context, msg vuka.Message) error {
+    if msg.Presence != nil {
+        for key := range msg.Presence.Joins {
+            p.Joined = append(p.Joined, key)
+        }
+    }
+    return nil
+}
+```
+
+```html
+<ul class="online">
+for _, m := range Online {
+  <li key={m.Key}>{m.Metas[0].Name} ({len(m.Metas)} tabs)</li>
+}
+</ul>
+```
+
+- **The list** has one entry per key, sorted by key, with a meta for each
+  page tracking under it, in the order they joined: one person with two
+  tabs open is one key with two metas. The markup reads `Key` and `Metas`,
+  and the meta's fields by their Go names, typed like any other field.
+- **The topic** is a constant, `` `topic:"lobby"` ``, or a string field
+  holding it, `` `topic:"{Room}"` ``. A topic computed from several values
+  (`"room:" + Room`) goes in a field set in `Mount`; the tag takes the
+  constant or one field, and says so when given more.
+- **One membership per page and topic.** Tracking again replaces it (a new
+  key or meta); a page tracks on as many topics as it likes.
+- **Every page showing the list** renders again when someone joins or
+  leaves, with no call to your code. A page that also `Subscribe`s to the
+  topic gets each change in `Info`: `msg.Presence` holds `Joins` and
+  `Leaves`, each key with the metas that came or went (JSON, for
+  `json.Unmarshal`), and `msg.Data` is empty.
+- **The field is the engine's.** It is never part of the page's state, so
+  events and `Info` don't read it; they hold what they need in fields of
+  their own.
+- **Live components** track and list as pages do, each placement on its own:
+  `` online vuka.Presence[Member] `topic:"{room}"` `` in a component lists
+  the topic its own state or prop names.
+- **Several replicas.** With a relay (`vuka.Relay`), lists show the members
+  of every replica and the changes reach every one.
+
+A page with a presence field is live: it needs its socket to hear of
+changes.
+
+Full vuka has no presence of its own: an app keeps members in a service of
+its own, broadcasts each change, and leaves in `Unmount` (the web guide's
+"Tracking Presence"). An embedded page doing that renders the same bytes,
+and does it with less code and, per change, fewer allocations
+(`BenchmarkParityPresence`).
+
 ## Computed methods
 
 An exported method of a page or component struct that returns a value is
@@ -1479,6 +1556,35 @@ vuka.Context("site", func(ctx context.Context) (map[string]any, error) {
     return map[string]any{"title": "Portal"}, nil // {site.title} in any template
 })
 ```
+
+On a live page a variable keeps its value across the page's events, as a
+full vuka page's does: its function runs again when the page moves to
+another URL or signs in as someone else. An event that changed what it
+computes says so with `RefreshContext`, as full vuka's `web.RefreshVars`,
+and the render after the event shows the new value, in the page and in
+every live component of it that reads the variable:
+
+```go
+type Accounts interface {
+    Rename(ctx context.Context, name string) error
+}
+
+type Settings struct {
+    vuka.Component
+    Accounts Accounts // injected
+}
+
+func (p *Settings) Rename(ctx context.Context, name string) error {
+    if err := p.Accounts.Rename(ctx, name); err != nil {
+        return err
+    }
+    p.RefreshContext("site") // {site.user} shows the new name
+    return nil
+}
+```
+
+A name no `vuka.Context` declares fails the event (`"shared"` refreshes
+`vuka.Shared`'s data).
 
 `vuka.Shared(fn, fields...)` declares the app's shared page data, what an
 Inertia app shares with every page. Templates read it as `ctx.shared`:
@@ -2195,8 +2301,8 @@ by feature, for all host languages, is `docs/design/host-parity.md`.
 | `?=` on a bool | E0135 for a bool | no E0135 (a bool is left out when false) |
 | ui kit | the whole kit and the registry components that take state | 26 components. Not yet: the form widgets `ui.Choices`, `ui.Error`, `ui.Summary`, `ui.Fieldset`, `ui.FormFor` (forms), `ui.ConfirmBox` and `ui.Notice` (opened by `ui.JS.Call`), `go`-kind props (a `time.Duration`, a `[]ui.Attr`), `ui.Icon` with an argument that isn't a literal |
 | Forms | `<form for>` on any element, the form's own markup (`model`, labels, errors, summary, fieldsets), `Clean` methods, formsets, dates, file fields | `vuka.Form[F]` rendered with `<ui.Form for>` or its fields: tags, choices, `Init`, dirty and load state, messages, no-JS POST; none of those |
-| Presence | `Track`, presence fields and diffs | not available |
 | Cost of a click and of an idle page | one struct per session, tracked state | a click costs 7% more allocations (counter) and 16-56% more bytes; an idle page holds 1.4-1.6x the bytes of a Go page's (`HostComponent` and the page's state as a map); a page used once holds a copy of its struct beside the engine's state |
+| `RefreshContext` | `web.RefreshVars`: the processor's run and the render after it | the same output, byte for byte; an event that refreshes a variable costs 17% more allocations than full vuka's (239 against 204 per event, `BenchmarkParityRefreshContext`), where a plain click costs 9% more (202 against 186): the engine's context call computes the visitor and runs under the call timeout, as a framed host's does |
 | Broadcast keys | `ui.Live{Key: Room + ":" + Lang}`, or `BroadcastKey()` written by hand | `key:""` or one field (`key:"Room"`); a key computed from several isn't available (the engine's keys are a constant or one path) |
 | Shared components (`SharedLive`) | one render and one frame per broadcast | the same, and frames byte for byte the same; a broadcast costs 1.6-1.7x the CPU of a Go one (the `Info` call's JSON round trip over the bridge) |
 | Deferred parts | a live page loads them after its socket joins, as an embedded page does; a non-live page streams them into its first response, and defers methods | deferred fields on live pages (parity); non-live pages with parts and deferred methods: not available |

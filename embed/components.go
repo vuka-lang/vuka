@@ -238,6 +238,9 @@ func liveReason(s *pageSchema) string {
 		if f.isSignal() && !f.exported(s) {
 			return "its browser state " + f.name
 		}
+		if f.kind == kindPresence {
+			return "its presence list " + f.name
+		}
 	}
 	for _, m := range []struct {
 		name string
