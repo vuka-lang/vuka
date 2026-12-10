@@ -92,7 +92,7 @@ once.
 | JS command chains | 🔧 vuka#617 | — | IR (free) | ✅ most chains; 🔧 W1 (steps needing a Go value) |
 | Islands | ✅ vuka#618 | ✅ | IR + manifest (free) | ✅; 🔧 W2 (state props, SSR) |
 | Streams | 🔧 ui#151 | 🔧 ui#151 | manifest/result ops | ✅ `vuka.Stream[T]` |
-| Presence | 🔧 ui#152 | 🔧 ui#152 | manifest/result ops | 🔧 W4 |
+| Presence | 🔧 ui#152 (embedded components too, ui#251) | 🔧 ui#152 | manifest/result ops | ✅ `vuka.Presence[M]`, `Track`/`Untrack`, `msg.Presence` |
 | Page test harness | — | 🔧 #18 | SDK mirror | 🔧 W6 (`vukatest` is the Laravel package's) |
 | CSS/Tailwind pipeline | — | 🔧 #19 | SDK mirror | — the host's |
 | State deltas | 🔧 web#157 | — | caps | 🔧 W5 |

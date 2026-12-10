@@ -88,6 +88,20 @@ the `github.com/vuka-lang/vuka` package your module requires.
   shares a broadcast's render and its `Info` call among the sessions on the
   same URL (and the same `Room`), as `ui.Live{Key: …}` does. See
   [One render per group of viewers](/guide/embedding#one-render-per-group-of-viewers).
+- **Presence.** `Track(topic, key, meta)` and `Untrack(topic)` make a page or
+  a live component a member of a topic; a `` vuka.Presence[M] `topic:"{Room}"` ``
+  field lists the members (typed, a meta for each page under a key), every
+  page showing it renders again on each change, and a page subscribed to the
+  topic is told in `Info` (`msg.Presence`, joins and leaves). Its frames are
+  full vuka's (an app service, a broadcast and `Unmount`) byte for byte; in
+  ui, an embedded live component may hold a presence field, and a topic's
+  list is built once per change. See [Presence](/guide/embedding#presence).
+- **`RefreshContext`.** An event, `Info` or `Update` calling
+  `p.RefreshContext("me")` has the template variable's function run again,
+  as full vuka's `web.RefreshVars`: the page and its live components show the
+  new value in the reply. In web, an in-process host's context call no
+  longer goes through JSON, and an in-process call carries no connection
+  note, which cuts allocations on every embedded event.
 - **Computed methods.** An exported method that returns a value on a page or
   component struct is callable from its markup, `{Crumbs()}`,
   `if IsActive("/users")`; it runs on the struct its state makes, a props-only

@@ -435,13 +435,17 @@ func (b *bridge) Info(ctx context.Context, req host.InfoRequest) (host.StateResu
 		return host.StateResult{}, err
 	}
 	msg := Message{Topic: req.Topic}
-	if env, ok := req.Data.(map[string]any); ok {
-		if name, ok := env[eventKey].(string); ok {
-			msg.Event = name
-			req.Data = env["data"]
+	if req.Presence != nil {
+		msg.Presence = presenceDiffOf(req.Presence)
+	} else {
+		if env, ok := req.Data.(map[string]any); ok {
+			if name, ok := env[eventKey].(string); ok {
+				msg.Event = name
+				req.Data = env["data"]
+			}
 		}
+		msg.Data, _ = json.Marshal(req.Data)
 	}
-	msg.Data, _ = json.Marshal(req.Data)
 	if err := b.invoke(ctx, s.info, pv, []reflect.Value{reflect.ValueOf(msg)}); err != nil {
 		return host.StateResult{}, hostError(err)
 	}

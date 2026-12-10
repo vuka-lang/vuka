@@ -177,12 +177,15 @@ type redirectErr struct{ url string }
 func (r *redirectErr) Error() string { return "redirect to " + r.url }
 
 // Message is a broadcast delivered to a page's Info: the topic it rode
-// and its data as JSON.
+// and its data as JSON. A change of who is on a topic the page subscribes
+// to is one too: Presence set, Data empty.
 type Message struct {
 	Topic string
 	// Event names what happened, when the publisher said (see Event).
 	Event string
 	Data  json.RawMessage
+	// Presence is who joined and left the topic, for a presence change.
+	Presence *PresenceDiff
 }
 
 // Event is data for App.Publish that names the event it carries: the
