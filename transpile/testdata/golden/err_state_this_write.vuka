@@ -1,0 +1,21 @@
+package main
+
+import ui "vukatest.local/stateui"
+
+type Search struct {
+	ui.Live
+	q    ui.State[string]
+	on   ui.State[bool]
+	pick ui.State[string]
+}
+
+func (s *Search) Render() ui.Node {
+	return <main>
+		<input onInput={s.q = this.value}/>
+		<input type="checkbox" onChange={s.on = this.checked}/>
+		<button data-id="a" onClick={s.pick = "x"; s.pick = this.dataId}>Pick</button>
+		<p>{s.q}{s.on}{s.pick}</p>
+	</main>
+}
+
+func main() {}

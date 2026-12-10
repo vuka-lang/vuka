@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"go/parser"
+	"go/scanner"
 	"go/token"
 	"sort"
 	"strconv"
@@ -637,4 +639,41 @@ func (m *SourceMap) Pieces() []Piece {
 		out[i] = Piece{Gen: s.gen, GenLen: s.genLen, Src: s.src, SrcLen: s.srcLen, Copied: s.copy}
 	}
 	return out
+}
+
+// unparsed checks the Go a file became: when go/parser refuses it, the
+// offset in the source the first error maps to (the nearest place before
+// it with a source, else 0), and the error with the generated line it is
+// on. Whatever the rewriting got wrong, it fails here, naming a place in
+// the file, rather than in go build on a file the author never wrote.
+func unparsed(src []byte, m *SourceMap) (off int, msg string, bad bool) {
+	_, err := parser.ParseFile(token.NewFileSet(), "", src, parser.SkipObjectResolution)
+	if err == nil {
+		return 0, "", false
+	}
+	gen, msg := 0, err.Error()
+	var list scanner.ErrorList
+	if errors.As(err, &list) && len(list) > 0 {
+		gen, msg = list[0].Pos.Offset, list[0].Msg
+	}
+	gen = min(max(gen, 0), len(src))
+	lo := bytes.LastIndexByte(src[:gen], '\n') + 1
+	hi := len(src)
+	if i := bytes.IndexByte(src[gen:], '\n'); i >= 0 {
+		hi = gen + i
+	}
+	line := strings.TrimSpace(string(src[lo:hi]))
+	if len(line) > 160 {
+		line = line[:157] + "..."
+	}
+	msg += " in the generated " + strconv.Quote(line)
+	if m == nil {
+		return 0, msg, true
+	}
+	for g := gen; g >= 0; g-- {
+		if s, _, ok := m.ToSource(g); ok {
+			return s, msg, true
+		}
+	}
+	return 0, msg, true
 }

@@ -322,6 +322,11 @@ func (e *engine) lowerAttrWrites(f *fileState) []span {
 					}
 				}
 				stmts := e.stmtsIn(f, a.expr)
+				if err := e.thisWrite(f, a.name, stmts); err != nil {
+					f.writeDone[a.expr.start] = true
+					e.errs.add("E0150", f.at(err.off), "%s", err.msg).help("%s", err.help)
+					continue
+				}
 				if len(stmts) == 0 || e.waitTypes(f, stmts) || wait {
 					continue
 				}
@@ -371,6 +376,56 @@ func (e *engine) lowerAttrWrites(f *fileState) []span {
 		})
 	}
 	return spans
+}
+
+// thisWriteError is a write of the element's own read: where, what, and
+// what to write instead.
+type thisWriteError struct {
+	off       int
+	msg, help string
+}
+
+// thisWrite finds a write of a state whose value reads the element the
+// event is on, q = this.value: the browser sets a state to a value the
+// markup renders, never to one it reads as the event fires, and this has
+// no type for the write to wait on.
+func (e *engine) thisWrite(f *fileState, on string, stmts []ast.Stmt) *thisWriteError {
+	text := func(n ast.Node) string { return string(f.src[f.orig(n.Pos()):f.orig(n.End())]) }
+	for _, st := range stmts {
+		as, ok := st.(*ast.AssignStmt)
+		if !ok || len(as.Lhs) != 1 {
+			continue
+		}
+		if _, isState := stateOf(e.info.TypeOf(as.Lhs[0])); !isState {
+			continue // a client component's prop takes this.value as an effect
+		}
+		for _, rhs := range as.Rhs {
+			var at ast.Expr
+			ast.Inspect(rhs, func(n ast.Node) bool {
+				if x, ok := n.(ast.Expr); ok && at == nil && isThis(e, x) {
+					at = x
+				}
+				return at == nil
+			})
+			if at == nil {
+				continue
+			}
+			lhs := text(as.Lhs[0])
+			if sel, ok := ast.Unparen(as.Lhs[0]).(*ast.SelectorExpr); ok {
+				lhs = sel.Sel.Name
+			}
+			read := "this.value"
+			if sel, ok := ast.Unparen(rhs).(*ast.SelectorExpr); ok && isThis(e, sel.X) {
+				read = text(rhs)
+			}
+			return &thisWriteError{
+				off:  f.orig(at.Pos()),
+				msg:  sprintf("%s reads the element as the event fires: a state is set to a value the markup renders, not to one the browser reads (%s)", text(rhs), text(as)),
+				help: sprintf("pass it to a handler and set the state there: %s={Set%s(%s)}, a method of the component writing %s", on, exportName(lhs), read, lhs),
+			}
+		}
+	}
+	return nil
 }
 
 // predicts reports whether steps write a state and then push: what an
